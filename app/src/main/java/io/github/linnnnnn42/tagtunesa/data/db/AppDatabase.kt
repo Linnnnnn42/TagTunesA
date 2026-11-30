@@ -7,17 +7,20 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [Song::class, Tag::class, SongTag::class, TagParent::class],
-    version = 2,
+    entities = [Song::class, Tag::class, SongTag::class, TagParent::class, PlayRecord::class],
+    version = 3,
     exportSchema = true,
     autoMigrations = [
         // 2: tag_parent (nested tags)
         AutoMigration(from = 1, to = 2),
+        // 3: play_history (listening statistics)
+        AutoMigration(from = 2, to = 3),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun songDao(): SongDao
     abstract fun tagDao(): TagDao
+    abstract fun playDao(): PlayDao
 
     companion object {
         fun build(context: Context): AppDatabase =

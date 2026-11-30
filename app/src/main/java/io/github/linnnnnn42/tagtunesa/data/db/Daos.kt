@@ -30,6 +30,24 @@ interface SongDao {
 }
 
 @Dao
+interface PlayDao {
+    @Insert
+    suspend fun insert(record: PlayRecord): Long
+
+    @Query("UPDATE play_history SET listenedMs = :listenedMs, durationMs = :durationMs, counted = :counted WHERE id = :id")
+    suspend fun update(id: Long, listenedMs: Long, durationMs: Long, counted: Boolean)
+
+    @Query(
+        """
+        SELECT songId, COUNT(*) AS playCount, MAX(startedAt) AS lastPlayedAt
+        FROM play_history WHERE counted = 1
+        GROUP BY songId
+        """,
+    )
+    fun observeStats(): Flow<List<SongPlayStats>>
+}
+
+@Dao
 interface TagDao {
     @Query(
         """

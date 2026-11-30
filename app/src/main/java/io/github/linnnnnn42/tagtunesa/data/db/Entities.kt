@@ -110,6 +110,42 @@ data class TagParent(
     val childId: Long,
 )
 
+/**
+ * One listen of a song: written while it plays and updated until playback moves on. Listens
+ * shorter than a few seconds are not recorded. Removed with the song.
+ */
+@Entity(
+    tableName = "play_history",
+    foreignKeys = [
+        ForeignKey(
+            entity = Song::class,
+            parentColumns = ["id"],
+            childColumns = ["songId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("songId"), Index("startedAt")],
+)
+data class PlayRecord(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val songId: Long,
+    /** Wall-clock time (epoch ms) the listen started. */
+    val startedAt: Long,
+    /** Time actually spent playing, in ms; pauses and seeking don't count. */
+    val listenedMs: Long = 0,
+    /** Duration of the song as reported by the player, 0 when unknown. */
+    val durationMs: Long = 0,
+    /** Whether the listen counts as a play, see `PlayCounting`. */
+    val counted: Boolean = false,
+)
+
+/** Number of counted plays of a song and when it was last played. */
+data class SongPlayStats(
+    val songId: Long,
+    val playCount: Int,
+    val lastPlayedAt: Long,
+)
+
 /** Tag plus the number of songs carrying it directly. */
 data class TagWithCount(
     val id: Long,

@@ -1,6 +1,7 @@
 package io.github.linnnnnn42.tagtunesa
 
 import android.app.Application
+import io.github.linnnnnn42.tagtunesa.data.PlayStatsRepository
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
 import io.github.linnnnnn42.tagtunesa.data.TagRepository
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
@@ -17,6 +18,7 @@ class AppContainer(app: Application) {
     val settings = SettingsRepository(app)
     val library = LibraryRepository(app, database, settings)
     val tags = TagRepository(database)
+    val playStats = PlayStatsRepository(database)
     val player = PlayerController(app, settings, appScope)
 }
 

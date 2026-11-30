@@ -14,6 +14,7 @@ import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.linnnnnn42.tagtunesa.MainActivity
+import io.github.linnnnnn42.tagtunesa.TagTunesApp
 
 /**
  * Hosts the player so that music keeps playing in the background, with media notification,
@@ -21,6 +22,7 @@ import io.github.linnnnnn42.tagtunesa.MainActivity
  */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private var tracker: PlayTracker? = null
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -50,6 +52,9 @@ class PlaybackService : MediaSessionService() {
             .setSessionActivity(openApp)
             .setCallback(Callback)
             .build()
+
+        val container = (application as TagTunesApp).container
+        tracker = PlayTracker(player, container.playStats, container.appScope).also { it.start() }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -64,6 +69,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        tracker?.stop()
+        tracker = null
         session?.run {
             player.release()
             release()
