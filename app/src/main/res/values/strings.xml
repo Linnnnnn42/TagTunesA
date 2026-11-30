@@ -99,9 +99,29 @@
     <string name="permission_grant">Allow access</string>
     <string name="permission_open_settings">Open app settings</string>
     <string name="library_load_failed">Failed to load music library</string>
-    <string name="tags_edit_mode">Edit</string>
-    <string name="tags_edit_done">Done</string>
-    <string name="tags_swipe_hint">Tap Edit to add tags. Swipe a tag left to nest, rename or delete it, or long-press to nest it.</string>
+    <string name="tags_swipe_hint">Swipe a tag left to nest, rename or delete it. Long-press to select several.</string>
+    <string name="tags_new_title">New tag</string>
+    <string name="tags_create">Create</string>
+    <string name="tags_new_attach_note">It will be added to this song.</string>
+    <string name="songs_edit_tags_empty_new">No tags yet. Create one below.</string>
+    <string name="tags_select">Select tags</string>
+    <string name="tags_select_done">Exit selection</string>
+    <string name="tags_select_all">Select all</string>
+    <string name="tags_deselect_all">Deselect all</string>
+    <plurals name="tags_selected_count">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <plurals name="tags_delete_many_title">
+        <item quantity="one">Delete %d tag</item>
+        <item quantity="other">Delete %d tags</item>
+    </plurals>
+    <string name="tags_delete_many_message">Are you sure you want to delete these tags: %1$s?</string>
+    <plurals name="tags_deleted_many">
+        <item quantity="one">%d tag deleted</item>
+        <item quantity="other">%d tags deleted</item>
+    </plurals>
+    <string name="list_separator">", "</string>
     <string name="tags_hierarchy">Nest</string>
     <string name="tags_parents">Parent tags</string>
     <string name="tags_parents_hint">Songs of this tag also count under its parents.</string>

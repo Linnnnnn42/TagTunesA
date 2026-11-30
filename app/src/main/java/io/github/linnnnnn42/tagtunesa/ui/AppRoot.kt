@@ -311,6 +311,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
             attachedIds = attached,
             inheritedIds = remember(tagGraph, attached) { tagGraph.inheritedTagIds(attached) },
             onToggle = { tagId, attach -> tagsVm.setTagOnSong(song.id, tagId, attach) },
+            onCreateTag = { name, onResult -> tagsVm.addTag(name, songId = song.id, onResult = onResult) },
             onDismiss = { editingSong = null },
         )
     }

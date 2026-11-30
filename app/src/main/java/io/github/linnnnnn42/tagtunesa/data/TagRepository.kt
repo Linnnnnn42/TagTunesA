@@ -48,12 +48,21 @@ class TagRepository(private val db: AppDatabase) {
 
     fun tagIdsOfSong(songId: Long): Flow<Set<Long>> = dao.observeTagIdsOfSong(songId).map { it.toSet() }
 
-    /** Creates a tag, optionally right under [parentId]. */
-    suspend fun addTag(name: String, parentId: Long? = null): TagResult = runCatchingTag {
+    /**
+     * Creates a tag, optionally right under [parentId], and attaches it to [songId] when given.
+     * A group tag is never attached to a song.
+     */
+    suspend fun addTag(
+        name: String,
+        parentId: Long? = null,
+        isGroup: Boolean = false,
+        songId: Long? = null,
+    ): TagResult = runCatchingTag {
         db.withTransaction {
             TagNameValidator.validate(name, dao.getAllNames())?.let { return@withTransaction TagResult.Invalid(it) }
-            val id = dao.insertTag(Tag(name = name.trim()))
+            val id = dao.insertTag(Tag(name = name.trim(), isGroup = isGroup))
             if (parentId != null && dao.getTag(parentId) != null) dao.insertTagEdge(TagParent(parentId, id))
+            if (songId != null && !isGroup) dao.linkExistingSongs(id, listOf(songId))
             TagResult.Ok
         }
     }
@@ -89,26 +98,36 @@ class TagRepository(private val db: AppDatabase) {
     }
 
     /**
-     * Deletes a tag (and its song and hierarchy links) and returns what is needed to undo it.
-     * Its sub-tags stay; those without another parent move to the top level.
+     * Deletes tags (with their song and hierarchy links) and returns what is needed to undo it.
+     * Their sub-tags stay; those left without a parent move to the top level.
      */
-    suspend fun deleteTag(id: Long): DeletedTag? = db.withTransaction {
-        val tag = dao.getTag(id) ?: return@withTransaction null
-        val deleted = DeletedTag(
-            tag = tag,
-            songIds = dao.getSongIdsOfTag(id),
-            parentIds = dao.getParentIds(id),
-            childIds = dao.getChildIds(id),
-        )
-        dao.deleteTag(id)
+    suspend fun deleteTags(ids: Collection<Long>): List<DeletedTag> = db.withTransaction {
+        // Snapshot everything first, so links between the deleted tags are kept for undo too.
+        val deleted = ids.distinct().mapNotNull { id ->
+            val tag = dao.getTag(id) ?: return@mapNotNull null
+            DeletedTag(
+                tag = tag,
+                songIds = dao.getSongIdsOfTag(id),
+                parentIds = dao.getParentIds(id),
+                childIds = dao.getChildIds(id),
+            )
+        }
+        deleted.forEach { dao.deleteTag(it.tag.id) }
         deleted
     }
 
+    /** Undoes [deleteTags]. */
+    suspend fun restoreTags(deleted: List<DeletedTag>) {
+        // Each tag restores its links to both parents and children, so a link between two
+        // restored tags comes back once the second one is in, whatever the order.
+        db.withTransaction { deleted.forEach { restoreTag(it) } }
+    }
+
     /**
-     * Undoes [deleteTag]. Links to tags deleted in the meantime are skipped, and so are links that
+     * Restores one deleted tag. Links to tags that are gone are skipped, and so are links that
      * would now close a cycle.
      */
-    suspend fun restoreTag(deleted: DeletedTag) {
+    private suspend fun restoreTag(deleted: DeletedTag) {
         db.withTransaction {
             val id = deleted.tag.id
             dao.insertTag(deleted.tag)

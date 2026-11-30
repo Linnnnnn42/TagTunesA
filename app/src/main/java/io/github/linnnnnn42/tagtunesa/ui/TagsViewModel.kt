@@ -24,14 +24,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 sealed interface TagEvent {
+    /** Renaming only; adding reports its result to the caller. */
     data class InvalidName(val error: TagNameError) : TagEvent
-    data object AddFailed : TagEvent
     data object RenameFailed : TagEvent
     data object DeleteFailed : TagEvent
     data object WouldCycle : TagEvent
     data object HierarchyFailed : TagEvent
     data object GroupFailed : TagEvent
-    data class Deleted(val deleted: DeletedTag) : TagEvent
+    data class Deleted(val deleted: List<DeletedTag>) : TagEvent
 }
 
 class TagsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewModel() {
@@ -72,17 +72,17 @@ class TagsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewMode
     val events: SharedFlow<TagEvent> = _events.asSharedFlow()
 
     /**
-     * Adds a tag, under [parentId] when given; [onSuccess] runs only when it was created (e.g. to
-     * clear the input).
+     * Adds a tag, under [parentId] when given, attached to [songId] when given. [onResult] gets the
+     * outcome, so the dialog or input that asked can show the error or close.
      */
-    fun addTag(name: String, parentId: Long? = null, onSuccess: () -> Unit) {
-        viewModelScope.launch {
-            when (val result = repo.addTag(name, parentId)) {
-                TagResult.Ok -> onSuccess()
-                is TagResult.Invalid -> _events.emit(TagEvent.InvalidName(result.error))
-                is TagResult.Failed -> _events.emit(TagEvent.AddFailed)
-            }
-        }
+    fun addTag(
+        name: String,
+        parentId: Long? = null,
+        isGroup: Boolean = false,
+        songId: Long? = null,
+        onResult: (TagResult) -> Unit,
+    ) {
+        viewModelScope.launch { onResult(repo.addTag(name, parentId, isGroup, songId)) }
     }
 
     fun renameTag(id: Long, name: String, onSuccess: () -> Unit) {
@@ -95,13 +95,14 @@ class TagsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewMode
         }
     }
 
-    fun deleteTag(id: Long) {
+    fun deleteTags(ids: Collection<Long>) {
         viewModelScope.launch {
-            val deleted = runCatching { repo.deleteTag(id) }.getOrElse {
+            val deleted = runCatching { repo.deleteTags(ids) }.getOrElse {
+                if (it is kotlinx.coroutines.CancellationException) throw it
                 _events.emit(TagEvent.DeleteFailed)
                 return@launch
             }
-            deleted?.let { _events.emit(TagEvent.Deleted(it)) }
+            if (deleted.isNotEmpty()) _events.emit(TagEvent.Deleted(deleted))
         }
     }
 
@@ -121,8 +122,8 @@ class TagsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewMode
         }
     }
 
-    fun undoDelete(deleted: DeletedTag) {
-        viewModelScope.launch { runCatching { repo.restoreTag(deleted) } }
+    fun undoDelete(deleted: List<DeletedTag>) {
+        viewModelScope.launch { runCatching { repo.restoreTags(deleted) } }
     }
 
     fun tagIdsOfSong(songId: Long): Flow<Set<Long>> = repo.tagIdsOfSong(songId)

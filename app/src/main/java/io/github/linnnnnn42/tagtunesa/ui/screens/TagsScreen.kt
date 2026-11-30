@@ -1,12 +1,7 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -37,20 +32,26 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Deselect
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -94,18 +95,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
-import io.github.linnnnnn42.tagtunesa.domain.TagNameError
 import io.github.linnnnnn42.tagtunesa.domain.TagTreeRow
 import io.github.linnnnnn42.tagtunesa.ui.TagEvent
 import io.github.linnnnnn42.tagtunesa.ui.TagsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverStack
 import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
+import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
+import io.github.linnnnnn42.tagtunesa.ui.components.errorMessage
+import io.github.linnnnnn42.tagtunesa.ui.components.message
 import io.github.linnnnnn42.tagtunesa.ui.components.SwipeRevealItem
 import io.github.linnnnnn42.tagtunesa.ui.components.TabHeader
 import kotlinx.coroutines.launch
 
 private val StringSetSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
+private val LongSetSaver = listSaver<Set<Long>, Long>(save = { it.toList() }, restore = { it.toSet() })
 
 
 @Composable
@@ -117,18 +121,19 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
     val covers by viewModel.topCovers.collectAsStateWithLifecycle()
     val tagsById = remember(tags) { tags.associateBy { it.id } }
 
-    var newName by rememberSaveable { mutableStateOf("") }
-    var addError by remember { mutableStateOf<String?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<TagWithCount?>(null) }
     var renameError by remember { mutableStateOf<String?>(null) }
-    var deleting by remember { mutableStateOf<TagWithCount?>(null) }
+    var deleting by remember { mutableStateOf<List<Long>?>(null) }
     var nestingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var nestError by remember { mutableStateOf<String?>(null) }
     var confirmGroup by remember { mutableStateOf<TagWithCount?>(null) }
     // Sub-tags are shown unless their parent row is collapsed.
     var collapsed by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(emptySet<String>()) }
-    // Row buttons stay hidden: swipe a row left, or turn on edit mode to show them all.
-    var editMode by rememberSaveable { mutableStateOf(false) }
+    // Selection mode is for batch actions; single-tag actions live in the swipe menu.
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    var selected by rememberSaveable(stateSaver = LongSetSaver) { mutableStateOf(emptySet<Long>()) }
+    val selectedIds = remember(selected, tagsById) { selected.filterTo(mutableSetOf()) { it in tagsById } }
     var openKey by remember { mutableStateOf<String?>(null) }
 
     val rows = remember(graph, tags, collapsed) {
@@ -136,39 +141,51 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
         graph.rows(collapsed) + tags.filter { it.id !in graph }.map { TagTreeRow(listOf(it.id), false) }
     }
 
+    fun exitSelection() {
+        selecting = false
+        selected = emptySet()
+    }
+
+    fun toggleSelected(id: Long) {
+        selected = if (id in selected) selected - id else selected + id
+    }
+
     val listState = rememberLazyListState()
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) openKey = null
     }
     LaunchedEffect(tags.isEmpty()) {
-        if (tags.isEmpty()) editMode = false
+        if (tags.isEmpty()) exitSelection()
     }
-    BackHandler(enabled = editMode || openKey != null) {
-        editMode = false
+    BackHandler(enabled = selecting || openKey != null) {
+        exitSelection()
         openKey = null
     }
     val scope = rememberCoroutineScope()
-    val focus = LocalFocusManager.current
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             val message = when (event) {
                 is TagEvent.InvalidName -> event.error.message(resources)
-                TagEvent.AddFailed -> resources.getString(R.string.tags_error_fail_add)
                 TagEvent.RenameFailed -> resources.getString(R.string.tags_error_fail_rename)
                 TagEvent.DeleteFailed -> resources.getString(R.string.tags_error_fail_delete)
                 TagEvent.WouldCycle -> resources.getString(R.string.tags_error_cycle)
                 TagEvent.HierarchyFailed -> resources.getString(R.string.tags_error_fail_hierarchy)
                 TagEvent.GroupFailed -> resources.getString(R.string.tags_error_fail_group)
                 is TagEvent.Deleted -> {
+                    val deleted = event.deleted
                     scope.launch {
                         val result = snackbar.showSnackbar(
-                            message = resources.getString(R.string.tags_deleted, event.deleted.tag.name),
+                            message = if (deleted.size == 1) {
+                                resources.getString(R.string.tags_deleted, deleted.single().tag.name)
+                            } else {
+                                resources.getQuantityString(R.plurals.tags_deleted_many, deleted.size, deleted.size)
+                            },
                             actionLabel = resources.getString(R.string.alert_undo),
                             duration = SnackbarDuration.Long,
                             withDismissAction = true,
                         )
-                        if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete(event.deleted)
+                        if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete(deleted)
                     }
                     null
                 }
@@ -177,17 +194,9 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
                 when {
                     nestingId != null -> nestError = message
                     renaming != null -> renameError = message
-                    else -> addError = message
+                    else -> scope.launch { snackbar.showSnackbar(message) }
                 }
             }
-        }
-    }
-
-    fun submitNewTag() {
-        viewModel.addTag(newName) {
-            newName = ""
-            addError = null
-            focus.clearFocus()
         }
     }
 
@@ -195,66 +204,52 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
         TabHeader(
             title = stringResource(R.string.tab_tags),
             icon = Icons.Rounded.Sell,
+            subtitle = if (selecting) {
+                pluralStringResource(R.plurals.tags_selected_count, selectedIds.size, selectedIds.size)
+            } else {
+                null
+            },
             actions = {
-                if (tags.isNotEmpty()) {
-                    TextButton(onClick = {
-                        editMode = !editMode
-                        openKey = null
-                        if (!editMode) {
-                            addError = null
-                            focus.clearFocus()
-                        }
-                    }) {
+                val primary = MaterialTheme.colorScheme.primary
+                if (selecting) {
+                    val allSelected = selectedIds.size == tags.size
+                    IconButton(onClick = { selected = if (allSelected) emptySet() else tagsById.keys.toSet() }) {
                         Icon(
-                            if (editMode) Icons.Rounded.Check else Icons.Rounded.Edit,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            if (allSelected) Icons.Rounded.Deselect else Icons.Rounded.SelectAll,
+                            contentDescription = stringResource(
+                                if (allSelected) R.string.tags_deselect_all else R.string.tags_select_all,
+                            ),
+                            tint = primary,
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(if (editMode) R.string.tags_edit_done else R.string.tags_edit_mode))
+                    }
+                    IconButton(onClick = { deleting = selectedIds.toList() }, enabled = selectedIds.isNotEmpty()) {
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = stringResource(R.string.alert_delete),
+                            tint = if (selectedIds.isNotEmpty()) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                        )
+                    }
+                    IconButton(onClick = ::exitSelection) {
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.tags_select_done), tint = primary)
+                    }
+                } else {
+                    if (tags.isNotEmpty()) {
+                        IconButton(onClick = {
+                            selecting = true
+                            openKey = null
+                        }) {
+                            Icon(Icons.Rounded.Checklist, contentDescription = stringResource(R.string.tags_select), tint = primary)
+                        }
+                    }
+                    IconButton(onClick = {
+                        adding = true
+                        openKey = null
+                    }) {
+                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.tags_new_title), tint = primary)
                     }
                 }
             },
         )
-
-        // Adding tags is part of edit mode; with no tags yet the input is the only thing to do.
-        AnimatedVisibility(
-            visible = editMode || tags.isEmpty(),
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            Row(
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = {
-                        newName = it
-                        addError = null
-                    },
-                    placeholder = { Text(stringResource(R.string.tags_input_placeholder)) },
-                    singleLine = true,
-                    isError = addError != null,
-                    supportingText = addError?.let { { Text(it) } },
-                    shape = RoundedCornerShape(14.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submitNewTag() }),
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    onClick = ::submitNewTag,
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 18.dp),
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .height(52.dp),
-                ) {
-                    Text(stringResource(R.string.tags_add_button))
-                }
-            }
-        }
 
         LazyColumn(
             state = listState,
@@ -262,7 +257,16 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
             contentPadding = PaddingValues(bottom = bottomInset + 16.dp),
         ) {
             if (tags.isEmpty()) {
-                item { EmptyState(stringResource(R.string.tags_list_empty), icon = Icons.Rounded.Sell) }
+                item {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        EmptyState(stringResource(R.string.tags_list_empty), icon = Icons.Rounded.Sell)
+                        FilledTonalButton(onClick = { adding = true }) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.tags_new_title))
+                        }
+                    }
+                }
             }
             itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
                 val tag = tagsById[row.tagId] ?: return@itemsIndexed
@@ -280,18 +284,28 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
                     onToggleCollapsed = {
                         collapsed = if (row.key in collapsed) collapsed - row.key else collapsed + row.key
                     },
-                    revealed = editMode || openKey == row.key,
-                    swipeEnabled = !editMode,
+                    selecting = selecting,
+                    selected = tag.id in selectedIds,
+                    onToggleSelected = { toggleSelected(tag.id) },
+                    onStartSelection = {
+                        // Long-press starts selection with this tag picked.
+                        selecting = true
+                        openKey = null
+                        selected = setOf(tag.id)
+                    },
+                    revealed = !selecting && openKey == row.key,
                     onRevealedChange = { open -> openKey = if (open) row.key else null },
                     onNest = {
+                        openKey = null
                         nestError = null
                         nestingId = tag.id
                     },
                     onRename = {
+                        openKey = null
                         renameError = null
                         renaming = tag
                     },
-                    onDelete = { deleting = tag },
+                    onDelete = { deleting = listOf(tag.id) },
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -312,22 +326,50 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
         }
     }
 
-    deleting?.let { tag ->
-        val hasChildren = graph.children(tag.id).isNotEmpty()
+    if (adding) {
+        NewTagDialog(
+            allowGroup = true,
+            onCreate = { name, isGroup, onResult -> viewModel.addTag(name, isGroup = isGroup, onResult = onResult) },
+            onDismiss = { adding = false },
+        )
+    }
+
+    deleting?.let { ids ->
+        val targets = ids.mapNotNull(tagsById::get)
+        if (targets.isEmpty()) {
+            // Deleted elsewhere while the dialog was open.
+            LaunchedEffect(ids) { deleting = null }
+            return@let
+        }
+        val keepsChildren = targets.any { target -> graph.children(target.id).any { it !in ids } }
+        val separator = stringResource(R.string.list_separator)
         AlertDialog(
             onDismissRequest = { deleting = null },
             icon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
-            title = { Text(stringResource(R.string.tags_delete_title)) },
+            title = {
+                Text(
+                    if (targets.size == 1) {
+                        stringResource(R.string.tags_delete_title)
+                    } else {
+                        pluralStringResource(R.plurals.tags_delete_many_title, targets.size, targets.size)
+                    },
+                )
+            },
             text = {
                 Text(
-                    stringResource(R.string.tags_delete_message, tag.name) +
-                        if (hasChildren) "\n" + stringResource(R.string.tags_delete_keeps_children) else "",
+                    (if (targets.size == 1) {
+                        stringResource(R.string.tags_delete_message, targets.single().name)
+                    } else {
+                        stringResource(R.string.tags_delete_many_message, targets.joinToString(separator) { it.name })
+                    }) + if (keepsChildren) "\n" + stringResource(R.string.tags_delete_keeps_children) else "",
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.deleteTag(tag.id)
+                    viewModel.deleteTags(targets.map { it.id })
                     deleting = null
+                    openKey = null
+                    if (selecting) exitSelection()
                 }) {
                     Text(stringResource(R.string.alert_delete), color = MaterialTheme.colorScheme.error)
                 }
@@ -392,7 +434,10 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
             },
             onAddChild = { name, onSuccess ->
                 nestError = null
-                viewModel.addTag(name, parentId = tag.id, onSuccess = onSuccess)
+                viewModel.addTag(name, parentId = tag.id) { result ->
+                    val message = result.errorMessage(resources)
+                    if (message == null) onSuccess() else nestError = message
+                }
             },
             onSetGroup = { group ->
                 nestError = null
@@ -449,8 +494,11 @@ private fun TagRow(
     coverPhaseMs: Long,
     collapsed: Boolean,
     onToggleCollapsed: () -> Unit,
+    selecting: Boolean,
+    selected: Boolean,
+    onToggleSelected: () -> Unit,
+    onStartSelection: () -> Unit,
     revealed: Boolean,
-    swipeEnabled: Boolean,
     onRevealedChange: (Boolean) -> Unit,
     onNest: () -> Unit,
     onRename: () -> Unit,
@@ -470,7 +518,7 @@ private fun TagRow(
     SwipeRevealItem(
         revealed = revealed,
         onRevealedChange = onRevealedChange,
-        swipeEnabled = swipeEnabled,
+        swipeEnabled = !selecting,
         overlay = true,
         overlayBackground = cardColor,
         accessibilityActions = listOf(
@@ -516,7 +564,10 @@ private fun TagRow(
             coverPhaseMs = coverPhaseMs,
             collapsed = collapsed,
             onToggleCollapsed = onToggleCollapsed,
-            onLongClick = onNest,
+            selecting = selecting,
+            selected = selected,
+            onToggleSelected = onToggleSelected,
+            onLongClick = onStartSelection,
             reserveActionSpace = revealed,
             lastInCard = lastInCard,
         )
@@ -534,6 +585,9 @@ private fun TagRowContent(
     coverPhaseMs: Long,
     collapsed: Boolean,
     onToggleCollapsed: () -> Unit,
+    selecting: Boolean,
+    selected: Boolean,
+    onToggleSelected: () -> Unit,
     onLongClick: () -> Unit,
     reserveActionSpace: Boolean,
     lastInCard: Boolean,
@@ -550,14 +604,22 @@ private fun TagRowContent(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // The selection highlight covers the whole row, card padding included.
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
             // Card padding stays outside the area the tree lines are drawn in, so that the icon
             // sits exactly in the middle of it and lines of neighbouring rows meet.
             .padding(top = if (isRoot) 4.dp else 0.dp, bottom = if (lastInCard) 4.dp else 0.dp)
             .drawTreeLines(row, expandedFolder, lineColor)
-            .combinedClickable(
-                onClickLabel = toggleLabel,
-                onClick = { if (row.hasChildren) onToggleCollapsed() },
-                onLongClick = onLongClick,
+            .then(
+                if (selecting) {
+                    Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onToggleSelected() })
+                } else {
+                    Modifier.combinedClickable(
+                        onClickLabel = toggleLabel,
+                        onClick = { if (row.hasChildren) onToggleCollapsed() },
+                        onLongClick = onLongClick,
+                    )
+                },
             )
             .padding(start = RowStartPadding + IndentStep * row.depth, end = endPadding, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -622,7 +684,10 @@ private fun TagRowContent(
             )
         }
         // The action buttons slide in over this area when the row is revealed.
-        if (covers.isNotEmpty() && !reserveActionSpace) {
+        if (selecting) {
+            Spacer(Modifier.width(12.dp))
+            Checkbox(checked = selected, onCheckedChange = null)
+        } else if (covers.isNotEmpty() && !reserveActionSpace) {
             Spacer(Modifier.width(12.dp))
             CoverStack(covers, phaseMs = coverPhaseMs)
         }
@@ -858,11 +923,4 @@ private fun NoOtherTags() {
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-}
-
-fun TagNameError.message(resources: android.content.res.Resources): String = when (this) {
-    TagNameError.Empty -> resources.getString(R.string.tags_error_empty)
-    TagNameError.ContainsEmoji -> resources.getString(R.string.tags_error_emoji)
-    TagNameError.AlreadyExists -> resources.getString(R.string.tags_error_exists)
-    is TagNameError.TooLong -> resources.getString(R.string.tags_error_too_long, limit)
 }

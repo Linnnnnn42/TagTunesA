@@ -88,9 +88,26 @@
     <string name="permission_grant">允许访问</string>
     <string name="permission_open_settings">打开应用设置</string>
     <string name="library_load_failed">音乐库加载失败</string>
-    <string name="tags_edit_mode">编辑</string>
-    <string name="tags_edit_done">完成</string>
-    <string name="tags_swipe_hint">点击“编辑”可添加标签；向左滑动标签可以设置层级、重命名或删除，长按可直接设置层级</string>
+    <string name="tags_swipe_hint">向左滑动标签可以设置层级、重命名或删除，长按可多选</string>
+    <string name="tags_new_title">新建标签</string>
+    <string name="tags_create">创建</string>
+    <string name="tags_new_attach_note">创建后会直接添加到这首歌曲。</string>
+    <string name="songs_edit_tags_empty_new">还没有标签，可以在下方新建。</string>
+    <string name="tags_select">多选标签</string>
+    <string name="tags_select_done">退出多选</string>
+    <string name="tags_select_all">全选</string>
+    <string name="tags_deselect_all">取消全选</string>
+    <plurals name="tags_selected_count">
+        <item quantity="other">已选择 %d 个</item>
+    </plurals>
+    <plurals name="tags_delete_many_title">
+        <item quantity="other">删除 %d 个标签</item>
+    </plurals>
+    <string name="tags_delete_many_message">确定要删除这些标签吗：%1$s？</string>
+    <plurals name="tags_deleted_many">
+        <item quantity="other">已删除 %d 个标签</item>
+    </plurals>
+    <string name="list_separator">、</string>
     <string name="tags_hierarchy">层级</string>
     <string name="tags_parents">上级标签</string>
     <string name="tags_parents_hint">此标签下的歌曲也会计入它的上级标签。</string>

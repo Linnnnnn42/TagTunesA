@@ -20,6 +20,8 @@ import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -30,6 +32,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,6 +48,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.data.TagResult
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
@@ -154,8 +161,19 @@ fun SongTagsSheet(
     attachedIds: Set<Long>,
     inheritedIds: Set<Long>,
     onToggle: (tagId: Long, attach: Boolean) -> Unit,
+    onCreateTag: (name: String, onResult: (TagResult) -> Unit) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var creating by rememberSaveable { mutableStateOf(false) }
+    if (creating) {
+        // Group tags can't be put on songs, so the dialog only makes plain tags here.
+        NewTagDialog(
+            allowGroup = false,
+            note = stringResource(R.string.tags_new_attach_note),
+            onCreate = { name, _, onResult -> onCreateTag(name, onResult) },
+            onDismiss = { creating = false },
+        )
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -193,25 +211,33 @@ fun SongTagsSheet(
             Spacer(Modifier.padding(top = 8.dp))
             if (tags.isEmpty()) {
                 Text(
-                    stringResource(R.string.songs_edit_tags_empty),
+                    stringResource(R.string.songs_edit_tags_empty_new),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp),
                 )
-            } else {
-                FlowRow(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    tags.forEach { tag ->
-                        val attached = tag.id in attachedIds
-                        AttachTagChip(
-                            name = tag.name,
-                            attached = attached,
-                            inherited = tag.id in inheritedIds,
-                            onClick = { onToggle(tag.id, !attached) },
-                        )
-                    }
+            }
+            FlowRow(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                tags.forEach { tag ->
+                    val attached = tag.id in attachedIds
+                    AttachTagChip(
+                        name = tag.name,
+                        attached = attached,
+                        inherited = tag.id in inheritedIds,
+                        onClick = { onToggle(tag.id, !attached) },
+                    )
                 }
+                AssistChip(
+                    onClick = { creating = true },
+                    label = { Text(stringResource(R.string.tags_new_title)) },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
+                    },
+                    shape = RoundedCornerShape(50),
+                )
             }
         }
     }
