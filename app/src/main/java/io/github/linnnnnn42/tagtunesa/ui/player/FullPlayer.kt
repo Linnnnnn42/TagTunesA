@@ -3,6 +3,7 @@ package io.github.linnnnnn42.tagtunesa.ui.player
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -124,13 +125,15 @@ fun FullPlayer(
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
-        val offset = remember { Animatable(heightPx) }
+        // Never let the sheet travel above the top edge: that would uncover the screen underneath
+        // along the bottom.
+        val offset = remember { Animatable(heightPx).apply { updateBounds(lowerBound = 0f) } }
         val scope = rememberCoroutineScope()
 
         LaunchedEffect(visible, heightPx) {
             offset.animateTo(
                 targetValue = if (visible) 0f else heightPx,
-                animationSpec = if (visible) spring(dampingRatio = 0.9f, stiffness = 500f) else tween(260),
+                animationSpec = if (visible) spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f) else tween(260),
             )
         }
         BackHandler(enabled = visible) { actions.onDismiss() }
@@ -159,7 +162,7 @@ fun FullPlayer(
                         if (offset.value > heightPx * 0.22f || velocity > 2200f) {
                             actions.onDismiss()
                         } else {
-                            offset.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 600f))
+                            offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f))
                         }
                     },
                 ),
