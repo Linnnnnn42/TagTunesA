@@ -113,6 +113,44 @@ class LibraryPlannerTest {
     }
 
     @Test
+    fun `simulate explains dropped operations and spots odd results`() {
+        val result = LibraryPlanner.simulate(
+            listOf(
+                LibraryOp.Rename("Nope", "X", ""),
+                LibraryOp.Create("Rock", false, emptyList(), emptyList(), ""),
+                LibraryOp.Move("Cantonese", emptyList(), listOf("Chinese"), ""), // stranded
+                LibraryOp.Create("By mood", true, emptyList(), emptyList(), ""), // empty group
+                LibraryOp.Move("Japanese", listOf("Chinese"), emptyList(), ""), // also under By language
+                LibraryOp.Merge(listOf("Rock music"), "Rock", ""),
+                LibraryOp.Delete("Unused", ""),
+            ),
+            tags, graph, songs,
+        )
+        assertEquals(
+            listOf(DroppedOp(0, DropReason.UnknownTag, "Nope"), DroppedOp(1, DropReason.BadName, "Rock")),
+            result.dropped,
+        )
+        assertEquals(
+            listOf(
+                PlanIssue.Stranded("Cantonese", listOf("Chinese")),
+                PlanIssue.Redundant("Japanese", "Chinese", "By language"),
+                PlanIssue.EmptyGroup("By mood"),
+            ),
+            result.issues,
+        )
+        val after = result.after
+        assertEquals(listOf("Unused"), after.deleted)
+        assertEquals(listOf("Rock music"), after.merged)
+        val rock = after.tags.getValue(5)
+        assertEquals(3, rock.songCount)
+        assertEquals(1, rock.gainedSongs)
+        assertTrue(after.tags.getValue(3).moved)
+        val mood = after.tags.values.single { it.name == "By mood" }
+        assertTrue(mood.isNew && mood.id < 0)
+        assertEquals(listOf(1L, 3L, 5L, mood.id), after.graph.roots)
+    }
+
+    @Test
     fun `delete counts songs and children, and a subset can be planned again`() {
         val ops = listOf(
             LibraryOp.Create("By genre", true, emptyList(), emptyList(), ""),

@@ -77,6 +77,68 @@ sealed interface LibraryStep {
  */
 data class PlannedEdit(val opIndex: Int, val step: LibraryStep, val reason: String, val dependsOn: Set<Int> = emptySet())
 
+/** Why an operation of the AI was left out. */
+enum class DropReason {
+    /** It names a tag that doesn't exist (at that point of the plan). */
+    UnknownTag,
+
+    /** The new name is invalid or taken. */
+    BadName,
+
+    /** Only tags of a different kind (group / plain) to merge. */
+    MixedKinds,
+
+    /** Nothing would change. */
+    NoEffect,
+}
+
+data class DroppedOp(val opIndex: Int, val reason: DropReason, val detail: String)
+
+/** Something odd about the library after a plan, worth a second look. */
+sealed interface PlanIssue {
+    /** [tag] lost every parent and ends up at the top level. */
+    data class Stranded(val tag: String, val formerParents: List<String>) : PlanIssue
+
+    /** The group [tag] holds nothing. */
+    data class EmptyGroup(val tag: String) : PlanIssue
+
+    /** [tag] sits both under [parent] and under [ancestor], which is above [parent] already. */
+    data class Redundant(val tag: String, val parent: String, val ancestor: String) : PlanIssue
+}
+
+/** A tag in [LibraryTree]: what it is after the plan and what the plan changed about it. */
+data class TreeTag(
+    val id: Long,
+    val name: String,
+    val isGroup: Boolean,
+    val songCount: Int,
+    val isNew: Boolean,
+    val renamedFrom: String?,
+    val moved: Boolean,
+    val gainedSongs: Int,
+)
+
+/**
+ * The library as it would be after a plan. New tags have negative ids. [deleted] and [merged]
+ * name the existing tags that are gone.
+ */
+data class LibraryTree(
+    val tags: Map<Long, TreeTag>,
+    val graph: TagGraph,
+    val deleted: List<String>,
+    val merged: List<String>,
+)
+
+data class LibraryPlan(
+    val edits: List<PlannedEdit>,
+    val dropped: List<DroppedOp>,
+    val issues: List<PlanIssue>,
+    val after: LibraryTree,
+) {
+    /** Whether the AI should take another look. */
+    val hasProblems: Boolean get() = dropped.isNotEmpty() || issues.isNotEmpty()
+}
+
 /**
  * Checks the AI's operations by playing them, in order, on a copy of the library. Operations that
  * can't work there (unknown tags, names that are invalid or taken, nothing left to do) are
@@ -93,6 +155,11 @@ object LibraryPlanner {
 
         /** The last operation that changed its parents, if the plan did. */
         var placedBy: Int? = null
+
+        val originalName = name
+        val originalSongCount = songs.size
+        var originalParents: Set<Node> = emptySet()
+        var hadChildren = false
     }
 
     private class Model(tags: List<AiTagInfo>, graph: TagGraph, songsByTag: Map<Long, Set<Long>>) {
@@ -112,6 +179,75 @@ object LibraryPlanner {
                     if (parent != null && node != null) edges += parent to node
                 }
             }
+            nodes.values.forEach { node ->
+                node.originalParents = parents(node).toSet()
+                node.hadChildren = children(node).isNotEmpty()
+            }
+        }
+
+        /** Why the operation being planned was dropped. */
+        var why: DropReason? = null
+        var whyDetail = ""
+        val deletedNames = ArrayList<String>()
+        val mergedNames = ArrayList<String>()
+
+        fun drop(reason: DropReason, detail: String = ""): LibraryStep? {
+            why = reason
+            whyDetail = detail
+            return null
+        }
+
+        fun ancestors(node: Node): Set<Node> {
+            val seen = HashSet<Node>()
+            val stack = ArrayDeque(parents(node))
+            while (stack.isNotEmpty()) {
+                val n = stack.removeLast()
+                if (seen.add(n)) stack.addAll(parents(n))
+            }
+            return seen
+        }
+
+        fun issues(): List<PlanIssue> = buildList {
+            for (node in nodes.values) {
+                val parents = parents(node)
+                if (node.originalParents.isNotEmpty() && parents.isEmpty()) {
+                    add(PlanIssue.Stranded(node.name, node.originalParents.map { it.name }))
+                }
+                if (node.isGroup && children(node).isEmpty() && (node.ref is AiTagRef.New || node.hadChildren)) {
+                    add(PlanIssue.EmptyGroup(node.name))
+                }
+                for (parent in parents) {
+                    val above = parents.firstOrNull { it !== parent && it in ancestors(parent) } ?: continue
+                    add(PlanIssue.Redundant(node.name, parent.name, above.name))
+                    break
+                }
+            }
+        }
+
+        fun tree(): LibraryTree {
+            var nextNew = -1L
+            val ids = nodes.values.associateWith { node ->
+                (node.ref as? AiTagRef.Existing)?.id ?: nextNew--
+            }
+            val tags = nodes.values.associate { node ->
+                val id = ids.getValue(node)
+                val existing = node.ref is AiTagRef.Existing
+                id to TreeTag(
+                    id = id,
+                    name = node.name,
+                    isGroup = node.isGroup,
+                    songCount = node.songs.size,
+                    isNew = !existing,
+                    renamedFrom = node.originalName.takeIf { existing && it != node.name },
+                    moved = existing && parents(node).toSet() != node.originalParents,
+                    gainedSongs = if (existing) node.songs.size - node.originalSongCount else 0,
+                )
+            }
+            val graph = TagGraph(
+                nodes.values.map { ids.getValue(it) },
+                edges.map { (parent, child) -> TagEdge(ids.getValue(parent), ids.getValue(child)) },
+            )
+            return LibraryTree(tags, graph, deletedNames.toList(), mergedNames.toList())
         }
 
         /** The operation being planned, and the earlier ones it relies on so far. */
@@ -152,7 +288,8 @@ object LibraryPlanner {
             node.placedBy = current
         }
 
-        fun remove(node: Node) {
+        fun remove(node: Node, merged: Boolean = false) {
+            if (node.ref is AiTagRef.Existing) (if (merged) mergedNames else deletedNames) += node.originalName
             nodes.remove(node.ref)
             edges.removeAll { it.first === node || it.second === node }
         }
@@ -163,11 +300,23 @@ object LibraryPlanner {
         tags: List<AiTagInfo>,
         graph: TagGraph,
         songsByTag: Map<Long, Set<Long>>,
-    ): List<PlannedEdit> {
+    ): List<PlannedEdit> = simulate(ops, tags, graph, songsByTag).edits
+
+    /** [plan], plus what was dropped and why, what looks odd afterwards, and the resulting tree. */
+    fun simulate(
+        ops: List<LibraryOp>,
+        tags: List<AiTagInfo>,
+        graph: TagGraph,
+        songsByTag: Map<Long, Set<Long>>,
+    ): LibraryPlan {
         val model = Model(tags, graph, songsByTag)
-        return ops.mapIndexedNotNull { index, op ->
+        val edits = ArrayList<PlannedEdit>()
+        val dropped = ArrayList<DroppedOp>()
+        ops.forEachIndexed { index, op ->
             model.current = index
             model.deps.clear()
+            model.why = null
+            model.whyDetail = ""
             val step = when (op) {
                 is LibraryOp.Create -> create(model, op)
                 is LibraryOp.Rename -> rename(model, op)
@@ -175,13 +324,18 @@ object LibraryPlanner {
                 is LibraryOp.Merge -> merge(model, op)
                 is LibraryOp.Move -> move(model, op)
             }
-            step?.let { PlannedEdit(index, it, op.reason.trim(), model.deps.toSet()) }
+            if (step != null) {
+                edits += PlannedEdit(index, step, op.reason.trim(), model.deps.toSet())
+            } else {
+                dropped += DroppedOp(index, model.why ?: DropReason.NoEffect, model.whyDetail)
+            }
         }
+        return LibraryPlan(edits, dropped, model.issues(), model.tree())
     }
 
     private fun create(model: Model, op: LibraryOp.Create): LibraryStep? {
         val name = op.name.trim()
-        if (TagNameValidator.validate(name, model.names()) != null) return null
+        if (TagNameValidator.validate(name, model.names()) != null) return model.drop(DropReason.BadName, name)
         val node = Node(AiTagRef.New(name), name, op.isGroup, mutableSetOf()).also { it.createdBy = model.current }
         // Resolve before adding the node, so it can't name itself.
         val parents = op.parents.mapNotNull(model::find).distinct()
@@ -203,10 +357,10 @@ object LibraryPlanner {
     }
 
     private fun rename(model: Model, op: LibraryOp.Rename): LibraryStep? {
-        val node = model.find(op.tag) ?: return null
+        val node = model.find(op.tag) ?: return model.drop(DropReason.UnknownTag, op.tag)
         val to = op.to.trim()
-        if (to == node.name) return null
-        if (TagNameValidator.validate(to, model.names(), renamingFrom = node.name) != null) return null
+        if (to == node.name) return model.drop(DropReason.NoEffect)
+        if (TagNameValidator.validate(to, model.names(), renamingFrom = node.name) != null) return model.drop(DropReason.BadName, to)
         val from = node.name
         node.name = to
         node.renamedBy = model.current
@@ -214,7 +368,7 @@ object LibraryPlanner {
     }
 
     private fun delete(model: Model, op: LibraryOp.Delete): LibraryStep? {
-        val node = model.find(op.tag) ?: return null
+        val node = model.find(op.tag) ?: return model.drop(DropReason.UnknownTag, op.tag)
         val step = LibraryStep.Delete(node.ref, node.name, node.songs.size, model.children(node).size)
         model.remove(node)
         return step
@@ -222,7 +376,7 @@ object LibraryPlanner {
 
     private fun merge(model: Model, op: LibraryOp.Merge): LibraryStep? {
         val found = op.tags.mapNotNull(model::find).distinct()
-        if (found.isEmpty()) return null
+        if (found.isEmpty()) return model.drop(DropReason.UnknownTag, op.tags.joinToString())
         val existing = model.find(op.into)
         val target: Node
         val creates: Boolean
@@ -231,14 +385,16 @@ object LibraryPlanner {
             creates = false
         } else {
             val name = op.into.trim()
-            if (TagNameValidator.validate(name, model.names()) != null) return null
+            if (TagNameValidator.validate(name, model.names()) != null) return model.drop(DropReason.BadName, name)
             // A new tag takes the place of the first tag merged into it.
             target = Node(AiTagRef.New(name), name, found.first().isGroup, mutableSetOf()).also { it.createdBy = model.current }
             creates = true
         }
         // Songs can't sit on groups, so only tags of the same kind merge.
         val sources = found.filter { it !== target && it.isGroup == target.isGroup }
-        if (sources.isEmpty()) return null
+        if (sources.isEmpty()) {
+            return model.drop(if (found.any { it !== target }) DropReason.MixedKinds else DropReason.NoEffect)
+        }
 
         val newParents = if (creates) model.parents(sources.first()).filter { it !in sources } else emptyList()
         if (creates) {
@@ -257,7 +413,7 @@ object LibraryPlanner {
             }
         }
         val sourceNames = sources.map { it.name }
-        sources.forEach(model::remove)
+        sources.forEach { model.remove(it, merged = true) }
         return LibraryStep.Merge(
             sources = sources.map { it.ref },
             sourceNames = sourceNames,
@@ -271,13 +427,16 @@ object LibraryPlanner {
     }
 
     private fun move(model: Model, op: LibraryOp.Move): LibraryStep? {
-        val node = model.find(op.tag) ?: return null
+        val node = model.find(op.tag) ?: return model.drop(DropReason.UnknownTag, op.tag)
         val current = model.parents(node)
         val remove = op.removeParents.mapNotNull(model::find).distinct().filter { it in current }
         remove.forEach { model.edges.remove(it to node) }
         val add = op.addParents.mapNotNull(model::find).distinct().filter { model.canLink(it, node) }
         add.forEach { model.edges += it to node }
-        if (add.isEmpty() && remove.isEmpty()) return null
+        if (add.isEmpty() && remove.isEmpty()) {
+            val unknown = (op.addParents + op.removeParents).filter { model.find(it) == null }
+            return if (unknown.isNotEmpty()) model.drop(DropReason.UnknownTag, unknown.joinToString()) else model.drop(DropReason.NoEffect)
+        }
         model.place(node)
         return LibraryStep.Move(
             tag = node.ref,
