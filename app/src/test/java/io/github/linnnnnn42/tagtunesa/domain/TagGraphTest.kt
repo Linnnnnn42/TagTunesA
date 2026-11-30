@@ -66,6 +66,11 @@ class TagGraphTest {
         assertEquals(2L, row.tagId)
         assertFalse(row.hasChildren)
         assertTrue(graph.rows().first().hasChildren)
+        val none = emptyList<Boolean>()
+        assertEquals(
+            listOf(none, listOf(false), listOf(false), listOf(true), none, listOf(true), none),
+            graph.rows().map { it.lastFlags },
+        )
     }
 
     @Test

@@ -3,8 +3,17 @@ package io.github.linnnnnn42.tagtunesa.domain
 /** Parent -> child link between two tags. */
 data class TagEdge(val parentId: Long, val childId: Long)
 
-/** One visible row of the tag tree: the tag at the end of [path], indented by [depth]. */
-data class TagTreeRow(val path: List<Long>, val hasChildren: Boolean) {
+/**
+ * One visible row of the tag tree: the tag at the end of [path], indented by [depth].
+ *
+ * [lastFlags] has one entry per level below the root: `lastFlags[i]` tells whether `path[i + 1]`
+ * is the last child of `path[i]`, which is what drawing tree connector lines needs.
+ */
+data class TagTreeRow(
+    val path: List<Long>,
+    val hasChildren: Boolean,
+    val lastFlags: List<Boolean> = emptyList(),
+) {
     val tagId: Long get() = path.last()
     val depth: Int get() = path.size - 1
 
@@ -107,14 +116,16 @@ class TagGraph(tagIds: List<Long>, edges: Collection<TagEdge> = emptyList()) {
      */
     fun rows(collapsed: Set<String> = emptySet()): List<TagTreeRow> {
         val rows = ArrayList<TagTreeRow>()
-        fun visit(path: List<Long>) {
+        fun visit(path: List<Long>, lastFlags: List<Boolean>) {
             val id = path.last()
             val children = children(id).filter { it !in path }
-            val row = TagTreeRow(path, hasChildren = children.isNotEmpty())
+            val row = TagTreeRow(path, hasChildren = children.isNotEmpty(), lastFlags = lastFlags)
             rows += row
-            if (row.key !in collapsed) children.forEach { visit(path + it) }
+            if (row.key !in collapsed) {
+                children.forEachIndexed { i, child -> visit(path + child, lastFlags + (i == children.lastIndex)) }
+            }
         }
-        roots.forEach { visit(listOf(it)) }
+        roots.forEach { visit(listOf(it), emptyList()) }
         return rows
     }
 

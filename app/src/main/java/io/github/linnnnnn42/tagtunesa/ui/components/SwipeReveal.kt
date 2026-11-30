@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +55,7 @@ fun SwipeRevealItem(
     modifier: Modifier = Modifier,
     swipeEnabled: Boolean = true,
     overlay: Boolean = false,
+    overlayBackground: Color = MaterialTheme.colorScheme.surface,
     accessibilityActions: List<CustomAccessibilityAction> = emptyList(),
     content: @Composable () -> Unit,
 ) {
@@ -78,7 +80,7 @@ fun SwipeRevealItem(
                             // Slide in from the right edge, over the row's (empty) trailing area.
                             Modifier
                                 .offset { IntOffset((actionsWidth + offset.value).roundToInt(), 0) }
-                                .background(MaterialTheme.colorScheme.surface)
+                                .background(overlayBackground)
                         } else {
                             Modifier
                         },

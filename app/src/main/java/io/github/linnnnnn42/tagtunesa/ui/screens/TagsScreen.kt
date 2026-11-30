@@ -2,7 +2,6 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -23,7 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -32,17 +31,17 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,7 +64,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
@@ -95,8 +97,6 @@ import kotlinx.coroutines.launch
 
 private val StringSetSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
 
-/** Indentation of one level of the tag tree. */
-private val IndentStep = 24.dp
 
 @Composable
 fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInset: Dp) {
@@ -123,7 +123,6 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
         // The graph may lag one emission behind the tag list; show new tags at the top level meanwhile.
         graph.rows(collapsed) + tags.filter { it.id !in graph }.map { TagTreeRow(listOf(it.id), false) }
     }
-    val hasHierarchy = graph.edges.isNotEmpty()
 
     val listState = rememberLazyListState()
     LaunchedEffect(listState.isScrollInProgress) {
@@ -241,38 +240,34 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
             if (tags.isEmpty()) {
                 item { EmptyState(stringResource(R.string.tags_list_empty), icon = Icons.Rounded.Sell) }
             }
-            items(rows, key = { it.key }) { row ->
-                val tag = tagsById[row.tagId] ?: return@items
-                val indent = IndentStep * row.depth
-                Column(Modifier.animateItem()) {
-                    TagRow(
-                        tag = tag,
-                        row = row,
-                        showChevron = hasHierarchy,
-                        totalSongs = totals[tag.id] ?: tag.songCount,
-                        childCount = graph.children(tag.id).size,
-                        collapsed = row.key in collapsed,
-                        onToggleCollapsed = {
-                            collapsed = if (row.key in collapsed) collapsed - row.key else collapsed + row.key
-                        },
-                        revealed = editMode || openKey == row.key,
-                        swipeEnabled = !editMode,
-                        onRevealedChange = { open -> openKey = if (open) row.key else null },
-                        onNest = {
-                            nestError = null
-                            nestingId = tag.id
-                        },
-                        onRename = {
-                            renameError = null
-                            renaming = tag
-                        },
-                        onDelete = { deleting = tag },
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 72.dp + indent + chevronWidth(hasHierarchy), end = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    )
-                }
+            itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
+                val tag = tagsById[row.tagId] ?: return@itemsIndexed
+                val next = rows.getOrNull(index + 1)
+                TagRow(
+                    tag = tag,
+                    row = row,
+                    firstInCard = row.depth == 0,
+                    lastInCard = next == null || next.depth == 0,
+                    totalSongs = totals[tag.id] ?: tag.songCount,
+                    childCount = graph.children(tag.id).size,
+                    collapsed = row.key in collapsed,
+                    onToggleCollapsed = {
+                        collapsed = if (row.key in collapsed) collapsed - row.key else collapsed + row.key
+                    },
+                    revealed = editMode || openKey == row.key,
+                    swipeEnabled = !editMode,
+                    onRevealedChange = { open -> openKey = if (open) row.key else null },
+                    onNest = {
+                        nestError = null
+                        nestingId = tag.id
+                    },
+                    onRename = {
+                        renameError = null
+                        renaming = tag
+                    },
+                    onDelete = { deleting = tag },
+                    modifier = Modifier.animateItem(),
+                )
             }
             if (tags.isNotEmpty()) {
                 item {
@@ -381,13 +376,22 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
     }
 }
 
-private fun chevronWidth(shown: Boolean): Dp = if (shown) 32.dp else 0.dp
+/** Horizontal step between a tag and its sub-tags. */
+private val IndentStep = 28.dp
+private val RowStartPadding = 12.dp
+private val IconSize = 32.dp
+private val CardCorner = 20.dp
 
+/**
+ * One row of a tag tree card. Each root tag and its sub-tags form one rounded card, like a folder
+ * tree in a file manager; rows are separate list items, so the card is drawn piecewise.
+ */
 @Composable
 private fun TagRow(
     tag: TagWithCount,
     row: TagTreeRow,
-    showChevron: Boolean,
+    firstInCard: Boolean,
+    lastInCard: Boolean,
     totalSongs: Int,
     childCount: Int,
     collapsed: Boolean,
@@ -398,15 +402,24 @@ private fun TagRow(
     onNest: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val nestLabel = stringResource(R.string.tags_hierarchy)
     val renameLabel = stringResource(R.string.tags_rename)
     val deleteLabel = stringResource(R.string.alert_delete)
+    val cardColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val shape = RoundedCornerShape(
+        topStart = if (firstInCard) CardCorner else 0.dp,
+        topEnd = if (firstInCard) CardCorner else 0.dp,
+        bottomStart = if (lastInCard) CardCorner else 0.dp,
+        bottomEnd = if (lastInCard) CardCorner else 0.dp,
+    )
     SwipeRevealItem(
         revealed = revealed,
         onRevealedChange = onRevealedChange,
         swipeEnabled = swipeEnabled,
         overlay = true,
+        overlayBackground = cardColor,
         accessibilityActions = listOf(
             CustomAccessibilityAction(nestLabel) { onNest(); true },
             CustomAccessibilityAction(renameLabel) { onRename(); true },
@@ -427,7 +440,7 @@ private fun TagRow(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = onDelete, modifier = Modifier.padding(end = 8.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.padding(end = 4.dp)) {
                 Icon(
                     Icons.Rounded.Close,
                     contentDescription = deleteLabel,
@@ -436,17 +449,21 @@ private fun TagRow(
                 )
             }
         },
+        modifier = modifier
+            .padding(start = 12.dp, end = 12.dp, top = if (firstInCard) 10.dp else 0.dp)
+            .clip(shape)
+            .background(cardColor),
     ) {
         TagRowContent(
             tag = tag,
             row = row,
-            showChevron = showChevron,
             totalSongs = totalSongs,
             childCount = childCount,
             collapsed = collapsed,
             onToggleCollapsed = onToggleCollapsed,
             onLongClick = onNest,
             reserveActionSpace = revealed,
+            lastInCard = lastInCard,
         )
     }
 }
@@ -456,72 +473,63 @@ private fun TagRow(
 private fun TagRowContent(
     tag: TagWithCount,
     row: TagTreeRow,
-    showChevron: Boolean,
     totalSongs: Int,
     childCount: Int,
     collapsed: Boolean,
     onToggleCollapsed: () -> Unit,
     onLongClick: () -> Unit,
     reserveActionSpace: Boolean,
+    lastInCard: Boolean,
 ) {
-    val endPadding by animateDpAsState(if (reserveActionSpace) 160.dp else 16.dp, label = "endPadding")
-    val chevronRotation by animateFloatAsState(if (collapsed) 0f else 90f, label = "chevron")
-    val nested = row.depth > 0
+    val endPadding by animateDpAsState(if (reserveActionSpace) 152.dp else 12.dp, label = "endPadding")
+    val isRoot = row.depth == 0
+    val expandedFolder = row.hasChildren && !collapsed
+    val lineColor = MaterialTheme.colorScheme.outlineVariant
+    val toggleLabel = if (row.hasChildren) {
+        stringResource(if (collapsed) R.string.tags_expand else R.string.tags_collapse, tag.name)
+    } else {
+        null
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            // Card padding stays outside the area the tree lines are drawn in, so that the icon
+            // sits exactly in the middle of it and lines of neighbouring rows meet.
+            .padding(top = if (isRoot) 4.dp else 0.dp, bottom = if (lastInCard) 4.dp else 0.dp)
+            .drawTreeLines(row, expandedFolder, lineColor)
             .combinedClickable(
+                onClickLabel = toggleLabel,
                 onClick = { if (row.hasChildren) onToggleCollapsed() },
                 onLongClick = onLongClick,
             )
-            .padding(
-                start = 16.dp + IndentStep * row.depth,
-                end = endPadding,
-                top = if (nested) 8.dp else 12.dp,
-                bottom = if (nested) 8.dp else 12.dp,
-            ),
+            .padding(start = RowStartPadding + IndentStep * row.depth, end = endPadding, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showChevron) {
-            Box(Modifier.width(chevronWidth(true)), contentAlignment = Alignment.CenterStart) {
-                if (row.hasChildren) {
-                    IconButton(onClick = onToggleCollapsed, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = stringResource(
-                                if (collapsed) R.string.tags_expand else R.string.tags_collapse,
-                                tag.name,
-                            ),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.rotate(chevronRotation),
-                        )
-                    }
-                }
-            }
-        }
-        val badge = if (nested) 32.dp else 40.dp
         Box(
             modifier = Modifier
-                .size(badge)
+                .size(IconSize)
                 .background(
-                    if (nested) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer,
-                    CircleShape,
+                    if (isRoot) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                    RoundedCornerShape(10.dp),
                 ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Rounded.Sell,
+                when {
+                    !row.hasChildren -> Icons.Rounded.Sell
+                    collapsed -> Icons.Rounded.Folder
+                    else -> Icons.Rounded.FolderOpen
+                },
                 contentDescription = null,
-                tint = if (nested) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(badge / 2),
+                tint = if (isRoot) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(18.dp),
             )
         }
-        Spacer(Modifier.width(16.dp + (40.dp - badge)))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 tag.name,
-                style = MaterialTheme.typography.titleMedium,
+                style = if (isRoot) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -540,6 +548,38 @@ private fun TagRowContent(
         }
     }
 }
+
+/**
+ * Draws file-manager style connector lines: a vertical line under every ancestor that has more
+ * children below this row, an elbow into this row's icon, and a line down from the icon of an
+ * expanded folder to its first child.
+ */
+private fun Modifier.drawTreeLines(row: TagTreeRow, expandedFolder: Boolean, color: Color): Modifier =
+    drawBehind {
+        val stroke = 1.5.dp.toPx()
+        val start = RowStartPadding.toPx()
+        val step = IndentStep.toPx()
+        val half = IconSize.toPx() / 2
+        val centerY = size.height / 2
+        fun columnX(level: Int) = start + level * step + half
+
+        for (level in 0 until row.depth) {
+            val x = columnX(level)
+            val childIsLast = row.lastFlags[level]
+            if (level < row.depth - 1) {
+                // Pass-through line for an ancestor with more children further down.
+                if (!childIsLast) drawLine(color, Offset(x, 0f), Offset(x, size.height), stroke)
+            } else {
+                // Elbow into this row: a tee, or a corner for the last child.
+                drawLine(color, Offset(x, 0f), Offset(x, if (childIsLast) centerY else size.height), stroke)
+                drawLine(color, Offset(x, centerY), Offset(columnX(level + 1) - half, centerY), stroke)
+            }
+        }
+        if (expandedFolder) {
+            val x = columnX(row.depth)
+            drawLine(color, Offset(x, centerY + half), Offset(x, size.height), stroke)
+        }
+    }
 
 /**
  * Edits where [tag] sits in the hierarchy: its parents, its sub-tags, and new sub-tags. Tags that
