@@ -14,7 +14,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -24,6 +26,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 private val StackStep = 16.dp
 private const val ROTATE_MS = 3_200L
@@ -35,7 +38,9 @@ private const val ANIM_MS = 650
  * the next one comes forward, so all of them get shown in turn.
  *
  * [phaseMs] offsets the first rotation so that neighbouring stacks don't all move at once.
- * The covers are decorative; the row describes the tag.
+ * While [paused] returns true (e.g. while the list scrolls) the stack holds still; it is read
+ * from a snapshot, so pausing doesn't recompose the rows. The covers are decorative; the row
+ * describes the tag.
  */
 @Composable
 fun CoverStack(
@@ -43,14 +48,22 @@ fun CoverStack(
     modifier: Modifier = Modifier,
     coverSize: Dp = 40.dp,
     phaseMs: Long = 0,
+    paused: () -> Boolean = { false },
 ) {
     if (covers.isEmpty()) return
     val count = covers.size
     var rotation by remember(covers) { mutableIntStateOf(0) }
+    val currentPaused by rememberUpdatedState(paused)
     LaunchedEffect(covers) {
         if (count < 2) return@LaunchedEffect
         delay(ROTATE_MS + phaseMs)
         while (true) {
+            // Hold still while paused; resume with a full pause after, not with a jump.
+            if (currentPaused()) {
+                snapshotFlow { currentPaused() }.first { !it }
+                delay(ROTATE_MS / 2)
+                continue
+            }
             rotation++
             delay(ROTATE_MS)
         }

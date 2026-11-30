@@ -257,6 +257,8 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
             },
         )
 
+        // The cover stacks hold still while the list scrolls, so scrolling stays smooth.
+        val coversPaused = remember(listState) { { listState.isScrollInProgress } }
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f),
@@ -286,6 +288,7 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
                     childCount = graph.children(tag.id).size,
                     covers = covers[tag.id].orEmpty(),
                     coverPhaseMs = index % 4 * 700L,
+                    coversPaused = coversPaused,
                     collapsed = row.key in collapsed,
                     onToggleCollapsed = {
                         collapsed = if (row.key in collapsed) collapsed - row.key else collapsed + row.key
@@ -498,6 +501,7 @@ private fun TagRow(
     childCount: Int,
     covers: List<String>,
     coverPhaseMs: Long,
+    coversPaused: () -> Boolean,
     collapsed: Boolean,
     onToggleCollapsed: () -> Unit,
     selecting: Boolean,
@@ -568,6 +572,7 @@ private fun TagRow(
             childCount = childCount,
             covers = covers,
             coverPhaseMs = coverPhaseMs,
+            coversPaused = coversPaused,
             collapsed = collapsed,
             onToggleCollapsed = onToggleCollapsed,
             selecting = selecting,
@@ -589,6 +594,7 @@ private fun TagRowContent(
     childCount: Int,
     covers: List<String>,
     coverPhaseMs: Long,
+    coversPaused: () -> Boolean,
     collapsed: Boolean,
     onToggleCollapsed: () -> Unit,
     selecting: Boolean,
@@ -695,7 +701,7 @@ private fun TagRowContent(
             Checkbox(checked = selected, onCheckedChange = null)
         } else if (covers.isNotEmpty() && !reserveActionSpace) {
             Spacer(Modifier.width(12.dp))
-            CoverStack(covers, phaseMs = coverPhaseMs)
+            CoverStack(covers, phaseMs = coverPhaseMs, paused = coversPaused)
         }
     }
 }
