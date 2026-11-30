@@ -226,6 +226,17 @@
     <string name="tagi_style_stepped">复古像素</string>
     <string name="tagi_style_kaomoji">颜文字</string>
     <string name="tagi_switch_style">切换形象</string>
+    <string name="player_ai_ask">让 AI 推荐标签</string>
+    <string name="player_ai_ask_again">重新推荐</string>
+    <string name="player_ai_title">AI 推荐</string>
+    <string name="player_ai_accept_all">全部贴上</string>
+    <string name="player_ai_all_attached">推荐的标签都贴上了</string>
+    <string name="player_ai_nothing">没找到合适的标签</string>
+    <string name="player_ai_add_tag">添加标签 %1$s</string>
+    <string name="settings_ai_auto">播放时自动推荐</string>
+    <string name="settings_ai_auto_desc">歌曲播放 10 秒后，AI 在后台为它挑选标签，在播放页上滑即可查看</string>
+    <string name="settings_ai_auto_untagged">只为没有标签的歌曲推荐</string>
+    <string name="settings_ai_auto_untagged_desc">其他歌曲可以在播放页点按钮手动推荐</string>
     <string-array name="tagi_spinner_verbs">
         <item>品鉴中…</item>
         <item>聆听中…</item>

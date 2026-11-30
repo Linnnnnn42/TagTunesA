@@ -251,6 +251,17 @@
     <string name="tagi_style_stepped">Retro pixel</string>
     <string name="tagi_style_kaomoji">Kaomoji</string>
     <string name="tagi_switch_style">Switch look</string>
+    <string name="player_ai_ask">Suggest tags with AI</string>
+    <string name="player_ai_ask_again">Suggest again</string>
+    <string name="player_ai_title">AI suggests</string>
+    <string name="player_ai_accept_all">Add all</string>
+    <string name="player_ai_all_attached">The suggested tags are all on</string>
+    <string name="player_ai_nothing">No tag seems to fit</string>
+    <string name="player_ai_add_tag">Add tag %1$s</string>
+    <string name="settings_ai_auto">Suggest while playing</string>
+    <string name="settings_ai_auto_desc">After a song has played for 10 seconds, the AI picks tags for it in the background. Swipe up in the player to see them.</string>
+    <string name="settings_ai_auto_untagged">Only songs without tags</string>
+    <string name="settings_ai_auto_untagged_desc">For other songs, tap the button in the player.</string>
     <string-array name="tagi_spinner_verbs">
         <item>Tasting…</item>
         <item>Listening…</item>

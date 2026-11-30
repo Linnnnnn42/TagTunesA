@@ -815,9 +815,10 @@ private fun Hint(text: String) {
     )
 }
 
+/** What went wrong, in words for the user. */
 @Composable
-private fun ErrorLine(error: AiErrorKind) {
-    val text = stringResource(
+internal fun aiErrorMessage(error: AiErrorKind): String =
+    stringResource(
         when (error) {
             AiErrorKind.NoApiKey -> R.string.ai_error_no_key
             AiErrorKind.InvalidApiKey -> R.string.ai_error_invalid_key
@@ -828,6 +829,10 @@ private fun ErrorLine(error: AiErrorKind) {
             AiErrorKind.BadResponse -> R.string.ai_error_bad
         },
     )
+
+@Composable
+private fun ErrorLine(error: AiErrorKind) {
+    val text = aiErrorMessage(error)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
         Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))

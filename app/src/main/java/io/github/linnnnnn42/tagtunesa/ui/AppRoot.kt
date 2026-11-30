@@ -1,5 +1,7 @@
 package io.github.linnnnnn42.tagtunesa.ui
 
+import io.github.linnnnnn42.tagtunesa.ui.player.PlayerAi
+import io.github.linnnnnn42.tagtunesa.data.ai.SongSuggestion
 import android.Manifest
 import android.app.Activity
 import androidx.activity.compose.BackHandler
@@ -154,6 +156,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
     val lyrics by playerVm.lyrics.collectAsStateWithLifecycle()
     val coverColors by playerVm.colors.collectAsStateWithLifecycle()
     val currentTagIds by playerVm.currentTagIds.collectAsStateWithLifecycle()
+    val playingSuggestion by aiVm.playingSuggestion.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableStateOf(Tab.Playing) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
@@ -341,6 +344,8 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                         onModel = { aiVm.setModel(it) },
                         onSpeed = { aiVm.setSpeed(it) },
                         onTagiStyle = { aiVm.setTagiStyle(it) },
+                        onAutoSuggest = { aiVm.setAutoSuggest(it) },
+                        onAutoSuggestUntaggedOnly = { aiVm.setAutoSuggestUntaggedOnly(it) },
                         onToggleSongField = { aiVm.toggleSongField(it) },
                         onToggleLibraryField = { aiVm.toggleLibraryField(it) },
                     )
@@ -361,6 +366,14 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
             tagSections = tagSections,
             attachedTagIds = currentTagIds,
             inheritedTagIds = remember(tagGraph, currentTagIds) { tagGraph.inheritedTagIds(currentTagIds) },
+            // Without a key there is nothing the AI can do, so the player stays as it was.
+            ai = currentSong?.takeIf { settings.ai.apiKey.isNotBlank() }?.let { song ->
+                PlayerAi(
+                    state = if (playingSuggestion.songId == song.id) playingSuggestion.state else SongSuggestion.None,
+                    onAsk = { aiVm.suggestForPlaying(song.id) },
+                    onAccept = { aiVm.acceptSuggested(song.id, it) },
+                )
+            },
             actions = remember(playerVm, lyrico.available, settings.lyricoInPlayer) {
                 FullPlayerActions(
                     onDismiss = { playerOpen = false },

@@ -52,6 +52,9 @@ import io.github.linnnnnn42.tagtunesa.data.TagiStyle
 import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.rounded.NewLabel
+import androidx.compose.material3.Switch
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -63,6 +66,8 @@ class AiSettingsActions(
     val onModel: (AiModel) -> Unit,
     val onSpeed: (AiSpeed) -> Unit,
     val onTagiStyle: (TagiStyle) -> Unit,
+    val onAutoSuggest: (Boolean) -> Unit,
+    val onAutoSuggestUntaggedOnly: (Boolean) -> Unit,
     val onToggleSongField: (AiField) -> Unit,
     val onToggleLibraryField: (AiField) -> Unit,
 )
@@ -102,6 +107,27 @@ fun AiSettingsSection(ai: AiSettings, actions: AiSettingsActions) {
             },
             modifier = Modifier.clickable { editingKey = true },
         )
+
+        SettingsRow(
+            icon = Icons.Rounded.AutoAwesome,
+            title = stringResource(R.string.settings_ai_auto),
+            subtitle = stringResource(R.string.settings_ai_auto_desc),
+            modifier = Modifier.toggleable(value = ai.autoSuggest, role = Role.Switch, onValueChange = actions.onAutoSuggest),
+            trailing = { Switch(checked = ai.autoSuggest, onCheckedChange = null) },
+        )
+        if (ai.autoSuggest) {
+            SettingsRow(
+                icon = Icons.Rounded.NewLabel,
+                title = stringResource(R.string.settings_ai_auto_untagged),
+                subtitle = stringResource(R.string.settings_ai_auto_untagged_desc),
+                modifier = Modifier.toggleable(
+                    value = ai.autoSuggestUntaggedOnly,
+                    role = Role.Switch,
+                    onValueChange = actions.onAutoSuggestUntaggedOnly,
+                ),
+                trailing = { Switch(checked = ai.autoSuggestUntaggedOnly, onCheckedChange = null) },
+            )
+        }
 
         SubHeader(stringResource(R.string.settings_ai_model))
         Column(Modifier.selectableGroup()) {

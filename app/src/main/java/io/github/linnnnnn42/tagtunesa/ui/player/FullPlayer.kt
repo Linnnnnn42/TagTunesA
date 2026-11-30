@@ -153,6 +153,8 @@ fun FullPlayer(
     attachedTagIds: Set<Long>,
     inheritedTagIds: Set<Long>,
     actions: FullPlayerActions,
+    /** The AI's suggestion for the song, or null to leave the AI out. */
+    ai: PlayerAi? = null,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
@@ -225,6 +227,7 @@ fun FullPlayer(
                 tagSections = tagSections,
                 attachedTagIds = attachedTagIds,
                 inheritedTagIds = inheritedTagIds,
+                ai = ai,
                 showTags = showTags && canShowTags,
                 canShowTags = canShowTags,
                 onShowTagsChange = { showTags = it },
@@ -245,6 +248,7 @@ private fun PlayerContent(
     tagSections: List<TagChipSection>,
     attachedTagIds: Set<Long>,
     inheritedTagIds: Set<Long>,
+    ai: PlayerAi?,
     showTags: Boolean,
     canShowTags: Boolean,
     onShowTagsChange: (Boolean) -> Unit,
@@ -499,44 +503,52 @@ private fun PlayerContent(
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
-                SectionedTagChips(
-                    sections = tagSections,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 160.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(top = 4.dp, bottom = 12.dp),
-                    titleColor = palette.title.copy(alpha = 0.7f),
-                    centered = true,
-                    // First, so it stays in view however many tags there are.
-                    leading = {
-                        AssistChip(
-                            onClick = { creatingTag = true },
-                            label = { Text(stringResource(R.string.tags_new_title)) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
-                            },
-                            shape = RoundedCornerShape(50),
-                            colors = AssistChipDefaults.assistChipColors(
-                                labelColor = palette.title,
-                                leadingIconContentColor = palette.title,
-                            ),
-                            border = AssistChipDefaults.assistChipBorder(
-                                enabled = true,
-                                borderColor = palette.title.copy(alpha = 0.45f),
-                            ),
+                Column {
+                    if (ai != null) {
+                        val tagNames = remember(tagSections) {
+                            tagSections.flatMap { it.tags }.associate { it.id to it.name }
+                        }
+                        PlayerAiSuggestions(ai, attachedTagIds, tagNames, palette)
+                    }
+                    SectionedTagChips(
+                        sections = tagSections,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 160.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(top = 4.dp, bottom = 12.dp),
+                        titleColor = palette.title.copy(alpha = 0.7f),
+                        centered = true,
+                        // First, so it stays in view however many tags there are.
+                        leading = {
+                            AssistChip(
+                                onClick = { creatingTag = true },
+                                label = { Text(stringResource(R.string.tags_new_title)) },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
+                                },
+                                shape = RoundedCornerShape(50),
+                                colors = AssistChipDefaults.assistChipColors(
+                                    labelColor = palette.title,
+                                    leadingIconContentColor = palette.title,
+                                ),
+                                border = AssistChipDefaults.assistChipBorder(
+                                    enabled = true,
+                                    borderColor = palette.title.copy(alpha = 0.45f),
+                                ),
+                            )
+                        },
+                    ) { tag ->
+                        AttachTagChip(
+                            name = tag.name,
+                            attached = tag.id in attachedTagIds,
+                            inherited = tag.id in inheritedTagIds,
+                            onClick = { actions.onToggleTag(tag.id) },
+                            accent = palette.title,
+                            onAccent = palette.onTitle,
+                            idleContent = palette.title,
                         )
-                    },
-                ) { tag ->
-                    AttachTagChip(
-                        name = tag.name,
-                        attached = tag.id in attachedTagIds,
-                        inherited = tag.id in inheritedTagIds,
-                        onClick = { actions.onToggleTag(tag.id) },
-                        accent = palette.title,
-                        onAccent = palette.onTitle,
-                        idleContent = palette.title,
-                    )
+                    }
                 }
             }
         } else {
