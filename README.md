@@ -26,20 +26,22 @@ Other languages: [English](README.md), [中文](README-zh.md).
 - Search by title, artist and/or lyrics; sort by title, artist, date added or duration
 
 ### Tags
-- Create, rename and delete tags (with confirmation and undo). The rename / delete buttons stay
-  hidden: swipe a tag left, or tap "Edit" to show them on every tag. Names are validated
+- Create tags with the **+** button (optionally as a group tag right away). Nest, rename and
+  delete a single tag by swiping it left; long-press a tag (or tap the select button) to pick
+  several and delete them at once. Deleting asks first and can be undone. Names are validated
   (not empty, no emoji, < 25 characters, unique ignoring case)
 - **Nested tags**: a tag can contain other tags, e.g. *Cantonese*, *Hokkien* and *Mandarin*
   under *Chinese*. A tag may have several parents, but can never end up inside itself. Songs of a
   sub-tag also count under all its ancestors. In the Tags tab every top-level tag is a card
   holding its folder tree (with connector lines; tap a folder to fold it); the *Nest* action
-  (swipe, edit mode or long-press) picks parents and sub-tags or creates a sub-tag
+  in the swipe menu picks parents and sub-tags or creates a sub-tag
 - **Group tags** (the *Group only* switch in the *Nest* sheet) only organize sub-tags, like
   *By language* above *Chinese* and *English*: they can't be put on songs, but can still be used
   in the Playing filter, where they stand for all their sub-tags
 - Each tag row cycles through the covers of the most played songs under it (up to three)
 - Attach tags to the playing song from the full player, or to any song by long-pressing it
-  (or swiping it left) in a list. Tags a song already has through a sub-tag are marked
+  (or swiping it left) in a list, where *New tag* creates a tag and puts it on the song at once.
+  Tags a song already has through a sub-tag are marked
 - **Playing tab**: build a playlist from tags. Each tag cycles *neutral → include → exclude*;
   songs carrying any included tag and no excluded tag make up the playlist, counting sub-tags
   (include *Chinese* and exclude *Cantonese* for every other Chinese song). The filter is saved.
