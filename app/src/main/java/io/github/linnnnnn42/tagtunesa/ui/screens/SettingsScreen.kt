@@ -1,0 +1,236 @@
+package io.github.linnnnnn42.tagtunesa.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.data.AppSettings
+import io.github.linnnnnn42.tagtunesa.data.ThemeMode
+import io.github.linnnnnn42.tagtunesa.data.library.ScanState
+
+@Composable
+fun SettingsScreen(
+    settings: AppSettings,
+    songCount: Int,
+    scanState: ScanState,
+    onBack: () -> Unit,
+    onOnlyMusicDir: (Boolean) -> Unit,
+    onRescan: () -> Unit,
+    onThemeMode: (ThemeMode) -> Unit,
+) {
+    val context = LocalContext.current
+    BackHandler(onBack = onBack)
+
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.settings_back))
+            }
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.settings), style = MaterialTheme.typography.titleLarge)
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            SettingsSection(stringResource(R.string.settings_library)) {
+                SettingsRow(
+                    icon = Icons.Rounded.Folder,
+                    title = stringResource(R.string.songs_only_music_dir),
+                    subtitle = stringResource(R.string.settings_only_music_dir_desc),
+                    modifier = Modifier.toggleable(
+                        value = settings.onlyMusicDir,
+                        role = Role.Switch,
+                        onValueChange = onOnlyMusicDir,
+                    ),
+                    trailing = { Switch(checked = settings.onlyMusicDir, onCheckedChange = null) },
+                )
+                val scanning = scanState as? ScanState.Scanning
+                SettingsRow(
+                    icon = Icons.Rounded.Refresh,
+                    title = stringResource(R.string.songs_rescan),
+                    subtitle = if (scanning != null && scanning.total > 0) {
+                        stringResource(R.string.splash_scanning, scanning.done, scanning.total)
+                    } else {
+                        pluralStringResource(R.plurals.songs_count, songCount, songCount)
+                    },
+                    modifier = Modifier.clickable(enabled = scanning == null, onClick = onRescan),
+                )
+                if (scanning != null && scanning.total > 0) {
+                    LinearProgressIndicator(
+                        progress = { scanning.done.toFloat() / scanning.total },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            SettingsSection(stringResource(R.string.settings_appearance)) {
+                Column(Modifier.selectableGroup()) {
+                    listOf(
+                        Triple(ThemeMode.System, R.string.theme_system, Icons.Rounded.BrightnessAuto),
+                        Triple(ThemeMode.Light, R.string.theme_light, Icons.Rounded.LightMode),
+                        Triple(ThemeMode.Dark, R.string.theme_dark, Icons.Rounded.DarkMode),
+                    ).forEach { (mode, label, icon) ->
+                        SettingsRow(
+                            icon = icon,
+                            title = stringResource(label),
+                            modifier = Modifier.selectable(
+                                selected = settings.themeMode == mode,
+                                role = Role.RadioButton,
+                                onClick = { onThemeMode(mode) },
+                            ),
+                            trailing = { RadioButton(selected = settings.themeMode == mode, onClick = null) },
+                        )
+                    }
+                }
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                SettingsSection(stringResource(R.string.settings_language)) {
+                    SettingsRow(
+                        icon = Icons.Rounded.Translate,
+                        title = stringResource(R.string.settings_app_language),
+                        subtitle = stringResource(R.string.settings_app_language_desc),
+                        modifier = Modifier.clickable {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_APP_LOCALE_SETTINGS,
+                                    Uri.fromParts("package", context.packageName, null),
+                                ),
+                            )
+                        },
+                    )
+                }
+            }
+
+            SettingsSection(stringResource(R.string.settings_about)) {
+                val version = runCatching {
+                    context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                }.getOrNull().orEmpty()
+                SettingsRow(
+                    icon = Icons.Rounded.Info,
+                    title = stringResource(R.string.app_name),
+                    subtitle = stringResource(R.string.settings_version, version),
+                )
+            }
+            Spacer(Modifier.padding(bottom = 16.dp))
+        }
+    }
+    }
+}
+
+@Composable
+private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+    Column {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+        )
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(vertical = 4.dp)) { content() }
+        }
+    }
+}
+
+@Composable
+private fun SettingsRow(
+    icon: ImageVector,
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(12.dp))
+            trailing()
+        }
+    }
+}

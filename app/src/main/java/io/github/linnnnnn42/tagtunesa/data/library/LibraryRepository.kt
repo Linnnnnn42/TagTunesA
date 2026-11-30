@@ -1,0 +1,186 @@
+package io.github.linnnnnn42.tagtunesa.data.library
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Log
+import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
+import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.LrcParser
+import io.github.linnnnnn42.tagtunesa.domain.LyricsText
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicInteger
+
+sealed interface ScanState {
+    data object Idle : ScanState
+    data class Scanning(val done: Int, val total: Int) : ScanState
+}
+
+data class ScanResult(val added: Int, val changed: Int, val removed: Int, val total: Int) {
+    val hasChanges: Boolean get() = added + changed + removed > 0
+}
+
+/**
+ * Keeps the Room song table in sync with MediaStore. Scans are incremental: only new files and
+ * files whose modification time / size / path changed are (re)parsed; vanished files are removed
+ * together with their tag links.
+ */
+class LibraryRepository(
+    private val context: Context,
+    private val db: AppDatabase,
+    private val settings: SettingsRepository,
+) {
+    private val source = MediaStoreSource(context)
+    private val reader = MetadataReader(context)
+    private val coverDir = File(context.filesDir, "covers").apply { mkdirs() }
+    private val scanMutex = Mutex()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val parseDispatcher = Dispatchers.IO.limitedParallelism(4)
+
+    private val _scanState = MutableStateFlow<ScanState>(ScanState.Idle)
+    val scanState: StateFlow<ScanState> = _scanState.asStateFlow()
+
+    /** Songs visible with the current library scope setting, unsorted. */
+    val songs: Flow<List<Song>> = combine(db.songDao().observeAll(), settings.settings) { songs, s ->
+        if (s.onlyMusicDir) songs.filter { it.inMusicDir } else songs
+    }
+
+    /** Emits when MediaStore reports changes to the audio collection. */
+    fun mediaStoreChanges(): Flow<Unit> = source.changes()
+
+    suspend fun hasCachedSongs(): Boolean = db.songDao().count() > 0
+
+    suspend fun scan(): ScanResult = scanMutex.withLock {
+        withContext(Dispatchers.IO) {
+            try {
+                doScan()
+            } finally {
+                _scanState.value = ScanState.Idle
+            }
+        }
+    }
+
+    private suspend fun doScan(): ScanResult {
+        val started = System.currentTimeMillis()
+        val dao = db.songDao()
+        val audio = source.queryAudio()
+        val stamps = dao.getStamps().associateBy { it.id }
+        val currentIds = audio.mapTo(HashSet()) { it.id }
+
+        val removed = stamps.values.filter { it.id !in currentIds }
+        val toParse = audio.filter { file ->
+            val stamp = stamps[file.id]
+            stamp == null ||
+                stamp.dateModified != file.dateModified ||
+                stamp.size != file.size ||
+                stamp.path != file.path ||
+                stamp.inMusicDir != file.inMusicDir
+        }
+        val added = toParse.count { stamps[it.id] == null }
+
+        if (removed.isNotEmpty()) {
+            removed.map { it.id }.chunked(500).forEach { dao.deleteByIds(it) }
+            removed.forEach { it.coverPath?.let { path -> File(path).delete() } }
+        }
+
+        val done = AtomicInteger(0)
+        _scanState.value = ScanState.Scanning(0, toParse.size)
+        toParse.chunked(32).forEach { batch ->
+            val songs = coroutineScope {
+                batch.map { file ->
+                    async(parseDispatcher) {
+                        buildSong(file, stamps[file.id]?.coverPath).also {
+                            _scanState.value = ScanState.Scanning(done.incrementAndGet(), toParse.size)
+                        }
+                    }
+                }.awaitAll()
+            }
+            dao.upsert(songs)
+        }
+
+        val result = ScanResult(added, toParse.size - added, removed.size, audio.size)
+        Log.i(TAG, "Scan finished in ${System.currentTimeMillis() - started} ms: $result")
+        return result
+    }
+
+    private fun buildSong(file: AudioFile, oldCoverPath: String?): Song {
+        val meta = reader.read(file)
+        oldCoverPath?.let { File(it).delete() }
+        val coverPath = meta.cover?.let { saveCover(file.id, file.dateModified, it) }
+        val lyrics = LrcParser.parse(meta.lyrics)
+        val fallbackTitle = file.filename.substringBeforeLast('.').ifEmpty { file.filename }
+
+        return Song(
+            id = file.id,
+            uri = file.uri.toString(),
+            path = file.path,
+            filename = file.filename,
+            inMusicDir = file.inMusicDir,
+            title = meta.title ?: fallbackTitle,
+            artist = meta.artist ?: file.artist,
+            artists = meta.artists,
+            album = meta.album ?: file.album,
+            albumId = file.albumId,
+            durationMs = file.durationMs,
+            dateModified = file.dateModified,
+            dateAdded = file.dateAdded,
+            size = file.size,
+            coverPath = coverPath,
+            lyrics = meta.lyrics,
+            lyricsSearchText = LyricsText.searchText(lyrics),
+            bpm = meta.bpm,
+            grouping = meta.grouping,
+        )
+    }
+
+    /** Stores the cover in app storage, downscaling very large artwork to keep the UI snappy. */
+    private fun saveCover(id: Long, stamp: Long, bytes: ByteArray): String? = try {
+        val target = File(coverDir, "${id}_$stamp.img")
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            null // not a decodable image
+        } else if (maxOf(bounds.outWidth, bounds.outHeight) <= MAX_COVER_SIZE) {
+            target.writeBytes(bytes)
+            target.absolutePath
+        } else {
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_COVER_SIZE) sample *= 2
+            val bitmap = BitmapFactory.decodeByteArray(
+                bytes, 0, bytes.size,
+                BitmapFactory.Options().apply { inSampleSize = sample },
+            )
+            if (bitmap == null) {
+                null
+            } else {
+                FileOutputStream(target).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                bitmap.recycle()
+                target.absolutePath
+            }
+        }
+    } catch (t: Throwable) {
+        Log.w(TAG, "Failed to save cover for $id: ${t.message}")
+        null
+    }
+
+    private companion object {
+        const val TAG = "LibraryRepository"
+        const val MAX_COVER_SIZE = 1200
+    }
+}

@@ -1,0 +1,127 @@
+package io.github.linnnnnn42.tagtunesa.domain
+
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TagFilterTest {
+    private val songs = (1L..6L).toList()
+    private val byTag = mapOf(
+        10L to setOf(1L, 2L, 3L), // rock
+        20L to setOf(3L, 4L), // live
+        30L to setOf(5L), // chill
+    )
+
+    private fun apply(vararg states: Pair<Long, TagFilterState>) =
+        TagFilter.apply(songs, { it }, byTag, states.toMap())
+
+    @Test
+    fun `no included tag gives an empty playlist`() {
+        assertEquals(emptyList<Long>(), apply())
+        assertEquals(emptyList<Long>(), apply(20L to TagFilterState.Exclude))
+    }
+
+    @Test
+    fun `included tags are unioned and excluded tags win`() {
+        assertEquals(listOf(1L, 2L, 3L), apply(10L to TagFilterState.Include))
+        assertEquals(listOf(1L, 2L, 3L, 5L), apply(10L to TagFilterState.Include, 30L to TagFilterState.Include))
+        assertEquals(
+            listOf(1L, 2L),
+            apply(10L to TagFilterState.Include, 20L to TagFilterState.Exclude, 30L to TagFilterState.Neutral),
+        )
+    }
+
+    @Test
+    fun `state cycles neutral include exclude`() {
+        assertEquals(TagFilterState.Include, TagFilterState.Neutral.next())
+        assertEquals(TagFilterState.Exclude, TagFilterState.Include.next())
+        assertEquals(TagFilterState.Neutral, TagFilterState.Exclude.next())
+        assertEquals(TagFilterState.Neutral, TagFilterState.fromCode(99))
+    }
+}
+
+class TagNameValidatorTest {
+    @Test
+    fun `validation rules`() {
+        val existing = listOf("Rock", "流行")
+        assertEquals(TagNameError.Empty, TagNameValidator.validate("   ", existing))
+        assertEquals(TagNameError.ContainsEmoji, TagNameValidator.validate("party 🎉", existing))
+        assertEquals(TagNameError.ContainsEmoji, TagNameValidator.validate("love ❤️", existing))
+        assertEquals(TagNameError.AlreadyExists, TagNameValidator.validate(" rock ", existing))
+        assertEquals(TagNameError.TooLong(25), TagNameValidator.validate("a".repeat(25), existing))
+        assertNull(TagNameValidator.validate("a".repeat(24), existing))
+        assertNull(TagNameValidator.validate("日系、轻音乐（夜）", existing))
+        // Renaming a tag to a different letter case of its own name is fine.
+        assertNull(TagNameValidator.validate("ROCK", existing, renamingFrom = "Rock"))
+        assertEquals(TagNameError.AlreadyExists, TagNameValidator.validate("流行", existing, renamingFrom = "Rock"))
+    }
+}
+
+class SongSearchTest {
+    private fun song(id: Long, title: String, artist: String? = null, lyrics: String? = null, added: Long = 0, duration: Long = 0) =
+        Song(id = id, uri = "", title = title, artist = artist, lyricsSearchText = lyrics, dateAdded = added, durationMs = duration)
+
+    private val songs = listOf(
+        song(1, "Best Day Of My Life", "American Authors", "I had a dream so big and loud", added = 3, duration = 200),
+        song(2, "外婆桥", "泠鸢yousa", "摇啊摇 摇到外婆桥", added = 1, duration = 100),
+        song(3, "Glorious", null, null, added = 2, duration = 300),
+    )
+
+    @Test
+    fun `search by selected fields`() {
+        assertEquals(listOf(1L), SongSearch.filter(songs, "best", setOf(SearchField.Title)).map { it.id })
+        assertEquals(emptyList<Long>(), SongSearch.filter(songs, "yousa", setOf(SearchField.Title)).map { it.id })
+        assertEquals(listOf(2L), SongSearch.filter(songs, "YOUSA", setOf(SearchField.Title, SearchField.Artist)).map { it.id })
+        assertEquals(listOf(2L), SongSearch.filter(songs, "摇到", setOf(SearchField.Lyrics)).map { it.id })
+        assertEquals(3, SongSearch.filter(songs, "  ", setOf(SearchField.Lyrics)).size)
+    }
+
+    @Test
+    fun `sorting`() {
+        assertEquals(listOf(1L, 3L, 2L), SongSearch.sort(songs, SortOrder.DateAdded).map { it.id })
+        assertEquals(listOf(2L, 1L, 3L), SongSearch.sort(songs, SortOrder.Duration).map { it.id })
+        // Unknown artist last.
+        assertEquals(3L, SongSearch.sort(songs, SortOrder.Artist).last().id)
+    }
+}
+
+class CoverColorPickerTest {
+    private fun rgb(r: Int, g: Int, b: Int) = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+
+    @Test
+    fun `luminance formula`() {
+        assertEquals(255, CoverColorPicker.luminance(rgb(255, 255, 255)))
+        assertEquals(0, CoverColorPicker.luminance(rgb(0, 0, 0)))
+        assertEquals(76, CoverColorPicker.luminance(rgb(255, 0, 0)))
+    }
+
+    @Test
+    fun `dark background gets the lightest colors`() {
+        val swatches = CoverSwatches(
+            dominant = rgb(20, 20, 40),
+            average = rgb(60, 60, 60),
+            vibrant = rgb(200, 50, 50),
+            darkVibrant = rgb(90, 10, 10),
+            lightVibrant = rgb(250, 220, 220),
+            darkMuted = rgb(40, 40, 40),
+            lightMuted = rgb(230, 230, 230),
+            muted = rgb(120, 120, 120),
+        )
+        val colors = CoverColorPicker.pick(swatches)
+        assertEquals(swatches.dominant, colors.background)
+        assertEquals(swatches.lightMuted, colors.title)
+        assertEquals(swatches.lightVibrant, colors.lyrics)
+        assertTrue(colors.byLuminance.zipWithNext().all { (a, b) -> a.luminance >= b.luminance })
+    }
+
+    @Test
+    fun `unreadable text falls back to black or white`() {
+        val grey = rgb(128, 128, 128)
+        val colors = CoverColorPicker.pick(CoverSwatches(grey, grey, null, null, null, null, null, null))
+        assertFalse(colors.title == grey)
+        assertNull(CoverColorPicker.pick(null).background)
+    }
+}

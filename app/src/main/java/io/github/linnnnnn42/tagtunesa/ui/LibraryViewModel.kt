@@ -1,0 +1,146 @@
+package io.github.linnnnnn42.tagtunesa.ui
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.linnnnnn42.tagtunesa.AppContainer
+import io.github.linnnnnn42.tagtunesa.data.AppSettings
+import io.github.linnnnnn42.tagtunesa.data.ThemeMode
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.library.ScanResult
+import io.github.linnnnnn42.tagtunesa.data.library.ScanState
+import io.github.linnnnnn42.tagtunesa.domain.SongSearch
+import io.github.linnnnnn42.tagtunesa.domain.SortOrder
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class StartupState {
+    /** Waiting for the permission check. */
+    Checking,
+    NeedsPermission,
+
+    /** First scan in progress, nothing to show yet. */
+    Loading,
+    Ready,
+}
+
+sealed interface LibraryEvent {
+    data class Updated(val result: ScanResult) : LibraryEvent
+    data object LoadFailed : LibraryEvent
+}
+
+class LibraryViewModel(private val container: AppContainer) : ViewModel() {
+    private val library = container.library
+    private val settingsRepo = container.settings
+
+    private val _startup = MutableStateFlow(StartupState.Checking)
+    val startup: StateFlow<StartupState> = _startup.asStateFlow()
+
+    val scanState: StateFlow<ScanState> = library.scanState
+
+    val settings: StateFlow<AppSettings> =
+        settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+
+    /** All visible songs, sorted by the user's sort order. */
+    val songs: StateFlow<List<Song>> = combine(library.songs, settingsRepo.settings) { songs, s ->
+        SongSearch.sort(songs, s.sortOrder)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val songsById: StateFlow<Map<Long, Song>> = songs
+        .map { list -> list.associateBy { it.id } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    private val _events = MutableSharedFlow<LibraryEvent>(extraBufferCapacity = 4)
+    val events: SharedFlow<LibraryEvent> = _events.asSharedFlow()
+
+    private var started = false
+    private var watchJob: Job? = null
+
+    init {
+        // Keep the player's queue metadata fresh and restore the last session once songs exist.
+        viewModelScope.launch {
+            songsById.collect { byId ->
+                if (byId.isEmpty() || _startup.value != StartupState.Ready) return@collect
+                container.player.restoreSessionIfIdle(byId)
+                container.player.refreshMetadata(byId)
+            }
+        }
+    }
+
+    fun onPermissionResult(granted: Boolean) {
+        if (!granted) {
+            if (_startup.value != StartupState.Ready) _startup.value = StartupState.NeedsPermission
+            return
+        }
+        if (started) return
+        started = true
+        viewModelScope.launch {
+            if (library.hasCachedSongs()) {
+                // Show the cached library immediately and refresh it in the background.
+                markReady()
+                runScan(reportChanges = true)
+            } else {
+                _startup.value = StartupState.Loading
+                runScan(reportChanges = false)
+                markReady()
+            }
+            watchMediaStore()
+        }
+    }
+
+    private fun markReady() {
+        _startup.value = StartupState.Ready
+        songsById.value.takeIf { it.isNotEmpty() }?.let {
+            container.player.restoreSessionIfIdle(it)
+        }
+    }
+
+    fun rescan() {
+        viewModelScope.launch { runScan(reportChanges = true, always = true) }
+    }
+
+    fun setSortOrder(order: SortOrder) {
+        viewModelScope.launch { settingsRepo.setSortOrder(order) }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { settingsRepo.setThemeMode(mode) }
+    }
+
+    fun setOnlyMusicDir(value: Boolean) {
+        viewModelScope.launch { settingsRepo.setOnlyMusicDir(value) }
+    }
+
+    private suspend fun runScan(reportChanges: Boolean, always: Boolean = false) {
+        try {
+            val result = library.scan()
+            if (reportChanges && (result.hasChanges || always)) _events.emit(LibraryEvent.Updated(result))
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            Log.e("LibraryViewModel", "Scan failed", t)
+            _events.emit(LibraryEvent.LoadFailed)
+        }
+    }
+
+    @OptIn(FlowPreview::class)
+    private fun watchMediaStore() {
+        if (watchJob != null) return
+        watchJob = viewModelScope.launch {
+            library.mediaStoreChanges()
+                .debounce(2_000)
+                .collect { runScan(reportChanges = true) }
+        }
+    }
+}

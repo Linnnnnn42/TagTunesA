@@ -1,0 +1,79 @@
+# 标签音乐（Android）
+
+一个基于标签的本地音乐播放器，使用 Kotlin 与 Jetpack Compose 构建，
+是 [TagMusicPlayer](../TagMusicPlayer)（React Native / Expo）的原生重写版本。
+
+其他语言版本: [English](README.md), [中文](README-zh.md).
+
+## 功能
+
+### 音乐播放
+- 播放、暂停、上一首 / 下一首、拖动进度、随机播放、循环模式（不循环 / 列表循环 / 单曲循环）
+- 基于 Media3 `MediaSessionService` 的后台播放：媒体通知、锁屏控制、耳机与蓝牙按键，
+  拔出耳机自动暂停，正确处理音频焦点
+- 播放队列就是你开始播放时所在的列表（标签播放列表，或（筛选后的）歌曲列表）
+- 下次启动时恢复上次的播放队列和进度（暂停状态）
+- 无法播放的文件会自动跳过并提示
+
+### 音乐库管理
+- 通过 MediaStore 扫描设备上的音乐，默认只显示 `Music/` 文件夹
+  （可在设置中切换为全部音乐，切换不会丢失任何标签）
+- 增量更新：只重新解析新增 / 修改的文件，自动移除已删除的文件；设备上文件变化时自动刷新
+- 使用 jaudiotagger 读取标签（MP3、FLAC、OGG、M4A、WAV 等），失败时回退到
+  `MediaMetadataRetriever`：标题、艺术家、专辑、封面、歌词（ID3 USLT / SYLT、Vorbis
+  `LYRICS` / `UNSYNCEDLYRICS`、MP4 `©lyr`），以及可读取时同名的 `.lrc` 歌词文件
+- 按标题、作者、歌词搜索（可多选）；按标题、作者、添加时间、时长排序
+
+### 标签
+- 创建、重命名、删除标签（删除需确认，并可撤销）。重命名 / 删除按钮平时隐藏，
+  向左滑动标签或点击“编辑”即可显示；标签名会校验
+  （不能为空、不能包含表情符号、少于 25 个字符、不区分大小写不可重复）
+- 在全屏播放器中为正在播放的歌曲添加 / 移除标签，或在任意列表中长按（或左滑）歌曲编辑标签
+- **正在播放页**：用标签组成播放列表。每个标签循环切换 *未使用 → 包含 → 排除*；
+  带有任一“包含”标签、且不带任何“排除”标签的歌曲组成播放列表。筛选状态会被保存。
+
+### 用户界面
+- 悬浮在底部标签栏上方的迷你播放器，显示当前同步歌词和进度；点击或上滑打开全屏播放器
+- 全屏播放器根据专辑封面取色（Palette），显示当前歌词；可切换到随播放滚动的歌词视图
+  （点击某行跳转到该位置）；下拉或按返回键关闭
+- 支持 LRC 同步歌词，包括共用时间戳的双语歌词、`[offset:]` 和逐字时间戳
+- 首次启动时显示扫描进度的动画启动屏
+- 设置页（歌曲页右上角齿轮）：音乐库范围、重新扫描、主题（跟随系统 / 浅色 / 深色）、应用语言、版本
+- 中英文界面，支持 Android 13+ 的应用语言设置；支持浅色 / 深色主题
+  （魅族 Flyme 上请关闭系统对第三方应用的强制深色，否则系统会在应用自带的深色主题之上再做一次反色）
+
+## 技术栈
+
+| 方面 | 库 |
+| --- | --- |
+| 界面 | Jetpack Compose、Material 3 |
+| 数据库 | Room（歌曲、标签、歌曲–标签关联表，级联删除） |
+| 偏好设置 | DataStore |
+| 播放 | Media3 ExoPlayer + MediaSession |
+| 标签 / 元数据 | jaudiotagger、MediaMetadataRetriever |
+| 封面取色 | AndroidX Palette |
+| 图片加载 | Coil 3 |
+
+```
+app/src/main/java/io/github/linnnnnn42/tagtunesa/
+├── data/          Room 实体与 DAO、仓库、MediaStore 扫描、元数据读取
+├── domain/        纯 Kotlin 逻辑：LRC 解析、标签筛选、名称校验、搜索、封面取色
+├── playback/      PlaybackService（MediaSessionService）与 PlayerController（MediaController）
+└── ui/            ViewModel、各页面、迷你 / 全屏播放器、公共组件、主题
+```
+
+`domain` 包有 JVM 单元测试：`./gradlew testDebugUnitTest`。
+
+## 构建
+
+需要 Android Studio（或 JDK 17+ 以及安装了 API 36 平台的 Android SDK）。
+
+```shell
+./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk（已混淆压缩）
+./gradlew installDebug         # 安装到已连接的设备
+```
+
+Release 包使用 debug 密钥签名以便直接安装；发布前请在 `app/build.gradle.kts` 中配置自己的 `signingConfig`。
+
+最低支持 Android 8.0（API 26）。

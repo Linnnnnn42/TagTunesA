@@ -1,0 +1,117 @@
+package io.github.linnnnnn42.tagtunesa.ui.player
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.palette.graphics.Palette
+import io.github.linnnnnn42.tagtunesa.AppContainer
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.CoverColorPicker
+import io.github.linnnnnn42.tagtunesa.domain.CoverSwatches
+import io.github.linnnnnn42.tagtunesa.domain.LrcParser
+import io.github.linnnnnn42.tagtunesa.domain.Lyrics
+import io.github.linnnnnn42.tagtunesa.domain.PlayerColors
+import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PlayerViewModel(
+    private val container: AppContainer,
+    songsById: StateFlow<Map<Long, Song>>,
+) : ViewModel() {
+    private val player = container.player
+
+    val playback: StateFlow<PlaybackState> = player.state
+
+    val skipped: SharedFlow<String> = player.skipped
+
+    val currentSong: StateFlow<Song?> =
+        combine(player.state.map { it.currentSongId }.distinctUntilChanged(), songsById) { id, byId ->
+            id?.let { byId[it] }
+        }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val lyrics: StateFlow<Lyrics> = currentSong
+        .map { it?.lyrics }
+        .distinctUntilChanged()
+        .map { LrcParser.parse(it) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Lyrics.None)
+
+    private val colorCache = LruCache<String, PlayerColors>(64)
+
+    val colors: StateFlow<PlayerColors> = currentSong
+        .map { it?.coverPath }
+        .distinctUntilChanged()
+        .mapLatest { path -> path?.let { colorsFor(it) } ?: PlayerColors() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, PlayerColors())
+
+    val currentTagIds: StateFlow<Set<Long>> = currentSong
+        .map { it?.id }
+        .distinctUntilChanged()
+        .flatMapLatest { id -> id?.let { container.tags.tagIdsOfSong(it) } ?: flowOf(emptySet()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    fun playQueue(songs: List<Song>, index: Int) = player.playQueue(songs, index)
+    fun togglePlayPause() = player.togglePlayPause()
+    fun seekTo(positionMs: Long) = player.seekTo(positionMs)
+    fun next() = player.next()
+    fun previous() = player.previous()
+    fun cycleRepeatMode() = player.cycleRepeatMode()
+    fun toggleShuffle() = player.toggleShuffle()
+
+    fun toggleTagOnCurrentSong(tagId: Long) {
+        val song = currentSong.value ?: return
+        val attached = tagId !in currentTagIds.value
+        viewModelScope.launch { container.tags.setTagOnSong(song.id, tagId, attached) }
+    }
+
+    private suspend fun colorsFor(path: String): PlayerColors {
+        colorCache.get(path)?.let { return it }
+        val colors = withContext(Dispatchers.Default) {
+            CoverColorPicker.pick(runCatching { extractSwatches(path) }.getOrNull())
+        }
+        colorCache.put(path, colors)
+        return colors
+    }
+
+    private fun extractSwatches(path: String): CoverSwatches? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0) return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 160) sample *= 2
+        val bitmap = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: return null
+        val palette = Palette.from(bitmap).maximumColorCount(24).generate()
+        val average = Bitmap.createScaledBitmap(bitmap, 1, 1, true).let { pixel ->
+            pixel.getPixel(0, 0).also { if (pixel !== bitmap) pixel.recycle() }
+        }
+        bitmap.recycle()
+        return CoverSwatches(
+            dominant = palette.dominantSwatch?.rgb,
+            average = average,
+            vibrant = palette.vibrantSwatch?.rgb,
+            darkVibrant = palette.darkVibrantSwatch?.rgb,
+            lightVibrant = palette.lightVibrantSwatch?.rgb,
+            darkMuted = palette.darkMutedSwatch?.rgb,
+            lightMuted = palette.lightMutedSwatch?.rgb,
+            muted = palette.mutedSwatch?.rgb,
+        )
+    }
+}

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Light window theme; values-night/themes.xml has the dark counterpart. Matching the window
+         theme to the system mode matters: some ROMs (e.g. Flyme) force-darken any app whose window
+         theme is light when the system is dark, on top of the app's own dark Compose theme. -->
+    <style name="Theme.TagTunes" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- The app draws its own dark theme; don't let the system auto-invert colors on top. -->
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+    </style>
+
+    <!-- System splash (Android 12 SplashScreen API, back-ported by core-splashscreen).
+         It hands over to an animated Compose splash that uses the very same logo. -->
+    <style name="Theme.TagTunes.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.TagTunes</item>
+    </style>
+</resources>

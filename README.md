@@ -1,0 +1,95 @@
+# TagTunes (Android)
+
+A tag-based local music player for Android, written in Kotlin with Jetpack Compose.
+It is a native rewrite of [TagMusicPlayer](../TagMusicPlayer) (React Native / Expo).
+
+Other languages: [English](README.md), [中文](README-zh.md).
+
+## Features
+
+### Playback
+- Play / pause, previous / next, seeking, shuffle and repeat (off / all / one)
+- Background playback through a Media3 `MediaSessionService`: media notification, lock screen,
+  headset and Bluetooth controls, pauses when headphones are unplugged, handles audio focus
+- The queue is the list you started playing from (the tag playlist or the (filtered) song list)
+- The last queue and position are restored (paused) on the next launch
+- Unplayable files are skipped with a notice
+
+### Music library
+- Scans the device's music through MediaStore, defaulting to the shared `Music/` folder
+  (the scope can be widened to all music in Settings without losing any tags)
+- Incremental updates: only new / modified files are parsed again, deleted files are removed;
+  the library also refreshes automatically when files change on the device
+- Tags are read with jaudiotagger (MP3, FLAC, OGG, M4A, WAV, ...), falling back to
+  `MediaMetadataRetriever`: title, artist(s), album, cover, lyrics (ID3 USLT / SYLT, Vorbis
+  `LYRICS` / `UNSYNCEDLYRICS`, MP4 `©lyr`), plus a sidecar `.lrc` file when readable
+- Search by title, artist and/or lyrics; sort by title, artist, date added or duration
+
+### Tags
+- Create, rename and delete tags (with confirmation and undo). The rename / delete buttons stay
+  hidden: swipe a tag left, or tap "Edit" to show them on every tag. Names are validated
+  (not empty, no emoji, < 25 characters, unique ignoring case)
+- Attach tags to the playing song from the full player, or to any song by long-pressing it
+  (or swiping it left) in a list
+- **Playing tab**: build a playlist from tags. Each tag cycles *neutral → include → exclude*;
+  songs carrying any included tag and no excluded tag make up the playlist. The filter is saved.
+
+### Interface
+- Floating mini player above the tab bar with the current synced lyric line and progress;
+  tap or swipe it up for the full player
+- Full player themed with colors extracted from the album cover (Palette), synced lyrics line,
+  and a scrolling lyrics view that follows playback (tap a line to seek); drag down or press back
+  to close
+- Synced LRC lyrics, including bilingual lyrics that share timestamps, `[offset:]` and
+  enhanced-LRC word timestamps
+- Animated splash screen showing scan progress on the first launch
+- Settings page (gear on the Songs tab): library scope, rescan, theme (system / light / dark),
+  app language, version
+- English and Chinese, with the per-app language setting on Android 13+; light and dark theme
+  (on Flyme, turn off the system's forced dark mode for third-party apps, otherwise the system
+  color-inverts the app on top of its own dark theme)
+
+## Tech stack
+
+| Area | Library |
+| --- | --- |
+| UI | Jetpack Compose, Material 3 |
+| Database | Room (songs, tags, song–tag links with cascading deletes) |
+| Preferences | DataStore |
+| Playback | Media3 ExoPlayer + MediaSession |
+| Tags / metadata | jaudiotagger, MediaMetadataRetriever |
+| Cover colors | AndroidX Palette |
+| Images | Coil 3 |
+
+```
+app/src/main/java/io/github/linnnnnn42/tagtunesa/
+├── data/          Room entities & DAOs, repositories, MediaStore scanner, metadata reader
+├── domain/        Pure Kotlin logic: LRC parser, tag filter, name validation, search, cover colors
+├── playback/      PlaybackService (MediaSessionService) and PlayerController (MediaController)
+└── ui/            ViewModels, screens, mini / full player, shared components, theme
+```
+
+The `domain` package has JVM unit tests: `./gradlew testDebugUnitTest`.
+
+## Build
+
+Requirements: Android Studio (or JDK 17+ and the Android SDK with platform 36).
+
+```shell
+./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk (minified)
+./gradlew installDebug         # install on a connected device
+```
+
+The release build is signed with the debug key so it can be installed directly;
+configure your own `signingConfig` in `app/build.gradle.kts` before publishing.
+
+Minimum Android version: 8.0 (API 26).
+
+## Acknowledgements
+- [Media3](https://developer.android.com/media/media3) - playback and media session
+- [jaudiotagger](https://bitbucket.org/ijabz/jaudiotagger) - audio tag reading
+- [Coil](https://coil-kt.github.io/coil/) - image loading
+- [Room](https://developer.android.com/training/data-storage/room),
+  [DataStore](https://developer.android.com/topic/libraries/architecture/datastore),
+  [Palette](https://developer.android.com/develop/ui/views/graphics/palette-colors)

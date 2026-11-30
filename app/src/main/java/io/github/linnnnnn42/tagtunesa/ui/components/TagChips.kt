@@ -1,0 +1,196 @@
+package io.github.linnnnnn42.tagtunesa.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
+import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+
+/**
+ * Tag button of the Playing-tab filter. Cycles neutral -> include -> exclude.
+ * The state is conveyed by icon and style, not by color alone.
+ */
+@Composable
+fun TriStateTagChip(name: String, state: TagFilterState, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val (container, content, icon) = when (state) {
+        TagFilterState.Neutral -> Triple(colors.surfaceContainerLow, colors.onSurface, Icons.Rounded.Add)
+        TagFilterState.Include -> Triple(colors.primary, colors.onPrimary, Icons.Rounded.Check)
+        TagFilterState.Exclude -> Triple(colors.errorContainer, colors.onErrorContainer, Icons.Rounded.Remove)
+    }
+    val description = when (state) {
+        TagFilterState.Neutral -> stringResource(R.string.tag_state_neutral, name)
+        TagFilterState.Include -> stringResource(R.string.tag_state_include, name)
+        TagFilterState.Exclude -> stringResource(R.string.tag_state_exclude, name)
+    }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = container,
+        contentColor = content,
+        border = if (state == TagFilterState.Neutral) BorderStroke(1.dp, colors.outlineVariant) else null,
+        modifier = modifier.semantics { contentDescription = description },
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = name,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (state == TagFilterState.Neutral) FontWeight.Medium else FontWeight.Bold,
+                textDecoration = if (state == TagFilterState.Exclude) TextDecoration.LineThrough else null,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** A chip that attaches / detaches a tag to a song, colored for the player background. */
+@Composable
+fun AttachTagChip(
+    name: String,
+    attached: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accent: Color = MaterialTheme.colorScheme.primary,
+    onAccent: Color = MaterialTheme.colorScheme.onPrimary,
+    idleContent: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    FilterChip(
+        selected = attached,
+        onClick = onClick,
+        label = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = if (attached) {
+            { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+        } else {
+            null
+        },
+        shape = RoundedCornerShape(50),
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = Color.Transparent,
+            labelColor = idleContent,
+            selectedContainerColor = accent,
+            selectedLabelColor = onAccent,
+            selectedLeadingIconColor = onAccent,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = attached,
+            borderColor = idleContent.copy(alpha = 0.45f),
+            selectedBorderColor = accent,
+        ),
+        modifier = modifier,
+    )
+}
+
+/** Bottom sheet to edit the tags of any song without playing it (long-press a song). */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun SongTagsSheet(
+    song: Song,
+    tags: List<TagWithCount>,
+    attachedIds: Set<Long>,
+    onToggle: (tagId: Long, attach: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CoverArt(song.coverPath, Modifier.size(56.dp))
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        song.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        song.artist ?: stringResource(R.string.player_empty_artist),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Spacer(Modifier.padding(top = 20.dp))
+            Text(
+                stringResource(R.string.songs_edit_tags),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.padding(top = 8.dp))
+            if (tags.isEmpty()) {
+                Text(
+                    stringResource(R.string.songs_edit_tags_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                FlowRow(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    tags.forEach { tag ->
+                        val attached = tag.id in attachedIds
+                        AttachTagChip(
+                            name = tag.name,
+                            attached = attached,
+                            onClick = { onToggle(tag.id, !attached) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

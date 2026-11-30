@@ -1,0 +1,102 @@
+package io.github.linnnnnn42.tagtunesa.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/**
+ * A song of the local library. The primary key is the MediaStore `_ID` of the audio file, so
+ * tag links survive rescans as long as the file stays in place.
+ */
+@Entity(tableName = "songs")
+data class Song(
+    @PrimaryKey val id: Long,
+    /** `content://` uri used for playback. */
+    val uri: String,
+    /** Absolute file path (may be empty when MediaStore doesn't expose it). */
+    val path: String = "",
+    val filename: String = "",
+    /** Whether the file lives in the shared `Music/` folder (the default library scope). */
+    val inMusicDir: Boolean = true,
+    /** Display title: the tag title, or the file name without extension as a fallback. */
+    val title: String,
+    /** Artist from tags, null when unknown. */
+    val artist: String? = null,
+    /** All artists (multi-value artist tags joined by " / "), null when unknown. */
+    val artists: String? = null,
+    val album: String? = null,
+    val albumId: Long? = null,
+    val durationMs: Long = 0,
+    /** MediaStore `DATE_MODIFIED` in seconds; used to detect modified files. */
+    val dateModified: Long = 0,
+    /** MediaStore `DATE_ADDED` in seconds. */
+    val dateAdded: Long = 0,
+    val size: Long = 0,
+    /** Absolute path of the extracted cover art in app storage, null when the file has none. */
+    val coverPath: String? = null,
+    /** Raw lyrics (LRC or plain text), null when the song has no lyrics. */
+    val lyrics: String? = null,
+    /** Lyrics flattened for searching (see `LyricsText.searchText`). */
+    val lyricsSearchText: String? = null,
+    val bpm: String? = null,
+    val grouping: String? = null,
+)
+
+@Entity(
+    tableName = "tags",
+    indices = [Index(value = ["name"], unique = true)],
+)
+data class Tag(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Unique, case-insensitive. */
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String,
+    /** State in the Playing-tab filter, see `TagFilterState.code`. */
+    val filterState: Int = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** Many-to-many link between songs and tags. Removed automatically with either side. */
+@Entity(
+    tableName = "song_tag",
+    primaryKeys = ["songId", "tagId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = Song::class,
+            parentColumns = ["id"],
+            childColumns = ["songId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = Tag::class,
+            parentColumns = ["id"],
+            childColumns = ["tagId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("tagId")],
+)
+data class SongTag(
+    val songId: Long,
+    val tagId: Long,
+)
+
+/** Tag plus the number of songs carrying it. */
+data class TagWithCount(
+    val id: Long,
+    val name: String,
+    val filterState: Int,
+    val createdAt: Long,
+    val songCount: Int,
+)
+
+/** Lightweight projection used to diff the database against MediaStore. */
+data class SongStamp(
+    val id: Long,
+    val dateModified: Long,
+    val size: Long,
+    val path: String,
+    val inMusicDir: Boolean,
+    val coverPath: String?,
+)

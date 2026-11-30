@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">标签音乐</string>
+
+    <string name="alert_cancel">取消</string>
+    <string name="alert_delete">删除</string>
+    <string name="alert_save">保存</string>
+    <string name="alert_undo">撤销</string>
+
+    <string name="tab_playing">正在播放</string>
+    <string name="tab_tags">标签</string>
+    <string name="tab_songs">歌曲</string>
+
+    <string name="tags_input_placeholder">输入新标签名称</string>
+    <string name="tags_add_button">添加标签</string>
+    <string name="tags_delete_title">删除标签</string>
+    <string name="tags_delete_message">您确定要删除标签 \"%1$s\"?</string>
+    <string name="tags_rename_title">重命名标签</string>
+    <string name="tags_rename">重命名</string>
+    <string name="tags_list_empty">没有标签</string>
+    <string name="tags_list_footer">没有更多标签了</string>
+    <string name="tags_deleted">已删除标签 \"%1$s\"</string>
+    <plurals name="tags_song_count">
+        <item quantity="other">%d 首歌曲</item>
+    </plurals>
+    <string name="tags_error_fail_add">标签添加失败</string>
+    <string name="tags_error_fail_delete">标签删除失败</string>
+    <string name="tags_error_fail_rename">标签重命名失败</string>
+    <string name="tags_error_emoji">标签名称不能包含表情符号</string>
+    <string name="tags_error_exists">标签已存在</string>
+    <string name="tags_error_empty">标签名称不能为空</string>
+    <string name="tags_error_too_long">标签名称需少于 %1$d 个字符</string>
+
+    <string name="playing_hint">点击下方标签来组成播放列表：点一次包含，点两次排除，点三次复原。</string>
+    <string name="tag_state_include">%1$s，已包含</string>
+    <string name="tag_state_exclude">%1$s，已排除</string>
+    <string name="tag_state_neutral">%1$s，未使用</string>
+    <string name="playing_clear_filters">重置所有标签筛选</string>
+    <plurals name="playing_song_count">
+        <item quantity="other">播放列表共 %d 首歌曲</item>
+    </plurals>
+
+    <string name="general_no_songs_found">找不到歌曲</string>
+    <plurals name="songs_count">
+        <item quantity="other">%d 首歌曲</item>
+    </plurals>
+    <string name="songs_rescan">重新扫描音乐库</string>
+    <string name="songs_only_music_dir">仅扫描 Music 文件夹</string>
+    <string name="songs_sort_by">排序方式</string>
+    <string name="sort_title">标题</string>
+    <string name="sort_artist">作者</string>
+    <string name="sort_date_added">最近添加</string>
+    <string name="sort_duration">时长</string>
+    <string name="songs_edit_tags">编辑标签</string>
+    <string name="songs_edit_tags_empty">还没有标签，请先在“标签”页创建。</string>
+    <string name="library_updated">音乐库已更新：新增 %1$d，修改 %2$d，移除 %3$d</string>
+
+    <string name="search_placeholder">搜索音乐</string>
+    <string name="search_filter_title">按标题</string>
+    <string name="search_filter_artist">按作者</string>
+    <string name="search_filter_lyrics">按歌词</string>
+    <string name="search_open">搜索</string>
+    <string name="search_close">关闭搜索</string>
+    <string name="search_clear">清空</string>
+
+    <string name="player_empty_title">未知标题</string>
+    <string name="player_empty_artist">佚名</string>
+    <string name="player_empty_lyrics">........</string>
+    <string name="player_play">播放</string>
+    <string name="player_pause">暂停</string>
+    <string name="player_previous">上一首</string>
+    <string name="player_next">下一首</string>
+    <string name="player_close">关闭播放器</string>
+    <string name="player_shuffle">随机播放</string>
+    <string name="player_repeat_off">不循环</string>
+    <string name="player_repeat_all">列表循环</string>
+    <string name="player_repeat_one">单曲循环</string>
+    <string name="player_show_lyrics">显示歌词</string>
+    <string name="player_show_cover">显示封面</string>
+    <string name="player_no_lyrics">暂无歌词</string>
+    <string name="player_skip_unplayable">无法播放 \"%1$s\"，已跳过</string>
+    <string name="player_cover">专辑封面</string>
+
+    <string name="splash_loading">加载中…</string>
+    <string name="splash_scanning">正在读取歌曲 %1$d / %2$d</string>
+    <string name="permission_title">访问您的音乐</string>
+    <string name="permission_message">标签音乐会播放存储在本设备上的音乐，请允许访问音频文件以便扫描音乐库。</string>
+    <string name="permission_grant">允许访问</string>
+    <string name="permission_open_settings">打开应用设置</string>
+    <string name="library_load_failed">音乐库加载失败</string>
+    <string name="tags_edit_mode">编辑</string>
+    <string name="tags_edit_done">完成</string>
+    <string name="tags_swipe_hint">向左滑动标签可以重命名或删除</string>
+    <string name="settings">设置</string>
+    <string name="settings_back">返回</string>
+    <string name="settings_library">音乐库</string>
+    <string name="settings_only_music_dir_desc">关闭后显示设备上的所有音乐，标签不会丢失</string>
+    <string name="settings_appearance">外观</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="settings_language">语言</string>
+    <string name="settings_app_language">应用语言</string>
+    <string name="settings_app_language_desc">在系统设置中选择语言</string>
+    <string name="settings_about">关于</string>
+    <string name="settings_version">版本 %1$s</string>
+</resources>

@@ -1,0 +1,312 @@
+package io.github.linnnnnn42.tagtunesa.ui
+
+import android.Manifest
+import android.app.Activity
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.linnnnnn42.tagtunesa.AppContainer
+import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.ui.components.SongTagsSheet
+import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayer
+import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayerActions
+import io.github.linnnnnn42.tagtunesa.ui.player.MiniPlayer
+import io.github.linnnnnn42.tagtunesa.ui.player.PlayerViewModel
+import io.github.linnnnnn42.tagtunesa.ui.player.animatedPlayerPalette
+import io.github.linnnnnn42.tagtunesa.ui.player.currentLyricLine
+import io.github.linnnnnn42.tagtunesa.ui.screens.AnimatedSplash
+import io.github.linnnnnn42.tagtunesa.ui.screens.PermissionScreen
+import io.github.linnnnnn42.tagtunesa.ui.screens.SettingsScreen
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import io.github.linnnnnn42.tagtunesa.ui.screens.PlayingScreen
+import io.github.linnnnnn42.tagtunesa.ui.screens.SongsScreen
+import io.github.linnnnnn42.tagtunesa.ui.screens.TagsScreen
+import kotlinx.coroutines.flow.Flow
+
+private enum class Tab(val label: Int, val icon: ImageVector) {
+    Playing(R.string.tab_playing, Icons.AutoMirrored.Rounded.QueueMusic),
+    Tags(R.string.tab_tags, Icons.Rounded.Sell),
+    Songs(R.string.tab_songs, Icons.Rounded.LibraryMusic),
+}
+
+/** Space reserved at the bottom of lists for the floating mini player. */
+private val MiniPlayerSpace = 92.dp
+
+private val audioPermission =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_AUDIO
+    else Manifest.permission.READ_EXTERNAL_STORAGE
+
+@Composable
+fun AppRoot(container: AppContainer, openPlayerRequests: Flow<Unit>) {
+    val context = LocalContext.current
+    val libraryVm: LibraryViewModel = viewModel { LibraryViewModel(container) }
+    val startup by libraryVm.startup.collectAsStateWithLifecycle()
+    val scanState by libraryVm.scanState.collectAsStateWithLifecycle()
+    var splashDone by rememberSaveable { mutableStateOf(false) }
+
+    fun hasPermission() =
+        ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        libraryVm.onPermissionResult(it)
+    }
+    LaunchedEffect(Unit) {
+        if (hasPermission()) libraryVm.onPermissionResult(true) else permissionLauncher.launch(audioPermission)
+    }
+    // Coming back from the system settings after granting the permission there.
+    LifecycleResumeEffect(startup) {
+        if (startup == StartupState.NeedsPermission && hasPermission()) libraryVm.onPermissionResult(true)
+        onPauseOrDispose { }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        when (startup) {
+            StartupState.Ready -> MainScaffold(container, libraryVm, openPlayerRequests)
+            StartupState.NeedsPermission -> PermissionScreen(onRequest = { permissionLauncher.launch(audioPermission) })
+            else -> Unit
+        }
+        if (!splashDone && startup != StartupState.NeedsPermission) {
+            AnimatedSplash(
+                loading = startup != StartupState.Ready,
+                scanState = scanState,
+                onFinished = { splashDone = true },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, openPlayerRequests: Flow<Unit>) {
+    val resources = LocalResources.current
+    val tagsVm: TagsViewModel = viewModel { TagsViewModel(container) }
+    val playingVm: PlayingViewModel = viewModel { PlayingViewModel(container, libraryVm.songs) }
+    val songsVm: SongsViewModel = viewModel { SongsViewModel(container, libraryVm.songs) }
+    val playerVm: PlayerViewModel = viewModel { PlayerViewModel(container, libraryVm.songsById) }
+
+    val songs by libraryVm.songs.collectAsStateWithLifecycle()
+    val settings by libraryVm.settings.collectAsStateWithLifecycle()
+    val scanState by libraryVm.scanState.collectAsStateWithLifecycle()
+    val tags by tagsVm.tags.collectAsStateWithLifecycle()
+    val playback by playerVm.playback.collectAsStateWithLifecycle()
+    val currentSong by playerVm.currentSong.collectAsStateWithLifecycle()
+    val lyrics by playerVm.lyrics.collectAsStateWithLifecycle()
+    val coverColors by playerVm.colors.collectAsStateWithLifecycle()
+    val currentTagIds by playerVm.currentTagIds.collectAsStateWithLifecycle()
+
+    var tab by rememberSaveable { mutableStateOf(Tab.Playing) }
+    var playerOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var editingSong by remember { mutableStateOf<Song?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    val tabStates = rememberSaveableStateHolder()
+    val palette = animatedPlayerPalette(coverColors, MaterialTheme.colorScheme.surfaceContainerHighest)
+
+    LaunchedEffect(Unit) { openPlayerRequests.collect { playerOpen = true } }
+    // Back on a secondary tab returns to the Playing tab before leaving the app.
+    BackHandler(enabled = tab != Tab.Playing && !playerOpen && !settingsOpen) { tab = Tab.Playing }
+
+    // Status bar icons: follow the cover color while the full player is open, the theme otherwise.
+    val view = LocalView.current
+    val lightTheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val lightStatusBar = if (playerOpen && !settingsOpen) palette.background.luminance() > 0.5f else lightTheme
+    SideEffect {
+        (view.context as? Activity)?.window?.let { window ->
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = lightStatusBar
+        }
+    }
+    LaunchedEffect(Unit) {
+        libraryVm.events.collect { event ->
+            val message = when (event) {
+                is LibraryEvent.Updated -> resources.getString(
+                    R.string.library_updated, event.result.added, event.result.changed, event.result.removed,
+                )
+
+                LibraryEvent.LoadFailed -> resources.getString(R.string.library_load_failed)
+            }
+            snackbar.showSnackbar(message)
+        }
+    }
+    LaunchedEffect(Unit) {
+        playerVm.skipped.collect { title ->
+            snackbar.showSnackbar(resources.getString(R.string.player_skip_unplayable, title))
+        }
+    }
+
+    val onPlay: (List<Song>, Int) -> Unit = { list, index -> playerVm.playQueue(list, index) }
+    val onEditTags: (Song) -> Unit = { editingSong = it }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            contentWindowInsets = WindowInsets(0),
+            bottomBar = {
+                NavigationBar(tonalElevation = 0.dp, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Tab.entries.forEach { item ->
+                        NavigationBarItem(
+                            selected = tab == item,
+                            onClick = { tab = item },
+                            icon = { Icon(item.icon, contentDescription = null) },
+                            label = { Text(stringResource(item.label), fontWeight = FontWeight.Bold) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                            ),
+                        )
+                    }
+                }
+            },
+        ) { padding ->
+            Box(
+                Modifier
+                    .padding(padding)
+                    .fillMaxSize(),
+            ) {
+                tabStates.SaveableStateProvider(tab) {
+                    when (tab) {
+                        Tab.Playing -> PlayingScreen(
+                            viewModel = playingVm,
+                            currentSongId = playback.currentSongId,
+                            isPlaying = playback.isPlaying,
+                            bottomInset = MiniPlayerSpace,
+                            onPlay = onPlay,
+                            onEditTags = onEditTags,
+                        )
+
+                        Tab.Tags -> TagsScreen(tagsVm, snackbar, bottomInset = MiniPlayerSpace)
+
+                        Tab.Songs -> SongsScreen(
+                            viewModel = songsVm,
+                            totalSongs = songs.size,
+                            settings = settings,
+                            scanState = scanState,
+                            currentSongId = playback.currentSongId,
+                            isPlaying = playback.isPlaying,
+                            bottomInset = MiniPlayerSpace,
+                            onPlay = onPlay,
+                            onEditTags = onEditTags,
+                            onSortOrder = libraryVm::setSortOrder,
+                            onOpenSettings = { settingsOpen = true },
+                        )
+                    }
+                }
+
+                SnackbarHost(
+                    hostState = snackbar,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = MiniPlayerSpace),
+                )
+
+                MiniPlayer(
+                    song = currentSong,
+                    playback = playback,
+                    lyricLine = currentLyricLine(lyrics, playback.positionMs),
+                    palette = palette,
+                    onOpen = { playerOpen = true },
+                    onPlayPause = playerVm::togglePlayPause,
+                    onNext = playerVm::next,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = settingsOpen,
+            enter = slideInHorizontally { it } + fadeIn(),
+            exit = slideOutHorizontally { it } + fadeOut(),
+        ) {
+            SettingsScreen(
+                settings = settings,
+                songCount = songs.size,
+                scanState = scanState,
+                onBack = { settingsOpen = false },
+                onOnlyMusicDir = libraryVm::setOnlyMusicDir,
+                onRescan = libraryVm::rescan,
+                onThemeMode = libraryVm::setThemeMode,
+            )
+        }
+
+        FullPlayer(
+            visible = playerOpen,
+            song = currentSong,
+            playback = playback,
+            lyrics = lyrics,
+            palette = palette,
+            tags = tags,
+            attachedTagIds = currentTagIds,
+            actions = remember(playerVm) {
+                FullPlayerActions(
+                    onDismiss = { playerOpen = false },
+                    onPlayPause = playerVm::togglePlayPause,
+                    onPrevious = playerVm::previous,
+                    onNext = playerVm::next,
+                    onSeek = playerVm::seekTo,
+                    onCycleRepeat = playerVm::cycleRepeatMode,
+                    onToggleShuffle = playerVm::toggleShuffle,
+                    onToggleTag = playerVm::toggleTagOnCurrentSong,
+                )
+            },
+        )
+    }
+
+    editingSong?.let { song ->
+        val attached by remember(song.id) { tagsVm.tagIdsOfSong(song.id) }
+            .collectAsStateWithLifecycle(initialValue = emptySet())
+        SongTagsSheet(
+            song = song,
+            tags = tags,
+            attachedIds = attached,
+            onToggle = { tagId, attach -> tagsVm.setTagOnSong(song.id, tagId, attach) },
+            onDismiss = { editingSong = null },
+        )
+    }
+}

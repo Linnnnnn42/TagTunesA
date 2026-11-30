@@ -1,0 +1,154 @@
+package io.github.linnnnnn42.tagtunesa.ui.player
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
+import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
+
+/**
+ * The floating player above the tab bar: cover, title, the current lyric line, play/pause and
+ * next. Tap it (or swipe it up) to open the full player.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun MiniPlayer(
+    song: Song?,
+    playback: PlaybackState,
+    lyricLine: String,
+    palette: PlayerPalette,
+    onOpen: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(22.dp)
+    Surface(
+        onClick = onOpen,
+        shape = shape,
+        color = palette.background,
+        contentColor = palette.title,
+        shadowElevation = 10.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) {
+                var total = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { total = 0f },
+                    onDragEnd = { if (total < -48f) onOpen() },
+                    onVerticalDrag = { _, dy -> total += dy },
+                )
+            },
+    ) {
+        Box {
+            Row(
+                modifier = Modifier
+                    .height(68.dp)
+                    .padding(start = 8.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CoverArt(
+                    path = song?.coverPath,
+                    corner = 14.dp,
+                    modifier = Modifier.size(52.dp),
+                    placeholderTint = palette.title.copy(alpha = 0.5f),
+                    placeholderBackground = palette.title.copy(alpha = 0.12f),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = song?.title ?: stringResource(R.string.player_empty_title),
+                        color = palette.title,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
+                    )
+                    Text(
+                        text = lyricLine.replace("\n", "  ·  "),
+                        color = palette.lyrics,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .padding(top = 3.dp)
+                            .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
+                    )
+                }
+                IconButton(onClick = onPlayPause, enabled = song != null) {
+                    Icon(
+                        imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = stringResource(
+                            if (playback.isPlaying) R.string.player_pause else R.string.player_play,
+                        ),
+                        tint = palette.title,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+                IconButton(onClick = onNext, enabled = playback.hasNext) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = stringResource(R.string.player_next),
+                        tint = palette.title.copy(alpha = if (playback.hasNext) 1f else 0.35f),
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
+            // Thin progress line along the bottom edge.
+            val fraction = if (playback.durationMs > 0) {
+                (playback.positionMs.toFloat() / playback.durationMs).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 18.dp)
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(palette.title.copy(alpha = 0.15f), MaterialTheme.shapes.small),
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 18.dp)
+                    .fillMaxWidth(fraction)
+                    .height(2.dp)
+                    .background(palette.title.copy(alpha = 0.8f), MaterialTheme.shapes.small),
+            )
+        }
+    }
+}

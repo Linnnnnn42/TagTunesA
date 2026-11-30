@@ -1,0 +1,327 @@
+package io.github.linnnnnn42.tagtunesa.playback
+
+import android.content.ComponentName
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import androidx.core.net.toUri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import io.github.linnnnnn42.tagtunesa.data.SavedSession
+import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+enum class RepeatMode(val media3: Int) {
+    Off(Player.REPEAT_MODE_OFF),
+    All(Player.REPEAT_MODE_ALL),
+    One(Player.REPEAT_MODE_ONE);
+
+    fun next(): RepeatMode = when (this) {
+        Off -> All
+        All -> One
+        One -> Off
+    }
+
+    companion object {
+        fun fromMedia3(mode: Int) = entries.firstOrNull { it.media3 == mode } ?: Off
+    }
+}
+
+data class PlaybackState(
+    val connected: Boolean = false,
+    val currentSongId: Long? = null,
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+    val repeatMode: RepeatMode = RepeatMode.Off,
+    val shuffle: Boolean = false,
+    val hasNext: Boolean = false,
+    val hasPrevious: Boolean = false,
+    val queue: List<Long> = emptyList(),
+)
+
+/**
+ * UI-side handle to the [PlaybackService] through a Media3 [MediaController].
+ * Exposes the player as a [StateFlow] and persists the queue so it can be restored on next launch.
+ */
+class PlayerController(
+    private val context: Context,
+    private val settings: SettingsRepository,
+    private val scope: CoroutineScope,
+) {
+    private val _state = MutableStateFlow(PlaybackState())
+    val state: StateFlow<PlaybackState> = _state.asStateFlow()
+
+    /** Titles of songs that failed to play and were skipped. */
+    private val _skipped = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val skipped: SharedFlow<String> = _skipped.asSharedFlow()
+
+    private var controller: MediaController? = null
+    private var connectJob: Job? = null
+    private var progressJob: Job? = null
+    /** Latest library snapshot, used to rebuild the saved queue. */
+    private var library: Map<Long, Song>? = null
+
+    /** Whether the saved session has been considered for the current controller connection. */
+    private var restoreDone = false
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            publish()
+            if (events.containsAny(
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_REPEAT_MODE_CHANGED,
+                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                    Player.EVENT_TIMELINE_CHANGED,
+                )
+            ) {
+                persistSession()
+            }
+            if (events.contains(Player.EVENT_IS_PLAYING_CHANGED)) updateProgressTicker()
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            val player = controller ?: return
+            Log.w(TAG, "Playback error", error)
+            player.currentMediaItem?.mediaMetadata?.title?.toString()?.let { _skipped.tryEmit(it) }
+            if (player.hasNextMediaItem()) {
+                player.seekToNextMediaItem()
+                player.prepare()
+                player.play()
+            }
+        }
+    }
+
+    /** Binds to the playback service. Call from `onStart`. */
+    fun connect() {
+        if (controller != null || connectJob?.isActive == true) return
+        connectJob = scope.launch {
+            try {
+                val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+                val c = MediaController.Builder(context, token).buildAsync().await()
+                controller = c
+                c.addListener(listener)
+                restoreDone = false
+                publish()
+                updateProgressTicker()
+                // The service may have been destroyed while the app was in the background.
+                library?.let { restoreNow(c, it) }
+            } catch (t: Throwable) {
+                Log.e(TAG, "Failed to connect to the playback service", t)
+            }
+        }
+    }
+
+    /** Unbinds from the playback service. Call from `onStop`; playback continues in the background. */
+    fun disconnect() {
+        connectJob?.cancel()
+        connectJob = null
+        progressJob?.cancel()
+        controller?.let {
+            persistSession()
+            it.removeListener(listener)
+            it.release()
+        }
+        controller = null
+        _state.value = _state.value.copy(connected = false)
+    }
+
+    /**
+     * Restores the last queue (paused) when the player is idle. [songsById] is the current library;
+     * songs that disappeared are dropped from the queue. Safe to call repeatedly.
+     */
+    fun restoreSessionIfIdle(songsById: Map<Long, Song>) {
+        library = songsById
+        controller?.let { restoreNow(it, songsById) }
+    }
+
+    private fun restoreNow(c: MediaController, songsById: Map<Long, Song>) {
+        if (restoreDone) return
+        restoreDone = true
+        if (c.mediaItemCount > 0) return
+        scope.launch {
+            val saved = settings.loadSession() ?: return@launch
+            if (controller !== c || c.mediaItemCount > 0) return@launch
+            val currentId = saved.queue.getOrNull(saved.index)
+            val songs = saved.queue.mapNotNull { songsById[it] }
+            if (songs.isEmpty()) return@launch
+            val index = songs.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+            val position = if (songs.getOrNull(index)?.id == currentId) saved.positionMs else 0L
+            c.repeatMode = RepeatMode.fromMedia3(saved.repeatMode).media3
+            c.shuffleModeEnabled = saved.shuffle
+            c.setMediaItems(songs.map { it.toMediaItem() }, index, position)
+            c.prepare()
+        }
+    }
+
+    /** Replaces the queue with [songs] and starts playing [startIndex]. */
+    fun playQueue(songs: List<Song>, startIndex: Int) {
+        val c = controller ?: return
+        if (songs.isEmpty() || startIndex !in songs.indices) return
+        val ids = songs.map { it.id }
+        val tappedId = ids[startIndex]
+        if (_state.value.queue == ids && _state.value.currentSongId == tappedId) {
+            // Tapping the song that is already loaded in the same list just resumes it.
+            if (!c.isPlaying) togglePlayPause()
+            return
+        }
+        c.setMediaItems(songs.map { it.toMediaItem() }, startIndex, 0L)
+        c.prepare()
+        c.play()
+    }
+
+    /** Keeps the queue in sync with edited metadata (e.g. after a rescan) without interrupting playback. */
+    fun refreshMetadata(songsById: Map<Long, Song>) {
+        val c = controller ?: return
+        for (i in 0 until c.mediaItemCount) {
+            val item = c.getMediaItemAt(i)
+            val song = songsById[item.mediaId.toLongOrNull() ?: continue] ?: continue
+            val old = item.mediaMetadata
+            val changed = old.title?.toString() != song.title ||
+                old.artist?.toString() != song.artist ||
+                old.albumTitle?.toString() != song.album ||
+                old.artworkUri != song.coverPath?.let { Uri.fromFile(File(it)) }
+            if (changed) c.replaceMediaItem(i, song.toMediaItem())
+        }
+    }
+
+    fun togglePlayPause() {
+        val c = controller ?: return
+        when {
+            c.isPlaying -> c.pause()
+            c.playbackState == Player.STATE_ENDED -> {
+                c.seekTo(0L)
+                c.play()
+            }
+
+            else -> {
+                if (c.playbackState == Player.STATE_IDLE) c.prepare()
+                c.play()
+            }
+        }
+    }
+
+    fun seekTo(positionMs: Long, thenPlay: Boolean = true) {
+        val c = controller ?: return
+        c.seekTo(positionMs)
+        if (thenPlay && !c.isPlaying) {
+            if (c.playbackState == Player.STATE_IDLE) c.prepare()
+            c.play()
+        }
+        publish()
+    }
+
+    fun next() {
+        controller?.takeIf { it.hasNextMediaItem() }?.seekToNextMediaItem()
+    }
+
+    fun previous() {
+        val c = controller ?: return
+        if (c.hasPreviousMediaItem()) c.seekToPreviousMediaItem() else c.seekTo(0L)
+    }
+
+    fun cycleRepeatMode() {
+        val c = controller ?: return
+        c.repeatMode = RepeatMode.fromMedia3(c.repeatMode).next().media3
+    }
+
+    fun toggleShuffle() {
+        val c = controller ?: return
+        c.shuffleModeEnabled = !c.shuffleModeEnabled
+    }
+
+    private fun publish() {
+        val c = controller ?: return
+        val queue = (0 until c.mediaItemCount).mapNotNull { c.getMediaItemAt(it).mediaId.toLongOrNull() }
+        val duration = c.duration.takeIf { it > 0 } ?: 0L
+        _state.value = PlaybackState(
+            connected = true,
+            currentSongId = c.currentMediaItem?.mediaId?.toLongOrNull(),
+            isPlaying = c.isPlaying,
+            positionMs = c.currentPosition.coerceIn(0L, if (duration > 0) duration else Long.MAX_VALUE),
+            durationMs = duration,
+            repeatMode = RepeatMode.fromMedia3(c.repeatMode),
+            shuffle = c.shuffleModeEnabled,
+            hasNext = c.hasNextMediaItem(),
+            hasPrevious = c.hasPreviousMediaItem(),
+            queue = queue,
+        )
+    }
+
+    private fun updateProgressTicker() {
+        val playing = controller?.isPlaying == true
+        if (playing && progressJob?.isActive != true) {
+            progressJob = scope.launch {
+                var ticks = 0
+                while (isActive) {
+                    publish()
+                    // Save the position every ~10 s so it survives the process being killed.
+                    if (++ticks % 50 == 0) persistSession()
+                    delay(PROGRESS_INTERVAL_MS)
+                }
+            }
+        } else if (!playing) {
+            progressJob?.cancel()
+            progressJob = null
+        }
+    }
+
+    private fun persistSession() {
+        val c = controller ?: return
+        val queue = (0 until c.mediaItemCount).mapNotNull { c.getMediaItemAt(it).mediaId.toLongOrNull() }
+        val session = SavedSession(
+            queue = queue,
+            index = c.currentMediaItemIndex,
+            positionMs = c.currentPosition,
+            repeatMode = c.repeatMode,
+            shuffle = c.shuffleModeEnabled,
+        )
+        // Don't overwrite the saved session with an empty player before it has been restored.
+        if (queue.isEmpty()) return
+        scope.launch { withContext(NonCancellable) { settings.saveSession(session) } }
+    }
+
+    companion object {
+        private const val TAG = "PlayerController"
+        private const val PROGRESS_INTERVAL_MS = 200L
+
+        fun Song.toMediaItem(): MediaItem {
+            val mediaUri = uri.toUri()
+            return MediaItem.Builder()
+                .setMediaId(id.toString())
+                .setUri(mediaUri)
+                .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(mediaUri).build())
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(title)
+                        .setArtist(artist)
+                        .setAlbumTitle(album)
+                        .setArtworkUri(coverPath?.let { Uri.fromFile(File(it)) })
+                        .setIsPlayable(true)
+                        .setIsBrowsable(false)
+                        .build(),
+                )
+                .build()
+        }
+    }
+}

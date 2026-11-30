@@ -1,0 +1,83 @@
+package io.github.linnnnnn42.tagtunesa.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface SongDao {
+    @Query("SELECT * FROM songs")
+    fun observeAll(): Flow<List<Song>>
+
+    @Query("SELECT id, dateModified, size, path, inMusicDir, coverPath FROM songs")
+    suspend fun getStamps(): List<SongStamp>
+
+    @Query("SELECT COUNT(*) FROM songs")
+    suspend fun count(): Int
+
+    /**
+     * Inserts or updates in place. Never use REPLACE here: it deletes the row first, which would
+     * cascade and drop the song's tag links.
+     */
+    @Upsert
+    suspend fun upsert(songs: List<Song>)
+
+    @Query("DELETE FROM songs WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+}
+
+@Dao
+interface TagDao {
+    @Query(
+        """
+        SELECT t.id, t.name, t.filterState, t.createdAt, COUNT(st.songId) AS songCount
+        FROM tags t LEFT JOIN song_tag st ON st.tagId = t.id
+        GROUP BY t.id
+        ORDER BY t.createdAt, t.id
+        """,
+    )
+    fun observeTagsWithCount(): Flow<List<TagWithCount>>
+
+    @Query("SELECT * FROM song_tag")
+    fun observeLinks(): Flow<List<SongTag>>
+
+    @Query("SELECT tagId FROM song_tag WHERE songId = :songId")
+    fun observeTagIdsOfSong(songId: Long): Flow<List<Long>>
+
+    @Query("SELECT * FROM tags WHERE id = :id")
+    suspend fun getTag(id: Long): Tag?
+
+    @Query("SELECT name FROM tags")
+    suspend fun getAllNames(): List<String>
+
+    @Query("SELECT songId FROM song_tag WHERE tagId = :tagId")
+    suspend fun getSongIdsOfTag(tagId: Long): List<Long>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertTag(tag: Tag): Long
+
+    @Query("UPDATE tags SET name = :name WHERE id = :id")
+    suspend fun renameTag(id: Long, name: String)
+
+    @Query("UPDATE tags SET filterState = :state WHERE id = :id")
+    suspend fun setFilterState(id: Long, state: Int)
+
+    @Query("UPDATE tags SET filterState = 0")
+    suspend fun resetFilterStates()
+
+    @Query("DELETE FROM tags WHERE id = :id")
+    suspend fun deleteTag(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertLink(link: SongTag)
+
+    @Query("DELETE FROM song_tag WHERE songId = :songId AND tagId = :tagId")
+    suspend fun deleteLink(songId: Long, tagId: Long)
+
+    /** Re-links [songIds] to a tag, skipping songs that no longer exist. */
+    @Query("INSERT OR IGNORE INTO song_tag (songId, tagId) SELECT id, :tagId FROM songs WHERE id IN (:songIds)")
+    suspend fun linkExistingSongs(tagId: Long, songIds: List<Long>)
+}
