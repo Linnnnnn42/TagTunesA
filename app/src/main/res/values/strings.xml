@@ -256,7 +256,7 @@
     <string name="settings_ai_key">DeepSeek API key</string>
     <string name="settings_ai_key_unset">Not set</string>
     <string name="settings_ai_key_set">Set (…%1$s)</string>
-    <string name="settings_ai_key_hint">Get a key at platform.deepseek.com. It is stored only on this device.</string>
+    <string name="settings_ai_key_hint">Get a key at platform.deepseek.com. It is stored only on this device and left out of backups.</string>
     <string name="settings_ai_key_show">Show key</string>
     <string name="settings_ai_key_hide">Hide key</string>
     <string name="settings_ai_key_remove">Remove</string>

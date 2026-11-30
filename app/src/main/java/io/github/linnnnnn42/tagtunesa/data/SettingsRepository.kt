@@ -1,6 +1,7 @@
 package io.github.linnnnnn42.tagtunesa.data
 
 import android.content.Context
+import androidx.datastore.core.DataMigration
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -12,10 +13,45 @@ import androidx.datastore.preferences.preferencesDataStore
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
 import io.github.linnnnnn42.tagtunesa.domain.SortOrder
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
+
+private object SecretKeys {
+    val aiApiKey = stringPreferencesKey("ai_api_key")
+}
+
+/**
+ * Secrets such as the AI API key, kept apart from the other settings so the backup rules
+ * (`res/xml/backup_rules.xml`, `data_extraction_rules.xml`) can leave this file out. A key saved
+ * by an earlier build in the settings file is moved here.
+ */
+private val Context.secretsStore by preferencesDataStore(
+    name = "secrets",
+    produceMigrations = { context ->
+        listOf(
+            object : DataMigration<Preferences> {
+                override suspend fun shouldMigrate(currentData: Preferences) =
+                    SecretKeys.aiApiKey in context.dataStore.data.first()
+
+                override suspend fun migrate(currentData: Preferences): Preferences {
+                    val old = context.dataStore.data.first()[SecretKeys.aiApiKey]
+                    return if (old == null || SecretKeys.aiApiKey in currentData) {
+                        currentData
+                    } else {
+                        currentData.toMutablePreferences().apply { this[SecretKeys.aiApiKey] = old }
+                    }
+                }
+
+                override suspend fun cleanUp() {
+                    context.dataStore.edit { it.remove(SecretKeys.aiApiKey) }
+                }
+            },
+        )
+    },
+)
 
 enum class ThemeMode { System, Light, Dark }
 
@@ -81,7 +117,6 @@ class SettingsRepository(private val context: Context) {
         val sortOrder = stringPreferencesKey("sort_order")
         val searchFields = stringSetPreferencesKey("search_fields")
         val miniLyricsMode = stringPreferencesKey("mini_lyrics_mode")
-        val aiApiKey = stringPreferencesKey("ai_api_key")
         val aiModel = stringPreferencesKey("ai_model")
         val aiSpeed = stringPreferencesKey("ai_speed")
         val aiSongFields = stringSetPreferencesKey("ai_song_fields")
@@ -93,7 +128,9 @@ class SettingsRepository(private val context: Context) {
         val shuffle = booleanPreferencesKey("session_shuffle")
     }
 
-    val settings: Flow<AppSettings> = context.dataStore.data.map { it.toSettings() }
+    val settings: Flow<AppSettings> = combine(context.dataStore.data, context.secretsStore.data) { prefs, secrets ->
+        prefs.toSettings().let { it.copy(ai = it.ai.copy(apiKey = secrets[SecretKeys.aiApiKey].orEmpty())) }
+    }
 
     suspend fun current(): AppSettings = settings.first()
 
@@ -114,7 +151,6 @@ class SettingsRepository(private val context: Context) {
             ?.let { name -> MiniLyricsMode.entries.firstOrNull { it.name == name } }
             ?: MiniLyricsMode.Both,
         ai = AiSettings(
-            apiKey = this[Keys.aiApiKey].orEmpty(),
             model = this[Keys.aiModel]
                 ?.let { name -> AiModel.entries.firstOrNull { it.name == name } }
                 ?: AiModel.Flash,
@@ -130,7 +166,7 @@ class SettingsRepository(private val context: Context) {
         mapNotNullTo(HashSet()) { name -> AiField.entries.firstOrNull { it.name == name } }
 
     suspend fun setAiApiKey(key: String) {
-        context.dataStore.edit { it[Keys.aiApiKey] = key.trim() }
+        context.secretsStore.edit { it[SecretKeys.aiApiKey] = key.trim() }
     }
 
     suspend fun setAiModel(model: AiModel) {
