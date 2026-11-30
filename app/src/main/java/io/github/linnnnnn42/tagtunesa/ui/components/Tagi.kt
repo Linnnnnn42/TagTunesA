@@ -7,6 +7,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -45,14 +51,37 @@ enum class TagiMood {
 /** The look the user picked for Tagi in the settings. */
 val LocalTagiStyle = compositionLocalOf { TagiStyle.Smooth }
 
+/** Saves a new look for Tagi; tapping Tagi moves on to the next one. */
+val LocalTagiStyleChange = staticCompositionLocalOf<(TagiStyle) -> Unit> { {} }
+
+private fun TagiStyle.next(): TagiStyle = TagiStyle.entries[(ordinal + 1) % TagiStyle.entries.size]
+
 /**
  * Tagi: a sideways tag in the theme's primary color, point to the right with a punched hole
- * near the tip, and a face. [size] is the height; it is about twice as wide. It is decorative:
- * put the meaning in the text next to it.
+ * near the tip, and a face. [size] is the height; it is about twice as wide. Its mood is only
+ * decoration: put the meaning in the text next to it. Tapping it cycles through the looks.
  */
 @Composable
-fun Tagi(mood: TagiMood, modifier: Modifier = Modifier, size: Dp = 40.dp, style: TagiStyle = LocalTagiStyle.current) {
-    when (style) {
+fun Tagi(mood: TagiMood, modifier: Modifier = Modifier, size: Dp = 40.dp, style: TagiStyle? = null) {
+    // Without a fixed [style] Tagi shows the user's choice, and a tap switches to the next look.
+    val current = LocalTagiStyle.current
+    val change = LocalTagiStyleChange.current
+    val haptics = LocalHapticFeedback.current
+    val switchLabel = stringResource(R.string.tagi_switch_style)
+    val modifier = if (style != null) {
+        modifier
+    } else {
+        modifier.clickable(
+            interactionSource = null,
+            indication = null,
+            onClickLabel = switchLabel,
+            role = Role.Button,
+        ) {
+            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+            change(current.next())
+        }
+    }
+    when (style ?: current) {
         TagiStyle.Smooth -> SmoothPixelTagi(mood, modifier, size)
         TagiStyle.Stepped -> SteppedPixelTagi(mood, modifier, size)
         TagiStyle.Kaomoji -> KaomojiTagi(mood, modifier, size)
