@@ -49,6 +49,23 @@ Other languages: [English](README.md), [中文](README-zh.md).
   up the playlist, counting sub-tags (include *Chinese* and exclude *Cantonese* for every other
   Chinese song). The filter is saved.
 
+### AI tag helper
+Optional, using your own [DeepSeek](https://platform.deepseek.com) API key (set in Settings, stored
+only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest* in a song's tag sheet.
+- **Tag songs**: one song, the playing song, songs without tags or all songs. The AI gets your tag
+  tree (parents and groups included) and picks tags for each song. Review the result song by
+  song (added tags are marked, removed ones struck through), then merge it into the current tags
+  or replace them; undo is offered. Songs are sent in small batches with progress; songs that got
+  no answer can be retried without losing the rest
+- **Suggest new tags**: the AI looks through the whole library and proposes either a complete tag
+  system (for a fresh start, with group tags) or a few missing tags for an established one, each
+  with its place in the tree (several parents allowed), whether it is a group and why. Pick the
+  ones to create; after setting up a tag system it offers to tag all songs right away
+- Settings choose the model (DeepSeek Flash can look at covers, V4 Pro is stronger but can't),
+  the response speed (no thinking, brief or careful thinking) and which song information is sent
+  for each task (title, artist, album, lyrics, cover, current tags). Requests use DeepSeek's JSON
+  output mode
+
 ### Listening statistics
 - Every listen is recorded on the device, including background and lock-screen playback: when
   it started, how long it was actually played and the song's length. A listen counts as a play
@@ -68,7 +85,7 @@ Other languages: [English](README.md), [中文](README-zh.md).
   enhanced-LRC word timestamps
 - Animated splash screen showing scan progress on the first launch
 - Settings page (gear on the Songs tab): library scope, rescan, theme (system / light / dark),
-  mini player lyrics, app language, version
+  mini player lyrics, AI tag helper, app language, version
 - English and Chinese, with the per-app language setting on Android 13+; light and dark theme
   (on Flyme, turn off the system's forced dark mode for third-party apps, otherwise the system
   color-inverts the app on top of its own dark theme)
@@ -84,16 +101,19 @@ Other languages: [English](README.md), [中文](README-zh.md).
 | Tags / metadata | jaudiotagger, MediaMetadataRetriever |
 | Cover colors | AndroidX Palette |
 | Images | Coil 3 |
+| AI tag helper | DeepSeek chat completions (JSON mode) over `HttpURLConnection` + `org.json` |
 
 ```
 app/src/main/java/io/github/linnnnnn42/tagtunesa/
-├── data/          Room entities & DAOs, repositories, MediaStore scanner, metadata reader
-├── domain/        Pure Kotlin logic: LRC parser, tag filter, name validation, search, cover colors
+├── data/          Room entities & DAOs, repositories, MediaStore scanner, metadata reader,
+│                  DeepSeek client and prompts (data/ai)
+├── domain/        Pure Kotlin logic: LRC parser, tag filter, name validation, search, cover colors,
+│                  matching AI suggestions to the tag tree
 ├── playback/      PlaybackService (MediaSessionService) and PlayerController (MediaController)
 └── ui/            ViewModels, screens, mini / full player, shared components, theme
 ```
 
-The `domain` package has JVM unit tests: `./gradlew testDebugUnitTest`.
+The `domain` package and the AI prompt / answer parsing have JVM unit tests: `./gradlew testDebugUnitTest`.
 
 ## Build
 
