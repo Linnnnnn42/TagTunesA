@@ -4,6 +4,12 @@ package io.github.linnnnnn42.tagtunesa.domain
 data class TagEdge(val parentId: Long, val childId: Long)
 
 /**
+ * Plain tags shown together under the group path [groupPath] (outermost group first; empty for
+ * the tags under no group). See [TagGraph.sections].
+ */
+data class TagSection(val groupPath: List<Long>, val tagIds: List<Long>)
+
+/**
  * One visible row of the tag tree: the tag at the end of [path], indented by [depth].
  *
  * [lastFlags] has one entry per level below the root: `lastFlags[i]` tells whether `path[i + 1]`
@@ -127,6 +133,32 @@ class TagGraph(tagIds: List<Long>, edges: Collection<TagEdge> = emptyList()) {
         }
         roots.forEach { visit(listOf(it), emptyList()) }
         return rows
+    }
+
+    /**
+     * Plain tags split into sections by the groups above them, for picking tags for a song.
+     * The first section ([TagSection.groupPath] empty) holds the tags under no group; then each
+     * group (or nested group) gets a section with the plain tags under it that aren't under a
+     * deeper group. A tag under several groups shows up in each of their sections. Sections
+     * without tags are left out; order follows the tree.
+     */
+    fun sections(isGroup: (Long) -> Boolean): List<TagSection> {
+        val sections = LinkedHashMap<List<Long>, LinkedHashSet<Long>>()
+        sections[emptyList()] = LinkedHashSet()
+        fun visit(id: Long, groupPath: List<Long>, visited: Set<Long>) {
+            if (id in visited) return
+            val next = visited + id
+            if (isGroup(id)) {
+                val path = groupPath + id
+                sections.getOrPut(path) { LinkedHashSet() }
+                children(id).forEach { visit(it, path, next) }
+            } else {
+                sections.getValue(groupPath) += id
+                children(id).forEach { visit(it, groupPath, next) }
+            }
+        }
+        roots.forEach { visit(it, emptyList(), emptySet()) }
+        return sections.filterValues { it.isNotEmpty() }.map { (path, ids) -> TagSection(path, ids.toList()) }
     }
 
     private fun reach(start: Long, next: Map<Long, List<Long>>): Set<Long> {

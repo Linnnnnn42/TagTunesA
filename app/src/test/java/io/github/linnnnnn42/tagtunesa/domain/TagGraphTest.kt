@@ -27,6 +27,35 @@ class TagGraphTest {
     }
 
     @Test
+    fun `sections group plain tags under their groups`() {
+        // 10 By language (group) ─┬─ 1 Chinese ── 2 Cantonese
+        //                         └─ 11 Asia (group) ── 3 Japanese
+        // 20 By genre (group) ─┬─ 4 Pop
+        //                      └─ 2 Cantonese          (also under a second group)
+        // 5 Favourites                                  (under no group)
+        // 30 Empty (group)
+        val tree = TagGraph(
+            tagIds = listOf(10L, 1L, 2L, 11L, 3L, 20L, 4L, 5L, 30L),
+            edges = listOf(
+                TagEdge(10, 1), TagEdge(1, 2), TagEdge(10, 11), TagEdge(11, 3),
+                TagEdge(20, 4), TagEdge(20, 2),
+            ),
+        )
+        val groups = setOf(10L, 11L, 20L, 30L)
+        assertEquals(
+            listOf(
+                TagSection(emptyList(), listOf(5L)),
+                TagSection(listOf(10L), listOf(1L, 2L)),
+                TagSection(listOf(10L, 11L), listOf(3L)),
+                TagSection(listOf(20L), listOf(2L, 4L)), // children follow the tag order
+            ),
+            tree.sections { it in groups },
+        )
+        // Without groups everything lands in the first section, in tree order.
+        assertEquals(listOf(TagSection(emptyList(), listOf(1L, 2L, 3L, 4L, 5L, 6L))), graph.sections { false })
+    }
+
+    @Test
     fun `canLink rejects self links and cycles`() {
         assertFalse(graph.canLink(1, 1))
         assertFalse(graph.canLink(2, 1)) // Chinese is above Cantonese
