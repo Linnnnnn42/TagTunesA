@@ -112,6 +112,9 @@ hook that checks this once after cloning:
 git config core.hooksPath .githooks
 ```
 
+Icons: use the filled Material icons (`Icons.Rounded.*`, or `Icons.AutoMirrored.Rounded.*` for
+icons that flip in right-to-left layouts) unless there is a specific reason for another style.
+
 ## Acknowledgements
 - [Media3](https://developer.android.com/media/media3) - playback and media session
 - [jaudiotagger](https://bitbucket.org/ijabz/jaudiotagger) - audio tag reading

@@ -99,3 +99,6 @@ Release 包使用 debug 密钥签名以便直接安装；发布前请在 `app/bu
 ```shell
 git config core.hooksPath .githooks
 ```
+
+图标：没有特殊理由时统一使用实心的 Material 图标（`Icons.Rounded.*`；需要随从右到左布局翻转的图标用
+`Icons.AutoMirrored.Rounded.*`）。
