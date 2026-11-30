@@ -1,0 +1,62 @@
+#!/bin/sh
+#
+# commit-msg hook: enforce Conventional Commits
+# https://www.conventionalcommits.org/en/v1.0.0/
+#
+#   <type>(<scope>): <description>
+#
+#   <body>
+#
+#   <footer>
+
+commit_msg_file="$1"
+[ -f "$commit_msg_file" ] || exit 0
+
+
+clean_msg=$(mktemp "${TMPDIR:-/tmp}/commit-msg.XXXXXX") || exit 0
+trap 'rm -f "$clean_msg"' EXIT
+
+awk '
+    /^------------------------ >8 ------------------------/ { exit }
+    /^#/ { next }
+    { sub(/\r$/, ""); lines[++n] = $0 }
+    END {
+        start = 1
+        while (start <= n && lines[start] ~ /^[[:space:]]*$/) start++
+        for (i = start; i <= n; i++) print lines[i]
+    }
+' "$commit_msg_file" > "$clean_msg"
+
+subject=$(sed -n '1p' "$clean_msg")
+
+if [ -z "$subject" ]; then
+    echo "commit-msg: empty commit message" >&2
+    exit 1
+fi
+
+case "$subject" in
+    Merge\ *|Revert\ \"*|fixup!\ *|squash!\ *|amend!\ *)
+        exit 0
+        ;;
+esac
+
+types='build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test'
+
+if ! printf '%s\n' "$subject" | grep -Eq "^($types)(\([A-Za-z0-9._/-]+\))?!?: [^[:space:]].*$"; then
+    echo "commit-msg: invalid subject \"$subject\"; expected <type>(<scope>): <description>, e.g. \"feat: add tag filter\"" >&2
+    exit 1
+fi
+
+case "$subject" in
+    *.)
+        echo "commit-msg: description must not end with a period" >&2
+        exit 1
+        ;;
+esac
+
+if ! awk 'NR <= 1 { next } /^[[:space:]]*$/ { blank = 1; next } { exit(blank ? 0 : 1) }' "$clean_msg"; then
+    echo "commit-msg: put a blank line between the subject and the body" >&2
+    exit 1
+fi
+
+exit 0

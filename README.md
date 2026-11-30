@@ -86,6 +86,16 @@ configure your own `signingConfig` in `app/build.gradle.kts` before publishing.
 
 Minimum Android version: 8.0 (API 26).
 
+## Contributing
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
+(`<type>(<scope>): <description>`, e.g. `feat(tags): add tag filter`). Enable the
+hook that checks this once after cloning:
+
+```shell
+git config core.hooksPath .githooks
+```
+
 ## Acknowledgements
 - [Media3](https://developer.android.com/media/media3) - playback and media session
 - [jaudiotagger](https://bitbucket.org/ijabz/jaudiotagger) - audio tag reading

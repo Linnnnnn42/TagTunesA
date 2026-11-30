@@ -77,3 +77,12 @@ app/src/main/java/io/github/linnnnnn42/tagtunesa/
 Release 包使用 debug 密钥签名以便直接安装；发布前请在 `app/build.gradle.kts` 中配置自己的 `signingConfig`。
 
 最低支持 Android 8.0（API 26）。
+
+## 参与开发
+
+提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/v1.0.0/) 规范
+（`<type>(<scope>): <description>`，例如 `feat(tags): add tag filter`）。克隆后执行一次下面的命令启用检查钩子：
+
+```shell
+git config core.hooksPath .githooks
+```
