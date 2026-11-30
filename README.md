@@ -40,11 +40,14 @@ Other languages: [English](README.md), [中文](README-zh.md).
   in the Playing filter, where they stand for all their sub-tags
 - Each tag row cycles through the covers of the most played songs under it (up to three)
 - Attach tags to the playing song from the full player, or to any song by long-pressing it
-  (or swiping it left) in a list, where *New tag* creates a tag and puts it on the song at once.
-  Tags a song already has through a sub-tag are marked
-- **Playing tab**: build a playlist from tags. Each tag cycles *neutral → include → exclude*;
-  songs carrying any included tag and no excluded tag make up the playlist, counting sub-tags
-  (include *Chinese* and exclude *Cantonese* for every other Chinese song). The filter is saved.
+  (or swiping it left) in a list. In both places *New tag* creates a tag and puts it on the song
+  at once; in the full player its dialog takes the cover colors. Tags a song already has through
+  a sub-tag are marked
+- **Playing tab**: build a playlist from tags. The tag filter hides above the playlist: pull the
+  list down (or tap the filter button) to show it, push it back up or scroll to hide it. Each tag
+  cycles *neutral → include → exclude*; songs carrying any included tag and no excluded tag make
+  up the playlist, counting sub-tags (include *Chinese* and exclude *Cantonese* for every other
+  Chinese song). The filter is saved.
 
 ### Listening statistics
 - Every listen is recorded on the device, including background and lock-screen playback: when
@@ -54,15 +57,18 @@ Other languages: [English](README.md), [中文](README-zh.md).
 
 ### Interface
 - Floating mini player above the tab bar with the current synced lyric line and progress;
-  tap or swipe it up for the full player
+  tap or swipe it up for the full player. For bilingual lyrics it shows the original, the
+  translation or both (set in Settings)
 - Full player themed with colors extracted from the album cover (Palette), synced lyrics line,
-  and a scrolling lyrics view that follows playback (tap a line to seek); drag down or press back
-  to close
+  and a scrolling lyrics view that follows playback, keeps the current line centered and fades
+  out towards the edges (tap a line to seek). Its tags stay folded away until you swipe up or tap
+  the arrow; drag down or press back to close
+- Double-tap a tab's header to jump back to the top of its list
 - Synced LRC lyrics, including bilingual lyrics that share timestamps, `[offset:]` and
   enhanced-LRC word timestamps
 - Animated splash screen showing scan progress on the first launch
 - Settings page (gear on the Songs tab): library scope, rescan, theme (system / light / dark),
-  app language, version
+  mini player lyrics, app language, version
 - English and Chinese, with the per-app language setting on Android 13+; light and dark theme
   (on Flyme, turn off the system's forced dark mode for third-party apps, otherwise the system
   color-inverts the app on top of its own dark theme)
