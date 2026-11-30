@@ -58,6 +58,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayer
 import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayerActions
+import io.github.linnnnnn42.tagtunesa.ui.player.LyricsStyle
 import io.github.linnnnnn42.tagtunesa.ui.player.MiniPlayer
 import io.github.linnnnnn42.tagtunesa.ui.player.miniLyricText
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerViewModel
@@ -328,6 +329,8 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                 onRescan = libraryVm::rescan,
                 onThemeMode = libraryVm::setThemeMode,
                 onMiniLyricsMode = libraryVm::setMiniLyricsMode,
+                onLyricsWordByWord = libraryVm::setLyricsWordByWord,
+                onLyricsPronunciation = libraryVm::setLyricsPronunciation,
                 lyricoInstalled = lyrico.available,
                 onLyricoInPlayer = libraryVm::setLyricoInPlayer,
                 aiActions = remember(aiVm) {
@@ -347,6 +350,10 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
             song = currentSong,
             playback = playback,
             lyrics = lyrics,
+            lyricsStyle = LyricsStyle(
+                wordByWord = settings.lyricsWordByWord,
+                pronunciation = settings.lyricsPronunciation,
+            ),
             palette = palette,
             tags = attachableTags,
             attachedTagIds = currentTagIds,

@@ -140,6 +140,7 @@ fun FullPlayer(
     song: Song?,
     playback: PlaybackState,
     lyrics: Lyrics,
+    lyricsStyle: LyricsStyle,
     palette: PlayerPalette,
     tags: List<TagWithCount>,
     attachedTagIds: Set<Long>,
@@ -212,6 +213,7 @@ fun FullPlayer(
                 song = song,
                 playback = playback,
                 lyrics = lyrics,
+                lyricsStyle = lyricsStyle,
                 palette = palette,
                 tags = tags,
                 attachedTagIds = attachedTagIds,
@@ -231,6 +233,7 @@ private fun PlayerContent(
     song: Song?,
     playback: PlaybackState,
     lyrics: Lyrics,
+    lyricsStyle: LyricsStyle,
     palette: PlayerPalette,
     tags: List<TagWithCount>,
     attachedTagIds: Set<Long>,
@@ -339,7 +342,9 @@ private fun PlayerContent(
                 if (lyricsMode) {
                     LyricsPanel(
                         lyrics = lyrics,
+                        style = lyricsStyle,
                         positionMs = playback.positionMs,
+                        playing = playback.isPlaying,
                         palette = palette,
                         onSeek = actions.onSeek,
                         onShowCover = { showLyrics = false },
@@ -580,7 +585,9 @@ private fun SeekBar(playback: PlaybackState, palette: PlayerPalette, enabled: Bo
 @Composable
 private fun LyricsPanel(
     lyrics: Lyrics,
+    style: LyricsStyle,
     positionMs: Long,
+    playing: Boolean,
     palette: PlayerPalette,
     onSeek: (Long) -> Unit,
     onShowCover: () -> Unit,
@@ -626,6 +633,8 @@ private fun LyricsPanel(
             val userDragging by listState.interactionSource.collectIsDraggedAsState()
             var followPlayback by remember { mutableStateOf(true) }
             val browsing = !followPlayback
+            val wordTimed = remember(lyrics) { lyrics.lines.any { it.words.isNotEmpty() || it.pronunciationWords.isNotEmpty() } }
+            val clock = rememberPlaybackClock(positionMs, playing, enabled = style.wordByWord && wordTimed)
 
             // Stop following while the user browses the lyrics; resume 3 s after they let go.
             LaunchedEffect(userDragging) {
@@ -659,14 +668,12 @@ private fun LyricsPanel(
                     contentPadding = PaddingValues(vertical = maxHeight / 2),
                 ) {
                 itemsIndexed(lyrics.lines) { i, line ->
-                    val active = i == index
-                    Text(
-                        text = line.text.ifBlank { "•  •  •" },
-                        color = if (active) palette.title else palette.lyrics.copy(alpha = 0.55f),
-                        fontSize = if (active) 20.sp else 16.sp,
-                        lineHeight = if (active) 28.sp else 23.sp,
-                        fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
+                    SyncedLyricLine(
+                        line = line,
+                        active = i == index,
+                        style = style,
+                        palette = palette,
+                        clock = clock,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(
