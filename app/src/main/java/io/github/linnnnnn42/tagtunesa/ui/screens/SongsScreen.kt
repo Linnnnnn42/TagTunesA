@@ -35,11 +35,13 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -62,6 +64,8 @@ import io.github.linnnnnn42.tagtunesa.ui.SongsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
 import io.github.linnnnnn42.tagtunesa.ui.components.SongList
 import io.github.linnnnnn42.tagtunesa.ui.components.TabHeader
+import io.github.linnnnnn42.tagtunesa.ui.components.scrollToTop
+import kotlinx.coroutines.launch
 
 @Composable
 fun SongsScreen(
@@ -87,11 +91,15 @@ fun SongsScreen(
 
     BackHandler(enabled = searchVisible) { viewModel.setSearchVisible(false) }
 
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
     Column(Modifier.fillMaxSize()) {
         TabHeader(
             title = stringResource(R.string.tab_songs),
             icon = Icons.Rounded.LibraryMusic,
             subtitle = pluralStringResource(R.plurals.songs_count, totalSongs, totalSongs),
+            onDoubleTap = { scope.launch { listState.scrollToTop() } },
             actions = {
                 IconButton(onClick = { viewModel.setSearchVisible(!searchVisible) }) {
                     Icon(
@@ -204,6 +212,7 @@ fun SongsScreen(
             isPlaying = isPlaying,
             onPlay = { index -> onPlay(results, index) },
             onEditTags = onEditTags,
+            state = listState,
             contentPadding = PaddingValues(top = 4.dp, bottom = bottomInset + 16.dp),
             empty = {
                 EmptyState(

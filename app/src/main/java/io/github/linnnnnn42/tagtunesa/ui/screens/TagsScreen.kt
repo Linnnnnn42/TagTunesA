@@ -106,6 +106,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.errorMessage
 import io.github.linnnnnn42.tagtunesa.ui.components.message
 import io.github.linnnnnn42.tagtunesa.ui.components.SwipeRevealItem
 import io.github.linnnnnn42.tagtunesa.ui.components.TabHeader
+import io.github.linnnnnn42.tagtunesa.ui.components.scrollToTop
 import kotlinx.coroutines.launch
 
 private val StringSetSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
@@ -204,6 +205,7 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
         TabHeader(
             title = stringResource(R.string.tab_tags),
             icon = Icons.Rounded.Sell,
+            onDoubleTap = { scope.launch { listState.scrollToTop() } },
             subtitle = if (selecting) {
                 pluralStringResource(R.plurals.tags_selected_count, selectedIds.size, selectedIds.size)
             } else {

@@ -22,10 +22,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +46,8 @@ import io.github.linnnnnn42.tagtunesa.ui.PlayingViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
 import io.github.linnnnnn42.tagtunesa.ui.components.SongList
 import io.github.linnnnnn42.tagtunesa.ui.components.TabHeader
+import io.github.linnnnnn42.tagtunesa.ui.components.scrollToTop
+import kotlinx.coroutines.launch
 import io.github.linnnnnn42.tagtunesa.ui.components.TriStateTagChip
 
 /**
@@ -66,11 +70,15 @@ fun PlayingScreen(
     var trayHeightPx by remember { mutableIntStateOf(0) }
     val trayHeight = with(LocalDensity.current) { trayHeightPx.toDp() }
 
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
     Column(Modifier.fillMaxSize()) {
         TabHeader(
             title = stringResource(R.string.tab_playing),
             icon = Icons.AutoMirrored.Rounded.QueueMusic,
             subtitle = pluralStringResource(R.plurals.playing_song_count, playlist.size, playlist.size),
+            onDoubleTap = { scope.launch { listState.scrollToTop() } },
             actions = {
                 if (anyActive) {
                     IconButton(onClick = viewModel::resetFilters) {
@@ -90,6 +98,7 @@ fun PlayingScreen(
                 isPlaying = isPlaying,
                 onPlay = { index -> onPlay(playlist, index) },
                 onEditTags = onEditTags,
+                state = listState,
                 contentPadding = PaddingValues(top = 8.dp, bottom = trayHeight + bottomInset + 16.dp),
                 empty = {
                     EmptyState(

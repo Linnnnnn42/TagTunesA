@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
@@ -27,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +40,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -86,7 +90,8 @@ fun CoverArt(
 
 /**
  * Large tab title with a big tilted, faded icon peeking from the right edge — the visual signature
- * of the original app's tab headers.
+ * of the original app's tab headers. Double-tapping it (status bar area included) calls
+ * [onDoubleTap], which the tabs use to jump back to the top of their list.
  */
 @Composable
 fun TabHeader(
@@ -94,13 +99,18 @@ fun TabHeader(
     icon: ImageVector,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    onDoubleTap: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val primary = MaterialTheme.colorScheme.primary
+    val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = { currentOnDoubleTap?.invoke() })
+            }
             .background(
                 Brush.linearGradient(
                     listOf(
@@ -151,6 +161,15 @@ fun TabHeader(
             content = actions,
         )
     }
+}
+
+/**
+ * Scrolls to the first item. A long way down, it jumps most of the distance first so the
+ * animation stays short.
+ */
+suspend fun LazyListState.scrollToTop() {
+    if (firstVisibleItemIndex > 20) scrollToItem(20)
+    animateScrollToItem(0)
 }
 
 /** Small animated equalizer shown next to the song that is playing. */
