@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
+import io.github.linnnnnn42.tagtunesa.data.db.TagParent
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.TagEdge
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
@@ -15,13 +16,20 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 /** Snapshot of a deleted tag, used to undo the deletion. */
-data class DeletedTag(val tag: Tag, val songIds: List<Long>)
+data class DeletedTag(
+    val tag: Tag,
+    val songIds: List<Long>,
+    val parentIds: List<Long> = emptyList(),
+    val childIds: List<Long> = emptyList(),
+)
 
 sealed interface TagResult {
     data object Ok : TagResult
     data class Invalid(val error: TagNameError) : TagResult
     data class Failed(val cause: Throwable) : TagResult
 }
+
+enum class LinkResult { Ok, WouldCycle, Failed }
 
 class TagRepository(private val db: AppDatabase) {
     private val dao = db.tagDao()
@@ -40,13 +48,35 @@ class TagRepository(private val db: AppDatabase) {
 
     fun tagIdsOfSong(songId: Long): Flow<Set<Long>> = dao.observeTagIdsOfSong(songId).map { it.toSet() }
 
-    suspend fun addTag(name: String): TagResult = runCatchingTag {
+    /** Creates a tag, optionally right under [parentId]. */
+    suspend fun addTag(name: String, parentId: Long? = null): TagResult = runCatchingTag {
         db.withTransaction {
             TagNameValidator.validate(name, dao.getAllNames())?.let { return@withTransaction TagResult.Invalid(it) }
-            dao.insertTag(Tag(name = name.trim()))
+            val id = dao.insertTag(Tag(name = name.trim()))
+            if (parentId != null && dao.getTag(parentId) != null) dao.insertTagEdge(TagParent(parentId, id))
             TagResult.Ok
         }
     }
+
+    /** Puts [childId] under [parentId] ([linked]) or takes it out; refuses links that make a cycle. */
+    suspend fun setTagParent(parentId: Long, childId: Long, linked: Boolean): LinkResult =
+        try {
+            db.withTransaction {
+                if (!linked) {
+                    dao.deleteTagEdge(parentId, childId)
+                    return@withTransaction LinkResult.Ok
+                }
+                if (!loadGraph().canLink(parentId, childId)) return@withTransaction LinkResult.WouldCycle
+                dao.insertTagEdge(TagParent(parentId, childId))
+                LinkResult.Ok
+            }
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            LinkResult.Failed
+        }
+
+    private suspend fun loadGraph() =
+        TagGraph(dao.getAllTagIds(), dao.getTagEdges().map { TagEdge(it.parentId, it.childId) })
 
     suspend fun renameTag(id: Long, newName: String): TagResult = runCatchingTag {
         db.withTransaction {
@@ -58,18 +88,41 @@ class TagRepository(private val db: AppDatabase) {
         }
     }
 
-    /** Deletes a tag (and its song links) and returns what is needed to undo it. */
+    /**
+     * Deletes a tag (and its song and hierarchy links) and returns what is needed to undo it.
+     * Its sub-tags stay; those without another parent move to the top level.
+     */
     suspend fun deleteTag(id: Long): DeletedTag? = db.withTransaction {
         val tag = dao.getTag(id) ?: return@withTransaction null
-        val songIds = dao.getSongIdsOfTag(id)
+        val deleted = DeletedTag(
+            tag = tag,
+            songIds = dao.getSongIdsOfTag(id),
+            parentIds = dao.getParentIds(id),
+            childIds = dao.getChildIds(id),
+        )
         dao.deleteTag(id)
-        DeletedTag(tag, songIds)
+        deleted
     }
 
+    /**
+     * Undoes [deleteTag]. Links to tags deleted in the meantime are skipped, and so are links that
+     * would now close a cycle.
+     */
     suspend fun restoreTag(deleted: DeletedTag) {
         db.withTransaction {
+            val id = deleted.tag.id
             dao.insertTag(deleted.tag)
-            deleted.songIds.chunked(500).forEach { dao.linkExistingSongs(deleted.tag.id, it) }
+            deleted.songIds.chunked(500).forEach { dao.linkExistingSongs(id, it) }
+            // The restored tag has no children yet, so its parent links can't close a cycle.
+            var graph = loadGraph()
+            deleted.parentIds.filter { it in graph }.forEach { dao.insertTagEdge(TagParent(it, id)) }
+            graph = loadGraph()
+            deleted.childIds.forEach { childId ->
+                if (graph.canLink(id, childId)) {
+                    dao.insertTagEdge(TagParent(id, childId))
+                    graph = loadGraph()
+                }
+            }
         }
     }
 

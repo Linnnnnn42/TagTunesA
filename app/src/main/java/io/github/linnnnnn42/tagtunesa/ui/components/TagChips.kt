@@ -94,6 +94,7 @@ fun AttachTagChip(
     attached: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     accent: Color = MaterialTheme.colorScheme.primary,
     onAccent: Color = MaterialTheme.colorScheme.onPrimary,
     idleContent: Color = MaterialTheme.colorScheme.onSurface,
@@ -101,6 +102,7 @@ fun AttachTagChip(
     FilterChip(
         selected = attached,
         onClick = onClick,
+        enabled = enabled,
         label = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = if (attached) {
             { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
@@ -116,7 +118,7 @@ fun AttachTagChip(
             selectedLeadingIconColor = onAccent,
         ),
         border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
+            enabled = enabled,
             selected = attached,
             borderColor = idleContent.copy(alpha = 0.45f),
             selectedBorderColor = accent,

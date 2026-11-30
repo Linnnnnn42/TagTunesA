@@ -90,7 +90,24 @@
     <string name="library_load_failed">音乐库加载失败</string>
     <string name="tags_edit_mode">编辑</string>
     <string name="tags_edit_done">完成</string>
-    <string name="tags_swipe_hint">向左滑动标签可以重命名或删除</string>
+    <string name="tags_swipe_hint">向左滑动标签可以设置层级、重命名或删除，长按可直接设置层级</string>
+    <string name="tags_hierarchy">层级</string>
+    <string name="tags_parents">上级标签</string>
+    <string name="tags_parents_hint">此标签下的歌曲也会计入它的上级标签。</string>
+    <string name="tags_children">子标签</string>
+    <string name="tags_children_hint">子标签下的歌曲也会计入此标签。</string>
+    <string name="tags_hierarchy_cycle_hint">灰色的标签不能选，否则标签会包含它自己。</string>
+    <string name="tags_hierarchy_no_others">还没有其他标签</string>
+    <string name="tags_new_child_placeholder">新建子标签</string>
+    <string name="tags_error_cycle">标签不能包含它自己</string>
+    <string name="tags_error_fail_hierarchy">修改标签层级失败</string>
+    <string name="tags_delete_keeps_children">它的子标签会保留。</string>
+    <string name="tags_expand">展开%1$s</string>
+    <string name="tags_collapse">收起%1$s</string>
+    <string name="tag_inherited">%1$s，通过子标签包含</string>
+    <plurals name="tags_child_count">
+        <item quantity="other">%d 个子标签</item>
+    </plurals>
     <string name="settings">设置</string>
     <string name="settings_back">返回</string>
     <string name="settings_library">音乐库</string>

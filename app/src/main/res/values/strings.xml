@@ -101,7 +101,25 @@
     <string name="library_load_failed">Failed to load music library</string>
     <string name="tags_edit_mode">Edit</string>
     <string name="tags_edit_done">Done</string>
-    <string name="tags_swipe_hint">Swipe a tag left to rename or delete it</string>
+    <string name="tags_swipe_hint">Swipe a tag left to nest, rename or delete it. Long-press to nest it.</string>
+    <string name="tags_hierarchy">Nest</string>
+    <string name="tags_parents">Parent tags</string>
+    <string name="tags_parents_hint">Songs of this tag also count under its parents.</string>
+    <string name="tags_children">Sub-tags</string>
+    <string name="tags_children_hint">Songs of sub-tags also count under this tag.</string>
+    <string name="tags_hierarchy_cycle_hint">Dimmed tags can\'t be picked: a tag can\'t end up inside itself.</string>
+    <string name="tags_hierarchy_no_others">No other tags yet</string>
+    <string name="tags_new_child_placeholder">New sub-tag</string>
+    <string name="tags_error_cycle">A tag can\'t contain itself</string>
+    <string name="tags_error_fail_hierarchy">Failed to change the tag hierarchy</string>
+    <string name="tags_delete_keeps_children">Its sub-tags are kept.</string>
+    <string name="tags_expand">Expand %1$s</string>
+    <string name="tags_collapse">Collapse %1$s</string>
+    <string name="tag_inherited">%1$s, via a sub-tag</string>
+    <plurals name="tags_child_count">
+        <item quantity="one">%d sub-tag</item>
+        <item quantity="other">%d sub-tags</item>
+    </plurals>
     <string name="settings">Settings</string>
     <string name="settings_back">Back</string>
     <string name="settings_library">Music library</string>
