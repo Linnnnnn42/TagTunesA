@@ -90,6 +90,8 @@
     <string name="player_no_lyrics">No lyrics</string>
     <string name="player_skip_unplayable">Couldn\'t play \"%1$s\", skipped</string>
     <string name="player_cover">Album cover</string>
+    <string name="player_show_tags">Show tags</string>
+    <string name="player_hide_tags">Hide tags</string>
 
     <!-- Startup -->
     <string name="splash_loading">Loading…</string>

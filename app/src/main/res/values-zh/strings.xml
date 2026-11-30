@@ -79,6 +79,8 @@
     <string name="player_show_cover">显示封面</string>
     <string name="player_no_lyrics">暂无歌词</string>
     <string name="player_skip_unplayable">无法播放 \"%1$s\"，已跳过</string>
+    <string name="player_show_tags">显示标签</string>
+    <string name="player_hide_tags">收起标签</string>
     <string name="player_cover">专辑封面</string>
 
     <string name="splash_loading">加载中…</string>

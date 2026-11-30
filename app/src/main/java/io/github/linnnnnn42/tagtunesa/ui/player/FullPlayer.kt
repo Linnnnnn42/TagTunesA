@@ -2,18 +2,22 @@ package io.github.linnnnnn42.tagtunesa.ui.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,6 +28,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -47,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -73,9 +79,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -110,7 +120,8 @@ class FullPlayerActions(
 
 /**
  * Full-screen player sliding over the app. Drag it down (or press back) to close.
- * Tap the cover to switch to the scrolling lyrics view.
+ * Tap the cover to switch to the scrolling lyrics view. The song's tags stay folded away at the
+ * bottom until the user swipes up (or taps the chevron).
  */
 @Composable
 fun FullPlayer(
@@ -130,7 +141,16 @@ fun FullPlayer(
         // along the bottom.
         val offset = remember { Animatable(heightPx).apply { updateBounds(lowerBound = 0f) } }
         val scope = rememberCoroutineScope()
+        val canShowTags = song != null && tags.isNotEmpty()
+        var showTags by rememberSaveable { mutableStateOf(false) }
+        // How far the current drag went upwards while the sheet was fully open.
+        var upDrag by remember { mutableFloatStateOf(0f) }
+        val revealPx = with(LocalDensity.current) { 48.dp.toPx() }
 
+        // Every time the player opens it starts with the tags folded away.
+        LaunchedEffect(visible) {
+            if (visible) showTags = false
+        }
         LaunchedEffect(visible, heightPx) {
             offset.animateTo(
                 targetValue = if (visible) 0f else heightPx,
@@ -157,18 +177,39 @@ fun FullPlayer(
                 .draggable(
                     orientation = Orientation.Vertical,
                     state = rememberDraggableState { delta ->
+                        if (delta < 0 && offset.value <= 0f) upDrag -= delta
                         scope.launch { offset.snapTo((offset.value + delta).coerceAtLeast(0f)) }
                     },
+                    onDragStarted = { upDrag = 0f },
                     onDragStopped = { velocity ->
-                        if (offset.value > heightPx * 0.22f || velocity > 2200f) {
-                            actions.onDismiss()
-                        } else {
-                            offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f))
+                        when {
+                            offset.value > heightPx * 0.22f || velocity > 2200f -> actions.onDismiss()
+                            else -> {
+                                // Swipe up opens the tags; a short pull down closes them again.
+                                if (canShowTags && (upDrag > revealPx || velocity < -1200f)) {
+                                    showTags = true
+                                } else if (showTags && (offset.value > revealPx || velocity > 1200f)) {
+                                    showTags = false
+                                }
+                                offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f))
+                            }
                         }
                     },
                 ),
         ) {
-            PlayerContent(song, playback, lyrics, palette, tags, attachedTagIds, inheritedTagIds, actions)
+            PlayerContent(
+                song = song,
+                playback = playback,
+                lyrics = lyrics,
+                palette = palette,
+                tags = tags,
+                attachedTagIds = attachedTagIds,
+                inheritedTagIds = inheritedTagIds,
+                showTags = showTags && canShowTags,
+                canShowTags = canShowTags,
+                onShowTagsChange = { showTags = it },
+                actions = actions,
+            )
         }
     }
 }
@@ -183,6 +224,9 @@ private fun PlayerContent(
     tags: List<TagWithCount>,
     attachedTagIds: Set<Long>,
     inheritedTagIds: Set<Long>,
+    showTags: Boolean,
+    canShowTags: Boolean,
+    onShowTagsChange: (Boolean) -> Unit,
     actions: FullPlayerActions,
 ) {
     var showLyrics by rememberSaveable { mutableStateOf(false) }
@@ -286,9 +330,13 @@ private fun PlayerContent(
             }
         }
 
-        // Current lyric line (cover mode only)
-        Box(Modifier.height(64.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            if (!showLyrics) {
+        // Current lyric line (cover mode only; the lyrics view shows it already).
+        AnimatedVisibility(
+            visible = !showLyrics,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Box(Modifier.height(64.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
                     text = currentLyricLine(lyrics, playback.positionMs),
                     color = palette.lyrics,
@@ -369,26 +417,40 @@ private fun PlayerContent(
             }
         }
 
-        // Tags of the current song: tap to attach / detach.
-        if (song != null && tags.isNotEmpty()) {
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 112.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        // Tags of the current song (tap to attach / detach), folded away until asked for.
+        if (canShowTags) {
+            IconButton(onClick = { onShowTagsChange(!showTags) }, modifier = Modifier.size(width = 64.dp, height = 32.dp)) {
+                Icon(
+                    if (showTags) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
+                    contentDescription = stringResource(if (showTags) R.string.player_hide_tags else R.string.player_show_tags),
+                    tint = palette.title.copy(alpha = 0.6f),
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+            AnimatedVisibility(
+                visible = showTags,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
             ) {
-                tags.forEach { tag ->
-                    AttachTagChip(
-                        name = tag.name,
-                        attached = tag.id in attachedTagIds,
-                        inherited = tag.id in inheritedTagIds,
-                        onClick = { actions.onToggleTag(tag.id) },
-                        accent = palette.title,
-                        onAccent = palette.onTitle,
-                        idleContent = palette.title,
-                    )
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 160.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 4.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                ) {
+                    tags.forEach { tag ->
+                        AttachTagChip(
+                            name = tag.name,
+                            attached = tag.id in attachedTagIds,
+                            inherited = tag.id in inheritedTagIds,
+                            onClick = { actions.onToggleTag(tag.id) },
+                            accent = palette.title,
+                            onAccent = palette.onTitle,
+                            idleContent = palette.title,
+                        )
+                    }
                 }
             }
         } else {
@@ -475,6 +537,21 @@ private fun LyricsPanel(
     modifier: Modifier = Modifier,
 ) {
     val tapToCover = Modifier.clickable(interactionSource = null, indication = null, onClick = onShowCover)
+    // Lines fade out towards the top and bottom; only the middle is fully clear.
+    val fadeEdges = Modifier
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            drawRect(
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.3f to Color.Black,
+                    0.7f to Color.Black,
+                    1f to Color.Transparent,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
     when (lyrics) {
         Lyrics.None -> Box(modifier.then(tapToCover), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.player_no_lyrics), color = palette.lyrics, fontWeight = FontWeight.Bold)
@@ -487,9 +564,10 @@ private fun LyricsPanel(
             lineHeight = 28.sp,
             textAlign = TextAlign.Center,
             modifier = modifier
+                .then(fadeEdges)
                 .then(tapToCover)
                 .verticalScroll(rememberScrollState())
-                .padding(vertical = 24.dp),
+                .padding(vertical = 96.dp),
         )
 
         is Lyrics.Synced -> {
@@ -510,16 +588,26 @@ private fun LyricsPanel(
             }
             LaunchedEffect(index, followPlayback) {
                 if (!followPlayback) return@LaunchedEffect
-                val viewport = listState.layoutInfo.viewportSize.height
-                listState.animateScrollToItem(index.coerceAtLeast(0), scrollOffset = -viewport / 3)
+                val target = index.coerceAtLeast(0)
+                // Bring the line on screen first if it is far away, then glide it to the middle.
+                if (listState.layoutInfo.visibleItemsInfo.none { it.index == target }) listState.scrollToItem(target)
+                val info = listState.layoutInfo
+                val item = info.visibleItemsInfo.firstOrNull { it.index == target } ?: return@LaunchedEffect
+                val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                listState.animateScrollBy(item.offset + item.size / 2f - viewportCenter)
             }
 
-            LazyColumn(
-                state = listState,
-                modifier = modifier.then(tapToCover),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 120.dp),
-            ) {
+            BoxWithConstraints(modifier) {
+                // Half a screen of padding at both ends lets the first and last lines reach the middle.
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(fadeEdges)
+                        .then(tapToCover),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    contentPadding = PaddingValues(vertical = maxHeight / 2),
+                ) {
                 itemsIndexed(lyrics.lines) { i, line ->
                     val active = i == index
                     Text(
@@ -544,6 +632,7 @@ private fun LyricsPanel(
                             }
                             .padding(vertical = 10.dp, horizontal = 8.dp),
                     )
+                }
                 }
             }
         }
