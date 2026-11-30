@@ -31,7 +31,9 @@
     <string name="tags_error_empty">标签名称不能为空</string>
     <string name="tags_error_too_long">标签名称需少于 %1$d 个字符</string>
 
-    <string name="playing_hint">点击下方标签来组成播放列表：点一次包含，点两次排除，点三次复原。</string>
+    <string name="playing_hint">下拉列表显示标签，点击标签来组成播放列表：点一次包含，点两次排除，点三次复原。</string>
+    <string name="playing_show_filters">显示标签筛选</string>
+    <string name="playing_hide_filters">收起标签筛选</string>
     <string name="tag_state_include">%1$s，已包含</string>
     <string name="tag_state_exclude">%1$s，已排除</string>
     <string name="tag_state_neutral">%1$s，未使用</string>
