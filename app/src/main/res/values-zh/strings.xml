@@ -244,7 +244,7 @@
     <string name="ai_edit_revise_label">还想怎么调整？</string>
     <string name="ai_edit_revise_placeholder">例如：保留“摇滚乐”，新分组放在最上层</string>
     <string name="ai_edit_revise_send">让 AI 修改方案</string>
-    <string name="ai_edit_skipped">依赖的修改没有选中，会被跳过</string>
+    <string name="ai_edit_skipped">依赖的修改没有选中</string>
     <plurals name="ai_apply_edits">
         <item quantity="other">应用 %d 项修改</item>
     </plurals>

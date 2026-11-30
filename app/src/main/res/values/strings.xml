@@ -270,7 +270,7 @@
     <string name="ai_edit_revise_label">Anything to change?</string>
     <string name="ai_edit_revise_placeholder">E.g. keep Rock music, and put the new groups at the top</string>
     <string name="ai_edit_revise_send">Revise the suggestion</string>
-    <string name="ai_edit_skipped">Skipped: it depends on a change you left out</string>
+    <string name="ai_edit_skipped">Depends on a change you left out</string>
     <plurals name="ai_apply_edits">
         <item quantity="one">Apply %d change</item>
         <item quantity="other">Apply %d changes</item>

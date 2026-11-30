@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
@@ -255,15 +256,24 @@ private fun EditRow(edit: PlannedEdit, checked: Boolean, skipped: Boolean, enabl
         is LibraryStep.Delete -> Triple(Icons.Rounded.Delete, R.string.ai_kind_delete, colors.error)
     }
     val (title, details) = describe(edit.step)
+    // A skipped edit relies on one the user left out: greyed out, unticked and locked until that
+    // one is ticked again (then it comes back as the user had it).
+    val active = enabled && !skipped
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = colors.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
-            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() }),
+            .toggleable(value = checked && !skipped, enabled = active, role = Role.Checkbox, onValueChange = { onToggle() })
+            .graphicsLayer { alpha = if (skipped) 0.38f else 1f },
     ) {
         Row(Modifier.padding(12.dp)) {
-            Checkbox(checked = checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.padding(end = 8.dp))
+            Checkbox(
+                checked = checked && !skipped,
+                onCheckedChange = null,
+                enabled = active,
+                modifier = Modifier.padding(end = 8.dp),
+            )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 KindBadge(icon, stringResource(kind), accent)
                 Text(title, style = MaterialTheme.typography.titleSmall)
@@ -273,8 +283,8 @@ private fun EditRow(edit: PlannedEdit, checked: Boolean, skipped: Boolean, enabl
                 if (edit.reason.isNotEmpty()) {
                     Text(edit.reason, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
-                if (skipped && checked) {
-                    Text(stringResource(R.string.ai_edit_skipped), style = MaterialTheme.typography.bodySmall, color = colors.error)
+                if (skipped) {
+                    Text(stringResource(R.string.ai_edit_skipped), style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
                 }
             }
         }

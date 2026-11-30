@@ -351,12 +351,12 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     private fun plan(ops: List<LibraryOp>): List<PlannedEdit> =
         LibraryPlanner.plan(ops, tagInfos(), graph.value, songIdsByTag.value)
 
-    /** Ticked edits that rely, directly or through others, on an unticked one. */
+    /** Edits that rely, directly or through others, on an unticked one; they are locked. */
     private fun skippedWith(edits: List<PlannedEdit>, unticked: Set<Int>): Set<Int> {
         val skipped = HashSet<Int>()
         // Dependencies always point to earlier operations, so one pass in order is enough.
         for (edit in edits) {
-            if (edit.opIndex !in unticked && edit.dependsOn.any { it in unticked || it in skipped }) skipped += edit.opIndex
+            if (edit.dependsOn.any { it in unticked || it in skipped }) skipped += edit.opIndex
         }
         return skipped
     }
