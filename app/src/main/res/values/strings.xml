@@ -291,6 +291,6 @@
     <string name="lyrico_failed">Couldn\'t open Lyrico</string>
     <string name="settings_lyrico">Lyrico</string>
     <string name="settings_lyrico_in_player">Edit button in the full player</string>
-    <string name="settings_lyrico_in_player_desc">Open the playing song in Lyrico from the player. The song sheet always has it.</string>
+    <string name="settings_lyrico_in_player_desc">Open the playing song in Lyrico from the player</string>
     <string name="lyrico_updated">Updated \"%1$s\"</string>
 </resources>
