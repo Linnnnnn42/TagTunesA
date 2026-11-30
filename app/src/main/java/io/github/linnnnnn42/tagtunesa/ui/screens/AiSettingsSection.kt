@@ -48,12 +48,21 @@ import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.AiModel
 import io.github.linnnnnn42.tagtunesa.data.AiSettings
 import io.github.linnnnnn42.tagtunesa.data.AiSpeed
+import io.github.linnnnnn42.tagtunesa.data.TagiStyle
+import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
+import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
 
 /** Callbacks of the AI part of the settings page. */
 class AiSettingsActions(
     val onApiKey: (String) -> Unit,
     val onModel: (AiModel) -> Unit,
     val onSpeed: (AiSpeed) -> Unit,
+    val onTagiStyle: (TagiStyle) -> Unit,
     val onToggleSongField: (AiField) -> Unit,
     val onToggleLibraryField: (AiField) -> Unit,
 )
@@ -153,6 +162,46 @@ fun AiSettingsSection(ai: AiSettings, actions: AiSettingsActions) {
         )
         Note(stringResource(R.string.settings_ai_library_note))
         Note(stringResource(R.string.settings_ai_privacy))
+
+        SubHeader(stringResource(R.string.settings_ai_tagi))
+        TagiStylePicker(ai.tagiStyle, actions.onTagiStyle)
+    }
+}
+
+/** The mascot's looks side by side, each one alive, so the choice is easy to see. */
+@Composable
+private fun TagiStylePicker(selected: TagiStyle, onSelect: (TagiStyle) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .selectableGroup()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(
+            TagiStyle.Smooth to R.string.tagi_style_smooth,
+            TagiStyle.Stepped to R.string.tagi_style_stepped,
+            TagiStyle.Kaomoji to R.string.tagi_style_kaomoji,
+        ).forEach { (style, label) ->
+            val chosen = style == selected
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (chosen) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = if (chosen) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                modifier = Modifier
+                    .weight(1f)
+                    .selectable(selected = chosen, role = Role.RadioButton, onClick = { onSelect(style) }),
+            ) {
+                Column(
+                    Modifier.padding(vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Tagi(TagiMood.Thinking, size = 24.dp, style = style)
+                    Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
     }
 }
 

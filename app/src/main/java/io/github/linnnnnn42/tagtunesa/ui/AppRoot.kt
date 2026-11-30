@@ -340,6 +340,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                         onApiKey = { aiVm.setApiKey(it) },
                         onModel = { aiVm.setModel(it) },
                         onSpeed = { aiVm.setSpeed(it) },
+                        onTagiStyle = { aiVm.setTagiStyle(it) },
                         onToggleSongField = { aiVm.toggleSongField(it) },
                         onToggleLibraryField = { aiVm.toggleLibraryField(it) },
                     )

@@ -74,6 +74,18 @@ enum class AiSpeed(val reasoningEffort: String?) {
     Thorough("high"),
 }
 
+/** How the AI helper's mascot is drawn. */
+enum class TagiStyle {
+    /** Pixel art that moves smoothly at the display's frame rate. */
+    Smooth,
+
+    /** Pixel art that moves in steps, frame by frame. */
+    Stepped,
+
+    /** A tag with a kaomoji face. */
+    Kaomoji,
+}
+
 /** Song information that may be sent to the AI. */
 enum class AiField { Title, Artist, Album, Lyrics, Cover, Tags }
 
@@ -85,6 +97,7 @@ data class AiSettings(
     val songFields: Set<AiField> = DEFAULT_SONG_FIELDS,
     /** Sent when suggesting new tags from the whole library (never covers). */
     val libraryFields: Set<AiField> = DEFAULT_LIBRARY_FIELDS,
+    val tagiStyle: TagiStyle = TagiStyle.Smooth,
 ) {
     companion object {
         val DEFAULT_SONG_FIELDS = AiField.entries.toSet()
@@ -131,6 +144,7 @@ class SettingsRepository(private val context: Context) {
         val aiSpeed = stringPreferencesKey("ai_speed")
         val aiSongFields = stringSetPreferencesKey("ai_song_fields")
         val aiLibraryFields = stringSetPreferencesKey("ai_library_fields")
+        val tagiStyle = stringPreferencesKey("tagi_style")
         val queue = stringPreferencesKey("session_queue")
         val index = intPreferencesKey("session_index")
         val position = longPreferencesKey("session_position")
@@ -169,6 +183,9 @@ class SettingsRepository(private val context: Context) {
                 ?: AiSpeed.Fast,
             songFields = this[Keys.aiSongFields]?.toAiFields() ?: AiSettings.DEFAULT_SONG_FIELDS,
             libraryFields = this[Keys.aiLibraryFields]?.toAiFields() ?: AiSettings.DEFAULT_LIBRARY_FIELDS,
+            tagiStyle = this[Keys.tagiStyle]
+                ?.let { name -> TagiStyle.entries.firstOrNull { it.name == name } }
+                ?: TagiStyle.Smooth,
         ),
         lyricoInPlayer = this[Keys.lyricoInPlayer] ?: false,
         lyricsWordByWord = this[Keys.lyricsWordByWord] ?: true,
@@ -188,6 +205,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAiSpeed(speed: AiSpeed) {
         context.dataStore.edit { it[Keys.aiSpeed] = speed.name }
+    }
+
+    suspend fun setTagiStyle(style: TagiStyle) {
+        context.dataStore.edit { it[Keys.tagiStyle] = style.name }
     }
 
     suspend fun setAiSongFields(fields: Set<AiField>) {

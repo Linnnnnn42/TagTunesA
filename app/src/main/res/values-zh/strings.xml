@@ -221,6 +221,10 @@
     <string name="ai_plan_parents">上级：%1$s</string>
     <string name="ai_plan_children">包含：%1$s</string>
     <string name="ai_plan_empty">AI 没有推荐新标签</string>
+    <string name="settings_ai_tagi">助手形象</string>
+    <string name="tagi_style_smooth">流畅像素</string>
+    <string name="tagi_style_stepped">复古像素</string>
+    <string name="tagi_style_kaomoji">颜文字</string>
     <string-array name="tagi_spinner_verbs">
         <item>品鉴中…</item>
         <item>聆听中…</item>
