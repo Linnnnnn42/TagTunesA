@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FilterAlt
@@ -67,7 +68,8 @@ import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 /**
  * Tag button of the Playing-tab filter. A tap cycles neutral -> include -> require -> exclude;
  * a long press ([onLongClick]) requires an unused tag and resets any other.
- * The state is conveyed by icon and style, not by color alone.
+ * The state is conveyed by icon and style, not by color alone. A group tag ([isGroup]) keeps a
+ * tertiary border and a group icon in every state, like groups in the Tags tab.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -77,20 +79,27 @@ fun TriStateTagChip(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isGroup: Boolean = false,
 ) {
     val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
     val (container, content, icon) = when (state) {
         TagFilterState.Neutral -> Triple(colors.surfaceContainerLow, colors.onSurface, Icons.Rounded.Add)
         TagFilterState.Include -> Triple(colors.primary, colors.onPrimary, Icons.Rounded.Check)
-        TagFilterState.Require -> Triple(colors.tertiary, colors.onTertiary, Icons.Rounded.FilterAlt)
+        TagFilterState.Require -> Triple(colors.secondary, colors.onSecondary, Icons.Rounded.FilterAlt)
         TagFilterState.Exclude -> Triple(colors.errorContainer, colors.onErrorContainer, Icons.Rounded.Remove)
     }
+    val border = when {
+        isGroup -> BorderStroke(1.5.dp, colors.tertiary)
+        state == TagFilterState.Neutral -> BorderStroke(1.dp, colors.outlineVariant)
+        else -> null
+    }
+    val spokenName = if (isGroup) stringResource(R.string.tag_group_name, name) else name
     val description = when (state) {
-        TagFilterState.Neutral -> stringResource(R.string.tag_state_neutral, name)
-        TagFilterState.Include -> stringResource(R.string.tag_state_include, name)
-        TagFilterState.Require -> stringResource(R.string.tag_state_require, name)
-        TagFilterState.Exclude -> stringResource(R.string.tag_state_exclude, name)
+        TagFilterState.Neutral -> stringResource(R.string.tag_state_neutral, spokenName)
+        TagFilterState.Include -> stringResource(R.string.tag_state_include, spokenName)
+        TagFilterState.Require -> stringResource(R.string.tag_state_require, spokenName)
+        TagFilterState.Exclude -> stringResource(R.string.tag_state_exclude, spokenName)
     }
     val longClickLabel = stringResource(
         if (state == TagFilterState.Neutral) R.string.tag_state_to_require else R.string.tag_state_reset,
@@ -99,7 +108,7 @@ fun TriStateTagChip(
         shape = RoundedCornerShape(50),
         color = container,
         contentColor = content,
-        border = if (state == TagFilterState.Neutral) BorderStroke(1.dp, colors.outlineVariant) else null,
+        border = border,
         modifier = modifier,
     ) {
         Row(
@@ -126,7 +135,18 @@ fun TriStateTagChip(
                 textDecoration = if (state == TagFilterState.Exclude) TextDecoration.LineThrough else null,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
+            if (isGroup) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    Icons.Rounded.Category,
+                    contentDescription = null,
+                    // Purple on the plain chip; on a filled chip, the chip's own content color.
+                    tint = if (state == TagFilterState.Neutral) colors.tertiary else content,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
         }
     }
 }

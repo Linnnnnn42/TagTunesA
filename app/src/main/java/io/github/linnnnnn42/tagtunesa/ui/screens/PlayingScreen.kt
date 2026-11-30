@@ -119,6 +119,7 @@ fun PlayingScreen(
                         TriStateTagChip(
                             name = tag.name,
                             state = tag.state,
+                            isGroup = tag.isGroup,
                             onClick = { viewModel.cycle(tag) },
                             onLongClick = { viewModel.longPress(tag) },
                         )

@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class FilterTag(val id: Long, val name: String, val state: TagFilterState)
+data class FilterTag(val id: Long, val name: String, val state: TagFilterState, val isGroup: Boolean = false)
 
 /**
  * The "Playing" tab: a playlist built from tag filters. Filter states are stored with the tags in
@@ -32,7 +32,7 @@ class PlayingViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewM
         val ordered = graph.preorder().mapNotNull(byId::get)
         // The graph may lag one emission behind the tag list; never drop a tag meanwhile.
         (ordered + tags.filter { it.id !in graph }).map {
-            FilterTag(it.id, it.name, TagFilterState.fromCode(it.filterState))
+            FilterTag(it.id, it.name, TagFilterState.fromCode(it.filterState), isGroup = it.isGroup)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 

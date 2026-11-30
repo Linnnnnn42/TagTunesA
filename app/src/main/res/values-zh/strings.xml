@@ -38,6 +38,7 @@
     <string name="tag_state_require">%1$s，已限定</string>
     <string name="tag_state_exclude">%1$s，已排除</string>
     <string name="tag_state_neutral">%1$s，未使用</string>
+    <string name="tag_group_name">%1$s（分组）</string>
     <string name="tag_state_reset">重置</string>
     <string name="tag_state_to_require">限定</string>
     <string name="playing_clear_filters">重置所有标签筛选</string>
