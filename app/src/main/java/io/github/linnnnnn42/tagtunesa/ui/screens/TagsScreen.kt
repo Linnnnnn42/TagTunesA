@@ -1,7 +1,12 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -195,6 +200,10 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
                     TextButton(onClick = {
                         editMode = !editMode
                         openKey = null
+                        if (!editMode) {
+                            addError = null
+                            focus.clearFocus()
+                        }
                     }) {
                         Icon(
                             if (editMode) Icons.Rounded.Check else Icons.Outlined.Edit,
@@ -208,35 +217,42 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
             },
         )
 
-        Row(
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.Top,
+        // Adding tags is part of edit mode; with no tags yet the input is the only thing to do.
+        AnimatedVisibility(
+            visible = editMode || tags.isEmpty(),
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
         ) {
-            OutlinedTextField(
-                value = newName,
-                onValueChange = {
-                    newName = it
-                    addError = null
-                },
-                placeholder = { Text(stringResource(R.string.tags_input_placeholder)) },
-                singleLine = true,
-                isError = addError != null,
-                supportingText = addError?.let { { Text(it) } },
-                shape = RoundedCornerShape(14.dp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submitNewTag() }),
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(8.dp))
-            Button(
-                onClick = ::submitNewTag,
-                shape = RoundedCornerShape(14.dp),
-                contentPadding = PaddingValues(horizontal = 18.dp),
-                modifier = Modifier
-                    .padding(top = 4.dp)
-                    .height(52.dp),
+            Row(
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.Top,
             ) {
-                Text(stringResource(R.string.tags_add_button))
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = {
+                        newName = it
+                        addError = null
+                    },
+                    placeholder = { Text(stringResource(R.string.tags_input_placeholder)) },
+                    singleLine = true,
+                    isError = addError != null,
+                    supportingText = addError?.let { { Text(it) } },
+                    shape = RoundedCornerShape(14.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submitNewTag() }),
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = ::submitNewTag,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp),
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .height(52.dp),
+                ) {
+                    Text(stringResource(R.string.tags_add_button))
+                }
             }
         }
 

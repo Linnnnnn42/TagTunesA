@@ -101,7 +101,7 @@
     <string name="library_load_failed">Failed to load music library</string>
     <string name="tags_edit_mode">Edit</string>
     <string name="tags_edit_done">Done</string>
-    <string name="tags_swipe_hint">Swipe a tag left to nest, rename or delete it. Long-press to nest it.</string>
+    <string name="tags_swipe_hint">Tap Edit to add tags. Swipe a tag left to nest, rename or delete it, or long-press to nest it.</string>
     <string name="tags_hierarchy">Nest</string>
     <string name="tags_parents">Parent tags</string>
     <string name="tags_parents_hint">Songs of this tag also count under its parents.</string>

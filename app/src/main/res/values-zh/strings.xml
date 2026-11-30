@@ -90,7 +90,7 @@
     <string name="library_load_failed">音乐库加载失败</string>
     <string name="tags_edit_mode">编辑</string>
     <string name="tags_edit_done">完成</string>
-    <string name="tags_swipe_hint">向左滑动标签可以设置层级、重命名或删除，长按可直接设置层级</string>
+    <string name="tags_swipe_hint">点击“编辑”可添加标签；向左滑动标签可以设置层级、重命名或删除，长按可直接设置层级</string>
     <string name="tags_hierarchy">层级</string>
     <string name="tags_parents">上级标签</string>
     <string name="tags_parents_hint">此标签下的歌曲也会计入它的上级标签。</string>
