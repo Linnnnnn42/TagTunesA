@@ -26,12 +26,65 @@ class LyricsTest {
         assertEquals(
             listOf(
                 LyricLine(0, "My Lover Lies Under - Cherry Ghost"),
-                LyricLine(420, "Through the shadows of the old high rise\n穿过老旧的高楼大厦的影子"),
+                LyricLine(420, "Through the shadows of the old high rise", translations = listOf("穿过老旧的高楼大厦的影子")),
                 LyricLine(6830, ""),
-                LyricLine(7990, "Cross the footnotes of self sacrifice\n越过自我牺牲的脚注"),
+                LyricLine(7990, "Cross the footnotes of self sacrifice", translations = listOf("越过自我牺牲的脚注")),
             ),
             lyrics.lines,
         )
+        assertEquals("Through the shadows of the old high rise\n穿过老旧的高楼大厦的影子", lyrics.lines[1].displayText)
+    }
+
+    @Test
+    fun `inline word timing with pronunciation and translation`() {
+        val raw = """
+            [00:00.163]原[00:00.171]唱[00:00.178]：[00:00.185]Mongol[00:00.193]800[00:00.230]
+            [00:00.163]ge n sho u : Mongol 800
+            [00:00.435]広[00:01.163]い[00:01.451]宇[00:01.691]宙
+            [00:00.435]hi ro i u chu u
+            [00:00.435]浩瀚的宇宙
+            [00:05.265]あ[00:05.500] [00:05.600]な[00:05.700]
+            [00:05.265]Anata
+            [00:05.265]a na
+        """.trimIndent()
+        val lines = (LrcParser.parse(raw) as Lyrics.Synced).lines
+
+        assertEquals("原唱：Mongol800", lines[0].text)
+        assertEquals("ge n sho u : Mongol 800", lines[0].pronunciation)
+        assertEquals(LyricWord(185, 193, "Mongol"), lines[0].words[3])
+        assertEquals(emptyList<String>(), lines[0].translations)
+
+        assertEquals("広い宇宙", lines[1].text)
+        assertEquals(listOf(LyricWord(435, 1163, "広"), LyricWord(1163, 1451, "い"), LyricWord(1451, 1691, "宇")), lines[1].words.take(3))
+        // The last word has no closing tag: it ends when the next line starts.
+        assertEquals(LyricWord(1691, 5265, "宙"), lines[1].words.last())
+        assertEquals("hi ro i u chu u", lines[1].pronunciation)
+        assertEquals(listOf("浩瀚的宇宙"), lines[1].translations)
+
+        // Order doesn't matter, and a capitalised word missing from the original is a translation.
+        assertEquals("あ な", lines[2].text)
+        assertEquals("a na", lines[2].pronunciation)
+        assertEquals(listOf("Anata"), lines[2].translations)
+        assertEquals("広い宇宙\n浩瀚的宇宙", lines[1].displayText)
+    }
+
+    @Test
+    fun `enhanced lrc word timing and offset`() {
+        val raw = "[offset:100]\n[00:01.00]<00:01.00>one <00:01.50>two<00:02.00>\n[00:03.00]next"
+        val lines = (LrcParser.parse(raw) as Lyrics.Synced).lines
+        assertEquals("one two", lines[0].text)
+        assertEquals(listOf(LyricWord(900, 1400, "one "), LyricWord(1400, 1900, "two")), lines[0].words)
+        assertEquals(2900, lines[1].timeMs)
+    }
+
+    @Test
+    fun `pronunciation detection`() {
+        assertTrue(LrcParser.isPronunciation("nei5 hou2", "你好"))
+        assertTrue(LrcParser.isPronunciation("nǐ hǎo", "你好"))
+        assertTrue(LrcParser.isPronunciation("sa rang hae", "사랑해"))
+        assertFalse(LrcParser.isPronunciation("I love you", "愛してる"))
+        assertFalse(LrcParser.isPronunciation("hello", "hello there"))
+        assertFalse(LrcParser.isPronunciation("你好", "你好"))
     }
 
     @Test

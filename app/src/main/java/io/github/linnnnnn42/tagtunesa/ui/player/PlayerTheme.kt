@@ -84,7 +84,7 @@ fun currentLyricLine(lyrics: Lyrics, positionMs: Long): String {
     val placeholder = stringResource(R.string.player_empty_lyrics)
     if (lyrics !is Lyrics.Synced) return placeholder
     val index = LrcParser.currentIndex(lyrics.lines, positionMs)
-    return lyrics.lines.getOrNull(index)?.text?.takeIf { it.isNotBlank() } ?: placeholder
+    return lyrics.lines.getOrNull(index)?.displayText?.takeIf { it.isNotBlank() } ?: placeholder
 }
 
 /**
