@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
@@ -89,7 +90,7 @@ fun CoverStack(
                     decorative = true,
                     modifier = Modifier
                         .zIndex((count - slot).toFloat())
-                        .offset(x = x)
+                        .offset { IntOffset(x.roundToPx(), 0) }
                         .graphicsLayer {
                             this.alpha = alpha
                             scaleX = scale
