@@ -51,7 +51,7 @@ interface PlayDao {
 interface TagDao {
     @Query(
         """
-        SELECT t.id, t.name, t.filterState, t.createdAt, COUNT(st.songId) AS songCount
+        SELECT t.id, t.name, t.filterState, t.createdAt, t.isGroup, COUNT(st.songId) AS songCount
         FROM tags t LEFT JOIN song_tag st ON st.tagId = t.id
         GROUP BY t.id
         ORDER BY t.createdAt, t.id
@@ -82,6 +82,12 @@ interface TagDao {
 
     @Query("UPDATE tags SET filterState = :state WHERE id = :id")
     suspend fun setFilterState(id: Long, state: Int)
+
+    @Query("UPDATE tags SET isGroup = :isGroup WHERE id = :id")
+    suspend fun setGroup(id: Long, isGroup: Boolean)
+
+    @Query("DELETE FROM song_tag WHERE tagId = :tagId")
+    suspend fun deleteLinksOfTag(tagId: Long)
 
     @Query("UPDATE tags SET filterState = 0")
     suspend fun resetFilterStates()

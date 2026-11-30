@@ -130,8 +130,30 @@ class TagRepository(private val db: AppDatabase) {
 
     suspend fun resetFilterStates() = dao.resetFilterStates()
 
+    /** Attaches a tag to a song or detaches it. Group tags are never attached. */
     suspend fun setTagOnSong(songId: Long, tagId: Long, attached: Boolean) {
-        if (attached) dao.insertLink(SongTag(songId, tagId)) else dao.deleteLink(songId, tagId)
+        if (!attached) {
+            dao.deleteLink(songId, tagId)
+            return
+        }
+        db.withTransaction {
+            if (dao.getTag(tagId)?.isGroup == false) dao.insertLink(SongTag(songId, tagId))
+        }
+    }
+
+    /**
+     * Turns a tag into a group or back. Making it a group removes it from the songs carrying it
+     * directly; songs of its sub-tags are unaffected.
+     */
+    suspend fun setGroup(tagId: Long, isGroup: Boolean): Boolean = try {
+        db.withTransaction {
+            if (isGroup) dao.deleteLinksOfTag(tagId)
+            dao.setGroup(tagId, isGroup)
+        }
+        true
+    } catch (t: Throwable) {
+        if (t is kotlinx.coroutines.CancellationException) throw t
+        false
     }
 
     private inline fun runCatchingTag(block: () -> TagResult): TagResult =

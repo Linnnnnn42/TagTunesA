@@ -8,13 +8,15 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [Song::class, Tag::class, SongTag::class, TagParent::class, PlayRecord::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
     autoMigrations = [
         // 2: tag_parent (nested tags)
         AutoMigration(from = 1, to = 2),
         // 3: play_history (listening statistics)
         AutoMigration(from = 2, to = 3),
+        // 4: tags.isGroup
+        AutoMigration(from = 3, to = 4),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {

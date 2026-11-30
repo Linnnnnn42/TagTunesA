@@ -55,6 +55,11 @@ data class Tag(
     /** State in the Playing-tab filter, see `TagFilterState.code`. */
     val filterState: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
+    /**
+     * A group only organizes sub-tags (like "By language" above "Chinese" and "English"); songs
+     * can't carry it directly.
+     */
+    @ColumnInfo(defaultValue = "0") val isGroup: Boolean = false,
 )
 
 /** Many-to-many link between songs and tags. Removed automatically with either side. */
@@ -152,6 +157,7 @@ data class TagWithCount(
     val name: String,
     val filterState: Int,
     val createdAt: Long,
+    val isGroup: Boolean,
     val songCount: Int,
 )
 
