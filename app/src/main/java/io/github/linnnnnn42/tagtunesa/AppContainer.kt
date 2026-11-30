@@ -4,6 +4,7 @@ import android.app.Application
 import io.github.linnnnnn42.tagtunesa.data.PlayStatsRepository
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
 import io.github.linnnnnn42.tagtunesa.data.TagRepository
+import io.github.linnnnnn42.tagtunesa.data.ai.AiAutoSuggester
 import io.github.linnnnnn42.tagtunesa.data.ai.AiTagHelper
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.library.LibraryRepository
@@ -22,6 +23,11 @@ class AppContainer(app: Application) {
     val playStats = PlayStatsRepository(database)
     val player = PlayerController(app, settings, appScope)
     val ai = AiTagHelper()
+
+    /** Started by the UI the first time it is needed. */
+    val aiAutoSuggester: AiAutoSuggester by lazy {
+        AiAutoSuggester(appScope, settings, tags, database.aiSuggestionDao(), ai, library.songs, player.state)
+    }
 }
 
 class TagTunesApp : Application() {

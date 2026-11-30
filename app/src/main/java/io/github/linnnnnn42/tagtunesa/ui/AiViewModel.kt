@@ -9,6 +9,8 @@ import io.github.linnnnnn42.tagtunesa.data.AiModel
 import io.github.linnnnnn42.tagtunesa.data.AiSettings
 import io.github.linnnnnn42.tagtunesa.data.AiSpeed
 import io.github.linnnnnn42.tagtunesa.data.TagiStyle
+import io.github.linnnnnn42.tagtunesa.data.ai.PlayingSuggestion
+import io.github.linnnnnn42.tagtunesa.data.ai.describeTags
 import io.github.linnnnnn42.tagtunesa.data.DeletedTag
 import io.github.linnnnnn42.tagtunesa.data.ai.AiErrorKind
 import io.github.linnnnnn42.tagtunesa.data.ai.AiException
@@ -110,6 +112,20 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     fun setSpeed(speed: AiSpeed) = viewModelScope.launch { container.settings.setAiSpeed(speed) }
 
     fun setTagiStyle(style: TagiStyle) = viewModelScope.launch { container.settings.setTagiStyle(style) }
+    fun setAutoSuggest(value: Boolean) = viewModelScope.launch { container.settings.setAiAutoSuggest(value) }
+    fun setAutoSuggestUntaggedOnly(value: Boolean) =
+        viewModelScope.launch { container.settings.setAiAutoSuggestUntaggedOnly(value) }
+
+    // ---- The playing song ----------------------------------------------------------------
+
+    private val suggester = container.aiAutoSuggester
+
+    /** What the AI suggests for the song that is playing, shown in the full player. */
+    val playingSuggestion: StateFlow<PlayingSuggestion> = suggester.playing
+
+    fun suggestForPlaying(songId: Long) = suggester.request(songId)
+
+    fun acceptSuggested(songId: Long, tagIds: Set<Long>) = suggester.accept(songId, tagIds)
 
     /** Toggles a field sent when tagging songs; at least one field stays selected. */
     fun toggleSongField(field: AiField) = viewModelScope.launch {
@@ -327,14 +343,7 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
 
     private fun tagInfos(): List<AiTagInfo> = tags.value.map { AiTagInfo(it.id, it.name, it.isGroup) }
 
-    private fun tagDescriptions(): List<AiTagDescription> {
-        val names = tagNames()
-        val graph = graph.value
-        val order = graph.preorder().withIndex().associate { it.value to it.index }
-        return tags.value.sortedBy { order[it.id] ?: Int.MAX_VALUE }.map { tag ->
-            AiTagDescription(tag.name, tag.isGroup, graph.parents(tag.id).mapNotNull(names::get))
-        }
-    }
+    private fun tagDescriptions(): List<AiTagDescription> = describeTags(tags.value, graph.value)
 
     private companion object {
         const val TAG = "AiViewModel"

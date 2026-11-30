@@ -143,3 +143,12 @@ interface TagDao {
     @Query("DELETE FROM tag_parent WHERE parentId = :parentId AND childId = :childId")
     suspend fun deleteTagEdge(parentId: Long, childId: Long)
 }
+
+@Dao
+interface AiSuggestionDao {
+    @Query("SELECT * FROM ai_suggestion WHERE songId = :songId")
+    suspend fun get(songId: Long): AiSuggestionCache?
+
+    @Upsert
+    suspend fun upsert(entry: AiSuggestionCache)
+}

@@ -51,6 +51,18 @@ object AiTagging {
         return ids.filterTo(LinkedHashSet()) { id -> graph.descendants(id).none { it in ids } }
     }
 
+    /**
+     * Fingerprint of the tag library as the AI sees it (names, groups and nesting). Suggestions
+     * made for another fingerprint may name tags that changed, so they are asked for again.
+     */
+    fun libraryKey(tags: List<AiTagInfo>, graph: TagGraph): String {
+        val text = tags.sortedBy { it.id }.joinToString("\n") { tag ->
+            "${tag.id}|${tag.name}|${tag.isGroup}|${graph.parents(tag.id).sorted().joinToString(",")}"
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-1").digest(text.toByteArray())
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
     /** The tags a song ends up with when [suggested] is applied in [mode]. */
     fun applied(current: Set<Long>, suggested: Set<Long>, mode: AiApplyMode): Set<Long> = when (mode) {
         AiApplyMode.Merge -> current + suggested

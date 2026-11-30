@@ -170,3 +170,27 @@ data class SongStamp(
     val inMusicDir: Boolean,
     val coverPath: String?,
 )
+
+/**
+ * The tags the AI last suggested for a song while it played, so playing it again shows them
+ * without asking again. Only valid while the tag library has the same [libraryKey].
+ */
+@Entity(
+    tableName = "ai_suggestion",
+    foreignKeys = [
+        ForeignKey(
+            entity = Song::class,
+            parentColumns = ["id"],
+            childColumns = ["songId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class AiSuggestionCache(
+    @PrimaryKey val songId: Long,
+    /** Suggested tag ids, comma separated. */
+    val tagIds: String,
+    /** See `AiTagging.libraryKey`. */
+    val libraryKey: String,
+    val createdAt: Long,
+)

@@ -98,6 +98,10 @@ data class AiSettings(
     /** Sent when suggesting new tags from the whole library (never covers). */
     val libraryFields: Set<AiField> = DEFAULT_LIBRARY_FIELDS,
     val tagiStyle: TagiStyle = TagiStyle.Smooth,
+    /** Ask for tags in the background while a song plays, for the full player to show. */
+    val autoSuggest: Boolean = true,
+    /** Only do that for songs without tags. */
+    val autoSuggestUntaggedOnly: Boolean = true,
 ) {
     companion object {
         val DEFAULT_SONG_FIELDS = AiField.entries.toSet()
@@ -145,6 +149,8 @@ class SettingsRepository(private val context: Context) {
         val aiSongFields = stringSetPreferencesKey("ai_song_fields")
         val aiLibraryFields = stringSetPreferencesKey("ai_library_fields")
         val tagiStyle = stringPreferencesKey("tagi_style")
+        val aiAutoSuggest = booleanPreferencesKey("ai_auto_suggest")
+        val aiAutoUntaggedOnly = booleanPreferencesKey("ai_auto_untagged_only")
         val queue = stringPreferencesKey("session_queue")
         val index = intPreferencesKey("session_index")
         val position = longPreferencesKey("session_position")
@@ -186,6 +192,8 @@ class SettingsRepository(private val context: Context) {
             tagiStyle = this[Keys.tagiStyle]
                 ?.let { name -> TagiStyle.entries.firstOrNull { it.name == name } }
                 ?: TagiStyle.Smooth,
+            autoSuggest = this[Keys.aiAutoSuggest] ?: true,
+            autoSuggestUntaggedOnly = this[Keys.aiAutoUntaggedOnly] ?: true,
         ),
         lyricoInPlayer = this[Keys.lyricoInPlayer] ?: false,
         lyricsWordByWord = this[Keys.lyricsWordByWord] ?: true,
@@ -209,6 +217,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setTagiStyle(style: TagiStyle) {
         context.dataStore.edit { it[Keys.tagiStyle] = style.name }
+    }
+
+    suspend fun setAiAutoSuggest(value: Boolean) {
+        context.dataStore.edit { it[Keys.aiAutoSuggest] = value }
+    }
+
+    suspend fun setAiAutoSuggestUntaggedOnly(value: Boolean) {
+        context.dataStore.edit { it[Keys.aiAutoUntaggedOnly] = value }
     }
 
     suspend fun setAiSongFields(fields: Set<AiField>) {

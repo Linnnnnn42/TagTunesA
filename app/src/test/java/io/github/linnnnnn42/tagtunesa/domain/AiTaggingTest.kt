@@ -1,6 +1,7 @@
 package io.github.linnnnnn42.tagtunesa.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class AiTaggingTest {
@@ -13,6 +14,14 @@ class AiTaggingTest {
         AiTagInfo(4, "Rock", isGroup = false),
     )
     private val graph = TagGraph(listOf(1L, 2L, 3L, 4L), listOf(TagEdge(1, 2), TagEdge(2, 3)))
+
+    @Test
+    fun `libraryKey changes with names and nesting but not with order`() {
+        val key = AiTagging.libraryKey(tags, graph)
+        assertEquals(key, AiTagging.libraryKey(tags.reversed(), graph))
+        assertNotEquals(key, AiTagging.libraryKey(tags.map { if (it.id == 4L) it.copy(name = "Metal") else it }, graph))
+        assertNotEquals(key, AiTagging.libraryKey(tags, TagGraph(listOf(1L, 2L, 3L, 4L), listOf(TagEdge(1, 2)))))
+    }
 
     @Test
     fun `resolveSongTags matches names loosely and drops unknown, group and ancestor tags`() {
