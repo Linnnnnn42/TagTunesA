@@ -1,0 +1,105 @@
+package io.github.linnnnnn42.tagtunesa.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LibraryPlannerTest {
+    // 1 By language (group) ─┬─ 2 Chinese ── 3 Cantonese
+    //                        └─ 4 Japanese
+    // 5 Rock, 6 Rock music, 7 Unused
+    private val tags = listOf(
+        AiTagInfo(1, "By language", isGroup = true),
+        AiTagInfo(2, "Chinese", isGroup = false),
+        AiTagInfo(3, "Cantonese", isGroup = false),
+        AiTagInfo(4, "Japanese", isGroup = false),
+        AiTagInfo(5, "Rock", isGroup = false),
+        AiTagInfo(6, "Rock music", isGroup = false),
+        AiTagInfo(7, "Unused", isGroup = false),
+    )
+    private val graph = TagGraph(
+        listOf(1L, 2L, 3L, 4L, 5L, 6L, 7L),
+        listOf(TagEdge(1, 2), TagEdge(2, 3), TagEdge(1, 4)),
+    )
+    private val songs = mapOf(2L to setOf(10L), 3L to setOf(11L), 5L to setOf(20L, 21L), 6L to setOf(21L, 22L))
+
+    private fun plan(vararg ops: LibraryOp) = LibraryPlanner.plan(ops.toList(), tags, graph, songs)
+    private fun ref(id: Long) = AiTagRef.Existing(id, tags.first { it.id == id }.name)
+
+    @Test
+    fun `create resolves parents and children, also new ones`() {
+        val edits = plan(
+            LibraryOp.Create("By genre", true, emptyList(), listOf("rock"), ""),
+            LibraryOp.Create("Pop", false, listOf("BY GENRE", "Nope"), emptyList(), ""),
+            LibraryOp.Create("chinese", false, emptyList(), emptyList(), ""), // taken
+        )
+        assertEquals(2, edits.size)
+        val genre = edits[0].step as LibraryStep.Create
+        assertEquals(listOf<AiTagRef>(ref(5)), genre.children)
+        val pop = edits[1].step as LibraryStep.Create
+        assertEquals(listOf<AiTagRef>(AiTagRef.New("By genre")), pop.parents)
+        assertEquals(1, edits[1].opIndex)
+    }
+
+    @Test
+    fun `rename checks names and later operations use the new name`() {
+        val edits = plan(
+            LibraryOp.Rename("Rock music", "Rock", ""), // taken
+            LibraryOp.Rename("Chinese", "Mandarin", ""),
+            LibraryOp.Move("Japanese", listOf("mandarin"), emptyList(), ""),
+            LibraryOp.Rename("Japanese", "Japanese", ""), // no change
+        )
+        assertEquals(listOf(1, 2), edits.map { it.opIndex })
+        assertEquals(LibraryStep.Rename(ref(2), "Chinese", "Mandarin"), edits[0].step)
+        val move = edits[1].step as LibraryStep.Move
+        assertEquals(listOf<AiTagRef>(ref(2)), move.add)
+        assertEquals(listOf("Mandarin"), move.addNames)
+    }
+
+    @Test
+    fun `merge moves songs and children, and drops the merged tags`() {
+        val edits = plan(
+            LibraryOp.Merge(listOf("Rock", "Rock music"), "Rock", ""),
+            LibraryOp.Delete("Rock music", ""), // gone already
+        )
+        assertEquals(1, edits.size)
+        val merge = edits[0].step as LibraryStep.Merge
+        assertEquals(listOf<AiTagRef>(ref(6)), merge.sources)
+        assertEquals(ref(5), merge.into)
+        assertEquals(1, merge.songCount) // song 22; 21 has Rock already
+
+        val intoNew = plan(LibraryOp.Merge(listOf("Chinese", "Japanese"), "Asian", ""))
+        val step = intoNew.single().step as LibraryStep.Merge
+        assertTrue(step.createsInto)
+        assertEquals(listOf<AiTagRef>(ref(1)), step.newParents) // takes the place of Chinese
+        assertEquals(1, step.songCount)
+    }
+
+    @Test
+    fun `merge skips tags of the other kind`() {
+        assertEquals(emptyList<PlannedEdit>(), plan(LibraryOp.Merge(listOf("By language"), "Rock", "")))
+    }
+
+    @Test
+    fun `move rejects cycles and unknown parents`() {
+        assertEquals(emptyList<PlannedEdit>(), plan(LibraryOp.Move("By language", listOf("Cantonese"), emptyList(), "")))
+        val edits = plan(LibraryOp.Move("Cantonese", listOf("Rock", "Nope"), listOf("Chinese", "Japanese"), ""))
+        val move = edits.single().step as LibraryStep.Move
+        assertEquals(listOf<AiTagRef>(ref(5)), move.add)
+        assertEquals(listOf<AiTagRef>(ref(2)), move.remove) // not under Japanese
+    }
+
+    @Test
+    fun `delete counts songs and children, and a subset can be planned again`() {
+        val ops = listOf(
+            LibraryOp.Create("By genre", true, emptyList(), emptyList(), ""),
+            LibraryOp.Move("Rock", listOf("By genre"), emptyList(), ""),
+            LibraryOp.Delete("Chinese", ""),
+        )
+        val all = LibraryPlanner.plan(ops, tags, graph, songs)
+        assertEquals(LibraryStep.Delete(ref(2), "Chinese", 1, 1), all[2].step)
+        // Without the new group, moving under it has nothing left to do.
+        val some = LibraryPlanner.plan(listOf(ops[1], ops[2]), tags, graph, songs)
+        assertEquals(1, some.size)
+    }
+}
