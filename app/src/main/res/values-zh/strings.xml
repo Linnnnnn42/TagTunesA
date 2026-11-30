@@ -104,6 +104,15 @@
     <string name="tags_delete_keeps_children">它的子标签会保留。</string>
     <string name="tags_expand">展开%1$s</string>
     <string name="tags_collapse">收起%1$s</string>
+    <string name="tags_group_switch">仅作分组</string>
+    <string name="tags_group_switch_hint">分组只用来归类子标签，不能直接添加到歌曲上。</string>
+    <string name="tags_group_label">分组</string>
+    <string name="tags_group_confirm_title">设为分组？</string>
+    <string name="tags_group_confirm">设为分组</string>
+    <string name="tags_error_fail_group">修改标签类型失败</string>
+    <plurals name="tags_group_confirm_message">
+        <item quantity="other">“%1$s”目前直接添加在 %2$d 首歌曲上。设为分组后会从这些歌曲上移除；子标签下的歌曲不受影响。</item>
+    </plurals>
     <string name="tag_inherited">%1$s，通过子标签包含</string>
     <plurals name="tags_child_count">
         <item quantity="other">%d 个子标签</item>

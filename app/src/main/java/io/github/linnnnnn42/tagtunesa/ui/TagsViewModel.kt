@@ -30,6 +30,7 @@ sealed interface TagEvent {
     data object DeleteFailed : TagEvent
     data object WouldCycle : TagEvent
     data object HierarchyFailed : TagEvent
+    data object GroupFailed : TagEvent
     data class Deleted(val deleted: DeletedTag) : TagEvent
 }
 
@@ -111,6 +112,12 @@ class TagsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewMode
                 LinkResult.WouldCycle -> _events.emit(TagEvent.WouldCycle)
                 LinkResult.Failed -> _events.emit(TagEvent.HierarchyFailed)
             }
+        }
+    }
+
+    fun setGroup(tagId: Long, isGroup: Boolean) {
+        viewModelScope.launch {
+            if (!repo.setGroup(tagId, isGroup)) _events.emit(TagEvent.GroupFailed)
         }
     }
 

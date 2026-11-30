@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
@@ -50,6 +52,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -75,6 +78,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -115,6 +119,7 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
     var deleting by remember { mutableStateOf<TagWithCount?>(null) }
     var nestingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var nestError by remember { mutableStateOf<String?>(null) }
+    var confirmGroup by remember { mutableStateOf<TagWithCount?>(null) }
     // Sub-tags are shown unless their parent row is collapsed.
     var collapsed by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(emptySet<String>()) }
     // Row buttons stay hidden: swipe a row left, or turn on edit mode to show them all.
@@ -149,6 +154,7 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
                 TagEvent.DeleteFailed -> resources.getString(R.string.tags_error_fail_delete)
                 TagEvent.WouldCycle -> resources.getString(R.string.tags_error_cycle)
                 TagEvent.HierarchyFailed -> resources.getString(R.string.tags_error_fail_hierarchy)
+                TagEvent.GroupFailed -> resources.getString(R.string.tags_error_fail_group)
                 is TagEvent.Deleted -> {
                     scope.launch {
                         val result = snackbar.showSnackbar(
@@ -372,9 +378,34 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
                 nestError = null
                 viewModel.addTag(name, parentId = tag.id, onSuccess = onSuccess)
             },
+            onSetGroup = { group ->
+                nestError = null
+                // Making a tag a group removes it from its songs; ask first when it has any.
+                if (group && tag.songCount > 0) confirmGroup = tag else viewModel.setGroup(tag.id, group)
+            },
             onDismiss = {
                 nestingId = null
                 nestError = null
+            },
+        )
+    }
+
+    confirmGroup?.let { tag ->
+        AlertDialog(
+            onDismissRequest = { confirmGroup = null },
+            icon = { Icon(Icons.Rounded.Category, contentDescription = null) },
+            title = { Text(stringResource(R.string.tags_group_confirm_title)) },
+            text = {
+                Text(pluralStringResource(R.plurals.tags_group_confirm_message, tag.songCount, tag.name, tag.songCount))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.setGroup(tag.id, true)
+                    confirmGroup = null
+                }) { Text(stringResource(R.string.tags_group_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmGroup = null }) { Text(stringResource(R.string.alert_cancel)) }
             },
         )
     }
@@ -515,41 +546,59 @@ private fun TagRowContent(
             .padding(start = RowStartPadding + IndentStep * row.depth, end = endPadding, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val colors = MaterialTheme.colorScheme
+        val (iconBackground, iconTint) = when {
+            tag.isGroup -> colors.tertiaryContainer to colors.onTertiaryContainer
+            isRoot -> colors.primaryContainer to colors.onPrimaryContainer
+            else -> colors.secondaryContainer to colors.onSecondaryContainer
+        }
         Box(
             modifier = Modifier
                 .size(IconSize)
-                .background(
-                    if (isRoot) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-                    RoundedCornerShape(10.dp),
-                ),
+                .background(iconBackground, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 when {
-                    !row.hasChildren -> Icons.Rounded.Sell
-                    collapsed -> Icons.Rounded.Folder
-                    else -> Icons.Rounded.FolderOpen
+                    row.hasChildren && collapsed -> Icons.Rounded.Folder
+                    row.hasChildren -> Icons.Rounded.FolderOpen
+                    tag.isGroup -> Icons.Rounded.Category
+                    else -> Icons.Rounded.Sell
                 },
                 contentDescription = null,
-                tint = if (isRoot) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                tint = iconTint,
                 modifier = Modifier.size(18.dp),
             )
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                tag.name,
-                style = if (isRoot) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    tag.name,
+                    style = if (isRoot) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (tag.isGroup) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        stringResource(R.string.tags_group_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onTertiaryContainer,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .background(colors.tertiaryContainer, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                }
+            }
+            val details = listOfNotNull(
+                pluralStringResource(R.plurals.tags_song_count, totalSongs, totalSongs),
+                pluralStringResource(R.plurals.tags_child_count, childCount, childCount).takeIf { childCount > 0 },
             )
-            val songs = pluralStringResource(R.plurals.tags_song_count, totalSongs, totalSongs)
             Text(
-                if (childCount > 0) {
-                    songs + " · " + pluralStringResource(R.plurals.tags_child_count, childCount, childCount)
-                } else {
-                    songs
-                },
+                details.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -610,6 +659,7 @@ private fun TagHierarchySheet(
     onClearError: () -> Unit,
     onSetParent: (parentId: Long, childId: Long, linked: Boolean) -> Unit,
     onAddChild: (name: String, onSuccess: () -> Unit) -> Unit,
+    onSetGroup: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val others = ordered.filter { it.id != tag.id }
@@ -667,6 +717,28 @@ private fun TagHierarchySheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+
+            Row(
+                modifier = Modifier
+                    .padding(top = 16.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .toggleable(value = tag.isGroup, role = Role.Switch, onValueChange = onSetGroup)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.tags_group_switch), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        stringResource(R.string.tags_group_switch_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(checked = tag.isGroup, onCheckedChange = null)
             }
 
             SectionTitle(stringResource(R.string.tags_parents), stringResource(R.string.tags_parents_hint))

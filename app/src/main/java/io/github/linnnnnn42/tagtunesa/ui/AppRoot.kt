@@ -136,6 +136,8 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
     val scanState by libraryVm.scanState.collectAsStateWithLifecycle()
     val tags by tagsVm.orderedTags.collectAsStateWithLifecycle()
     val tagGraph by tagsVm.graph.collectAsStateWithLifecycle()
+    // Group tags only organize sub-tags; they can't be attached to songs.
+    val attachableTags = remember(tags) { tags.filter { !it.isGroup } }
     val playback by playerVm.playback.collectAsStateWithLifecycle()
     val currentSong by playerVm.currentSong.collectAsStateWithLifecycle()
     val lyrics by playerVm.lyrics.collectAsStateWithLifecycle()
@@ -282,7 +284,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
             playback = playback,
             lyrics = lyrics,
             palette = palette,
-            tags = tags,
+            tags = attachableTags,
             attachedTagIds = currentTagIds,
             inheritedTagIds = remember(tagGraph, currentTagIds) { tagGraph.inheritedTagIds(currentTagIds) },
             actions = remember(playerVm) {
@@ -305,7 +307,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
             .collectAsStateWithLifecycle(initialValue = emptySet())
         SongTagsSheet(
             song = song,
-            tags = tags,
+            tags = attachableTags,
             attachedIds = attached,
             inheritedIds = remember(tagGraph, attached) { tagGraph.inheritedTagIds(attached) },
             onToggle = { tagId, attach -> tagsVm.setTagOnSong(song.id, tagId, attach) },

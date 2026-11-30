@@ -115,6 +115,16 @@
     <string name="tags_delete_keeps_children">Its sub-tags are kept.</string>
     <string name="tags_expand">Expand %1$s</string>
     <string name="tags_collapse">Collapse %1$s</string>
+    <string name="tags_group_switch">Group only</string>
+    <string name="tags_group_switch_hint">A group only organizes sub-tags; songs can\'t be tagged with it directly.</string>
+    <string name="tags_group_label">Group</string>
+    <string name="tags_group_confirm_title">Make it a group?</string>
+    <string name="tags_group_confirm">Make group</string>
+    <string name="tags_error_fail_group">Failed to change the tag type</string>
+    <plurals name="tags_group_confirm_message">
+        <item quantity="one">\"%1$s\" is on %2$d song. As a group it will be removed from that song; songs of its sub-tags are not affected.</item>
+        <item quantity="other">\"%1$s\" is on %2$d songs. As a group it will be removed from those songs; songs of its sub-tags are not affected.</item>
+    </plurals>
     <string name="tag_inherited">%1$s, via a sub-tag</string>
     <plurals name="tags_child_count">
         <item quantity="one">%d sub-tag</item>
