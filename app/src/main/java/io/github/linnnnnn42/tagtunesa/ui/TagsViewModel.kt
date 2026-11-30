@@ -38,6 +38,14 @@ class TagsViewModel(container: AppContainer) : ViewModel() {
     val graph: StateFlow<TagGraph> =
         repo.graph.stateIn(viewModelScope, SharingStarted.Eagerly, TagGraph(emptyList()))
 
+    /** Tags in tree order, so sub-tags follow their parent. */
+    val orderedTags: StateFlow<List<TagWithCount>> =
+        combine(repo.tags, graph) { tags, graph ->
+            val byId = tags.associateBy { it.id }
+            // The graph may lag one emission behind the tag list; never drop a tag meanwhile.
+            graph.preorder().mapNotNull(byId::get) + tags.filter { it.id !in graph }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     /** tagId -> number of songs under the tag, sub-tags included. */
     val totalSongCounts: StateFlow<Map<Long, Int>> =
         combine(graph, repo.songIdsByTag) { graph, direct ->

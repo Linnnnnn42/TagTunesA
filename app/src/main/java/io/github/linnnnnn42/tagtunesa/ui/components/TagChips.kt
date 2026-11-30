@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Remove
@@ -35,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,7 +89,12 @@ fun TriStateTagChip(name: String, state: TagFilterState, onClick: () -> Unit, mo
     }
 }
 
-/** A chip that attaches / detaches a tag to a song, colored for the player background. */
+/**
+ * A chip that attaches / detaches a tag to a song, colored for the player background.
+ *
+ * [inherited] marks a tag the song already belongs to through one of its sub-tags; tapping it
+ * still attaches the tag directly.
+ */
 @Composable
 fun AttachTagChip(
     name: String,
@@ -95,6 +102,7 @@ fun AttachTagChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    inherited: Boolean = false,
     accent: Color = MaterialTheme.colorScheme.primary,
     onAccent: Color = MaterialTheme.colorScheme.onPrimary,
     idleContent: Color = MaterialTheme.colorScheme.onSurface,
@@ -104,15 +112,20 @@ fun AttachTagChip(
         onClick = onClick,
         enabled = enabled,
         label = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingIcon = if (attached) {
-            { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
-        } else {
-            null
+        leadingIcon = when {
+            attached -> {
+                { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+            }
+            inherited -> {
+                { Icon(Icons.Rounded.AccountTree, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+            }
+            else -> null
         },
         shape = RoundedCornerShape(50),
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = Color.Transparent,
+            containerColor = if (inherited) accent.copy(alpha = 0.16f) else Color.Transparent,
             labelColor = idleContent,
+            iconColor = idleContent,
             selectedContainerColor = accent,
             selectedLabelColor = onAccent,
             selectedLeadingIconColor = onAccent,
@@ -120,10 +133,15 @@ fun AttachTagChip(
         border = FilterChipDefaults.filterChipBorder(
             enabled = enabled,
             selected = attached,
-            borderColor = idleContent.copy(alpha = 0.45f),
+            borderColor = if (inherited) accent.copy(alpha = 0.6f) else idleContent.copy(alpha = 0.45f),
             selectedBorderColor = accent,
         ),
-        modifier = modifier,
+        modifier = if (inherited && !attached) {
+            val description = stringResource(R.string.tag_inherited, name)
+            modifier.semantics { stateDescription = description }
+        } else {
+            modifier
+        },
     )
 }
 
@@ -134,6 +152,7 @@ fun SongTagsSheet(
     song: Song,
     tags: List<TagWithCount>,
     attachedIds: Set<Long>,
+    inheritedIds: Set<Long>,
     onToggle: (tagId: Long, attach: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -188,6 +207,7 @@ fun SongTagsSheet(
                         AttachTagChip(
                             name = tag.name,
                             attached = attached,
+                            inherited = tag.id in inheritedIds,
                             onClick = { onToggle(tag.id, !attached) },
                         )
                     }

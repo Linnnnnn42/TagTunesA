@@ -134,7 +134,8 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
     val songs by libraryVm.songs.collectAsStateWithLifecycle()
     val settings by libraryVm.settings.collectAsStateWithLifecycle()
     val scanState by libraryVm.scanState.collectAsStateWithLifecycle()
-    val tags by tagsVm.tags.collectAsStateWithLifecycle()
+    val tags by tagsVm.orderedTags.collectAsStateWithLifecycle()
+    val tagGraph by tagsVm.graph.collectAsStateWithLifecycle()
     val playback by playerVm.playback.collectAsStateWithLifecycle()
     val currentSong by playerVm.currentSong.collectAsStateWithLifecycle()
     val lyrics by playerVm.lyrics.collectAsStateWithLifecycle()
@@ -283,6 +284,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
             palette = palette,
             tags = tags,
             attachedTagIds = currentTagIds,
+            inheritedTagIds = remember(tagGraph, currentTagIds) { tagGraph.inheritedTagIds(currentTagIds) },
             actions = remember(playerVm) {
                 FullPlayerActions(
                     onDismiss = { playerOpen = false },
@@ -305,6 +307,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
             song = song,
             tags = tags,
             attachedIds = attached,
+            inheritedIds = remember(tagGraph, attached) { tagGraph.inheritedTagIds(attached) },
             onToggle = { tagId, attach -> tagsVm.setTagOnSong(song.id, tagId, attach) },
             onDismiss = { editingSong = null },
         )

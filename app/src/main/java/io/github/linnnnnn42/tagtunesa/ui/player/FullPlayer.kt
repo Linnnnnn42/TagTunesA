@@ -121,6 +121,7 @@ fun FullPlayer(
     palette: PlayerPalette,
     tags: List<TagWithCount>,
     attachedTagIds: Set<Long>,
+    inheritedTagIds: Set<Long>,
     actions: FullPlayerActions,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -167,7 +168,7 @@ fun FullPlayer(
                     },
                 ),
         ) {
-            PlayerContent(song, playback, lyrics, palette, tags, attachedTagIds, actions)
+            PlayerContent(song, playback, lyrics, palette, tags, attachedTagIds, inheritedTagIds, actions)
         }
     }
 }
@@ -181,6 +182,7 @@ private fun PlayerContent(
     palette: PlayerPalette,
     tags: List<TagWithCount>,
     attachedTagIds: Set<Long>,
+    inheritedTagIds: Set<Long>,
     actions: FullPlayerActions,
 ) {
     var showLyrics by rememberSaveable { mutableStateOf(false) }
@@ -381,6 +383,7 @@ private fun PlayerContent(
                     AttachTagChip(
                         name = tag.name,
                         attached = tag.id in attachedTagIds,
+                        inherited = tag.id in inheritedTagIds,
                         onClick = { actions.onToggleTag(tag.id) },
                         accent = palette.title,
                         onAccent = palette.onTitle,
