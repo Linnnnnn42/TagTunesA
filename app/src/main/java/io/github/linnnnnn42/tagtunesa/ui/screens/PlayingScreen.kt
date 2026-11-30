@@ -120,7 +120,7 @@ fun PlayingScreen(
                             name = tag.name,
                             state = tag.state,
                             onClick = { viewModel.cycle(tag) },
-                            onReset = { viewModel.reset(tag) },
+                            onLongClick = { viewModel.longPress(tag) },
                         )
                     }
                 }

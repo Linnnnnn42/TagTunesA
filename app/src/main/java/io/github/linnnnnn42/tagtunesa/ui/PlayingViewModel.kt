@@ -51,10 +51,10 @@ class PlayingViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewM
         viewModelScope.launch { repo.setFilterState(tag.id, tag.state.next()) }
     }
 
-    /** Puts a single tag back to "not used". */
-    fun reset(tag: FilterTag) {
-        if (tag.state == TagFilterState.Neutral) return
-        viewModelScope.launch { repo.setFilterState(tag.id, TagFilterState.Neutral) }
+    /** Long press: an unused tag becomes required right away, any other goes back to unused. */
+    fun longPress(tag: FilterTag) {
+        val next = if (tag.state == TagFilterState.Neutral) TagFilterState.Require else TagFilterState.Neutral
+        viewModelScope.launch { repo.setFilterState(tag.id, next) }
     }
 
     fun resetFilters() {

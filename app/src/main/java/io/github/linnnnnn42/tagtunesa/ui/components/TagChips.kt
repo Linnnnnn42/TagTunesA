@@ -65,8 +65,8 @@ import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 
 /**
- * Tag button of the Playing-tab filter. A tap cycles neutral -> include -> require -> exclude,
- * a long press puts it back to neutral ([onReset]).
+ * Tag button of the Playing-tab filter. A tap cycles neutral -> include -> require -> exclude;
+ * a long press ([onLongClick]) requires an unused tag and resets any other.
  * The state is conveyed by icon and style, not by color alone.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -75,7 +75,7 @@ fun TriStateTagChip(
     name: String,
     state: TagFilterState,
     onClick: () -> Unit,
-    onReset: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -92,7 +92,9 @@ fun TriStateTagChip(
         TagFilterState.Require -> stringResource(R.string.tag_state_require, name)
         TagFilterState.Exclude -> stringResource(R.string.tag_state_exclude, name)
     }
-    val resetLabel = stringResource(R.string.tag_state_reset)
+    val longClickLabel = stringResource(
+        if (state == TagFilterState.Neutral) R.string.tag_state_to_require else R.string.tag_state_reset,
+    )
     Surface(
         shape = RoundedCornerShape(50),
         color = container,
@@ -105,12 +107,10 @@ fun TriStateTagChip(
                 .combinedClickable(
                     role = Role.Button,
                     onClick = onClick,
-                    onLongClickLabel = resetLabel.takeIf { state != TagFilterState.Neutral },
-                    onLongClick = if (state == TagFilterState.Neutral) null else {
-                        {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onReset()
-                        }
+                    onLongClickLabel = longClickLabel,
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongClick()
                     },
                 )
                 .semantics { contentDescription = description }
