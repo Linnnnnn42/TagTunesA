@@ -274,6 +274,24 @@
     </plurals>
     <string name="ai_step_move_in">把“%1$s”放到 %2$s 下</string>
     <string name="ai_step_move_out">把“%1$s”移出 %2$s</string>
+    <string name="ai_edit_checking">检查方案中…</string>
+    <plurals name="ai_edit_fixed">
+        <item quantity="other">AI 自查后修正了 %d 处问题</item>
+    </plurals>
+    <string name="ai_edit_issues_title">还有几处需要留意</string>
+    <string name="ai_issue_stranded">“%1$s”会失去所有上级，变成顶层标签</string>
+    <string name="ai_issue_empty_group">分组“%1$s”里什么都没有</string>
+    <string name="ai_issue_redundant">“%1$s”同时在“%2$s”和它的上级“%3$s”下</string>
+    <string name="ai_tree_title">整理后的标签树</string>
+    <string name="ai_tree_renamed">原名“%1$s”</string>
+    <plurals name="ai_tree_songs">
+        <item quantity="other">%d 首</item>
+    </plurals>
+    <plurals name="ai_tree_gained">
+        <item quantity="other">+%d 首</item>
+    </plurals>
+    <string name="ai_tree_deleted">删除：%1$s</string>
+    <string name="ai_tree_merged">已合并：%1$s</string>
     <string-array name="tagi_spinner_verbs">
         <item>品鉴中…</item>
         <item>聆听中…</item>

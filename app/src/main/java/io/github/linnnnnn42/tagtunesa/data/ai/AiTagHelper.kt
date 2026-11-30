@@ -6,6 +6,7 @@ import android.util.Base64
 import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.AiSettings
 import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
+import io.github.linnnnnn42.tagtunesa.domain.LibraryPlan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -54,13 +55,30 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
         request: String,
         previous: List<LibraryOp>? = null,
         feedback: String? = null,
-    ): List<LibraryOp> {
+        previousPlan: LibraryPlan? = null,
+    ): List<LibraryOp> = askLibrary(
+        settings,
+        language,
+        AiPrompts.libraryEditUser(tags, songs, settings.libraryFields - AiField.Cover, request, previous, feedback, previousPlan),
+    )
+
+    /** Lets the AI fix its own proposal [ops], seeing the library after it ([plan]) and its problems. */
+    suspend fun checkLibraryEdits(
+        settings: AiSettings,
+        language: String,
+        tags: List<AiTagDescription>,
+        request: String,
+        ops: List<LibraryOp>,
+        plan: LibraryPlan,
+    ): List<LibraryOp> = askLibrary(settings, language, AiPrompts.libraryCheckUser(tags, request, ops, plan))
+
+    private suspend fun askLibrary(settings: AiSettings, language: String, user: String): List<LibraryOp> {
         val answer = client.chatJson(
             apiKey = settings.apiKey,
             model = settings.model.id,
             reasoningEffort = settings.speed.reasoningEffort,
             system = AiPrompts.libraryEditSystem(language),
-            user = AiPrompts.libraryEditUser(tags, songs, settings.libraryFields - AiField.Cover, request, previous, feedback),
+            user = user,
             maxTokens = if (settings.speed.reasoningEffort != null) 32_000 else 8_000,
         )
         return AiPrompts.parseLibraryOps(answer)

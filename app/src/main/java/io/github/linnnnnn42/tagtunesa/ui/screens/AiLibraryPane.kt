@@ -55,6 +55,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.domain.LibraryStep
+import io.github.linnnnnn42.tagtunesa.domain.LibraryTree
+import io.github.linnnnnn42.tagtunesa.domain.PlanIssue
+import io.github.linnnnnn42.tagtunesa.domain.TreeTag
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Sell
 import io.github.linnnnnn42.tagtunesa.domain.PlannedEdit
 import io.github.linnnnnn42.tagtunesa.ui.AiEditState
 import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
@@ -119,6 +132,11 @@ internal fun LibraryPane(
                             Modifier.padding(horizontal = 8.dp),
                         )
                     }
+                    if (s.fixed > 0) {
+                        item { Hint(pluralStringResource(R.plurals.ai_edit_fixed, s.fixed, s.fixed)) }
+                    }
+                    if (s.edits.isNotEmpty()) item(key = "tree") { TreePreview(s.preview) }
+                    if (s.issues.isNotEmpty()) item(key = "issues") { IssuesCard(s.issues) }
                     items(s.edits, key = { it.opIndex }) { edit ->
                         EditRow(
                             edit = edit,
@@ -154,11 +172,19 @@ internal fun LibraryPane(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    if (s.revising) item { TagiStatus(TagiMood.Thinking, rememberSpinnerVerb(), Modifier.padding(horizontal = 8.dp)) }
+                    if (s.revising) {
+                        item {
+                            TagiStatus(
+                                TagiMood.Thinking,
+                                if (s.checking) stringResource(R.string.ai_edit_checking) else rememberSpinnerVerb(),
+                                Modifier.padding(horizontal = 8.dp),
+                            )
+                        }
+                    }
                     s.error?.let { item { TagiStatus(TagiMood.Oops, aiErrorMessage(it), Modifier.padding(horizontal = 8.dp)) } }
                 }
 
-                AiEditState.Running -> item {
+                is AiEditState.Running -> item {
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -173,7 +199,7 @@ internal fun LibraryPane(
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            stringResource(R.string.ai_plan_running),
+                            stringResource(if (s.checking) R.string.ai_edit_checking else R.string.ai_plan_running),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -226,7 +252,7 @@ internal fun LibraryPane(
                     ) { Text(pluralStringResource(R.plurals.ai_apply_edits, s.applicable, s.applicable)) }
                 }
 
-                AiEditState.Running -> OutlinedButton(onClick = viewModel::cancelEdits, modifier = Modifier.fillMaxWidth()) {
+                is AiEditState.Running -> OutlinedButton(onClick = viewModel::cancelEdits, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.ai_stop))
                 }
 
@@ -346,4 +372,134 @@ private fun describe(step: LibraryStep): Pair<String, List<String>> {
             lines.first() to lines.drop(1)
         }
     }
+}
+
+/** What still looks odd after the ticked edits. */
+@Composable
+private fun IssuesCard(issues: List<PlanIssue>) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Tagi(TagiMood.Puzzled, size = 18.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(stringResource(R.string.ai_edit_issues_title), style = MaterialTheme.typography.titleSmall)
+            }
+            issues.forEach { issue ->
+                Text(
+                    when (issue) {
+                        is PlanIssue.Stranded -> stringResource(R.string.ai_issue_stranded, issue.tag)
+                        is PlanIssue.EmptyGroup -> stringResource(R.string.ai_issue_empty_group, issue.tag)
+                        is PlanIssue.Redundant -> stringResource(R.string.ai_issue_redundant, issue.tag, issue.parent, issue.ancestor)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The tag tree as it would be after the ticked edits, folded away until asked for. A tag with
+ * several parents shows under each. Changes are marked; deleted and merged tags are listed last.
+ */
+@Composable
+private fun TreePreview(tree: LibraryTree) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = open, role = Role.Button, onValueChange = { open = it })
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.AccountTree, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(12.dp))
+                Text(stringResource(R.string.ai_tree_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Icon(
+                    if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                )
+            }
+            AnimatedVisibility(visible = open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                    tree.graph.rows().forEach { row ->
+                        val tag = tree.tags[row.tagId] ?: return@forEach
+                        TreeRow(tag, row.depth)
+                    }
+                    val separator = stringResource(R.string.list_separator)
+                    if (tree.merged.isNotEmpty()) {
+                        GoneLine(stringResource(R.string.ai_tree_merged, tree.merged.joinToString(separator)))
+                    }
+                    if (tree.deleted.isNotEmpty()) {
+                        GoneLine(stringResource(R.string.ai_tree_deleted, tree.deleted.joinToString(separator)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TreeRow(tag: TreeTag, depth: Int) {
+    val colors = MaterialTheme.colorScheme
+    FlowRow(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = (depth * 20).dp, top = 4.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (tag.isGroup) Icons.Rounded.Category else Icons.Rounded.Sell,
+            contentDescription = null,
+            tint = if (tag.isGroup) colors.tertiary else colors.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(tag.name, style = MaterialTheme.typography.bodyMedium)
+        if (!tag.isGroup) {
+            Text(
+                pluralStringResource(R.plurals.ai_tree_songs, tag.songCount, tag.songCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        if (tag.isNew) ChangeMark(stringResource(R.string.ai_kind_create), colors.primary)
+        tag.renamedFrom?.let { ChangeMark(stringResource(R.string.ai_tree_renamed, it), colors.secondary) }
+        if (tag.moved) ChangeMark(stringResource(R.string.ai_kind_move), colors.secondary)
+        if (tag.gainedSongs > 0) {
+            ChangeMark(pluralStringResource(R.plurals.ai_tree_gained, tag.gainedSongs, tag.gainedSongs), colors.tertiary)
+        }
+    }
+}
+
+@Composable
+private fun ChangeMark(text: String, color: Color) {
+    Surface(shape = RoundedCornerShape(50), color = color.copy(alpha = 0.14f), contentColor = color) {
+        Text(text, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+    }
+}
+
+@Composable
+private fun GoneLine(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp),
+    )
 }

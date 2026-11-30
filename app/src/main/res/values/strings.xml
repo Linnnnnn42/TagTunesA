@@ -304,6 +304,27 @@
     </plurals>
     <string name="ai_step_move_in">Put “%1$s” under %2$s</string>
     <string name="ai_step_move_out">Take “%1$s” out of %2$s</string>
+    <string name="ai_edit_checking">Checking the plan…</string>
+    <plurals name="ai_edit_fixed">
+        <item quantity="one">The AI checked its plan and fixed %d problem</item>
+        <item quantity="other">The AI checked its plan and fixed %d problems</item>
+    </plurals>
+    <string name="ai_edit_issues_title">Worth a look</string>
+    <string name="ai_issue_stranded">“%1$s” loses all its parents and ends up at the top level</string>
+    <string name="ai_issue_empty_group">The group “%1$s” holds nothing</string>
+    <string name="ai_issue_redundant">“%1$s” is under both “%2$s” and “%3$s”, which is above it already</string>
+    <string name="ai_tree_title">The tags afterwards</string>
+    <string name="ai_tree_renamed">was “%1$s”</string>
+    <plurals name="ai_tree_songs">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <plurals name="ai_tree_gained">
+        <item quantity="one">+%d song</item>
+        <item quantity="other">+%d songs</item>
+    </plurals>
+    <string name="ai_tree_deleted">Deleted: %1$s</string>
+    <string name="ai_tree_merged">Merged away: %1$s</string>
     <string-array name="tagi_spinner_verbs">
         <item>Tasting…</item>
         <item>Listening…</item>

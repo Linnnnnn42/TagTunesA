@@ -2,7 +2,10 @@ package io.github.linnnnnn42.tagtunesa.data.ai
 
 import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.DropReason
 import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
+import io.github.linnnnnn42.tagtunesa.domain.LibraryPlan
+import io.github.linnnnnn42.tagtunesa.domain.PlanIssue
 import io.github.linnnnnn42.tagtunesa.domain.TagNameValidator
 import org.json.JSONArray
 import org.json.JSONObject
@@ -77,7 +80,12 @@ object AiPrompts {
           to replace it.
         - At most 30 operations. An empty list is fine when nothing should change.
         - When "previousProposal" and "feedback" are given, revise the proposal as the feedback
-          says and reply with the complete new list.
+          says and reply with the complete new list. "resultOfPreviousProposal" shows the tags as
+          they would be after it, and "problems" what went wrong; fix those too.
+        - When "yourProposal", "result" and "problems" are given, you are checking your own
+          proposal: "result" is the library after applying it, "problems" lists operations that
+          could not be applied and odd outcomes. Reply with the complete corrected list, keeping
+          what was right; leave a problem as it is only when it is really what the user wants.
 
         Reply with json only, like:
         {"operations": [{"op": "create", "name": "By mood", "group": true, "parents": [], "children": [], "reason": "..."},
@@ -147,15 +155,74 @@ object AiPrompts {
         request: String,
         previous: List<LibraryOp>? = null,
         feedback: String? = null,
+        previousPlan: LibraryPlan? = null,
     ): String = JSONObject()
         .put("existingTags", tagsJson(tags, withCounts = true))
         .put("songs", JSONArray().apply { songs.forEach { put(songJson(it, fields, LIBRARY_LYRICS_LIMIT)) } })
         .apply {
             if (request.isNotBlank()) put("userRequest", request.trim())
             if (previous != null) put("previousProposal", opsJson(previous))
+            if (previous != null && previousPlan != null) {
+                put("resultOfPreviousProposal", resultJson(previousPlan))
+                put("problems", JSONArray(problems(previous, previousPlan)))
+            }
             if (!feedback.isNullOrBlank()) put("feedback", feedback.trim())
         }
         .toString()
+
+    /**
+     * The user message for checking a proposal: the library before, the proposal, the library
+     * after it ([plan]) and what looks wrong. No songs, to keep it small.
+     */
+    fun libraryCheckUser(
+        tags: List<AiTagDescription>,
+        request: String,
+        ops: List<LibraryOp>,
+        plan: LibraryPlan,
+    ): String = JSONObject()
+        .put("existingTags", tagsJson(tags, withCounts = true))
+        .apply { if (request.isNotBlank()) put("userRequest", request.trim()) }
+        .put("yourProposal", opsJson(ops))
+        .put("result", resultJson(plan))
+        .put("problems", JSONArray(problems(ops, plan)))
+        .toString()
+
+    /** The tags after a plan, in the same shape as the existing tags. */
+    fun resultJson(plan: LibraryPlan): JSONArray {
+        val after = plan.after
+        return tagsJson(
+            after.graph.preorder().mapNotNull { id ->
+                val tag = after.tags[id] ?: return@mapNotNull null
+                AiTagDescription(tag.name, tag.isGroup, after.graph.parents(id).mapNotNull { after.tags[it]?.name }, tag.songCount)
+            },
+            withCounts = true,
+        )
+    }
+
+    /** What went wrong with [plan], in words for the AI. Operations are numbered from 1. */
+    fun problems(ops: List<LibraryOp>, plan: LibraryPlan): List<String> = buildList {
+        plan.dropped.forEach { d ->
+            val op = opsJson(listOf(ops[d.opIndex])).getJSONObject(0).apply { remove("reason") }
+            val why = when (d.reason) {
+                DropReason.UnknownTag -> "it names a tag that doesn't exist at that point: ${d.detail}"
+                DropReason.BadName -> "the name \"${d.detail}\" is taken or not allowed"
+                DropReason.MixedKinds -> "it merges group tags with plain tags"
+                DropReason.NoEffect -> "it changes nothing"
+            }
+            add("Operation ${d.opIndex + 1} $op was not applied: $why.")
+        }
+        plan.issues.forEach { issue ->
+            add(
+                when (issue) {
+                    is PlanIssue.Stranded ->
+                        "\"${issue.tag}\" loses all its parents (${issue.formerParents.joinToString()}) and ends up at the top level."
+                    is PlanIssue.EmptyGroup -> "The group \"${issue.tag}\" ends up holding nothing."
+                    is PlanIssue.Redundant ->
+                        "\"${issue.tag}\" is under both \"${issue.parent}\" and \"${issue.ancestor}\", which is above it already."
+                },
+            )
+        }
+    }
 
     fun opsJson(ops: List<LibraryOp>): JSONArray = JSONArray().apply {
         ops.forEach { op ->

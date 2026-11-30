@@ -242,7 +242,7 @@ fun AiAssistantScreen(
 
 /** How Tagi in the header feels about the open tab's run. */
 private fun headerMood(hasKey: Boolean, run: AiSongRun?, edit: AiEditState?): TagiMood = when {
-    run?.running == true || edit == AiEditState.Running || (edit as? AiEditState.Done)?.revising == true -> TagiMood.Thinking
+    run?.running == true || edit is AiEditState.Running || (edit as? AiEditState.Done)?.revising == true -> TagiMood.Thinking
     run?.error != null || edit is AiEditState.Failed || (edit as? AiEditState.Done)?.error != null -> TagiMood.Oops
     !hasKey -> TagiMood.Sleepy
     edit is AiEditState.Done -> if (edit.edits.isEmpty()) TagiMood.Puzzled else TagiMood.Happy

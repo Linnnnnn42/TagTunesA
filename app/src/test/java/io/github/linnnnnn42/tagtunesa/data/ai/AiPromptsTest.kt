@@ -2,7 +2,11 @@ package io.github.linnnnnn42.tagtunesa.data.ai
 
 import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.AiTagInfo
 import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
+import io.github.linnnnnn42.tagtunesa.domain.LibraryPlanner
+import io.github.linnnnnn42.tagtunesa.domain.TagEdge
+import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -68,6 +72,25 @@ class AiPromptsTest {
         // What is sent back for a revision reads the same.
         val again = AiPrompts.parseLibraryOps(JSONObject().put("operations", AiPrompts.opsJson(ops)))
         assertEquals(ops, again)
+    }
+
+    @Test
+    fun `the check request shows the result and the problems`() {
+        val tags = listOf(AiTagInfo(1, "By genre", true), AiTagInfo(2, "Rock", false))
+        val graph = TagGraph(listOf(1L, 2L), listOf(TagEdge(1, 2)))
+        val ops = listOf(
+            LibraryOp.Delete("Nope", "gone"),
+            LibraryOp.Move("Rock", emptyList(), listOf("By genre"), ""),
+        )
+        val plan = LibraryPlanner.simulate(ops, tags, graph, emptyMap())
+        val problems = AiPrompts.problems(ops, plan)
+        assertEquals(3, problems.size) // dropped delete, stranded Rock, empty group
+        assertTrue(problems[0].startsWith("Operation 1 "))
+        assertTrue(problems[0].contains("Nope"))
+        val user = JSONObject(AiPrompts.libraryCheckUser(emptyList(), "", ops, plan))
+        assertEquals(2, user.getJSONArray("result").length())
+        assertFalse(user.getJSONArray("result").getJSONObject(1).has("parents"))
+        assertFalse(user.has("songs"))
     }
 
     @Test

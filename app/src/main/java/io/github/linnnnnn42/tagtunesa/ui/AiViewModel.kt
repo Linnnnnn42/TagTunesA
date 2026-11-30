@@ -22,7 +22,10 @@ import io.github.linnnnnn42.tagtunesa.domain.AiApplyMode
 import io.github.linnnnnn42.tagtunesa.domain.AiTagInfo
 import io.github.linnnnnn42.tagtunesa.domain.AiTagging
 import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
+import io.github.linnnnnn42.tagtunesa.domain.LibraryPlan
 import io.github.linnnnnn42.tagtunesa.domain.LibraryPlanner
+import io.github.linnnnnn42.tagtunesa.domain.LibraryTree
+import io.github.linnnnnn42.tagtunesa.domain.PlanIssue
 import io.github.linnnnnn42.tagtunesa.domain.LibraryStep
 import io.github.linnnnnn42.tagtunesa.domain.PlannedEdit
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
@@ -63,7 +66,8 @@ data class AiSongRun(
 sealed interface AiEditState {
     data object Idle : AiEditState
 
-    data object Running : AiEditState
+    /** [checking]: the AI is looking over its own proposal. */
+    data class Running(val checking: Boolean = false) : AiEditState
 
     data class Failed(val error: AiErrorKind) : AiEditState
 
@@ -77,8 +81,14 @@ sealed interface AiEditState {
         val unticked: Set<Int> = emptySet(),
         /** Ticked op indices that are skipped because they depend on unticked ones. */
         val skipped: Set<Int> = emptySet(),
-        /** Asking the AI to revise the proposal. */
+        /** The library after the ticked edits, and what looks odd about it. */
+        val preview: LibraryTree,
+        val issues: List<PlanIssue>,
+        /** How many problems the AI fixed when it checked its proposal (0: none, or not checked). */
+        val fixed: Int = 0,
+        /** Asking the AI to revise the proposal; [checking] while it looks over the revision. */
         val revising: Boolean = false,
+        val checking: Boolean = false,
         /** Why the last revision failed. */
         val error: AiErrorKind? = null,
     ) : AiEditState {
@@ -308,11 +318,11 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
      */
     fun proposeEdits(request: String, language: String) {
         editJob?.cancel()
-        _edit.value = AiEditState.Running
+        _edit.value = AiEditState.Running()
         editJob = viewModelScope.launch {
             _edit.value = try {
                 val ops = helper.suggestLibraryEdits(settings.value, language, tagDescriptions(), describedSongs(), request)
-                done(request, ops)
+                checked(request, ops, language) { _edit.value = AiEditState.Running(checking = true) }
             } catch (e: AiException) {
                 AiEditState.Failed(e.kind)
             } catch (t: Throwable) {
@@ -333,8 +343,9 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
             _edit.value = try {
                 val ops = helper.suggestLibraryEdits(
                     settings.value, language, tagDescriptions(), describedSongs(), state.request, state.ops, feedback,
+                    previousPlan = simulate(state.ops),
                 )
-                done(state.request, ops)
+                checked(state.request, ops, language) { _edit.value = state.copy(revising = true, checking = true, error = null) }
             } catch (e: AiException) {
                 state.copy(revising = false, error = e.kind)
             } catch (t: Throwable) {
@@ -345,11 +356,53 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         }
     }
 
-    private fun done(request: String, ops: List<LibraryOp>) =
-        AiEditState.Done(request, ops, plan(ops))
+    /**
+     * Plays [ops] on a copy of the library; when something went wrong there, lets the AI look
+     * over its proposal once (calling [onChecking] first) and keeps the fix if it is no worse.
+     * A failed check just keeps the first proposal.
+     */
+    private suspend fun checked(
+        request: String,
+        ops: List<LibraryOp>,
+        language: String,
+        onChecking: () -> Unit,
+    ): AiEditState.Done {
+        var finalOps = ops
+        var result = simulate(ops)
+        var fixed = 0
+        if (ops.isNotEmpty() && result.hasProblems) {
+            onChecking()
+            val before = problemCount(result)
+            try {
+                val again = helper.checkLibraryEdits(settings.value, language, tagDescriptions(), request, ops, result)
+                val retry = simulate(again)
+                val after = problemCount(retry)
+                if (again.isNotEmpty() && after <= before) {
+                    finalOps = again
+                    result = retry
+                    fixed = before - after
+                }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                Log.w(TAG, "Checking library edits failed; keeping the first proposal", t)
+            }
+        }
+        return AiEditState.Done(
+            request = request,
+            ops = finalOps,
+            edits = result.edits,
+            preview = result.after,
+            issues = result.issues,
+            fixed = fixed,
+        )
+    }
 
-    private fun plan(ops: List<LibraryOp>): List<PlannedEdit> =
-        LibraryPlanner.plan(ops, tagInfos(), graph.value, songIdsByTag.value)
+    private fun problemCount(plan: LibraryPlan) = plan.dropped.size + plan.issues.size
+
+    private fun simulate(ops: List<LibraryOp>): LibraryPlan =
+        LibraryPlanner.simulate(ops, tagInfos(), graph.value, songIdsByTag.value)
+
+    private fun plan(ops: List<LibraryOp>): List<PlannedEdit> = simulate(ops).edits
 
     /** Edits that rely, directly or through others, on an unticked one; they are locked. */
     private fun skippedWith(edits: List<PlannedEdit>, unticked: Set<Int>): Set<Int> {
@@ -365,7 +418,11 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         _edit.update { state ->
             if (state !is AiEditState.Done) return@update state
             val unticked = if (opIndex in state.unticked) state.unticked - opIndex else state.unticked + opIndex
-            state.copy(unticked = unticked, skipped = skippedWith(state.edits, unticked))
+            val skipped = skippedWith(state.edits, unticked)
+            // The preview follows the ticks.
+            val kept = state.edits.map { it.opIndex }.filter { it !in unticked && it !in skipped }.toSet()
+            val result = simulate(state.ops.filterIndexed { i, _ -> i in kept })
+            state.copy(unticked = unticked, skipped = skipped, preview = result.after, issues = result.issues)
         }
     }
 
