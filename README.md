@@ -29,10 +29,15 @@ Other languages: [English](README.md), [中文](README-zh.md).
 - Create, rename and delete tags (with confirmation and undo). The rename / delete buttons stay
   hidden: swipe a tag left, or tap "Edit" to show them on every tag. Names are validated
   (not empty, no emoji, < 25 characters, unique ignoring case)
+- **Nested tags**: a tag can contain other tags, e.g. *Cantonese*, *Hokkien* and *Mandarin*
+  under *Chinese*. A tag may have several parents, but can never end up inside itself. Songs of a
+  sub-tag also count under all its ancestors. The Tags tab shows a collapsible tree; the *Nest*
+  action (swipe, edit mode or long-press) picks parents and sub-tags or creates a sub-tag
 - Attach tags to the playing song from the full player, or to any song by long-pressing it
-  (or swiping it left) in a list
+  (or swiping it left) in a list. Tags a song already has through a sub-tag are marked
 - **Playing tab**: build a playlist from tags. Each tag cycles *neutral → include → exclude*;
-  songs carrying any included tag and no excluded tag make up the playlist. The filter is saved.
+  songs carrying any included tag and no excluded tag make up the playlist, counting sub-tags
+  (include *Chinese* and exclude *Cantonese* for every other Chinese song). The filter is saved.
 
 ### Interface
 - Floating mini player above the tab bar with the current synced lyric line and progress;
