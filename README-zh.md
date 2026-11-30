@@ -23,6 +23,9 @@
   `MediaMetadataRetriever`：标题、艺术家、专辑、封面、歌词（ID3 USLT / SYLT、Vorbis
   `LYRICS` / `UNSYNCEDLYRICS`、MP4 `©lyr`），以及可读取时同名的 `.lrc` 歌词文件
 - 按标题、作者、歌词搜索（可多选）；按标题、作者、添加时间、时长排序
+- 安装了 [Lyrico](https://github.com/Replica0110/Lyrico) 时，可以在歌曲面板或全屏播放器中用它编辑歌曲的标签、歌词和封面
+  （[外部编辑](https://replica0110.github.io/Lyrico/guide/external-edit.html)）。系统会先请求允许修改该文件；
+  Lyrico 保存后会重新读取这首歌
 
 ### 标签
 - 点击 **+** 新建标签（可直接设为分组标签）。向左滑动单个标签可设置层级、重命名或删除；
