@@ -18,7 +18,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -163,6 +166,8 @@ fun SongTagsSheet(
     onToggle: (tagId: Long, attach: Boolean) -> Unit,
     onCreateTag: (name: String, onResult: (TagResult) -> Unit) -> Unit,
     onDismiss: () -> Unit,
+    /** Opens the AI tag helper for this song; null hides the button. */
+    onAiSuggest: (() -> Unit)? = null,
 ) {
     var creating by rememberSaveable { mutableStateOf(false) }
     if (creating) {
@@ -202,13 +207,23 @@ fun SongTagsSheet(
                     )
                 }
             }
-            Spacer(Modifier.padding(top = 20.dp))
-            Text(
-                stringResource(R.string.songs_edit_tags),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.padding(top = 8.dp))
+            Spacer(Modifier.padding(top = 12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 40.dp)) {
+                Text(
+                    stringResource(R.string.songs_edit_tags),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (onAiSuggest != null && tags.isNotEmpty()) {
+                    TextButton(onClick = onAiSuggest) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.ai_suggest_for_song))
+                    }
+                }
+            }
+            Spacer(Modifier.padding(top = 4.dp))
             if (tags.isEmpty()) {
                 Text(
                     stringResource(R.string.songs_edit_tags_empty_new),

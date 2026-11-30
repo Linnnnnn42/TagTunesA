@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Deselect
@@ -114,7 +115,7 @@ private val LongSetSaver = listSaver<Set<Long>, Long>(save = { it.toList() }, re
 
 
 @Composable
-fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInset: Dp) {
+fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInset: Dp, onOpenAi: () -> Unit) {
     val resources = LocalResources.current
     val tags by viewModel.tags.collectAsStateWithLifecycle()
     val graph by viewModel.graph.collectAsStateWithLifecycle()
@@ -235,6 +236,9 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
                         Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.tags_select_done), tint = primary)
                     }
                 } else {
+                    IconButton(onClick = onOpenAi) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.ai_title), tint = primary)
+                    }
                     if (tags.isNotEmpty()) {
                         IconButton(onClick = {
                             selecting = true

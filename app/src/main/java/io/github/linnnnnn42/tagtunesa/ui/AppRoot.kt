@@ -59,6 +59,8 @@ import io.github.linnnnnn42.tagtunesa.ui.player.miniLyricText
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerViewModel
 import io.github.linnnnnn42.tagtunesa.ui.player.animatedPlayerPalette
 import io.github.linnnnnn42.tagtunesa.ui.player.currentLyricLine
+import io.github.linnnnnn42.tagtunesa.ui.screens.AiAssistantScreen
+import io.github.linnnnnn42.tagtunesa.ui.screens.AiSettingsActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.AnimatedSplash
 import io.github.linnnnnn42.tagtunesa.ui.screens.PermissionScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.SettingsScreen
@@ -131,6 +133,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
     val playingVm: PlayingViewModel = viewModel { PlayingViewModel(container, libraryVm.songs) }
     val songsVm: SongsViewModel = viewModel { SongsViewModel(container, libraryVm.songs) }
     val playerVm: PlayerViewModel = viewModel { PlayerViewModel(container, libraryVm.songsById) }
+    val aiVm: AiViewModel = viewModel { AiViewModel(container, libraryVm.songs) }
 
     val songs by libraryVm.songs.collectAsStateWithLifecycle()
     val settings by libraryVm.settings.collectAsStateWithLifecycle()
@@ -148,6 +151,9 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
     var tab by rememberSaveable { mutableStateOf(Tab.Playing) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var aiOpen by rememberSaveable { mutableStateOf(false) }
+    // Song the AI helper was opened for, from its tag sheet.
+    var aiSong by remember { mutableStateOf<Song?>(null) }
     var editingSong by remember { mutableStateOf<Song?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val tabStates = rememberSaveableStateHolder()
@@ -155,12 +161,13 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
 
     LaunchedEffect(Unit) { openPlayerRequests.collect { playerOpen = true } }
     // Back on a secondary tab returns to the Playing tab before leaving the app.
-    BackHandler(enabled = tab != Tab.Playing && !playerOpen && !settingsOpen) { tab = Tab.Playing }
+    BackHandler(enabled = tab != Tab.Playing && !playerOpen && !settingsOpen && !aiOpen) { tab = Tab.Playing }
 
     // Status bar icons: follow the cover color while the full player is open, the theme otherwise.
     val view = LocalView.current
     val lightTheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val lightStatusBar = if (playerOpen && !settingsOpen) palette.background.luminance() > 0.5f else lightTheme
+    val lightStatusBar =
+        if (playerOpen && !settingsOpen && !aiOpen) palette.background.luminance() > 0.5f else lightTheme
     SideEffect {
         (view.context as? Activity)?.window?.let { window ->
             WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = lightStatusBar
@@ -223,7 +230,15 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                             onEditTags = onEditTags,
                         )
 
-                        Tab.Tags -> TagsScreen(tagsVm, snackbar, bottomInset = MiniPlayerSpace)
+                        Tab.Tags -> TagsScreen(
+                            tagsVm,
+                            snackbar,
+                            bottomInset = MiniPlayerSpace,
+                            onOpenAi = {
+                                aiSong = null
+                                aiOpen = true
+                            },
+                        )
 
                         Tab.Songs -> SongsScreen(
                             viewModel = songsVm,
@@ -264,6 +279,20 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
         }
 
         AnimatedVisibility(
+            visible = aiOpen,
+            enter = slideInHorizontally { it } + fadeIn(),
+            exit = slideOutHorizontally { it } + fadeOut(),
+        ) {
+            AiAssistantScreen(
+                viewModel = aiVm,
+                initialSong = aiSong,
+                currentSong = currentSong,
+                onBack = { aiOpen = false },
+                onOpenSettings = { settingsOpen = true },
+            )
+        }
+
+        AnimatedVisibility(
             visible = settingsOpen,
             enter = slideInHorizontally { it } + fadeIn(),
             exit = slideOutHorizontally { it } + fadeOut(),
@@ -277,6 +306,15 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                 onRescan = libraryVm::rescan,
                 onThemeMode = libraryVm::setThemeMode,
                 onMiniLyricsMode = libraryVm::setMiniLyricsMode,
+                aiActions = remember(aiVm) {
+                    AiSettingsActions(
+                        onApiKey = { aiVm.setApiKey(it) },
+                        onModel = { aiVm.setModel(it) },
+                        onSpeed = { aiVm.setSpeed(it) },
+                        onToggleSongField = { aiVm.toggleSongField(it) },
+                        onToggleLibraryField = { aiVm.toggleLibraryField(it) },
+                    )
+                },
             )
         }
 
@@ -316,6 +354,11 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
             onToggle = { tagId, attach -> tagsVm.setTagOnSong(song.id, tagId, attach) },
             onCreateTag = { name, onResult -> tagsVm.addTag(name, songId = song.id, onResult = onResult) },
             onDismiss = { editingSong = null },
+            onAiSuggest = {
+                editingSong = null
+                aiSong = song
+                aiOpen = true
+            },
         )
     }
 }

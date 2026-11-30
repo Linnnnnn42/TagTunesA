@@ -1,0 +1,305 @@
+package io.github.linnnnnn42.tagtunesa.ui
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.linnnnnn42.tagtunesa.AppContainer
+import io.github.linnnnnn42.tagtunesa.data.AiField
+import io.github.linnnnnn42.tagtunesa.data.AiModel
+import io.github.linnnnnn42.tagtunesa.data.AiSettings
+import io.github.linnnnnn42.tagtunesa.data.AiSpeed
+import io.github.linnnnnn42.tagtunesa.data.DeletedTag
+import io.github.linnnnnn42.tagtunesa.data.ai.AiErrorKind
+import io.github.linnnnnn42.tagtunesa.data.ai.AiException
+import io.github.linnnnnn42.tagtunesa.data.ai.AiSongDescription
+import io.github.linnnnnn42.tagtunesa.data.ai.AiTagDescription
+import io.github.linnnnnn42.tagtunesa.data.ai.AiTagPlanMode
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
+import io.github.linnnnnn42.tagtunesa.domain.AiApplyMode
+import io.github.linnnnnn42.tagtunesa.domain.AiPlannedTag
+import io.github.linnnnnn42.tagtunesa.domain.AiTagInfo
+import io.github.linnnnnn42.tagtunesa.domain.AiTagging
+import io.github.linnnnnn42.tagtunesa.domain.TagGraph
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
+/** Tags suggested for one song (ids of tags it may carry directly). */
+data class AiSongSuggestion(val song: Song, val suggested: Set<Long>)
+
+/** A run of tag suggestions over some songs. */
+data class AiSongRun(
+    val total: Int = 0,
+    val done: Int = 0,
+    val running: Boolean = false,
+    /** In the order the songs were given. */
+    val suggestions: List<AiSongSuggestion> = emptyList(),
+    val failed: List<Song> = emptyList(),
+    /** Why the last batch failed, or why the run stopped. */
+    val error: AiErrorKind? = null,
+)
+
+sealed interface AiPlanState {
+    data object Idle : AiPlanState
+    data object Running : AiPlanState
+    data class Done(val mode: AiTagPlanMode, val planned: List<AiPlannedTag>, val selected: Set<String>) : AiPlanState
+    data class Failed(val error: AiErrorKind) : AiPlanState
+}
+
+sealed interface AiEvent {
+    data class SongsTagged(val count: Int, val previous: Map<Long, Set<Long>>) : AiEvent
+    data class TagsCreated(val count: Int, val ids: List<Long>, val setup: Boolean) : AiEvent
+    data object ApplyFailed : AiEvent
+}
+
+class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) : ViewModel() {
+    private val tagRepo = container.tags
+    private val helper = container.ai
+
+    val settings: StateFlow<AiSettings> = container.settings.settings.map { it.ai }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AiSettings())
+    val songs: StateFlow<List<Song>> = songs.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val tags: StateFlow<List<TagWithCount>> =
+        tagRepo.tags.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val graph: StateFlow<TagGraph> =
+        tagRepo.graph.stateIn(viewModelScope, SharingStarted.Eagerly, TagGraph(emptyList()))
+
+    /** songId -> tags it carries directly. */
+    val tagsBySong: StateFlow<Map<Long, Set<Long>>> = tagRepo.songIdsByTag.map { byTag ->
+        val result = HashMap<Long, MutableSet<Long>>()
+        byTag.forEach { (tagId, songIds) -> songIds.forEach { result.getOrPut(it) { LinkedHashSet() } += tagId } }
+        result as Map<Long, Set<Long>>
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    private val _songRun = MutableStateFlow(AiSongRun())
+    val songRun: StateFlow<AiSongRun> = _songRun.asStateFlow()
+
+    private val _plan = MutableStateFlow<AiPlanState>(AiPlanState.Idle)
+    val plan: StateFlow<AiPlanState> = _plan.asStateFlow()
+
+    private val _events = MutableSharedFlow<AiEvent>(extraBufferCapacity = 4)
+    val events: SharedFlow<AiEvent> = _events.asSharedFlow()
+
+    private var songJob: Job? = null
+    private var planJob: Job? = null
+
+    fun setApiKey(key: String) = viewModelScope.launch { container.settings.setAiApiKey(key) }
+    fun setModel(model: AiModel) = viewModelScope.launch { container.settings.setAiModel(model) }
+    fun setSpeed(speed: AiSpeed) = viewModelScope.launch { container.settings.setAiSpeed(speed) }
+
+    /** Toggles a field sent when tagging songs; at least one field stays selected. */
+    fun toggleSongField(field: AiField) = viewModelScope.launch {
+        val current = settings.value.songFields
+        val next = if (field in current) current - field else current + field
+        if (next.isNotEmpty()) container.settings.setAiSongFields(next)
+    }
+
+    /** Toggles a field sent when suggesting new tags; at least one field stays selected. */
+    fun toggleLibraryField(field: AiField) = viewModelScope.launch {
+        val current = settings.value.libraryFields
+        val next = if (field in current) current - field else current + field
+        if (next.isNotEmpty()) container.settings.setAiLibraryFields(next)
+    }
+
+    // ---- Tags for songs ------------------------------------------------------------------
+
+    /** Asks for tags for [songs], replacing any previous run. */
+    fun suggestForSongs(songs: List<Song>) {
+        songJob?.cancel()
+        if (songs.isEmpty()) {
+            _songRun.value = AiSongRun()
+            return
+        }
+        _songRun.value = AiSongRun(total = songs.size, running = true)
+        songJob = viewModelScope.launch { runSongs(songs) }
+    }
+
+    fun retryFailed() = suggestForSongs(_songRun.value.failed)
+
+    fun cancelSongs() {
+        songJob?.cancel()
+        _songRun.update { it.copy(running = false) }
+    }
+
+    fun clearSongs() {
+        songJob?.cancel()
+        _songRun.value = AiSongRun()
+    }
+
+    private suspend fun runSongs(songs: List<Song>) {
+        val settings = settings.value
+        val tagInfos = tagInfos()
+        val descriptions = tagDescriptions()
+        val names = tagNames()
+        val graph = graph.value
+        val current = tagsBySong.value
+        val withCovers = AiField.Cover in helper.songFields(settings)
+        val order = songs.withIndex().associate { it.value.id to it.index }
+        val semaphore = Semaphore(CONCURRENT_REQUESTS)
+
+        coroutineScope {
+            songs.chunked(if (withCovers) BATCH_WITH_COVERS else BATCH).forEach { batch ->
+                launch {
+                    semaphore.withPermit {
+                        val described = batch.mapIndexed { i, song ->
+                            AiSongDescription(i + 1, song, current[song.id].orEmpty().mapNotNull(names::get))
+                        }
+                        val outcome = runCatching { helper.suggestSongTags(settings, descriptions, described) }
+                        outcome.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+                        val answer = outcome.getOrNull()
+                        val error = (outcome.exceptionOrNull() as? AiException)?.kind
+                            ?: outcome.exceptionOrNull()?.let {
+                                Log.e(TAG, "Tag suggestion failed", it)
+                                AiErrorKind.BadResponse
+                            }
+                        val answered = described.mapNotNull { d ->
+                            answer?.get(d.id)?.let { AiSongSuggestion(d.song, AiTagging.resolveSongTags(it, tagInfos, graph)) }
+                        }
+                        val failed = described.map { it.song }.filter { s -> answered.none { it.song.id == s.id } }
+                        _songRun.update { run ->
+                            run.copy(
+                                done = run.done + batch.size,
+                                suggestions = (run.suggestions + answered).sortedBy { order[it.song.id] },
+                                failed = run.failed + failed,
+                                error = error ?: run.error,
+                            )
+                        }
+                        // Without a working key or balance, the other batches would fail the same way.
+                        if (error in FATAL) this@coroutineScope.coroutineContext[Job]?.cancel()
+                    }
+                }
+            }
+        }
+        _songRun.update { it.copy(running = false) }
+    }
+
+    /**
+     * Applies the suggestions for [songIds] in [mode]. Tags are recomputed from the songs' current
+     * tags, so edits made meanwhile are kept when merging.
+     */
+    fun applySongs(songIds: Set<Long>, mode: AiApplyMode) {
+        val run = _songRun.value
+        val current = tagsBySong.value
+        val changes = run.suggestions.filter { it.song.id in songIds }.associate {
+            it.song.id to AiTagging.applied(current[it.song.id].orEmpty(), it.suggested, mode)
+        }
+        if (changes.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val previous = tagRepo.replaceSongTags(changes)
+                _songRun.update { r -> r.copy(suggestions = r.suggestions.filter { it.song.id !in songIds }) }
+                _events.emit(AiEvent.SongsTagged(changes.size, previous))
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                Log.e(TAG, "Applying tags failed", t)
+                _events.emit(AiEvent.ApplyFailed)
+            }
+        }
+    }
+
+    fun undoSongs(previous: Map<Long, Set<Long>>) {
+        viewModelScope.launch { runCatching { tagRepo.replaceSongTags(previous) } }
+    }
+
+    // ---- New tags ------------------------------------------------------------------------
+
+    /** Asks for new tags for the whole library. [language] names the app language in English. */
+    fun suggestNewTags(mode: AiTagPlanMode, language: String, request: String) {
+        planJob?.cancel()
+        _plan.value = AiPlanState.Running
+        planJob = viewModelScope.launch {
+            val names = tagNames()
+            val current = tagsBySong.value
+            val described = songs.value.mapIndexed { i, song ->
+                AiSongDescription(i + 1, song, current[song.id].orEmpty().mapNotNull(names::get))
+            }
+            _plan.value = try {
+                val proposals = helper.suggestNewTags(settings.value, mode, language, tagDescriptions(), described, request)
+                val planned = AiTagging.plan(proposals, tagInfos())
+                AiPlanState.Done(mode, planned, planned.mapTo(LinkedHashSet()) { it.name })
+            } catch (e: AiException) {
+                AiPlanState.Failed(e.kind)
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                Log.e(TAG, "New tag suggestion failed", t)
+                AiPlanState.Failed(AiErrorKind.BadResponse)
+            }
+        }
+    }
+
+    fun cancelPlan() {
+        planJob?.cancel()
+        _plan.value = AiPlanState.Idle
+    }
+
+    fun togglePlanned(name: String) {
+        _plan.update { state ->
+            if (state !is AiPlanState.Done) return@update state
+            state.copy(selected = if (name in state.selected) state.selected - name else state.selected + name)
+        }
+    }
+
+    fun applyPlan() {
+        val state = _plan.value as? AiPlanState.Done ?: return
+        val chosen = AiTagging.select(state.planned, state.selected)
+        if (chosen.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val ids = tagRepo.createPlannedTags(chosen)
+                _plan.value = AiPlanState.Idle
+                _events.emit(AiEvent.TagsCreated(ids.size, ids, setup = state.mode == AiTagPlanMode.Setup))
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                Log.e(TAG, "Creating tags failed", t)
+                _events.emit(AiEvent.ApplyFailed)
+            }
+        }
+    }
+
+    fun undoCreatedTags(ids: List<Long>) {
+        viewModelScope.launch { runCatching<List<DeletedTag>> { tagRepo.deleteTags(ids) } }
+    }
+
+    /** Suggested mode: set up a tag system when there are hardly any tags yet. */
+    fun defaultPlanMode(): AiTagPlanMode =
+        if (tags.value.size < SETUP_THRESHOLD) AiTagPlanMode.Setup else AiTagPlanMode.Extend
+
+    // ---- Helpers -------------------------------------------------------------------------
+
+    private fun tagNames(): Map<Long, String> = tags.value.associate { it.id to it.name }
+
+    private fun tagInfos(): List<AiTagInfo> = tags.value.map { AiTagInfo(it.id, it.name, it.isGroup) }
+
+    private fun tagDescriptions(): List<AiTagDescription> {
+        val names = tagNames()
+        val graph = graph.value
+        val order = graph.preorder().withIndex().associate { it.value to it.index }
+        return tags.value.sortedBy { order[it.id] ?: Int.MAX_VALUE }.map { tag ->
+            AiTagDescription(tag.name, tag.isGroup, graph.parents(tag.id).mapNotNull(names::get))
+        }
+    }
+
+    private companion object {
+        const val TAG = "AiViewModel"
+        const val BATCH = 10
+        const val BATCH_WITH_COVERS = 5
+        const val CONCURRENT_REQUESTS = 3
+        const val SETUP_THRESHOLD = 5
+        val FATAL = setOf(AiErrorKind.NoApiKey, AiErrorKind.InvalidApiKey, AiErrorKind.InsufficientBalance)
+    }
+}

@@ -156,4 +156,105 @@
     <string name="settings_app_language_desc">在系统设置中选择语言</string>
     <string name="settings_about">关于</string>
     <string name="settings_version">版本 %1$s</string>
+
+    <string name="ai_title">AI 标签助手</string>
+    <string name="ai_tab_songs">为歌曲选标签</string>
+    <string name="ai_tab_new_tags">推荐新标签</string>
+    <string name="ai_no_key">请先在设置中填写 DeepSeek API Key，才能使用 AI 助手。</string>
+    <string name="ai_open_settings">去设置</string>
+    <string name="ai_scope">歌曲范围</string>
+    <string name="ai_scope_single">这首歌：%1$s</string>
+    <string name="ai_scope_playing">正在播放：%1$s</string>
+    <plurals name="ai_scope_untagged">
+        <item quantity="other">还没有标签的歌曲（%d 首）</item>
+    </plurals>
+    <plurals name="ai_scope_all">
+        <item quantity="other">所有歌曲（%d 首）</item>
+    </plurals>
+    <string name="ai_apply_mode">应用方式</string>
+    <string name="ai_mode_merge">合并到现有标签</string>
+    <string name="ai_mode_overwrite">覆盖现有标签</string>
+    <string name="ai_start">开始推荐</string>
+    <string name="ai_stop">停止</string>
+    <string name="ai_new_run">重新开始</string>
+    <string name="ai_progress">已分析 %1$d / %2$d 首歌曲</string>
+    <plurals name="ai_failed">
+        <item quantity="other">%d 首歌曲没有得到回答</item>
+    </plurals>
+    <string name="ai_retry">重试</string>
+    <plurals name="ai_unchanged">
+        <item quantity="other">%d 首歌曲无需修改</item>
+    </plurals>
+    <plurals name="ai_apply_songs">
+        <item quantity="other">应用到 %d 首歌曲</item>
+    </plurals>
+    <plurals name="ai_songs_tagged">
+        <item quantity="other">已更新 %d 首歌曲的标签</item>
+    </plurals>
+    <string name="ai_tags_will_be_removed">%1$s，将被移除</string>
+    <string name="ai_tags_will_be_added">%1$s，将被添加</string>
+    <string name="ai_no_tags_for_song">无标签</string>
+    <string name="ai_tags_none_changed_hint">AI 认为这些歌曲的标签不需要修改。</string>
+    <string name="ai_plan_mode_setup">搭建完整的标签体系</string>
+    <string name="ai_plan_mode_setup_desc">适合刚开始使用：约 10–30 个标签，按分组组织</string>
+    <string name="ai_plan_mode_extend">推荐几个新标签</string>
+    <string name="ai_plan_mode_extend_desc">在现有的标签树中补充几个有用的标签</string>
+    <string name="ai_plan_request">额外要求（可选）</string>
+    <string name="ai_plan_request_placeholder">例如：按语言和情绪分类</string>
+    <plurals name="ai_plan_sends">
+        <item quantity="other">将把 %d 首歌曲的信息发送给 DeepSeek。</item>
+    </plurals>
+    <string name="ai_plan_running">正在分析整个音乐库，可能需要一两分钟…</string>
+    <string name="ai_plan_parents">上级：%1$s</string>
+    <string name="ai_plan_children">包含：%1$s</string>
+    <string name="ai_plan_empty">AI 没有推荐新标签</string>
+    <plurals name="ai_create_tags">
+        <item quantity="other">创建 %d 个标签</item>
+    </plurals>
+    <plurals name="ai_tags_created">
+        <item quantity="other">已创建 %d 个标签</item>
+    </plurals>
+    <string name="ai_next_tag_songs">新标签已经建好了。要让 AI 接着为所有歌曲选标签吗？</string>
+    <string name="ai_next_tag_songs_button">为所有歌曲选标签</string>
+    <string name="ai_apply_failed">应用失败</string>
+    <string name="ai_error_no_key">还没有填写 API Key</string>
+    <string name="ai_error_invalid_key">DeepSeek 拒绝了这个 API Key</string>
+    <string name="ai_error_balance">DeepSeek 账户余额不足</string>
+    <string name="ai_error_rate">请求太频繁，请稍后再试</string>
+    <string name="ai_error_server">DeepSeek 服务异常，请稍后再试</string>
+    <string name="ai_error_network">无法连接到 DeepSeek，请检查网络</string>
+    <string name="ai_error_bad">无法读取 AI 的回答，请重试</string>
+    <string name="ai_suggest_for_song">AI 推荐</string>
+
+    <string name="settings_ai">AI 标签助手</string>
+    <string name="settings_ai_key">DeepSeek API Key</string>
+    <string name="settings_ai_key_unset">未设置</string>
+    <string name="settings_ai_key_set">已设置（…%1$s）</string>
+    <string name="settings_ai_key_hint">可在 platform.deepseek.com 获取，只保存在本机。</string>
+    <string name="settings_ai_key_show">显示 Key</string>
+    <string name="settings_ai_key_hide">隐藏 Key</string>
+    <string name="settings_ai_key_remove">移除</string>
+    <string name="settings_ai_model">模型</string>
+    <string name="ai_model_flash">DeepSeek Flash</string>
+    <string name="ai_model_flash_desc">速度快，能看封面</string>
+    <string name="ai_model_pro">DeepSeek V4 Pro</string>
+    <string name="ai_model_pro_desc">能力更强，不能看封面</string>
+    <string name="settings_ai_speed">响应速度</string>
+    <string name="ai_speed_fast">快速</string>
+    <string name="ai_speed_fast_desc">不思考，直接回答</string>
+    <string name="ai_speed_balanced">均衡</string>
+    <string name="ai_speed_balanced_desc">先简单思考一下</string>
+    <string name="ai_speed_thorough">深入</string>
+    <string name="ai_speed_thorough_desc">仔细思考：更慢，结果通常更好</string>
+    <string name="settings_ai_song_fields">为歌曲选标签时发送</string>
+    <string name="settings_ai_library_fields">推荐新标签时发送</string>
+    <string name="settings_ai_cover_note">只有 DeepSeek Flash 会收到封面。</string>
+    <string name="settings_ai_library_note">歌词只发送开头一小段，不发送封面。</string>
+    <string name="settings_ai_privacy">所选信息和你的标签名称会发送给 DeepSeek。</string>
+    <string name="ai_field_title">标题</string>
+    <string name="ai_field_artist">作者</string>
+    <string name="ai_field_album">专辑</string>
+    <string name="ai_field_lyrics">歌词</string>
+    <string name="ai_field_cover">封面</string>
+    <string name="ai_field_tags">已有标签</string>
 </resources>

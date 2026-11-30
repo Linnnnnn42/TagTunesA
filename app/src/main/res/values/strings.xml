@@ -172,4 +172,115 @@
     <string name="settings_app_language_desc">Choose the language in system settings</string>
     <string name="settings_about">About</string>
     <string name="settings_version">Version %1$s</string>
+
+    <!-- AI tag helper -->
+    <string name="ai_title">AI tag helper</string>
+    <string name="ai_tab_songs">Tag songs</string>
+    <string name="ai_tab_new_tags">Suggest new tags</string>
+    <string name="ai_no_key">Add a DeepSeek API key in Settings to use the AI helper.</string>
+    <string name="ai_open_settings">Open settings</string>
+    <string name="ai_scope">Songs</string>
+    <string name="ai_scope_single">This song: %1$s</string>
+    <string name="ai_scope_playing">Now playing: %1$s</string>
+    <plurals name="ai_scope_untagged">
+        <item quantity="one">Songs without tags (%d)</item>
+        <item quantity="other">Songs without tags (%d)</item>
+    </plurals>
+    <plurals name="ai_scope_all">
+        <item quantity="one">All songs (%d)</item>
+        <item quantity="other">All songs (%d)</item>
+    </plurals>
+    <string name="ai_apply_mode">When applying</string>
+    <string name="ai_mode_merge">Add to current tags</string>
+    <string name="ai_mode_overwrite">Replace current tags</string>
+    <string name="ai_start">Suggest</string>
+    <string name="ai_stop">Stop</string>
+    <string name="ai_new_run">Start over</string>
+    <string name="ai_progress">Analyzed %1$d / %2$d songs</string>
+    <plurals name="ai_failed">
+        <item quantity="one">%d song got no answer</item>
+        <item quantity="other">%d songs got no answer</item>
+    </plurals>
+    <string name="ai_retry">Retry</string>
+    <plurals name="ai_unchanged">
+        <item quantity="one">%d song needs no change</item>
+        <item quantity="other">%d songs need no change</item>
+    </plurals>
+    <plurals name="ai_apply_songs">
+        <item quantity="one">Apply to %d song</item>
+        <item quantity="other">Apply to %d songs</item>
+    </plurals>
+    <plurals name="ai_songs_tagged">
+        <item quantity="one">Updated the tags of %d song</item>
+        <item quantity="other">Updated the tags of %d songs</item>
+    </plurals>
+    <string name="ai_tags_will_be_removed">%1$s, will be removed</string>
+    <string name="ai_tags_will_be_added">%1$s, will be added</string>
+    <string name="ai_no_tags_for_song">No tags</string>
+    <string name="ai_tags_none_changed_hint">The AI suggests no changes for these songs.</string>
+    <string name="ai_plan_mode_setup">Set up a tag system</string>
+    <string name="ai_plan_mode_setup_desc">For a fresh start: about 10–30 tags, organized in groups</string>
+    <string name="ai_plan_mode_extend">Suggest a few more tags</string>
+    <string name="ai_plan_mode_extend_desc">Fits a few useful tags into your current tree</string>
+    <string name="ai_plan_request">Extra wishes (optional)</string>
+    <string name="ai_plan_request_placeholder">e.g. sort by language and mood</string>
+    <plurals name="ai_plan_sends">
+        <item quantity="one">Information about %d song is sent to DeepSeek.</item>
+        <item quantity="other">Information about %d songs is sent to DeepSeek.</item>
+    </plurals>
+    <string name="ai_plan_running">Looking through your library. This can take a minute or two…</string>
+    <string name="ai_plan_parents">Under: %1$s</string>
+    <string name="ai_plan_children">Contains: %1$s</string>
+    <string name="ai_plan_empty">No new tags suggested</string>
+    <plurals name="ai_create_tags">
+        <item quantity="one">Create %d tag</item>
+        <item quantity="other">Create %d tags</item>
+    </plurals>
+    <plurals name="ai_tags_created">
+        <item quantity="one">Created %d tag</item>
+        <item quantity="other">Created %d tags</item>
+    </plurals>
+    <string name="ai_next_tag_songs">Your new tags are ready. Let the AI put them on all your songs?</string>
+    <string name="ai_next_tag_songs_button">Tag all songs</string>
+    <string name="ai_apply_failed">Couldn\'t apply the changes</string>
+    <string name="ai_error_no_key">No API key set</string>
+    <string name="ai_error_invalid_key">DeepSeek rejected the API key</string>
+    <string name="ai_error_balance">The DeepSeek account has no balance left</string>
+    <string name="ai_error_rate">Too many requests. Try again later.</string>
+    <string name="ai_error_server">DeepSeek is having trouble. Try again later.</string>
+    <string name="ai_error_network">Couldn\'t reach DeepSeek. Check the connection.</string>
+    <string name="ai_error_bad">The AI\'s answer couldn\'t be read. Try again.</string>
+    <string name="ai_suggest_for_song">AI suggest</string>
+
+    <string name="settings_ai">AI tag helper</string>
+    <string name="settings_ai_key">DeepSeek API key</string>
+    <string name="settings_ai_key_unset">Not set</string>
+    <string name="settings_ai_key_set">Set (…%1$s)</string>
+    <string name="settings_ai_key_hint">Get a key at platform.deepseek.com. It is stored only on this device.</string>
+    <string name="settings_ai_key_show">Show key</string>
+    <string name="settings_ai_key_hide">Hide key</string>
+    <string name="settings_ai_key_remove">Remove</string>
+    <string name="settings_ai_model">Model</string>
+    <string name="ai_model_flash">DeepSeek Flash</string>
+    <string name="ai_model_flash_desc">Fast, can look at covers</string>
+    <string name="ai_model_pro">DeepSeek V4 Pro</string>
+    <string name="ai_model_pro_desc">Stronger, can\'t see covers</string>
+    <string name="settings_ai_speed">Response speed</string>
+    <string name="ai_speed_fast">Fast</string>
+    <string name="ai_speed_fast_desc">Answers right away, without thinking</string>
+    <string name="ai_speed_balanced">Balanced</string>
+    <string name="ai_speed_balanced_desc">Thinks briefly first</string>
+    <string name="ai_speed_thorough">Thorough</string>
+    <string name="ai_speed_thorough_desc">Thinks carefully: slower, often better</string>
+    <string name="settings_ai_song_fields">Sent when tagging songs</string>
+    <string name="settings_ai_library_fields">Sent when suggesting new tags</string>
+    <string name="settings_ai_cover_note">Covers are only sent to DeepSeek Flash.</string>
+    <string name="settings_ai_library_note">Only the start of the lyrics is sent, and never covers.</string>
+    <string name="settings_ai_privacy">The selected information and your tag names are sent to DeepSeek.</string>
+    <string name="ai_field_title">Title</string>
+    <string name="ai_field_artist">Artist</string>
+    <string name="ai_field_album">Album</string>
+    <string name="ai_field_lyrics">Lyrics</string>
+    <string name="ai_field_cover">Cover</string>
+    <string name="ai_field_tags">Current tags</string>
 </resources>

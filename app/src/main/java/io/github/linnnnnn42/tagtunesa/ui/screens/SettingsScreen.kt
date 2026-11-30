@@ -68,6 +68,7 @@ fun SettingsScreen(
     onRescan: () -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
     onMiniLyricsMode: (MiniLyricsMode) -> Unit,
+    aiActions: AiSettingsActions,
 ) {
     val context = LocalContext.current
     BackHandler(onBack = onBack)
@@ -180,6 +181,8 @@ fun SettingsScreen(
                 )
             }
 
+            AiSettingsSection(settings.ai, aiActions)
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 SettingsSection(stringResource(R.string.settings_language)) {
                     SettingsRow(
@@ -215,7 +218,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+internal fun SettingsSection(title: String, content: @Composable () -> Unit) {
     Column {
         Text(
             title,
@@ -234,7 +237,7 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SettingsRow(
+internal fun SettingsRow(
     icon: ImageVector,
     title: String,
     modifier: Modifier = Modifier,
