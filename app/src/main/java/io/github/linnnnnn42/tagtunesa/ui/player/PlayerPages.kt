@@ -44,11 +44,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -88,7 +85,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -111,7 +110,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private val TopBarHeight = 48.dp
+private val TopBarHeight = 32.dp
 private const val MAIN_TITLE_SP = 22f
 private const val HEADER_TITLE_SP = 15f
 
@@ -249,10 +248,19 @@ internal fun PlayerContent(
     BackHandler(enabled = !onMain) { goTo(0f) }
     val coverShown by animateFloatAsState(if (showLyrics) 0f else 1f, tween(250), label = "coverShown")
 
+    val closeLabel = stringResource(R.string.player_close)
+    val lyricsLabel = stringResource(if (showLyrics) R.string.player_show_cover else R.string.player_show_lyrics)
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .onPlaced { anchors.root = it },
+            .onPlaced { anchors.root = it }
+            // Swipes and taps have no buttons any more; screen reader users get them as actions.
+            .semantics {
+                customActions = buildList {
+                    add(CustomAccessibilityAction(closeLabel) { actions.onDismiss(); true })
+                    if (onMain) add(CustomAccessibilityAction(lyricsLabel) { showLyrics = !showLyrics; true })
+                }
+            },
     ) {
         val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
         Box(
@@ -520,7 +528,11 @@ internal fun PlayerContent(
                         }
                         .then(
                             if (!showLyrics && onMain) {
-                                Modifier.clickable(interactionSource = null, indication = null) { showLyrics = true }
+                                Modifier.clickable(
+                                    interactionSource = null,
+                                    indication = null,
+                                    onClickLabel = stringResource(R.string.player_show_lyrics),
+                                ) { showLyrics = true }
                             } else {
                                 Modifier
                             },
@@ -560,77 +572,23 @@ internal fun PlayerContent(
                 }
             }
 
-            // ---- Top bar, shared by both pages -------------------------------------------
-            TopBar(
-                palette = palette,
-                progress = progress,
-                onMain = onMain,
-                hasSong = hasSong,
-                showLyrics = showLyrics,
-                onToggleLyrics = { showLyrics = !showLyrics },
-                onTogglePage = { goTo(if (onMain) 1f else 0f) },
-                onDismiss = actions.onDismiss,
-            )
-        }
-    }
-}
-
-@Composable
-private fun TopBar(
-    palette: PlayerPalette,
-    progress: () -> Float,
-    onMain: Boolean,
-    hasSong: Boolean,
-    showLyrics: Boolean,
-    onToggleLyrics: () -> Unit,
-    onTogglePage: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    // The handle stays centred on the screen however many buttons sit on either side.
-    Box(
-        Modifier
-            .statusBarsPadding()
-            .padding(horizontal = 24.dp)
-            .fillMaxWidth()
-            .height(TopBarHeight),
-    ) {
-        IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterStart)) {
-            Icon(
-                Icons.Rounded.KeyboardArrowDown,
-                contentDescription = stringResource(R.string.player_close),
-                tint = palette.title,
-                modifier = Modifier.size(32.dp),
-            )
-        }
-        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                Modifier
-                    .size(width = 36.dp, height = 4.dp)
-                    .background(palette.title.copy(alpha = 0.35f), CircleShape),
-            )
-            if (hasSong) PageDots(palette, progress, onMain, onTogglePage)
-        }
-        if (hasSong || showLyrics) {
-            IconButton(
-                onClick = onToggleLyrics,
-                enabled = onMain,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .mainFade(progress),
-            ) {
-                Icon(
-                    if (showLyrics) Icons.Rounded.Album else Icons.AutoMirrored.Rounded.Notes,
-                    contentDescription = stringResource(
-                        if (showLyrics) R.string.player_show_cover else R.string.player_show_lyrics,
-                    ),
-                    tint = palette.title,
-                )
+            // ---- Page dots, shared by both pages -----------------------------------------
+            if (hasSong) {
+                Box(
+                    Modifier
+                        .statusBarsPadding()
+                        .fillMaxWidth()
+                        .height(TopBarHeight),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PageDots(palette, progress, onMain) { goTo(if (onMain) 1f else 0f) }
+                }
             }
         }
     }
 }
 
-/** Two dots under the handle: which page is showing. Tap to switch. */
+/** Two dots at the top: which page is showing. Tap to switch. */
 @Composable
 private fun PageDots(palette: PlayerPalette, progress: () -> Float, onMain: Boolean, onToggle: () -> Unit) {
     val label = stringResource(if (onMain) R.string.player_page_tags else R.string.player_page_main)
