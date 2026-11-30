@@ -50,7 +50,7 @@ fun describeTags(tags: List<TagWithCount>, graph: TagGraph): List<AiTagDescripti
     val names = tags.associate { it.id to it.name }
     val order = graph.preorder().withIndex().associate { it.value to it.index }
     return tags.sortedBy { order[it.id] ?: Int.MAX_VALUE }.map { tag ->
-        AiTagDescription(tag.name, tag.isGroup, graph.parents(tag.id).mapNotNull(names::get))
+        AiTagDescription(tag.name, tag.isGroup, graph.parents(tag.id).mapNotNull(names::get), tag.songCount)
     }
 }
 

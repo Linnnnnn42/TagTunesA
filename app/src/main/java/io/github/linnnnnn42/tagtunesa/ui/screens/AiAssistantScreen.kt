@@ -78,13 +78,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.ai.AiErrorKind
-import io.github.linnnnnn42.tagtunesa.data.ai.AiTagPlanMode
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.AiApplyMode
-import io.github.linnnnnn42.tagtunesa.domain.AiPlannedTag
 import io.github.linnnnnn42.tagtunesa.domain.AiTagging
 import io.github.linnnnnn42.tagtunesa.ui.AiEvent
-import io.github.linnnnnn42.tagtunesa.ui.AiPlanState
+import io.github.linnnnnn42.tagtunesa.ui.AiEditState
 import io.github.linnnnnn42.tagtunesa.ui.AiSongRun
 import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
@@ -136,16 +134,16 @@ fun AiAssistantScreen(
                     if (result == SnackbarResult.ActionPerformed) viewModel.undoSongs(event.previous)
                 }
 
-                is AiEvent.TagsCreated -> {
-                    if (event.setup) offerTagAll = true
+                is AiEvent.LibraryEdited -> {
+                    if (event.offerTagAll) offerTagAll = true
                     val result = snackbar.showSnackbar(
-                        resources.getQuantityString(R.plurals.ai_tags_created, event.count, event.count),
+                        resources.getQuantityString(R.plurals.ai_library_edited, event.count, event.count),
                         actionLabel = resources.getString(R.string.alert_undo),
                         duration = SnackbarDuration.Long,
                     )
                     if (result == SnackbarResult.ActionPerformed) {
                         offerTagAll = false
-                        viewModel.undoCreatedTags(event.ids)
+                        viewModel.undoEdits(event.snapshot)
                     }
                 }
 
@@ -179,9 +177,9 @@ fun AiAssistantScreen(
                         modifier = Modifier.weight(1f),
                     )
                     val run by viewModel.songRun.collectAsStateWithLifecycle()
-                    val plan by viewModel.plan.collectAsStateWithLifecycle()
+                    val edit by viewModel.edit.collectAsStateWithLifecycle()
                     Tagi(
-                        mood = headerMood(hasKey, if (tab == 0) run else null, if (tab == 1) plan else null),
+                        mood = headerMood(hasKey, if (tab == 0) run else null, if (tab == 1) edit else null),
                         size = 26.dp,
                         modifier = Modifier.padding(end = 12.dp),
                     )
@@ -192,7 +190,7 @@ fun AiAssistantScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
                 ) {
-                    listOf(R.string.ai_tab_songs, R.string.ai_tab_new_tags).forEachIndexed { index, label ->
+                    listOf(R.string.ai_tab_songs, R.string.ai_tab_library).forEachIndexed { index, label ->
                         SegmentedButton(
                             selected = tab == index,
                             onClick = { tab = index },
@@ -217,7 +215,7 @@ fun AiAssistantScreen(
                             currentSong = currentSong,
                         )
                     } else {
-                        NewTagsPane(
+                        LibraryPane(
                             viewModel = viewModel,
                             enabled = hasKey,
                             offerTagAll = offerTagAll,
@@ -243,11 +241,11 @@ fun AiAssistantScreen(
 }
 
 /** How Tagi in the header feels about the open tab's run. */
-private fun headerMood(hasKey: Boolean, run: AiSongRun?, plan: AiPlanState?): TagiMood = when {
-    run?.running == true || plan == AiPlanState.Running -> TagiMood.Thinking
-    run?.error != null || plan is AiPlanState.Failed -> TagiMood.Oops
+private fun headerMood(hasKey: Boolean, run: AiSongRun?, edit: AiEditState?): TagiMood = when {
+    run?.running == true || edit == AiEditState.Running || (edit as? AiEditState.Done)?.revising == true -> TagiMood.Thinking
+    run?.error != null || edit is AiEditState.Failed || (edit as? AiEditState.Done)?.error != null -> TagiMood.Oops
     !hasKey -> TagiMood.Sleepy
-    plan is AiPlanState.Done -> if (plan.planned.isEmpty()) TagiMood.Puzzled else TagiMood.Happy
+    edit is AiEditState.Done -> if (edit.edits.isEmpty()) TagiMood.Puzzled else TagiMood.Happy
     run != null && run.total > 0 -> if (run.suggestions.isEmpty()) TagiMood.Puzzled else TagiMood.Happy
     else -> TagiMood.Idle
 }
@@ -566,204 +564,6 @@ private fun ChangePill(name: String, kind: ChangeKind) {
     }
 }
 
-// ---- New tags -----------------------------------------------------------------------------
-
-@Composable
-private fun NewTagsPane(
-    viewModel: AiViewModel,
-    enabled: Boolean,
-    offerTagAll: Boolean,
-    onTagAll: () -> Unit,
-) {
-    val plan by viewModel.plan.collectAsStateWithLifecycle()
-    val songs by viewModel.songs.collectAsStateWithLifecycle()
-    var mode by rememberSaveable { mutableStateOf(viewModel.defaultPlanMode()) }
-    var request by rememberSaveable { mutableStateOf("") }
-    val language = LocalConfiguration.current.locales[0].getDisplayLanguage(Locale.ENGLISH)
-
-    Column(Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (offerTagAll) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(stringResource(R.string.ai_next_tag_songs), style = MaterialTheme.typography.bodyMedium)
-                            Spacer(Modifier.height(8.dp))
-                            FilledTonalButton(onClick = onTagAll, enabled = enabled) {
-                                Text(stringResource(R.string.ai_next_tag_songs_button))
-                            }
-                        }
-                    }
-                }
-            }
-            when (val state = plan) {
-                is AiPlanState.Done -> {
-                    if (state.planned.isEmpty()) {
-                        item {
-                            TagiStatus(
-                                TagiMood.Puzzled,
-                                stringResource(R.string.ai_plan_empty),
-                                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            )
-                        }
-                    }
-                    items(state.planned, key = { it.name }) { tag ->
-                        PlannedTagRow(
-                            tag = tag,
-                            checked = tag.name in state.selected,
-                            onToggle = { viewModel.togglePlanned(tag.name) },
-                        )
-                    }
-                }
-
-                AiPlanState.Running -> item {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Tagi(TagiMood.Thinking, size = 56.dp, modifier = Modifier.padding(bottom = 8.dp))
-                        Text(
-                            rememberSpinnerVerb(),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            stringResource(R.string.ai_plan_running),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                else -> {
-                    item {
-                        Card {
-                            Column(Modifier.selectableGroup()) {
-                                listOf(
-                                    Triple(AiTagPlanMode.Setup, R.string.ai_plan_mode_setup, R.string.ai_plan_mode_setup_desc),
-                                    Triple(AiTagPlanMode.Extend, R.string.ai_plan_mode_extend, R.string.ai_plan_mode_extend_desc),
-                                ).forEach { (option, title, desc) ->
-                                    RadioRow(
-                                        label = stringResource(title),
-                                        subtitle = stringResource(desc),
-                                        selected = mode == option,
-                                        onClick = { mode = option },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        OutlinedTextField(
-                            value = request,
-                            onValueChange = { request = it },
-                            label = { Text(stringResource(R.string.ai_plan_request)) },
-                            placeholder = { Text(stringResource(R.string.ai_plan_request_placeholder)) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    item { Hint(pluralStringResource(R.plurals.ai_plan_sends, songs.size, songs.size)) }
-                    (state as? AiPlanState.Failed)?.let { item { ErrorLine(it.error) } }
-                }
-            }
-        }
-
-        BottomBar {
-            when (val state = plan) {
-                is AiPlanState.Done -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = viewModel::cancelPlan, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.ai_new_run))
-                    }
-                    val count = state.selected.size
-                    Button(
-                        onClick = viewModel::applyPlan,
-                        enabled = count > 0,
-                        modifier = Modifier.weight(1.4f),
-                    ) { Text(pluralStringResource(R.plurals.ai_create_tags, count, count)) }
-                }
-
-                AiPlanState.Running -> OutlinedButton(onClick = viewModel::cancelPlan, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.ai_stop))
-                }
-
-                else -> Button(
-                    onClick = { viewModel.suggestNewTags(mode, language, request) },
-                    enabled = enabled && songs.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.ai_start))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlannedTagRow(tag: AiPlannedTag, checked: Boolean, onToggle: () -> Unit) {
-    val separator = stringResource(R.string.list_separator)
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() }),
-    ) {
-        Row(Modifier.padding(12.dp)) {
-            Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(end = 8.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tag.name, style = MaterialTheme.typography.titleMedium)
-                    if (tag.isGroup) {
-                        Spacer(Modifier.width(8.dp))
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ) {
-                            Text(
-                                stringResource(R.string.tags_group_label),
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-                }
-                if (tag.parents.isNotEmpty()) {
-                    Detail(stringResource(R.string.ai_plan_parents, tag.parents.joinToString(separator) { it.name }))
-                }
-                if (tag.children.isNotEmpty()) {
-                    Detail(stringResource(R.string.ai_plan_children, tag.children.joinToString(separator) { it.name }))
-                }
-                if (tag.reason.isNotEmpty()) {
-                    Text(
-                        tag.reason,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Detail(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-}
-
 // ---- Shared pieces ------------------------------------------------------------------------
 
 @Composable
@@ -806,7 +606,7 @@ private fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit, subt
 }
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,
@@ -831,7 +631,7 @@ internal fun aiErrorMessage(error: AiErrorKind): String =
     )
 
 @Composable
-private fun ErrorLine(error: AiErrorKind) {
+internal fun ErrorLine(error: AiErrorKind) {
     val text = aiErrorMessage(error)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
         Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
@@ -841,7 +641,7 @@ private fun ErrorLine(error: AiErrorKind) {
 }
 
 @Composable
-private fun BottomBar(content: @Composable () -> Unit) {
+internal fun BottomBar(content: @Composable () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { content() }
     }

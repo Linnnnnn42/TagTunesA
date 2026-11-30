@@ -6,8 +6,8 @@ import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
-import io.github.linnnnnn42.tagtunesa.domain.AiPlannedTag
 import io.github.linnnnnn42.tagtunesa.domain.AiTagRef
+import io.github.linnnnnn42.tagtunesa.domain.LibraryStep
 import io.github.linnnnnn42.tagtunesa.domain.TagEdge
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
@@ -18,6 +18,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 /** Snapshot of a deleted tag, used to undo the deletion. */
+/** The whole tag library (tags, their songs and their tree), to undo a change to all of it. */
+class TagLibrarySnapshot internal constructor(
+    internal val tags: List<Tag>,
+    internal val links: List<SongTag>,
+    internal val edges: List<TagParent>,
+)
+
 data class DeletedTag(
     val tag: Tag,
     val songIds: List<Long>,
@@ -178,32 +185,80 @@ class TagRepository(private val db: AppDatabase) {
     }
 
     /**
-     * Creates the tags of an AI plan (parents first) with their links. Names taken meanwhile are
-     * skipped, and so are links that would close a cycle. Returns the ids of the created tags.
+     * Applies checked library edits in order, in one transaction, and returns the library as it
+     * was before, for [restoreLibrary]. Steps that no longer fit (a name taken meanwhile, a tag
+     * gone) are skipped, and so are links that would close a cycle.
      */
-    suspend fun createPlannedTags(plan: List<AiPlannedTag>): List<Long> = db.withTransaction {
-        val createdIds = LinkedHashMap<String, Long>()
-        for (tag in plan) {
-            if (TagNameValidator.validate(tag.name, dao.getAllNames()) != null) continue
-            createdIds[tag.name.lowercase()] = dao.insertTag(Tag(name = tag.name, isGroup = tag.isGroup))
-        }
-        var graph = loadGraph()
+    suspend fun applyLibraryEdits(steps: List<LibraryStep>): TagLibrarySnapshot = db.withTransaction {
+        val snapshot = TagLibrarySnapshot(dao.getAllTags(), dao.getAllLinks(), dao.getTagEdges())
+        val created = HashMap<String, Long>()
         fun idOf(ref: AiTagRef): Long? = when (ref) {
-            is AiTagRef.Existing -> ref.id.takeIf { it in graph }
-            is AiTagRef.New -> createdIds[ref.name.lowercase()]
+            is AiTagRef.Existing -> ref.id
+            is AiTagRef.New -> created[ref.name.lowercase()]
         }
-        for (tag in plan) {
-            val id = createdIds[tag.name.lowercase()] ?: continue
-            val links = tag.parents.mapNotNull { idOf(it)?.let { parent -> parent to id } } +
-                tag.children.mapNotNull { idOf(it)?.let { child -> id to child } }
-            for ((parent, child) in links) {
-                if (graph.canLink(parent, child)) {
-                    dao.insertTagEdge(TagParent(parent, child))
-                    graph = loadGraph()
+        suspend fun link(parent: Long?, child: Long?) {
+            if (parent == null || child == null) return
+            if (loadGraph().canLink(parent, child)) dao.insertTagEdge(TagParent(parent, child))
+        }
+        suspend fun create(name: String, isGroup: Boolean): Long? {
+            if (TagNameValidator.validate(name, dao.getAllNames()) != null) return null
+            return dao.insertTag(Tag(name = name.trim(), isGroup = isGroup)).also { created[name.lowercase()] = it }
+        }
+
+        for (step in steps) {
+            when (step) {
+                is LibraryStep.Create -> {
+                    val id = create(step.tag.name, step.isGroup) ?: continue
+                    step.parents.forEach { link(idOf(it), id) }
+                    step.children.forEach { link(id, idOf(it)) }
+                }
+
+                is LibraryStep.Rename -> {
+                    val id = idOf(step.tag) ?: continue
+                    val current = dao.getTag(id) ?: continue
+                    if (TagNameValidator.validate(step.to, dao.getAllNames(), renamingFrom = current.name) == null) {
+                        dao.renameTag(id, step.to.trim())
+                    }
+                }
+
+                is LibraryStep.Delete -> idOf(step.tag)?.let { dao.deleteTag(it) }
+
+                is LibraryStep.Merge -> {
+                    val into = if (step.createsInto) {
+                        create(step.intoName, step.newIsGroup)?.also { id -> step.newParents.forEach { link(idOf(it), id) } }
+                    } else {
+                        idOf(step.into)
+                    } ?: continue
+                    val intoIsGroup = dao.getTag(into)?.isGroup ?: continue
+                    for (source in step.sources) {
+                        val sourceId = idOf(source) ?: continue
+                        if (sourceId == into || dao.getTag(sourceId) == null) continue
+                        if (!intoIsGroup) dao.getSongIdsOfTag(sourceId).chunked(500).forEach { dao.linkExistingSongs(into, it) }
+                        val children = dao.getChildIds(sourceId)
+                        dao.deleteTag(sourceId)
+                        children.filter { it != into }.forEach { link(into, it) }
+                    }
+                }
+
+                is LibraryStep.Move -> {
+                    val id = idOf(step.tag) ?: continue
+                    step.remove.forEach { parent -> idOf(parent)?.let { dao.deleteTagEdge(it, id) } }
+                    step.add.forEach { link(idOf(it), id) }
                 }
             }
         }
-        createdIds.values.toList()
+        snapshot
+    }
+
+    /** Puts the whole tag library back as it was in [snapshot]. */
+    suspend fun restoreLibrary(snapshot: TagLibrarySnapshot) = db.withTransaction {
+        dao.deleteAllTags()
+        dao.insertTags(snapshot.tags)
+        snapshot.edges.forEach { dao.insertTagEdge(it) }
+        // Songs removed from the device meanwhile are skipped.
+        snapshot.links.groupBy({ it.tagId }, { it.songId }).forEach { (tagId, songIds) ->
+            songIds.chunked(500).forEach { dao.linkExistingSongs(tagId, it) }
+        }
     }
 
     /**

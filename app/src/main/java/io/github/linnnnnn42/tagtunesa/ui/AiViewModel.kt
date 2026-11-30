@@ -11,18 +11,20 @@ import io.github.linnnnnn42.tagtunesa.data.AiSpeed
 import io.github.linnnnnn42.tagtunesa.data.TagiStyle
 import io.github.linnnnnn42.tagtunesa.data.ai.PlayingSuggestion
 import io.github.linnnnnn42.tagtunesa.data.ai.describeTags
-import io.github.linnnnnn42.tagtunesa.data.DeletedTag
+import io.github.linnnnnn42.tagtunesa.data.TagLibrarySnapshot
 import io.github.linnnnnn42.tagtunesa.data.ai.AiErrorKind
 import io.github.linnnnnn42.tagtunesa.data.ai.AiException
 import io.github.linnnnnn42.tagtunesa.data.ai.AiSongDescription
 import io.github.linnnnnn42.tagtunesa.data.ai.AiTagDescription
-import io.github.linnnnnn42.tagtunesa.data.ai.AiTagPlanMode
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.AiApplyMode
-import io.github.linnnnnn42.tagtunesa.domain.AiPlannedTag
 import io.github.linnnnnn42.tagtunesa.domain.AiTagInfo
 import io.github.linnnnnn42.tagtunesa.domain.AiTagging
+import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
+import io.github.linnnnnn42.tagtunesa.domain.LibraryPlanner
+import io.github.linnnnnn42.tagtunesa.domain.LibraryStep
+import io.github.linnnnnn42.tagtunesa.domain.PlannedEdit
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -57,16 +59,37 @@ data class AiSongRun(
     val error: AiErrorKind? = null,
 )
 
-sealed interface AiPlanState {
-    data object Idle : AiPlanState
-    data object Running : AiPlanState
-    data class Done(val mode: AiTagPlanMode, val planned: List<AiPlannedTag>, val selected: Set<String>) : AiPlanState
-    data class Failed(val error: AiErrorKind) : AiPlanState
+/** Changes to the tag library proposed by the AI, for the user to review. */
+sealed interface AiEditState {
+    data object Idle : AiEditState
+
+    data object Running : AiEditState
+
+    data class Failed(val error: AiErrorKind) : AiEditState
+
+    data class Done(
+        val request: String,
+        /** As the AI answered. */
+        val ops: List<LibraryOp>,
+        /** [ops] checked against the library; operations that can't work are left out. */
+        val edits: List<PlannedEdit>,
+        /** Op indices the user unticked. */
+        val unticked: Set<Int> = emptySet(),
+        /** Ticked op indices that are skipped because they depend on unticked ones. */
+        val skipped: Set<Int> = emptySet(),
+        /** Asking the AI to revise the proposal. */
+        val revising: Boolean = false,
+        /** Why the last revision failed. */
+        val error: AiErrorKind? = null,
+    ) : AiEditState {
+        val applicable: Int get() = edits.count { it.opIndex !in unticked && it.opIndex !in skipped }
+    }
 }
 
 sealed interface AiEvent {
     data class SongsTagged(val count: Int, val previous: Map<Long, Set<Long>>) : AiEvent
-    data class TagsCreated(val count: Int, val ids: List<Long>, val setup: Boolean) : AiEvent
+    /** [offerTagAll]: a tag system was just built, so tagging every song is the next step. */
+    data class LibraryEdited(val count: Int, val snapshot: TagLibrarySnapshot, val offerTagAll: Boolean) : AiEvent
     data object ApplyFailed : AiEvent
 }
 
@@ -92,8 +115,11 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     private val _songRun = MutableStateFlow(AiSongRun())
     val songRun: StateFlow<AiSongRun> = _songRun.asStateFlow()
 
-    private val _plan = MutableStateFlow<AiPlanState>(AiPlanState.Idle)
-    val plan: StateFlow<AiPlanState> = _plan.asStateFlow()
+    private val _edit = MutableStateFlow<AiEditState>(AiEditState.Idle)
+    val edit: StateFlow<AiEditState> = _edit.asStateFlow()
+
+    private val songIdsByTag: StateFlow<Map<Long, Set<Long>>> =
+        tagRepo.songIdsByTag.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     private val _events = MutableSharedFlow<AiEvent>(extraBufferCapacity = 4)
     val events: SharedFlow<AiEvent> = _events.asSharedFlow()
@@ -105,7 +131,7 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
 
     /** songId -> position in the song list of the run, to keep suggestions in that order. */
     private var songOrder: Map<Long, Int> = emptyMap()
-    private var planJob: Job? = null
+    private var editJob: Job? = null
 
     fun setApiKey(key: String) = viewModelScope.launch { container.settings.setAiApiKey(key) }
     fun setModel(model: AiModel) = viewModelScope.launch { container.settings.setAiModel(model) }
@@ -274,72 +300,120 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         viewModelScope.launch { runCatching { tagRepo.replaceSongTags(previous) } }
     }
 
-    // ---- New tags ------------------------------------------------------------------------
+    // ---- The tag library -----------------------------------------------------------------
 
-    /** Asks for new tags for the whole library. [language] names the app language in English. */
-    fun suggestNewTags(mode: AiTagPlanMode, language: String, request: String) {
-        planJob?.cancel()
-        _plan.value = AiPlanState.Running
-        planJob = viewModelScope.launch {
-            val names = tagNames()
-            val current = tagsBySong.value
-            val described = songs.value.mapIndexed { i, song ->
-                AiSongDescription(i + 1, song, current[song.id].orEmpty().mapNotNull(names::get))
-            }
-            _plan.value = try {
-                val proposals = helper.suggestNewTags(settings.value, mode, language, tagDescriptions(), described, request)
-                val planned = AiTagging.plan(proposals, tagInfos())
-                AiPlanState.Done(mode, planned, planned.mapTo(LinkedHashSet()) { it.name })
+    /**
+     * Asks for changes to the tag library as the user [request]s (may be empty: the AI decides).
+     * [language] names the app language in English.
+     */
+    fun proposeEdits(request: String, language: String) {
+        editJob?.cancel()
+        _edit.value = AiEditState.Running
+        editJob = viewModelScope.launch {
+            _edit.value = try {
+                val ops = helper.suggestLibraryEdits(settings.value, language, tagDescriptions(), describedSongs(), request)
+                done(request, ops)
             } catch (e: AiException) {
-                AiPlanState.Failed(e.kind)
+                AiEditState.Failed(e.kind)
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
-                Log.e(TAG, "New tag suggestion failed", t)
-                AiPlanState.Failed(AiErrorKind.BadResponse)
+                Log.e(TAG, "Library edit suggestion failed", t)
+                AiEditState.Failed(AiErrorKind.BadResponse)
             }
         }
     }
 
-    fun cancelPlan() {
-        planJob?.cancel()
-        _plan.value = AiPlanState.Idle
-    }
-
-    fun togglePlanned(name: String) {
-        _plan.update { state ->
-            if (state !is AiPlanState.Done) return@update state
-            state.copy(selected = if (name in state.selected) state.selected - name else state.selected + name)
+    /** Asks the AI to change its proposal as [feedback] says. */
+    fun reviseEdits(feedback: String, language: String) {
+        val state = _edit.value as? AiEditState.Done ?: return
+        if (feedback.isBlank() || state.revising) return
+        editJob?.cancel()
+        _edit.value = state.copy(revising = true, error = null)
+        editJob = viewModelScope.launch {
+            _edit.value = try {
+                val ops = helper.suggestLibraryEdits(
+                    settings.value, language, tagDescriptions(), describedSongs(), state.request, state.ops, feedback,
+                )
+                done(state.request, ops)
+            } catch (e: AiException) {
+                state.copy(revising = false, error = e.kind)
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                Log.e(TAG, "Library edit revision failed", t)
+                state.copy(revising = false, error = AiErrorKind.BadResponse)
+            }
         }
     }
 
-    fun applyPlan() {
-        val state = _plan.value as? AiPlanState.Done ?: return
-        val chosen = AiTagging.select(state.planned, state.selected)
-        if (chosen.isEmpty()) return
+    private fun done(request: String, ops: List<LibraryOp>) =
+        AiEditState.Done(request, ops, plan(ops))
+
+    private fun plan(ops: List<LibraryOp>): List<PlannedEdit> =
+        LibraryPlanner.plan(ops, tagInfos(), graph.value, songIdsByTag.value)
+
+    /** Plans only the ticked operations; returns their op indices that still work. */
+    private fun workingWith(state: AiEditState.Done, unticked: Set<Int>): Set<Int> {
+        val kept = state.ops.indices.filter { it !in unticked }
+        return plan(kept.map { state.ops[it] }).mapTo(HashSet()) { kept[it.opIndex] }
+    }
+
+    fun toggleEdit(opIndex: Int) {
+        _edit.update { state ->
+            if (state !is AiEditState.Done) return@update state
+            val unticked = if (opIndex in state.unticked) state.unticked - opIndex else state.unticked + opIndex
+            val working = workingWith(state, unticked)
+            val ticked = state.edits.map { it.opIndex }.filter { it !in unticked }
+            state.copy(unticked = unticked, skipped = ticked.filterTo(HashSet()) { it !in working })
+        }
+    }
+
+    fun cancelEdits() {
+        editJob?.cancel()
+        _edit.value = AiEditState.Idle
+    }
+
+    /** Applies the ticked changes, planned again against the library as it is now. */
+    fun applyEdits() {
+        val state = _edit.value as? AiEditState.Done ?: return
+        if (state.revising) return
+        val kept = state.ops.filterIndexed { i, _ -> i !in state.unticked }
+        val steps = plan(kept).map { it.step }
+        if (steps.isEmpty()) return
+        val hadFewTags = tags.value.size < SETUP_THRESHOLD
+        val creates = steps.count { it is LibraryStep.Create }
         viewModelScope.launch {
             try {
-                val ids = tagRepo.createPlannedTags(chosen)
-                _plan.value = AiPlanState.Idle
-                _events.emit(AiEvent.TagsCreated(ids.size, ids, setup = state.mode == AiTagPlanMode.Setup))
+                val snapshot = tagRepo.applyLibraryEdits(steps)
+                _edit.value = AiEditState.Idle
+                _events.emit(AiEvent.LibraryEdited(steps.size, snapshot, offerTagAll = hadFewTags && creates >= SETUP_THRESHOLD))
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
-                Log.e(TAG, "Creating tags failed", t)
+                Log.e(TAG, "Applying library edits failed", t)
                 _events.emit(AiEvent.ApplyFailed)
             }
         }
     }
 
-    fun undoCreatedTags(ids: List<Long>) {
-        viewModelScope.launch { runCatching<List<DeletedTag>> { tagRepo.deleteTags(ids) } }
+    fun undoEdits(snapshot: TagLibrarySnapshot) {
+        viewModelScope.launch {
+            runCatching { tagRepo.restoreLibrary(snapshot) }.onFailure { Log.e(TAG, "Undoing library edits failed", it) }
+        }
     }
 
-    /** Suggested mode: set up a tag system when there are hardly any tags yet. */
-    fun defaultPlanMode(): AiTagPlanMode =
-        if (tags.value.size < SETUP_THRESHOLD) AiTagPlanMode.Setup else AiTagPlanMode.Extend
+    /** Whether there are hardly any tags yet, so building a whole tag system is the likely wish. */
+    fun hasFewTags(): Boolean = tags.value.size < SETUP_THRESHOLD
 
     // ---- Helpers -------------------------------------------------------------------------
 
     private fun tagNames(): Map<Long, String> = tags.value.associate { it.id to it.name }
+
+    private fun describedSongs(): List<AiSongDescription> {
+        val names = tagNames()
+        val current = tagsBySong.value
+        return songs.value.mapIndexed { i, song ->
+            AiSongDescription(i + 1, song, current[song.id].orEmpty().mapNotNull(names::get))
+        }
+    }
 
     private fun tagInfos(): List<AiTagInfo> = tags.value.map { AiTagInfo(it.id, it.name, it.isGroup) }
 

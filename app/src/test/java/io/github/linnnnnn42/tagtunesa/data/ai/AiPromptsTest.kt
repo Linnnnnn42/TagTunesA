@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.data.ai
 
 import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -46,15 +47,27 @@ class AiPromptsTest {
     }
 
     @Test
-    fun `parseNewTags skips nameless entries`() {
+    fun `parseLibraryOps reads every kind and skips broken entries`() {
         val answer = JSONObject(
-            """{"tags":[{"name":"Calm","group":false,"parents":["By mood"],"children":[],"reason":"quiet songs"},{"group":true}]}""",
+            """{"operations":[
+                {"op":"create","name":"Calm","group":false,"parents":["By mood"],"reason":"quiet songs"},
+                {"op":"RENAME","tag":"Rock music","to":"Rock"},
+                {"op":"delete","tag":"Unused"},
+                {"op":"merge","tags":["A","B"],"into":"A"},
+                {"op":"move","tag":"Calm","add_parents":["X"],"remove_parents":[]},
+                {"op":"rename","tag":"No target"},
+                {"op":"merge","tags":[],"into":"A"},
+                {"op":"split","tag":"A"}
+            ]}""",
         )
-        val tags = AiPrompts.parseNewTags(answer)
-        assertEquals(1, tags.size)
-        assertEquals("Calm", tags[0].name)
-        assertEquals(listOf("By mood"), tags[0].parents)
-        assertEquals("quiet songs", tags[0].reason)
+        val ops = AiPrompts.parseLibraryOps(answer)
+        assertEquals(5, ops.size)
+        assertEquals(LibraryOp.Create("Calm", false, listOf("By mood"), emptyList(), "quiet songs"), ops[0])
+        assertEquals(LibraryOp.Rename("Rock music", "Rock", ""), ops[1])
+        assertEquals(LibraryOp.Merge(listOf("A", "B"), "A", ""), ops[3])
+        // What is sent back for a revision reads the same.
+        val again = AiPrompts.parseLibraryOps(JSONObject().put("operations", AiPrompts.opsJson(ops)))
+        assertEquals(ops, again)
     }
 
     @Test

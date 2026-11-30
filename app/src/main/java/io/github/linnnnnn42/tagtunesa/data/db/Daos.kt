@@ -85,6 +85,19 @@ interface TagDao {
     @Query("SELECT * FROM tags WHERE id = :id")
     suspend fun getTag(id: Long): Tag?
 
+    @Query("SELECT * FROM tags")
+    suspend fun getAllTags(): List<Tag>
+
+    @Query("SELECT * FROM song_tag")
+    suspend fun getAllLinks(): List<SongTag>
+
+    /** Also drops every song and hierarchy link (cascade). */
+    @Query("DELETE FROM tags")
+    suspend fun deleteAllTags()
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertTags(tags: List<Tag>)
+
     @Query("SELECT name FROM tags")
     suspend fun getAllNames(): List<String>
 

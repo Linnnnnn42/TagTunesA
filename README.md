@@ -27,8 +27,7 @@ Other languages: [English](README.md), [中文](README-zh.md).
   search box hides above the song list: pull the list down at its top (or tap the search
   button) to reveal it; the search keeps filtering while it is tucked away
 - With [Lyrico](https://github.com/Replica0110/Lyrico) installed, edit a song's tags, lyrics and
-  cover in it from the song sheet, or from the full player once that button is turned on in
-  Settings ([external edit](https://replica0110.github.io/Lyrico/guide/external-edit.html)). The system
+  cover in it from the song sheet, or from the full player's "more" panel ([external edit](https://replica0110.github.io/Lyrico/guide/external-edit.html)). The system
   first asks to allow modifying the file; once Lyrico saved, the song is read again
 
 ### Tags
@@ -65,10 +64,20 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   song (added tags are marked, removed ones struck through), then merge it into the current tags
   or replace them; undo is offered. Songs are sent in small batches with progress; songs that got
   no answer can be retried without losing the rest
-- **Suggest new tags**: the AI looks through the whole library and proposes either a complete tag
-  system (for a fresh start, with group tags) or a few missing tags for an established one, each
-  with its place in the tree (several parents allowed), whether it is a group and why. Pick the
-  ones to create; after setting up a tag system it offers to tag all songs right away
+- **While playing**: once a song has played for 10 seconds the AI picks tags for it in the
+  background (by default only for songs without tags; both can be turned off). Swipe to the tags
+  page of the full player to see them as dashed chips: add one, add all, or ask again. Answers
+  are kept until the tag library changes, so replaying a song costs nothing
+- **Tidy up tags**: say in your own words how the tag library should change, or pick a quick
+  request (build a tag system from scratch, add missing tags, merge duplicates, tidy the tree,
+  remove unused tags). The AI proposes new tags, renames, deletions, merges and moves, each with
+  a reason; they are checked against the library first (taken names, unknown tags and cycles are
+  left out). Tick the ones to keep (changes that depend on an unticked one are skipped), ask for
+  a revision in plain words, then apply them all at once; undo restores the whole library. After
+  building a tag system it offers to tag all songs right away
+- **Tagi**, the helper's mascot: a little tag with a face that thinks, cheers, dozes without an API
+  key and says what it is doing ("Crate-digging…"). Pick its look in Settings (smooth pixel art,
+  retro pixel art or kaomoji), or just tap it to switch
 - Settings choose the model (DeepSeek Flash can look at covers, V4 Pro is stronger but can't),
   the response speed (no thinking, brief or careful thinking) and which song information is sent
   for each task (title, artist, album, lyrics, cover, current tags). Requests use DeepSeek's JSON
@@ -86,8 +95,10 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   translation or both (set in Settings)
 - Full player themed with colors extracted from the album cover (Palette), synced lyrics line,
   and a scrolling lyrics view that follows playback, keeps the current line centered and fades
-  out towards the edges (tap a line to seek). Its tags stay folded away until you swipe up or tap
-  the arrow; drag down or press back to close
+  out towards the edges (tap a line to seek). Swipe left for the song's tags: the cover, title and
+  play button glide into a compact header following your finger, and the rest of the screen holds
+  the AI suggestions and every tag by group. Swipe up on the main page for more actions (Lyrico);
+  drag down or press back to close
 - Double-tap a tab's header to jump back to the top of its list
 - Synced LRC lyrics, including lines sharing a timestamp and `[offset:]`. Word-timed lyrics
   (enhanced LRC `<mm:ss.xx>` or time tags inside the line) light up word by word in the full
@@ -96,7 +107,7 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   it; the others are translations
 - Animated splash screen showing scan progress on the first launch
 - Settings page (gear on the Songs tab): library scope, rescan, theme (system / light / dark),
-  player lyrics (word-by-word highlight, pronunciation), mini player lyrics, AI tag helper, Lyrico button in the full player, app language, version
+  player lyrics (word-by-word highlight, pronunciation), mini player lyrics, AI tag helper, app language, version
 - English and Chinese, with the per-app language setting on Android 13+; light and dark theme
   (on Flyme, turn off the system's forced dark mode for third-party apps, otherwise the system
   color-inverts the app on top of its own dark theme)

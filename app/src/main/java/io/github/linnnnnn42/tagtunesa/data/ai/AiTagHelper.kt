@@ -5,7 +5,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.AiSettings
-import io.github.linnnnnn42.tagtunesa.domain.AiTagProposal
+import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -42,24 +42,28 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
         return AiPrompts.parseSongTags(answer)
     }
 
-    /** New tags proposed for the library. [language] is the name of the app language, in English. */
-    suspend fun suggestNewTags(
+    /**
+     * Changes to the tag library for the user's [request]. [language] is the name of the app
+     * language, in English. [previous] and [feedback] revise an earlier answer.
+     */
+    suspend fun suggestLibraryEdits(
         settings: AiSettings,
-        mode: AiTagPlanMode,
         language: String,
         tags: List<AiTagDescription>,
         songs: List<AiSongDescription>,
         request: String,
-    ): List<AiTagProposal> {
+        previous: List<LibraryOp>? = null,
+        feedback: String? = null,
+    ): List<LibraryOp> {
         val answer = client.chatJson(
             apiKey = settings.apiKey,
             model = settings.model.id,
             reasoningEffort = settings.speed.reasoningEffort,
-            system = AiPrompts.newTagsSystem(mode, language),
-            user = AiPrompts.newTagsUser(tags, songs, settings.libraryFields - AiField.Cover, request),
+            system = AiPrompts.libraryEditSystem(language),
+            user = AiPrompts.libraryEditUser(tags, songs, settings.libraryFields - AiField.Cover, request, previous, feedback),
             maxTokens = if (settings.speed.reasoningEffort != null) 32_000 else 8_000,
         )
-        return AiPrompts.parseNewTags(answer)
+        return AiPrompts.parseLibraryOps(answer)
     }
 
     /** The cover at [path], scaled down and JPEG-encoded as a data URL; null when unreadable. */

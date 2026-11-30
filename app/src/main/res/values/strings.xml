@@ -192,7 +192,6 @@
     <!-- AI tag helper -->
     <string name="ai_title">AI tag helper</string>
     <string name="ai_tab_songs">Tag songs</string>
-    <string name="ai_tab_new_tags">Suggest new tags</string>
     <string name="ai_no_key">Add a DeepSeek API key in Settings to use the AI helper.</string>
     <string name="ai_open_settings">Open settings</string>
     <string name="ai_scope">Songs</string>
@@ -234,20 +233,11 @@
     <string name="ai_tags_will_be_added">%1$s, will be added</string>
     <string name="ai_no_tags_for_song">No tags</string>
     <string name="ai_tags_none_changed_hint">The AI suggests no changes for these songs.</string>
-    <string name="ai_plan_mode_setup">Set up a tag system</string>
-    <string name="ai_plan_mode_setup_desc">For a fresh start: about 10–30 tags, organized in groups</string>
-    <string name="ai_plan_mode_extend">Suggest a few more tags</string>
-    <string name="ai_plan_mode_extend_desc">Fits a few useful tags into your current tree</string>
-    <string name="ai_plan_request">Extra wishes (optional)</string>
-    <string name="ai_plan_request_placeholder">e.g. sort by language and mood</string>
     <plurals name="ai_plan_sends">
         <item quantity="one">Information about %d song is sent to DeepSeek.</item>
         <item quantity="other">Information about %d songs is sent to DeepSeek.</item>
     </plurals>
     <string name="ai_plan_running">Looking through your library. This can take a minute or two…</string>
-    <string name="ai_plan_parents">Under: %1$s</string>
-    <string name="ai_plan_children">Contains: %1$s</string>
-    <string name="ai_plan_empty">No new tags suggested</string>
     <string name="settings_ai_tagi">Helper look</string>
     <string name="tagi_style_smooth">Smooth pixel</string>
     <string name="tagi_style_stepped">Retro pixel</string>
@@ -264,6 +254,56 @@
     <string name="settings_ai_auto_desc">After a song has played for 10 seconds, the AI picks tags for it in the background. Swipe up in the player to see them.</string>
     <string name="settings_ai_auto_untagged">Only songs without tags</string>
     <string name="settings_ai_auto_untagged_desc">For other songs, tap the button in the player.</string>
+    <string name="ai_tab_library">Tidy up tags</string>
+    <string name="ai_edit_request_label">What should change?</string>
+    <string name="ai_edit_request_placeholder">E.g. merge tags that mean the same, group the Japanese songs by decade. Leave empty to let the AI decide.</string>
+    <string name="ai_preset_setup">Build a tag system from scratch</string>
+    <string name="ai_preset_extend">Add the tags that are missing</string>
+    <string name="ai_preset_merge">Merge duplicate or near-duplicate tags</string>
+    <string name="ai_preset_tree">Tidy up the groups and nesting</string>
+    <string name="ai_preset_unused">Remove tags that are hardly used</string>
+    <string name="ai_edit_none">No changes needed</string>
+    <plurals name="ai_edit_count">
+        <item quantity="one">%d change suggested</item>
+        <item quantity="other">%d changes suggested</item>
+    </plurals>
+    <string name="ai_edit_revise_label">Anything to change?</string>
+    <string name="ai_edit_revise_placeholder">E.g. keep Rock music, and put the new groups at the top</string>
+    <string name="ai_edit_revise_send">Revise the suggestion</string>
+    <string name="ai_edit_skipped">Skipped: it depends on a change you left out</string>
+    <plurals name="ai_apply_edits">
+        <item quantity="one">Apply %d change</item>
+        <item quantity="other">Apply %d changes</item>
+    </plurals>
+    <plurals name="ai_library_edited">
+        <item quantity="one">Applied %d change</item>
+        <item quantity="other">Applied %d changes</item>
+    </plurals>
+    <string name="ai_kind_create">New</string>
+    <string name="ai_kind_rename">Rename</string>
+    <string name="ai_kind_delete">Delete</string>
+    <string name="ai_kind_merge">Merge</string>
+    <string name="ai_kind_move">Move</string>
+    <string name="ai_quoted">“%1$s”</string>
+    <string name="ai_step_create">Create “%1$s”</string>
+    <string name="ai_step_create_group">Create the group “%1$s”</string>
+    <string name="ai_step_under">Under %1$s</string>
+    <string name="ai_step_holds">Holding %1$s</string>
+    <string name="ai_step_rename">Rename “%1$s” to “%2$s”</string>
+    <string name="ai_step_delete">Delete “%1$s”</string>
+    <plurals name="ai_step_delete_songs">
+        <item quantity="one">%d song loses this tag</item>
+        <item quantity="other">%d songs lose this tag</item>
+    </plurals>
+    <string name="ai_step_delete_children">Its sub-tags stay</string>
+    <string name="ai_step_merge">Merge %1$s into “%2$s”</string>
+    <string name="ai_step_merge_new">Merge %1$s into a new tag “%2$s”</string>
+    <plurals name="ai_step_merge_songs">
+        <item quantity="one">%1$d song gains “%2$s”</item>
+        <item quantity="other">%1$d songs gain “%2$s”</item>
+    </plurals>
+    <string name="ai_step_move_in">Put “%1$s” under %2$s</string>
+    <string name="ai_step_move_out">Take “%1$s” out of %2$s</string>
     <string-array name="tagi_spinner_verbs">
         <item>Tasting…</item>
         <item>Listening…</item>
@@ -282,14 +322,6 @@
         <item>Reading the lyrics…</item>
         <item>Vibing…</item>
     </string-array>
-    <plurals name="ai_create_tags">
-        <item quantity="one">Create %d tag</item>
-        <item quantity="other">Create %d tags</item>
-    </plurals>
-    <plurals name="ai_tags_created">
-        <item quantity="one">Created %d tag</item>
-        <item quantity="other">Created %d tags</item>
-    </plurals>
     <string name="ai_next_tag_songs">Your new tags are ready. Let the AI put them on all your songs?</string>
     <string name="ai_next_tag_songs_button">Tag all songs</string>
     <string name="ai_apply_failed">Couldn\'t apply the changes</string>

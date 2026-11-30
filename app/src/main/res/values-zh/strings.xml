@@ -174,7 +174,6 @@
 
     <string name="ai_title">AI 标签助手</string>
     <string name="ai_tab_songs">为歌曲选标签</string>
-    <string name="ai_tab_new_tags">推荐新标签</string>
     <string name="ai_no_key">请先在设置中填写 DeepSeek API Key，才能使用 AI 助手。</string>
     <string name="ai_open_settings">去设置</string>
     <string name="ai_scope">歌曲范围</string>
@@ -210,19 +209,10 @@
     <string name="ai_tags_will_be_added">%1$s，将被添加</string>
     <string name="ai_no_tags_for_song">无标签</string>
     <string name="ai_tags_none_changed_hint">AI 认为这些歌曲的标签不需要修改。</string>
-    <string name="ai_plan_mode_setup">搭建完整的标签体系</string>
-    <string name="ai_plan_mode_setup_desc">适合刚开始使用：约 10–30 个标签，按分组组织</string>
-    <string name="ai_plan_mode_extend">推荐几个新标签</string>
-    <string name="ai_plan_mode_extend_desc">在现有的标签树中补充几个有用的标签</string>
-    <string name="ai_plan_request">额外要求（可选）</string>
-    <string name="ai_plan_request_placeholder">例如：按语言和情绪分类</string>
     <plurals name="ai_plan_sends">
         <item quantity="other">将把 %d 首歌曲的信息发送给 DeepSeek。</item>
     </plurals>
     <string name="ai_plan_running">正在分析整个音乐库，可能需要一两分钟…</string>
-    <string name="ai_plan_parents">上级：%1$s</string>
-    <string name="ai_plan_children">包含：%1$s</string>
-    <string name="ai_plan_empty">AI 没有推荐新标签</string>
     <string name="settings_ai_tagi">助手形象</string>
     <string name="tagi_style_smooth">流畅像素</string>
     <string name="tagi_style_stepped">复古像素</string>
@@ -239,6 +229,51 @@
     <string name="settings_ai_auto_desc">歌曲播放 10 秒后，AI 在后台为它挑选标签，在播放页上滑即可查看</string>
     <string name="settings_ai_auto_untagged">只为没有标签的歌曲推荐</string>
     <string name="settings_ai_auto_untagged_desc">其他歌曲可以在播放页点按钮手动推荐</string>
+    <string name="ai_tab_library">整理标签库</string>
+    <string name="ai_edit_request_label">想怎么整理？</string>
+    <string name="ai_edit_request_placeholder">例如：合并意思重复的标签，把日语歌按年代分组。留空则由 AI 决定</string>
+    <string name="ai_preset_setup">从零建立一套标签体系</string>
+    <string name="ai_preset_extend">补充缺少的标签</string>
+    <string name="ai_preset_merge">合并重复或意思相近的标签</string>
+    <string name="ai_preset_tree">整理分组和层级</string>
+    <string name="ai_preset_unused">删掉几乎没用的标签</string>
+    <string name="ai_edit_none">AI 觉得不需要修改</string>
+    <plurals name="ai_edit_count">
+        <item quantity="other">AI 建议了 %d 项修改</item>
+    </plurals>
+    <string name="ai_edit_revise_label">还想怎么调整？</string>
+    <string name="ai_edit_revise_placeholder">例如：保留“摇滚乐”，新分组放在最上层</string>
+    <string name="ai_edit_revise_send">让 AI 修改方案</string>
+    <string name="ai_edit_skipped">依赖的修改没有选中，会被跳过</string>
+    <plurals name="ai_apply_edits">
+        <item quantity="other">应用 %d 项修改</item>
+    </plurals>
+    <plurals name="ai_library_edited">
+        <item quantity="other">已应用 %d 项修改</item>
+    </plurals>
+    <string name="ai_kind_create">新建</string>
+    <string name="ai_kind_rename">改名</string>
+    <string name="ai_kind_delete">删除</string>
+    <string name="ai_kind_merge">合并</string>
+    <string name="ai_kind_move">移动</string>
+    <string name="ai_quoted">“%1$s”</string>
+    <string name="ai_step_create">新建“%1$s”</string>
+    <string name="ai_step_create_group">新建分组“%1$s”</string>
+    <string name="ai_step_under">放在 %1$s 下</string>
+    <string name="ai_step_holds">收纳 %1$s</string>
+    <string name="ai_step_rename">把“%1$s”改名为“%2$s”</string>
+    <string name="ai_step_delete">删除“%1$s”</string>
+    <plurals name="ai_step_delete_songs">
+        <item quantity="other">%d 首歌会失去这个标签</item>
+    </plurals>
+    <string name="ai_step_delete_children">它的子标签会保留</string>
+    <string name="ai_step_merge">把 %1$s 合并到“%2$s”</string>
+    <string name="ai_step_merge_new">把 %1$s 合并为新标签“%2$s”</string>
+    <plurals name="ai_step_merge_songs">
+        <item quantity="other">%1$d 首歌会加上“%2$s”</item>
+    </plurals>
+    <string name="ai_step_move_in">把“%1$s”放到 %2$s 下</string>
+    <string name="ai_step_move_out">把“%1$s”移出 %2$s</string>
     <string-array name="tagi_spinner_verbs">
         <item>品鉴中…</item>
         <item>聆听中…</item>
@@ -257,12 +292,6 @@
         <item>对照歌词中…</item>
         <item>沉浸中…</item>
     </string-array>
-    <plurals name="ai_create_tags">
-        <item quantity="other">创建 %d 个标签</item>
-    </plurals>
-    <plurals name="ai_tags_created">
-        <item quantity="other">已创建 %d 个标签</item>
-    </plurals>
     <string name="ai_next_tag_songs">新标签已经建好了。要让 AI 接着为所有歌曲选标签吗？</string>
     <string name="ai_next_tag_songs_button">为所有歌曲选标签</string>
     <string name="ai_apply_failed">应用失败</string>

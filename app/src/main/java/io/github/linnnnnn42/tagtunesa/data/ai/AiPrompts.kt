@@ -2,25 +2,16 @@ package io.github.linnnnnn42.tagtunesa.data.ai
 
 import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.db.Song
-import io.github.linnnnnn42.tagtunesa.domain.AiTagProposal
+import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
 import io.github.linnnnnn42.tagtunesa.domain.TagNameValidator
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A tag as described to the AI. */
-data class AiTagDescription(val name: String, val isGroup: Boolean, val parents: List<String>)
+/** A tag as described to the AI; [songCount] is how many songs carry it directly. */
+data class AiTagDescription(val name: String, val isGroup: Boolean, val parents: List<String>, val songCount: Int? = null)
 
 /** A song as described to the AI; [id] is its number within the request. */
 data class AiSongDescription(val id: Int, val song: Song, val tags: List<String>)
-
-/** What the new-tag suggestion is for. */
-enum class AiTagPlanMode {
-    /** Few or no tags yet: propose a whole tag system. */
-    Setup,
-
-    /** An established tag system: propose a few missing tags. */
-    Extend,
-}
 
 /** Prompts and answer parsing for the AI tag helper. Answers are JSON objects (JSON mode). */
 object AiPrompts {
@@ -50,49 +41,50 @@ object AiPrompts {
         {"songs": [{"id": 1, "tags": ["Tag A", "Tag B"]}, {"id": 2, "tags": []}]}
     """.trimIndent()
 
-    fun newTagsSystem(mode: AiTagPlanMode, language: String): String {
-        val task = when (mode) {
-            AiTagPlanMode.Setup -> """
-                The user is just starting out. Propose a complete, well organized tag system for
-                this library, about 10 to 30 tags: for example top-level group tags such as by
-                language, genre, mood or occasion, with concrete tags under them. Every song should
-                end up fitting some tags. Existing tags may be placed under the new ones.
-            """.trimIndent()
+    fun libraryEditSystem(language: String): String = """
+        You help someone organize their personal music library with their own tags.
+        $tagListRules
+        Each tag's "songs" is how many songs carry it directly.
 
-            AiTagPlanMode.Extend -> """
-                The user already has a tag system. Suggest at most 8 new tags that would be
-                genuinely useful for this library and are missing, fitting them into the existing
-                tree. Don't suggest tags that mean the same as an existing one.
-            """.trimIndent()
-        }
-        return """
-            You help someone organize their personal music library with their own tags.
-            $tagListRules
+        The user says how they want their tag library changed, or leaves it to you. Propose
+        operations on the library. They are applied in order, and each one sees the result of
+        the ones before it (a tag created or renamed earlier is referred to by its new name):
+        - {"op": "create", "name": "...", "group": false, "parents": [...], "children": [...]}
+          A new tag under "parents" (existing or earlier new tags; may be empty). "children":
+          existing tags to put under it. "group": true for a tag that only organizes sub-tags.
+        - {"op": "rename", "tag": "...", "to": "..."}
+        - {"op": "delete", "tag": "..."} Songs lose the tag; its sub-tags stay.
+        - {"op": "merge", "tags": [...], "into": "..."} The tags become one: their songs and
+          sub-tags go to "into", an existing tag (it may be one of "tags") or a new name. Only
+          for tags that mean the same or nearly the same.
+        - {"op": "move", "tag": "...", "add_parents": [...], "remove_parents": [...]} Puts the
+          tag under other tags or takes it out from under them.
+        Every operation has "reason": one short sentence in $language saying why.
 
-            $task
+        Rules:
+        - Do what the user asks, and only that. Without a request, suggest the changes that help
+          most: missing tags, duplicates, a clearer tree, tags hardly anyone uses. Keep what works.
+        - With few or no tags, build a complete tag system: about 10 to 30 tags, groups such as
+          by language, genre, mood or occasion with concrete tags under them.
+        - Refer to tags by their exact names. New names are short (under
+          ${TagNameValidator.LENGTH_LIMIT} characters, no emoji) and in the language the existing
+          tags use; if there are none, in $language.
+        - At most 30 operations. An empty list is fine when nothing should change.
+        - When "previousProposal" and "feedback" are given, revise the proposal as the feedback
+          says and reply with the complete new list.
 
-            Rules:
-            - Names are short (under ${TagNameValidator.LENGTH_LIMIT} characters, no emoji) and in
-              the language the existing tags use; if there are none, in $language.
-            - Never repeat an existing tag name.
-            - "parents": names of existing or other new tags to put the tag under (may be empty or
-              several). "children": names of existing tags to put under the new tag, only when that
-              clearly helps.
-            - "group": true when the tag only organizes sub-tags and should not be put on songs.
-            - "reason": one short sentence in $language saying why, e.g. which songs it fits.
+        Reply with json only, like:
+        {"operations": [{"op": "create", "name": "By mood", "group": true, "parents": [], "children": [], "reason": "..."},
+                        {"op": "merge", "tags": ["Rock", "Rock music"], "into": "Rock", "reason": "..."}]}
+    """.trimIndent()
 
-            Reply with json only, like:
-            {"tags": [{"name": "By mood", "group": true, "parents": [], "children": [], "reason": "..."},
-                      {"name": "Calm", "group": false, "parents": ["By mood"], "children": [], "reason": "..."}]}
-        """.trimIndent()
-    }
-
-    fun tagsJson(tags: List<AiTagDescription>): JSONArray = JSONArray().apply {
+    fun tagsJson(tags: List<AiTagDescription>, withCounts: Boolean = false): JSONArray = JSONArray().apply {
         tags.forEach { tag ->
             put(
                 JSONObject().put("name", tag.name).apply {
                     if (tag.parents.isNotEmpty()) put("parents", JSONArray(tag.parents))
                     if (tag.isGroup) put("group", true)
+                    if (withCounts && tag.songCount != null) put("songs", tag.songCount)
                 },
             )
         }
@@ -138,16 +130,71 @@ object AiPrompts {
         }
     }
 
-    fun newTagsUser(
+    /**
+     * The user message for editing the library. [previous] and [feedback] ask for a revision of
+     * an earlier answer.
+     */
+    fun libraryEditUser(
         tags: List<AiTagDescription>,
         songs: List<AiSongDescription>,
         fields: Set<AiField>,
         request: String,
+        previous: List<LibraryOp>? = null,
+        feedback: String? = null,
     ): String = JSONObject()
-        .put("existingTags", tagsJson(tags))
+        .put("existingTags", tagsJson(tags, withCounts = true))
         .put("songs", JSONArray().apply { songs.forEach { put(songJson(it, fields, LIBRARY_LYRICS_LIMIT)) } })
-        .apply { if (request.isNotBlank()) put("userRequest", request.trim()) }
+        .apply {
+            if (request.isNotBlank()) put("userRequest", request.trim())
+            if (previous != null) put("previousProposal", opsJson(previous))
+            if (!feedback.isNullOrBlank()) put("feedback", feedback.trim())
+        }
         .toString()
+
+    fun opsJson(ops: List<LibraryOp>): JSONArray = JSONArray().apply {
+        ops.forEach { op ->
+            put(
+                when (op) {
+                    is LibraryOp.Create -> JSONObject().put("op", "create").put("name", op.name).put("group", op.isGroup)
+                        .put("parents", JSONArray(op.parents)).put("children", JSONArray(op.children))
+                    is LibraryOp.Rename -> JSONObject().put("op", "rename").put("tag", op.tag).put("to", op.to)
+                    is LibraryOp.Delete -> JSONObject().put("op", "delete").put("tag", op.tag)
+                    is LibraryOp.Merge -> JSONObject().put("op", "merge").put("tags", JSONArray(op.tags)).put("into", op.into)
+                    is LibraryOp.Move -> JSONObject().put("op", "move").put("tag", op.tag)
+                        .put("add_parents", JSONArray(op.addParents)).put("remove_parents", JSONArray(op.removeParents))
+                }.put("reason", op.reason),
+            )
+        }
+    }
+
+    /** The operations of an answer; entries that don't fit the format are skipped. */
+    fun parseLibraryOps(answer: JSONObject): List<LibraryOp> {
+        val ops = answer.optJSONArray("operations") ?: return emptyList()
+        return (0 until ops.length()).mapNotNull { i ->
+            val e = ops.optJSONObject(i) ?: return@mapNotNull null
+            val reason = e.optString("reason").trim()
+            fun text(key: String) = e.optString(key).trim().takeIf { it.isNotEmpty() }
+            when (e.optString("op").trim().lowercase()) {
+                "create" -> text("name")?.let {
+                    LibraryOp.Create(it, e.optBoolean("group", false), strings(e.optJSONArray("parents")), strings(e.optJSONArray("children")), reason)
+                }
+                "rename" -> {
+                    val tag = text("tag")
+                    val to = text("to")
+                    if (tag != null && to != null) LibraryOp.Rename(tag, to, reason) else null
+                }
+                "delete" -> text("tag")?.let { LibraryOp.Delete(it, reason) }
+                "merge" -> {
+                    val tags = strings(e.optJSONArray("tags"))
+                    text("into")?.takeIf { tags.isNotEmpty() }?.let { LibraryOp.Merge(tags, it, reason) }
+                }
+                "move" -> text("tag")?.let {
+                    LibraryOp.Move(it, strings(e.optJSONArray("add_parents")), strings(e.optJSONArray("remove_parents")), reason)
+                }
+                else -> null
+            }
+        }
+    }
 
     /** Song id -> chosen tag names. Entries that don't fit the format are skipped. */
     fun parseSongTags(answer: JSONObject): Map<Int, List<String>> {
@@ -159,21 +206,6 @@ object AiPrompts {
             result[id] = strings(entry.optJSONArray("tags"))
         }
         return result
-    }
-
-    fun parseNewTags(answer: JSONObject): List<AiTagProposal> {
-        val tags = answer.optJSONArray("tags") ?: return emptyList()
-        return (0 until tags.length()).mapNotNull { i ->
-            val entry = tags.optJSONObject(i) ?: return@mapNotNull null
-            val name = entry.optString("name").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            AiTagProposal(
-                name = name,
-                isGroup = entry.optBoolean("group", false),
-                parents = strings(entry.optJSONArray("parents")),
-                children = strings(entry.optJSONArray("children")),
-                reason = entry.optString("reason"),
-            )
-        }
     }
 
     private fun strings(array: JSONArray?): List<String> =
