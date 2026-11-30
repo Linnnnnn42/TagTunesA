@@ -69,8 +69,12 @@ sealed interface LibraryStep {
     ) : LibraryStep
 }
 
-/** A step of a plan, with the index of the operation it came from and the AI's reason. */
-data class PlannedEdit(val opIndex: Int, val step: LibraryStep, val reason: String)
+/**
+ * A step of a plan, with the index of the operation it came from and the AI's reason.
+ * [dependsOn]: earlier operations it relies on, because it names a tag they created (or a name
+ * they gave); without them it can't be done as proposed.
+ */
+data class PlannedEdit(val opIndex: Int, val step: LibraryStep, val reason: String, val dependsOn: Set<Int> = emptySet())
 
 /**
  * Checks the AI's operations by playing them, in order, on a copy of the library. Operations that
@@ -79,7 +83,13 @@ data class PlannedEdit(val opIndex: Int, val step: LibraryStep, val reason: Stri
  * effect of earlier ones, so a tag created or renamed earlier can be referred to by its new name.
  */
 object LibraryPlanner {
-    private class Node(val ref: AiTagRef, var name: String, val isGroup: Boolean, val songs: MutableSet<Long>)
+    private class Node(val ref: AiTagRef, var name: String, val isGroup: Boolean, val songs: MutableSet<Long>) {
+        /** The operation that created this tag, if the plan did. */
+        var createdBy: Int? = null
+
+        /** The operation that gave it its current name, if the plan did. */
+        var renamedBy: Int? = null
+    }
 
     private class Model(tags: List<AiTagInfo>, graph: TagGraph, songsByTag: Map<Long, Set<Long>>) {
         val nodes = LinkedHashMap<AiTagRef, Node>()
@@ -100,11 +110,19 @@ object LibraryPlanner {
             }
         }
 
+        /** The operation being planned, and the earlier ones it relies on so far. */
+        var current = 0
+        val deps = HashSet<Int>()
+
         fun names(): List<String> = nodes.values.map { it.name }
 
+        /** The tag called [name]; notes the operations that made it exist under that name. */
         fun find(name: String): Node? {
             val key = name.trim().lowercase()
-            return nodes.values.firstOrNull { it.name.trim().lowercase() == key }
+            val node = nodes.values.firstOrNull { it.name.trim().lowercase() == key } ?: return null
+            node.createdBy?.takeIf { it != current }?.let { deps += it }
+            node.renamedBy?.takeIf { it != current }?.let { deps += it }
+            return node
         }
 
         fun parents(node: Node): List<Node> = edges.filter { it.second === node }.map { it.first }
@@ -138,6 +156,8 @@ object LibraryPlanner {
     ): List<PlannedEdit> {
         val model = Model(tags, graph, songsByTag)
         return ops.mapIndexedNotNull { index, op ->
+            model.current = index
+            model.deps.clear()
             val step = when (op) {
                 is LibraryOp.Create -> create(model, op)
                 is LibraryOp.Rename -> rename(model, op)
@@ -145,14 +165,14 @@ object LibraryPlanner {
                 is LibraryOp.Merge -> merge(model, op)
                 is LibraryOp.Move -> move(model, op)
             }
-            step?.let { PlannedEdit(index, it, op.reason.trim()) }
+            step?.let { PlannedEdit(index, it, op.reason.trim(), model.deps.toSet()) }
         }
     }
 
     private fun create(model: Model, op: LibraryOp.Create): LibraryStep? {
         val name = op.name.trim()
         if (TagNameValidator.validate(name, model.names()) != null) return null
-        val node = Node(AiTagRef.New(name), name, op.isGroup, mutableSetOf())
+        val node = Node(AiTagRef.New(name), name, op.isGroup, mutableSetOf()).also { it.createdBy = model.current }
         // Resolve before adding the node, so it can't name itself.
         val parents = op.parents.mapNotNull(model::find).distinct()
         val children = op.children.mapNotNull(model::find).distinct()
@@ -176,6 +196,7 @@ object LibraryPlanner {
         if (TagNameValidator.validate(to, model.names(), renamingFrom = node.name) != null) return null
         val from = node.name
         node.name = to
+        node.renamedBy = model.current
         return LibraryStep.Rename(node.ref, from, to)
     }
 
@@ -199,7 +220,7 @@ object LibraryPlanner {
             val name = op.into.trim()
             if (TagNameValidator.validate(name, model.names()) != null) return null
             // A new tag takes the place of the first tag merged into it.
-            target = Node(AiTagRef.New(name), name, found.first().isGroup, mutableSetOf())
+            target = Node(AiTagRef.New(name), name, found.first().isGroup, mutableSetOf()).also { it.createdBy = model.current }
             creates = true
         }
         // Songs can't sit on groups, so only tags of the same kind merge.

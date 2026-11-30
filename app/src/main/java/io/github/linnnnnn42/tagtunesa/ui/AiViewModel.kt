@@ -351,19 +351,21 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     private fun plan(ops: List<LibraryOp>): List<PlannedEdit> =
         LibraryPlanner.plan(ops, tagInfos(), graph.value, songIdsByTag.value)
 
-    /** Plans only the ticked operations; returns their op indices that still work. */
-    private fun workingWith(state: AiEditState.Done, unticked: Set<Int>): Set<Int> {
-        val kept = state.ops.indices.filter { it !in unticked }
-        return plan(kept.map { state.ops[it] }).mapTo(HashSet()) { kept[it.opIndex] }
+    /** Ticked edits that rely, directly or through others, on an unticked one. */
+    private fun skippedWith(edits: List<PlannedEdit>, unticked: Set<Int>): Set<Int> {
+        val skipped = HashSet<Int>()
+        // Dependencies always point to earlier operations, so one pass in order is enough.
+        for (edit in edits) {
+            if (edit.opIndex !in unticked && edit.dependsOn.any { it in unticked || it in skipped }) skipped += edit.opIndex
+        }
+        return skipped
     }
 
     fun toggleEdit(opIndex: Int) {
         _edit.update { state ->
             if (state !is AiEditState.Done) return@update state
             val unticked = if (opIndex in state.unticked) state.unticked - opIndex else state.unticked + opIndex
-            val working = workingWith(state, unticked)
-            val ticked = state.edits.map { it.opIndex }.filter { it !in unticked }
-            state.copy(unticked = unticked, skipped = ticked.filterTo(HashSet()) { it !in working })
+            state.copy(unticked = unticked, skipped = skippedWith(state.edits, unticked))
         }
     }
 
@@ -376,7 +378,8 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     fun applyEdits() {
         val state = _edit.value as? AiEditState.Done ?: return
         if (state.revising) return
-        val kept = state.ops.filterIndexed { i, _ -> i !in state.unticked }
+        val chosen = state.edits.map { it.opIndex }.filter { it !in state.unticked && it !in state.skipped }.toSet()
+        val kept = state.ops.filterIndexed { i, _ -> i in chosen }
         val steps = plan(kept).map { it.step }
         if (steps.isEmpty()) return
         val hadFewTags = tags.value.size < SETUP_THRESHOLD

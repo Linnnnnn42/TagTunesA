@@ -90,6 +90,18 @@ class LibraryPlannerTest {
     }
 
     @Test
+    fun `operations depend on the ones that created or renamed the tags they name`() {
+        val edits = plan(
+            LibraryOp.Create("By genre", true, emptyList(), emptyList(), ""),
+            LibraryOp.Create("Pop", false, listOf("By genre"), emptyList(), ""),
+            LibraryOp.Rename("Japanese", "J-pop", ""),
+            LibraryOp.Move("J-pop", listOf("Pop"), emptyList(), ""),
+            LibraryOp.Move("Rock", listOf("By language"), emptyList(), ""),
+        )
+        assertEquals(listOf(emptySet(), setOf(0), emptySet(), setOf(1, 2), emptySet<Int>()), edits.map { it.dependsOn })
+    }
+
+    @Test
     fun `delete counts songs and children, and a subset can be planned again`() {
         val ops = listOf(
             LibraryOp.Create("By genre", true, emptyList(), emptyList(), ""),
