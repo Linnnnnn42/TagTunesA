@@ -246,6 +246,24 @@
     <string name="ai_plan_parents">Under: %1$s</string>
     <string name="ai_plan_children">Contains: %1$s</string>
     <string name="ai_plan_empty">No new tags suggested</string>
+    <string-array name="tagi_spinner_verbs">
+        <item>Tasting…</item>
+        <item>Listening…</item>
+        <item>Tapping along…</item>
+        <item>Crate-digging…</item>
+        <item>Tuning up…</item>
+        <item>Humming…</item>
+        <item>Pondering the arrangement…</item>
+        <item>Counting bars…</item>
+        <item>Perking up ears…</item>
+        <item>Grooving…</item>
+        <item>Replaying the chorus…</item>
+        <item>Dusting the vinyl…</item>
+        <item>Consulting music theory…</item>
+        <item>Labelling…</item>
+        <item>Reading the lyrics…</item>
+        <item>Vibing…</item>
+    </string-array>
     <plurals name="ai_create_tags">
         <item quantity="one">Create %d tag</item>
         <item quantity="other">Create %d tags</item>

@@ -221,6 +221,24 @@
     <string name="ai_plan_parents">上级：%1$s</string>
     <string name="ai_plan_children">包含：%1$s</string>
     <string name="ai_plan_empty">AI 没有推荐新标签</string>
+    <string-array name="tagi_spinner_verbs">
+        <item>品鉴中…</item>
+        <item>聆听中…</item>
+        <item>打拍子中…</item>
+        <item>翻唱片架中…</item>
+        <item>调音中…</item>
+        <item>哼唱中…</item>
+        <item>琢磨编曲中…</item>
+        <item>数小节中…</item>
+        <item>竖起耳朵中…</item>
+        <item>跟着摇摆中…</item>
+        <item>回味副歌中…</item>
+        <item>擦拭黑胶中…</item>
+        <item>查阅乐理中…</item>
+        <item>贴标签中…</item>
+        <item>对照歌词中…</item>
+        <item>沉浸中…</item>
+    </string-array>
     <plurals name="ai_create_tags">
         <item quantity="other">创建 %d 个标签</item>
     </plurals>

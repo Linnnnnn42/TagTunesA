@@ -37,7 +37,6 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -89,6 +88,10 @@ import io.github.linnnnnn42.tagtunesa.ui.AiPlanState
 import io.github.linnnnnn42.tagtunesa.ui.AiSongRun
 import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
+import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
+import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
+import io.github.linnnnnn42.tagtunesa.ui.components.TagiStatus
+import io.github.linnnnnn42.tagtunesa.ui.components.rememberSpinnerVerb
 import java.util.Locale
 
 private enum class AiSongScope { Single, Playing, Untagged, All }
@@ -170,7 +173,18 @@ fun AiAssistantScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.settings_back))
                     }
                     Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.ai_title), style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        stringResource(R.string.ai_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    val run by viewModel.songRun.collectAsStateWithLifecycle()
+                    val plan by viewModel.plan.collectAsStateWithLifecycle()
+                    Tagi(
+                        mood = headerMood(hasKey, if (tab == 0) run else null, if (tab == 1) plan else null),
+                        size = 26.dp,
+                        modifier = Modifier.padding(end = 12.dp),
+                    )
                 }
 
                 SingleChoiceSegmentedButtonRow(
@@ -226,6 +240,16 @@ fun AiAssistantScreen(
             )
         }
     }
+}
+
+/** How Tagi in the header feels about the open tab's run. */
+private fun headerMood(hasKey: Boolean, run: AiSongRun?, plan: AiPlanState?): TagiMood = when {
+    run?.running == true || plan == AiPlanState.Running -> TagiMood.Thinking
+    run?.error != null || plan is AiPlanState.Failed -> TagiMood.Oops
+    !hasKey -> TagiMood.Sleepy
+    plan is AiPlanState.Done -> if (plan.planned.isEmpty()) TagiMood.Puzzled else TagiMood.Happy
+    run != null && run.total > 0 -> if (run.suggestions.isEmpty()) TagiMood.Puzzled else TagiMood.Happy
+    else -> TagiMood.Idle
 }
 
 @Composable
@@ -403,11 +427,19 @@ private fun LazyListScope.progressItems(run: AiSongRun, onRetry: () -> Unit, onS
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(
-                        stringResource(R.string.ai_progress, run.done, run.total),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Column(Modifier.weight(1f)) {
+                        if (run.running) {
+                            Text(
+                                rememberSpinnerVerb(),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Text(
+                            stringResource(R.string.ai_progress, run.done, run.total),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                     if (run.running) {
                         TextButton(onClick = onStop) { Text(stringResource(R.string.ai_stop)) }
                     }
@@ -574,7 +606,15 @@ private fun NewTagsPane(
             }
             when (val state = plan) {
                 is AiPlanState.Done -> {
-                    if (state.planned.isEmpty()) item { Hint(stringResource(R.string.ai_plan_empty)) }
+                    if (state.planned.isEmpty()) {
+                        item {
+                            TagiStatus(
+                                TagiMood.Puzzled,
+                                stringResource(R.string.ai_plan_empty),
+                                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
                     items(state.planned, key = { it.name }) { tag ->
                         PlannedTagRow(
                             tag = tag,
@@ -590,9 +630,14 @@ private fun NewTagsPane(
                             .fillMaxWidth()
                             .padding(vertical = 32.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        CircularProgressIndicator()
+                        Tagi(TagiMood.Thinking, size = 56.dp, modifier = Modifier.padding(bottom = 8.dp))
+                        Text(
+                            rememberSpinnerVerb(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                         Text(
                             stringResource(R.string.ai_plan_running),
                             style = MaterialTheme.typography.bodyMedium,
