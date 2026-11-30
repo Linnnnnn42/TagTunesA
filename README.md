@@ -23,7 +23,9 @@ Other languages: [English](README.md), [中文](README-zh.md).
 - Tags are read with jaudiotagger (MP3, FLAC, OGG, M4A, WAV, ...), falling back to
   `MediaMetadataRetriever`: title, artist(s), album, cover, lyrics (ID3 USLT / SYLT, Vorbis
   `LYRICS` / `UNSYNCEDLYRICS`, MP4 `©lyr`), plus a sidecar `.lrc` file when readable
-- Search by title, artist and/or lyrics; sort by title, artist, date added or duration
+- Search by title, artist and/or lyrics; sort by title, artist, date added or duration. The
+  search box hides above the song list: pull the list down at its top (or tap the search
+  button) to reveal it; the search keeps filtering while it is tucked away
 - With [Lyrico](https://github.com/Replica0110/Lyrico) installed, edit a song's tags, lyrics and
   cover in it from the song sheet, or from the full player once that button is turned on in
   Settings ([external edit](https://replica0110.github.io/Lyrico/guide/external-edit.html)). The system

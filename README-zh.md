@@ -22,7 +22,8 @@
 - 使用 jaudiotagger 读取标签（MP3、FLAC、OGG、M4A、WAV 等），失败时回退到
   `MediaMetadataRetriever`：标题、艺术家、专辑、封面、歌词（ID3 USLT / SYLT、Vorbis
   `LYRICS` / `UNSYNCEDLYRICS`、MP4 `©lyr`），以及可读取时同名的 `.lrc` 歌词文件
-- 按标题、作者、歌词搜索（可多选）；按标题、作者、添加时间、时长排序
+- 按标题、作者、歌词搜索（可多选）；按标题、作者、添加时间、时长排序。搜索框藏在歌曲列表上方：
+  在列表顶部下拉（或点击搜索按钮）显示，收起后搜索结果保留
 - 安装了 [Lyrico](https://github.com/Replica0110/Lyrico) 时，可以在歌曲面板中用它编辑歌曲的标签、歌词和封面（在设置中打开后，全屏播放器里也有这个按钮）
   （[外部编辑](https://replica0110.github.io/Lyrico/guide/external-edit.html)）。系统会先请求允许修改该文件；
   Lyrico 保存后会重新读取这首歌
