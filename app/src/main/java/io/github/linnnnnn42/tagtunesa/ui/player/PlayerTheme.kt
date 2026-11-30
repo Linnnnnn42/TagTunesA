@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.domain.PlayerColors
@@ -84,4 +85,18 @@ fun currentLyricLine(lyrics: Lyrics, positionMs: Long): String {
     if (lyrics !is Lyrics.Synced) return placeholder
     val index = LrcParser.currentIndex(lyrics.lines, positionMs)
     return lyrics.lines.getOrNull(index)?.text?.takeIf { it.isNotBlank() } ?: placeholder
+}
+
+/**
+ * One line for the floating player out of a lyric entry that may hold an original line followed
+ * by its translation(s). Without a translation, the original is shown whatever the [mode].
+ */
+fun miniLyricText(line: String, mode: MiniLyricsMode): String {
+    val parts = line.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    if (parts.size < 2) return parts.firstOrNull() ?: line
+    return when (mode) {
+        MiniLyricsMode.Original -> parts.first()
+        MiniLyricsMode.Translation -> parts.drop(1).joinToString("  ·  ")
+        MiniLyricsMode.Both -> parts.joinToString("  ·  ")
+    }
 }

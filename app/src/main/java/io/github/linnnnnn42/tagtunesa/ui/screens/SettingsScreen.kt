@@ -31,7 +31,9 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +54,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.AppSettings
+import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.data.ThemeMode
 import io.github.linnnnnn42.tagtunesa.data.library.ScanState
 
@@ -64,6 +67,7 @@ fun SettingsScreen(
     onOnlyMusicDir: (Boolean) -> Unit,
     onRescan: () -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
+    onMiniLyricsMode: (MiniLyricsMode) -> Unit,
 ) {
     val context = LocalContext.current
     BackHandler(onBack = onBack)
@@ -147,6 +151,33 @@ fun SettingsScreen(
                         )
                     }
                 }
+            }
+
+            SettingsSection(stringResource(R.string.settings_mini_lyrics)) {
+                Column(Modifier.selectableGroup()) {
+                    listOf(
+                        Triple(MiniLyricsMode.Original, R.string.mini_lyrics_original, Icons.Rounded.Lyrics),
+                        Triple(MiniLyricsMode.Translation, R.string.mini_lyrics_translation, Icons.Rounded.Translate),
+                        Triple(MiniLyricsMode.Both, R.string.mini_lyrics_both, Icons.Rounded.Subtitles),
+                    ).forEach { (mode, label, icon) ->
+                        SettingsRow(
+                            icon = icon,
+                            title = stringResource(label),
+                            modifier = Modifier.selectable(
+                                selected = settings.miniLyricsMode == mode,
+                                role = Role.RadioButton,
+                                onClick = { onMiniLyricsMode(mode) },
+                            ),
+                            trailing = { RadioButton(selected = settings.miniLyricsMode == mode, onClick = null) },
+                        )
+                    }
+                }
+                Text(
+                    stringResource(R.string.settings_mini_lyrics_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                )
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

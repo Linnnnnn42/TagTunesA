@@ -55,6 +55,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.SongTagsSheet
 import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayer
 import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayerActions
 import io.github.linnnnnn42.tagtunesa.ui.player.MiniPlayer
+import io.github.linnnnnn42.tagtunesa.ui.player.miniLyricText
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerViewModel
 import io.github.linnnnnn42.tagtunesa.ui.player.animatedPlayerPalette
 import io.github.linnnnnn42.tagtunesa.ui.player.currentLyricLine
@@ -250,7 +251,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                 MiniPlayer(
                     song = currentSong,
                     playback = playback,
-                    lyricLine = currentLyricLine(lyrics, playback.positionMs),
+                    lyricLine = miniLyricText(currentLyricLine(lyrics, playback.positionMs), settings.miniLyricsMode),
                     palette = palette,
                     onOpen = { playerOpen = true },
                     onPlayPause = playerVm::togglePlayPause,
@@ -275,6 +276,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                 onOnlyMusicDir = libraryVm::setOnlyMusicDir,
                 onRescan = libraryVm::rescan,
                 onThemeMode = libraryVm::setThemeMode,
+                onMiniLyricsMode = libraryVm::setMiniLyricsMode,
             )
         }
 

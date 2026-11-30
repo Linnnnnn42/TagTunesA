@@ -160,6 +160,11 @@
     <string name="theme_system">Follow system</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="settings_mini_lyrics">Floating player lyrics</string>
+    <string name="mini_lyrics_original">Original</string>
+    <string name="mini_lyrics_translation">Translation</string>
+    <string name="mini_lyrics_both">Original and translation</string>
+    <string name="settings_mini_lyrics_desc">Lines without a translation always show the original.</string>
     <string name="settings_language">Language</string>
     <string name="settings_app_language">App language</string>
     <string name="settings_app_language_desc">Choose the language in system settings</string>

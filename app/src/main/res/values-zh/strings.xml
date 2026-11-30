@@ -144,6 +144,11 @@
     <string name="theme_system">跟随系统</string>
     <string name="theme_light">浅色</string>
     <string name="theme_dark">深色</string>
+    <string name="settings_mini_lyrics">悬浮播放器歌词</string>
+    <string name="mini_lyrics_original">原文</string>
+    <string name="mini_lyrics_translation">译文</string>
+    <string name="mini_lyrics_both">原文 + 译文</string>
+    <string name="settings_mini_lyrics_desc">没有译文的歌词始终显示原文</string>
     <string name="settings_language">语言</string>
     <string name="settings_app_language">应用语言</string>
     <string name="settings_app_language_desc">在系统设置中选择语言</string>

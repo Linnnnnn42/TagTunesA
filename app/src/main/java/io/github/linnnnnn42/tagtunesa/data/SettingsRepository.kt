@@ -19,11 +19,15 @@ private val Context.dataStore by preferencesDataStore(name = "settings")
 
 enum class ThemeMode { System, Light, Dark }
 
+/** Which part of a bilingual lyric line the floating player shows. */
+enum class MiniLyricsMode { Original, Translation, Both }
+
 data class AppSettings(
     val onlyMusicDir: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.System,
     val sortOrder: SortOrder = SortOrder.Title,
     val searchFields: Set<SearchField> = setOf(SearchField.Title),
+    val miniLyricsMode: MiniLyricsMode = MiniLyricsMode.Both,
 )
 
 /** Last playback queue, restored (paused) on the next launch. */
@@ -41,6 +45,7 @@ class SettingsRepository(private val context: Context) {
         val themeMode = stringPreferencesKey("theme_mode")
         val sortOrder = stringPreferencesKey("sort_order")
         val searchFields = stringSetPreferencesKey("search_fields")
+        val miniLyricsMode = stringPreferencesKey("mini_lyrics_mode")
         val queue = stringPreferencesKey("session_queue")
         val index = intPreferencesKey("session_index")
         val position = longPreferencesKey("session_position")
@@ -65,6 +70,9 @@ class SettingsRepository(private val context: Context) {
             ?.toSet()
             ?.ifEmpty { null }
             ?: setOf(SearchField.Title),
+        miniLyricsMode = this[Keys.miniLyricsMode]
+            ?.let { name -> MiniLyricsMode.entries.firstOrNull { it.name == name } }
+            ?: MiniLyricsMode.Both,
     )
 
     suspend fun setOnlyMusicDir(value: Boolean) {
@@ -73,6 +81,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { it[Keys.themeMode] = mode.name }
+    }
+
+    suspend fun setMiniLyricsMode(mode: MiniLyricsMode) {
+        context.dataStore.edit { it[Keys.miniLyricsMode] = mode.name }
     }
 
     suspend fun setSortOrder(order: SortOrder) {

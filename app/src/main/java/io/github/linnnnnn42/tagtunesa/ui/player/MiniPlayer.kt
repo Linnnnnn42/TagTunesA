@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,7 +40,8 @@ import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 
 /**
  * The floating player above the tab bar: cover, title, the current lyric line, play/pause and
- * next. Tap it (or swipe it up) to open the full player.
+ * next. Tap it (or swipe it up) to open the full player. [lyricLine] is a single line, already
+ * reduced to what the user chose to see (see [miniLyricText]).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -86,7 +88,10 @@ fun MiniPlayer(
                     placeholderBackground = palette.title.copy(alpha = 0.12f),
                 )
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Text(
                         text = song?.title ?: stringResource(R.string.player_empty_title),
                         color = palette.title,
@@ -94,17 +99,20 @@ fun MiniPlayer(
                         fontSize = 15.sp,
                         maxLines = 1,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
+                        modifier = Modifier
+                            .padding(top = 3.dp)
+                            .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
                     )
                     Text(
-                        text = lyricLine.replace("\n", "  ·  "),
+                        text = lyricLine,
                         color = palette.lyrics,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
                         maxLines = 1,
                         textAlign = TextAlign.Center,
+                        // Tucked up against the title; offset so the title keeps its place.
                         modifier = Modifier
-                            .padding(top = 3.dp)
+                            .offset(y = (-2).dp)
                             .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
                     )
                 }
