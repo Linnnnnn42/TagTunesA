@@ -128,7 +128,8 @@ fun rememberPullDownPanelState(): PullDownPanelState {
 fun PullDownPanel(
     state: PullDownPanelState,
     modifier: Modifier = Modifier,
-    maxContentHeight: Dp = Dp.Unspecified,
+    // Must stay finite: the panel is measured with an unbounded height and scrolls its content.
+    maxContentHeight: Dp = 320.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
