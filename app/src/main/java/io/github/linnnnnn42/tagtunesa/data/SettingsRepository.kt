@@ -116,8 +116,6 @@ data class AppSettings(
     val searchFields: Set<SearchField> = setOf(SearchField.Title),
     val miniLyricsMode: MiniLyricsMode = MiniLyricsMode.Both,
     val ai: AiSettings = AiSettings(),
-    /** Whether the full player shows a button to edit the song in Lyrico (off: keep it clean). */
-    val lyricoInPlayer: Boolean = false,
     /** Full player: sweep the active line word by word when the lyrics are word-timed. */
     val lyricsWordByWord: Boolean = true,
     /** Full player: show pronunciations (romaji, Jyutping, ...) above the lyrics. */
@@ -140,7 +138,6 @@ class SettingsRepository(private val context: Context) {
         val sortOrder = stringPreferencesKey("sort_order")
         val searchFields = stringSetPreferencesKey("search_fields")
         val miniLyricsMode = stringPreferencesKey("mini_lyrics_mode")
-        val lyricoInPlayer = booleanPreferencesKey("lyrico_in_player")
         val lyricsVersion = intPreferencesKey("lyrics_search_version")
         val lyricsWordByWord = booleanPreferencesKey("lyrics_word_by_word")
         val lyricsPronunciation = booleanPreferencesKey("lyrics_pronunciation")
@@ -195,7 +192,6 @@ class SettingsRepository(private val context: Context) {
             autoSuggest = this[Keys.aiAutoSuggest] ?: true,
             autoSuggestUntaggedOnly = this[Keys.aiAutoUntaggedOnly] ?: true,
         ),
-        lyricoInPlayer = this[Keys.lyricoInPlayer] ?: false,
         lyricsWordByWord = this[Keys.lyricsWordByWord] ?: true,
         lyricsPronunciation = this[Keys.lyricsPronunciation] ?: true,
     )
@@ -258,9 +254,6 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.lyricsPronunciation] = value }
     }
 
-    suspend fun setLyricoInPlayer(value: Boolean) {
-        context.dataStore.edit { it[Keys.lyricoInPlayer] = value }
-    }
 
     suspend fun setMiniLyricsMode(mode: MiniLyricsMode) {
         context.dataStore.edit { it[Keys.miniLyricsMode] = mode.name }

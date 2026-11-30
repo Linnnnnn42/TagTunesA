@@ -101,8 +101,10 @@
     <string name="player_no_lyrics">No lyrics</string>
     <string name="player_skip_unplayable">Couldn\'t play \"%1$s\", skipped</string>
     <string name="player_cover">Album cover</string>
-    <string name="player_show_tags">Show tags</string>
-    <string name="player_hide_tags">Hide tags</string>
+    <string name="player_show_more">More</string>
+    <string name="player_hide_more">Hide more</string>
+    <string name="player_page_main">Player</string>
+    <string name="player_page_tags">Tags</string>
 
     <!-- Startup -->
     <string name="splash_loading">Loading…</string>
@@ -337,8 +339,5 @@
     <string name="lyrico_not_installed">Lyrico isn\'t installed</string>
     <string name="lyrico_write_denied">Lyrico can only save once this file may be modified</string>
     <string name="lyrico_failed">Couldn\'t open Lyrico</string>
-    <string name="settings_lyrico">Lyrico</string>
-    <string name="settings_lyrico_in_player">Edit button in the full player</string>
-    <string name="settings_lyrico_in_player_desc">Open the playing song in Lyrico from the player</string>
     <string name="lyrico_updated">Updated \"%1$s\"</string>
 </resources>

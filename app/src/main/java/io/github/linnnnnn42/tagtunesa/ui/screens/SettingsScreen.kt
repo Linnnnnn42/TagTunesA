@@ -74,8 +74,6 @@ fun SettingsScreen(
     onLyricsWordByWord: (Boolean) -> Unit,
     onLyricsPronunciation: (Boolean) -> Unit,
     aiActions: AiSettingsActions,
-    lyricoInstalled: Boolean,
-    onLyricoInPlayer: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     BackHandler(onBack = onBack)
@@ -214,25 +212,6 @@ fun SettingsScreen(
             }
 
             AiSettingsSection(settings.ai, aiActions)
-
-            SettingsSection(stringResource(R.string.settings_lyrico)) {
-                SettingsRow(
-                    icon = Icons.Rounded.EditNote,
-                    title = stringResource(R.string.settings_lyrico_in_player),
-                    subtitle = stringResource(
-                        if (lyricoInstalled) R.string.settings_lyrico_in_player_desc else R.string.lyrico_not_installed,
-                    ),
-                    modifier = Modifier.toggleable(
-                        value = settings.lyricoInPlayer,
-                        enabled = lyricoInstalled,
-                        role = Role.Switch,
-                        onValueChange = onLyricoInPlayer,
-                    ),
-                    trailing = {
-                        Switch(checked = settings.lyricoInPlayer, onCheckedChange = null, enabled = lyricoInstalled)
-                    },
-                )
-            }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 SettingsSection(stringResource(R.string.settings_language)) {

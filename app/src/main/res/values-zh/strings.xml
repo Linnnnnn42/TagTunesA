@@ -89,8 +89,10 @@
     <string name="player_show_cover">显示封面</string>
     <string name="player_no_lyrics">暂无歌词</string>
     <string name="player_skip_unplayable">无法播放 \"%1$s\"，已跳过</string>
-    <string name="player_show_tags">显示标签</string>
-    <string name="player_hide_tags">收起标签</string>
+    <string name="player_show_more">更多</string>
+    <string name="player_hide_more">收起更多</string>
+    <string name="player_page_main">播放</string>
+    <string name="player_page_tags">标签</string>
     <string name="player_cover">专辑封面</string>
 
     <string name="splash_loading">加载中…</string>
@@ -309,8 +311,5 @@
     <string name="lyrico_not_installed">没有安装 Lyrico</string>
     <string name="lyrico_write_denied">需要允许修改这个文件，Lyrico 才能保存</string>
     <string name="lyrico_failed">无法打开 Lyrico</string>
-    <string name="settings_lyrico">Lyrico</string>
-    <string name="settings_lyrico_in_player">全屏播放器中的编辑按钮</string>
-    <string name="settings_lyrico_in_player_desc">在播放页直接用 Lyrico 编辑正在播放的歌曲</string>
     <string name="lyrico_updated">已更新“%1$s”</string>
 </resources>

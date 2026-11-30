@@ -336,8 +336,6 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                 onMiniLyricsMode = libraryVm::setMiniLyricsMode,
                 onLyricsWordByWord = libraryVm::setLyricsWordByWord,
                 onLyricsPronunciation = libraryVm::setLyricsPronunciation,
-                lyricoInstalled = lyrico.available,
-                onLyricoInPlayer = libraryVm::setLyricoInPlayer,
                 aiActions = remember(aiVm) {
                     AiSettingsActions(
                         onApiKey = { aiVm.setApiKey(it) },
@@ -374,7 +372,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                     onAccept = { aiVm.acceptSuggested(song.id, it) },
                 )
             },
-            actions = remember(playerVm, lyrico.available, settings.lyricoInPlayer) {
+            actions = remember(playerVm, lyrico.available) {
                 FullPlayerActions(
                     onDismiss = { playerOpen = false },
                     onPlayPause = playerVm::togglePlayPause,
@@ -385,8 +383,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                     onToggleShuffle = playerVm::toggleShuffle,
                     onToggleTag = playerVm::toggleTagOnCurrentSong,
                     onCreateTag = { songId, name, onResult -> tagsVm.addTag(name, songId = songId, onResult = onResult) },
-                    // Off by default, to keep the player clean; the song sheet always has it.
-                    onEditInLyrico = onEditInLyrico?.takeIf { settings.lyricoInPlayer },
+                    onEditInLyrico = onEditInLyrico,
                 )
             },
         )

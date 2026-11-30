@@ -132,14 +132,14 @@ class FullPlayerActions(
     val onToggleTag: (Long) -> Unit,
     /** Creates a tag and attaches it to the song. */
     val onCreateTag: (songId: Long, name: String, onResult: (TagResult) -> Unit) -> Unit,
-    /** Opens the song in Lyrico; null (Lyrico not installed) hides the button. */
+    /** Opens the song in Lyrico; null when Lyrico is not installed (the entry is greyed out). */
     val onEditInLyrico: ((Song) -> Unit)? = null,
 )
 
 /**
  * Full-screen player sliding over the app. Drag it down (or press back) to close.
- * Tap the cover to switch to the scrolling lyrics view. The song's tags stay folded away at the
- * bottom until the user swipes up (or taps the chevron).
+ * Tap the cover to switch to the scrolling lyrics view. Swipe left for the song's tags (see
+ * [PlayerContent]); swipe up for more actions.
  */
 @Composable
 fun FullPlayer(
@@ -162,15 +162,20 @@ fun FullPlayer(
         // along the bottom.
         val offset = remember { Animatable(heightPx).apply { updateBounds(lowerBound = 0f) } }
         val scope = rememberCoroutineScope()
-        val canShowTags = song != null
-        var showTags by rememberSaveable { mutableStateOf(false) }
+        val canShowMore = song != null
+        var showMore by rememberSaveable { mutableStateOf(false) }
+        // 0 = main page, 1 = tags page; follows the finger while swiping between them.
+        val page = remember { Animatable(0f) }
         // How far the current drag went upwards while the sheet was fully open.
         var upDrag by remember { mutableFloatStateOf(0f) }
         val revealPx = with(LocalDensity.current) { 48.dp.toPx() }
 
-        // Every time the player opens it starts with the tags folded away.
+        // Every time the player opens it starts on the main page, with "more" folded away.
         LaunchedEffect(visible) {
-            if (visible) showTags = false
+            if (visible) {
+                showMore = false
+                page.snapTo(0f)
+            }
         }
         LaunchedEffect(visible, heightPx) {
             offset.animateTo(
@@ -206,11 +211,12 @@ fun FullPlayer(
                         when {
                             offset.value > heightPx * 0.22f || velocity > 2200f -> actions.onDismiss()
                             else -> {
-                                // Swipe up opens the tags; a short pull down closes them again.
-                                if (canShowTags && (upDrag > revealPx || velocity < -1200f)) {
-                                    showTags = true
-                                } else if (showTags && (offset.value > revealPx || velocity > 1200f)) {
-                                    showTags = false
+                                // On the main page a swipe up opens "more"; a short pull down closes it.
+                                val onMain = page.value < 0.5f
+                                if (onMain && canShowMore && (upDrag > revealPx || velocity < -1200f)) {
+                                    showMore = true
+                                } else if (showMore && (offset.value > revealPx || velocity > 1200f)) {
+                                    showMore = false
                                 }
                                 offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f))
                             }
@@ -228,338 +234,18 @@ fun FullPlayer(
                 attachedTagIds = attachedTagIds,
                 inheritedTagIds = inheritedTagIds,
                 ai = ai,
-                showTags = showTags && canShowTags,
-                canShowTags = canShowTags,
-                onShowTagsChange = { showTags = it },
+                page = page,
+                showMore = showMore && canShowMore,
+                onShowMoreChange = { showMore = it },
                 actions = actions,
             )
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
-@Composable
-private fun PlayerContent(
-    song: Song?,
-    playback: PlaybackState,
-    lyrics: Lyrics,
-    lyricsStyle: LyricsStyle,
-    palette: PlayerPalette,
-    tagSections: List<TagChipSection>,
-    attachedTagIds: Set<Long>,
-    inheritedTagIds: Set<Long>,
-    ai: PlayerAi?,
-    showTags: Boolean,
-    canShowTags: Boolean,
-    onShowTagsChange: (Boolean) -> Unit,
-    actions: FullPlayerActions,
-) {
-    var showLyrics by rememberSaveable { mutableStateOf(false) }
-    var creatingTag by rememberSaveable { mutableStateOf(false) }
-    if (creatingTag && song != null) {
-        // Colored like the player, so creating a tag doesn't break the mood.
-        MaterialTheme(colorScheme = palette.dialogColorScheme(MaterialTheme.colorScheme)) {
-            NewTagDialog(
-                allowGroup = false,
-                note = stringResource(R.string.tags_new_attach_note),
-                onCreate = { name, _, onResult -> actions.onCreateTag(song.id, name, onResult) },
-                onDismiss = { creatingTag = false },
-            )
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // Top bar
-        // The handle stays centred on the screen however many buttons sit on either side.
-        Box(Modifier.fillMaxWidth()) {
-            IconButton(onClick = actions.onDismiss, modifier = Modifier.align(Alignment.CenterStart)) {
-                Icon(
-                    Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.player_close),
-                    tint = palette.title,
-                    modifier = Modifier.size(32.dp),
-                )
-            }
-            Box(
-                Modifier
-                    .align(Alignment.Center)
-                    .size(width = 36.dp, height = 4.dp)
-                    .background(palette.title.copy(alpha = 0.35f), CircleShape),
-            )
-            Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
-                val onEditInLyrico = actions.onEditInLyrico
-                if (song != null && onEditInLyrico != null) {
-                    IconButton(onClick = { onEditInLyrico(song) }) {
-                        Icon(
-                            Icons.Rounded.EditNote,
-                            contentDescription = stringResource(R.string.lyrico_edit),
-                            tint = palette.title,
-                        )
-                    }
-                }
-                IconButton(onClick = { showLyrics = !showLyrics }) {
-                    Icon(
-                        if (showLyrics) Icons.Rounded.Album else Icons.AutoMirrored.Rounded.Notes,
-                        contentDescription = stringResource(
-                            if (showLyrics) R.string.player_show_cover else R.string.player_show_lyrics,
-                        ),
-                        tint = palette.title,
-                    )
-                }
-            }
-        }
-
-        // Title + artist
-        Text(
-            text = song?.title ?: stringResource(R.string.player_empty_title),
-            color = palette.title,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .padding(top = 8.dp)
-                .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
-        )
-        Text(
-            text = song?.artist ?: stringResource(R.string.player_empty_artist),
-            color = palette.title.copy(alpha = 0.6f),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .padding(top = 2.dp, bottom = 16.dp)
-                .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
-        )
-
-        // Cover or lyrics
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center,
-        ) {
-            AnimatedContent(
-                targetState = showLyrics,
-                transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(200)) },
-                label = "coverOrLyrics",
-            ) { lyricsMode ->
-                if (lyricsMode) {
-                    LyricsPanel(
-                        lyrics = lyrics,
-                        style = lyricsStyle,
-                        positionMs = playback.positionMs,
-                        playing = playback.isPlaying,
-                        palette = palette,
-                        onSeek = actions.onSeek,
-                        onShowCover = { showLyrics = false },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CoverArt(
-                            path = song?.coverPath,
-                            corner = 20.dp,
-                            placeholderTint = palette.title.copy(alpha = 0.4f),
-                            placeholderBackground = palette.title.copy(alpha = 0.1f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(1f, matchHeightConstraintsFirst = true)
-                                .shadow(18.dp, RoundedCornerShape(20.dp))
-                                .clickable { showLyrics = true },
-                        )
-                    }
-                }
-            }
-        }
-
-        // Current lyric line (cover mode only; the lyrics view shows it already).
-        AnimatedVisibility(
-            visible = !showLyrics,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            Box(Modifier.height(64.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = currentLyricLine(lyrics, playback.positionMs),
-                    color = palette.lyrics,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    lineHeight = 19.sp,
-                )
-            }
-        }
-
-        SeekBar(playback, palette, enabled = song != null, onSeek = actions.onSeek)
-
-        // Controls
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = actions.onToggleShuffle) {
-                Icon(
-                    Icons.Rounded.Shuffle,
-                    contentDescription = stringResource(R.string.player_shuffle),
-                    tint = palette.title.copy(alpha = if (playback.shuffle) 1f else 0.4f),
-                )
-            }
-            IconButton(onClick = actions.onPrevious, modifier = Modifier.size(56.dp)) {
-                Icon(
-                    Icons.Rounded.SkipPrevious,
-                    contentDescription = stringResource(R.string.player_previous),
-                    tint = palette.title,
-                    modifier = Modifier.size(40.dp),
-                )
-            }
-            Surface(
-                onClick = actions.onPlayPause,
-                shape = CircleShape,
-                color = palette.title,
-                contentColor = palette.onTitle,
-                modifier = Modifier.size(72.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = stringResource(
-                            if (playback.isPlaying) R.string.player_pause else R.string.player_play,
-                        ),
-                        modifier = Modifier.size(40.dp),
-                    )
-                }
-            }
-            IconButton(
-                onClick = actions.onNext,
-                enabled = playback.hasNext,
-                modifier = Modifier.size(56.dp),
-            ) {
-                Icon(
-                    Icons.Rounded.SkipNext,
-                    contentDescription = stringResource(R.string.player_next),
-                    tint = palette.title.copy(alpha = if (playback.hasNext) 1f else 0.35f),
-                    modifier = Modifier.size(40.dp),
-                )
-            }
-            IconButton(onClick = actions.onCycleRepeat) {
-                val (icon, label) = when (playback.repeatMode) {
-                    RepeatMode.Off -> Icons.Rounded.Repeat to R.string.player_repeat_off
-                    RepeatMode.All -> Icons.Rounded.Repeat to R.string.player_repeat_all
-                    RepeatMode.One -> Icons.Rounded.RepeatOne to R.string.player_repeat_one
-                }
-                Icon(
-                    icon,
-                    contentDescription = stringResource(label),
-                    tint = palette.title.copy(alpha = if (playback.repeatMode == RepeatMode.Off) 0.4f else 1f),
-                )
-            }
-        }
-
-        // Tags of the current song (tap to attach / detach), folded away until asked for.
-        if (canShowTags) {
-            val toggleLabel = stringResource(if (showTags) R.string.player_hide_tags else R.string.player_show_tags)
-            // A flat chevron drawn like the drag handle at the top: points up while the tags are
-            // folded away and bends down once they are shown.
-            val bend by animateFloatAsState(if (showTags) 1f else -1f, label = "tagsChevron")
-            val chevronColor = palette.title.copy(alpha = 0.35f)
-            IconButton(
-                onClick = { onShowTagsChange(!showTags) },
-                modifier = Modifier
-                    .size(width = 64.dp, height = 32.dp)
-                    .semantics { contentDescription = toggleLabel },
-            ) {
-                Canvas(Modifier.size(width = 36.dp, height = 12.dp)) {
-                    val stroke = 4.dp.toPx()
-                    val rise = 3.dp.toPx() * bend
-                    val midY = size.height / 2
-                    val half = stroke / 2
-                    val path = Path().apply {
-                        moveTo(half, midY - rise)
-                        lineTo(size.width / 2, midY + rise)
-                        lineTo(size.width - half, midY - rise)
-                    }
-                    drawPath(
-                        path,
-                        chevronColor,
-                        style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                    )
-                }
-            }
-            AnimatedVisibility(
-                visible = showTags,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                Column {
-                    if (ai != null) {
-                        val tagNames = remember(tagSections) {
-                            tagSections.flatMap { it.tags }.associate { it.id to it.name }
-                        }
-                        PlayerAiSuggestions(ai, attachedTagIds, tagNames, palette)
-                    }
-                    SectionedTagChips(
-                        sections = tagSections,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 160.dp)
-                            .verticalScroll(rememberScrollState())
-                            .padding(top = 4.dp, bottom = 12.dp),
-                        titleColor = palette.title.copy(alpha = 0.7f),
-                        centered = true,
-                        // First, so it stays in view however many tags there are.
-                        leading = {
-                            AssistChip(
-                                onClick = { creatingTag = true },
-                                label = { Text(stringResource(R.string.tags_new_title)) },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
-                                },
-                                shape = RoundedCornerShape(50),
-                                colors = AssistChipDefaults.assistChipColors(
-                                    labelColor = palette.title,
-                                    leadingIconContentColor = palette.title,
-                                ),
-                                border = AssistChipDefaults.assistChipBorder(
-                                    enabled = true,
-                                    borderColor = palette.title.copy(alpha = 0.45f),
-                                ),
-                            )
-                        },
-                    ) { tag ->
-                        AttachTagChip(
-                            name = tag.name,
-                            attached = tag.id in attachedTagIds,
-                            inherited = tag.id in inheritedTagIds,
-                            onClick = { actions.onToggleTag(tag.id) },
-                            accent = palette.title,
-                            onAccent = palette.onTitle,
-                            idleContent = palette.title,
-                        )
-                    }
-                }
-            }
-        } else {
-            Spacer(Modifier.height(12.dp))
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SeekBar(playback: PlaybackState, palette: PlayerPalette, enabled: Boolean, onSeek: (Long) -> Unit) {
+internal fun SeekBar(playback: PlaybackState, palette: PlayerPalette, enabled: Boolean, onSeek: (Long) -> Unit) {
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
     val duration = playback.durationMs
@@ -626,7 +312,7 @@ private fun SeekBar(playback: PlaybackState, palette: PlayerPalette, enabled: Bo
  * playback to it instead.
  */
 @Composable
-private fun LyricsPanel(
+internal fun LyricsPanel(
     lyrics: Lyrics,
     style: LyricsStyle,
     positionMs: Long,
