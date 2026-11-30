@@ -25,8 +25,8 @@ Other languages: [English](README.md), [中文](README-zh.md).
   `LYRICS` / `UNSYNCEDLYRICS`, MP4 `©lyr`), plus a sidecar `.lrc` file when readable
 - Search by title, artist and/or lyrics; sort by title, artist, date added or duration
 - With [Lyrico](https://github.com/Replica0110/Lyrico) installed, edit a song's tags, lyrics and
-  cover in it from the song sheet or the full player
-  ([external edit](https://replica0110.github.io/Lyrico/guide/external-edit.html)). The system
+  cover in it from the song sheet, or from the full player once that button is turned on in
+  Settings ([external edit](https://replica0110.github.io/Lyrico/guide/external-edit.html)). The system
   first asks to allow modifying the file; once Lyrico saved, the song is read again
 
 ### Tags
@@ -89,7 +89,7 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   enhanced-LRC word timestamps
 - Animated splash screen showing scan progress on the first launch
 - Settings page (gear on the Songs tab): library scope, rescan, theme (system / light / dark),
-  mini player lyrics, AI tag helper, app language, version
+  mini player lyrics, AI tag helper, Lyrico button in the full player, app language, version
 - English and Chinese, with the per-app language setting on Android 13+; light and dark theme
   (on Flyme, turn off the system's forced dark mode for third-party apps, otherwise the system
   color-inverts the app on top of its own dark theme)

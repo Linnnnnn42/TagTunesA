@@ -137,6 +137,10 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { settingsRepo.setMiniLyricsMode(mode) }
     }
 
+    fun setLyricoInPlayer(value: Boolean) {
+        viewModelScope.launch { settingsRepo.setLyricoInPlayer(value) }
+    }
+
     fun setOnlyMusicDir(value: Boolean) {
         viewModelScope.launch { settingsRepo.setOnlyMusicDir(value) }
     }

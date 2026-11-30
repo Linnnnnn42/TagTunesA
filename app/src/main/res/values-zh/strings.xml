@@ -262,5 +262,8 @@
     <string name="lyrico_not_installed">没有安装 Lyrico</string>
     <string name="lyrico_write_denied">需要允许修改这个文件，Lyrico 才能保存</string>
     <string name="lyrico_failed">无法打开 Lyrico</string>
+    <string name="settings_lyrico">Lyrico</string>
+    <string name="settings_lyrico_in_player">全屏播放器中的编辑按钮</string>
+    <string name="settings_lyrico_in_player_desc">在播放页直接用 Lyrico 编辑正在播放的歌曲；歌曲面板中始终可用</string>
     <string name="lyrico_updated">已更新“%1$s”</string>
 </resources>

@@ -99,6 +99,8 @@ data class AppSettings(
     val searchFields: Set<SearchField> = setOf(SearchField.Title),
     val miniLyricsMode: MiniLyricsMode = MiniLyricsMode.Both,
     val ai: AiSettings = AiSettings(),
+    /** Whether the full player shows a button to edit the song in Lyrico (off: keep it clean). */
+    val lyricoInPlayer: Boolean = false,
 )
 
 /** Last playback queue, restored (paused) on the next launch. */
@@ -117,6 +119,7 @@ class SettingsRepository(private val context: Context) {
         val sortOrder = stringPreferencesKey("sort_order")
         val searchFields = stringSetPreferencesKey("search_fields")
         val miniLyricsMode = stringPreferencesKey("mini_lyrics_mode")
+        val lyricoInPlayer = booleanPreferencesKey("lyrico_in_player")
         val aiModel = stringPreferencesKey("ai_model")
         val aiSpeed = stringPreferencesKey("ai_speed")
         val aiSongFields = stringSetPreferencesKey("ai_song_fields")
@@ -160,6 +163,7 @@ class SettingsRepository(private val context: Context) {
             songFields = this[Keys.aiSongFields]?.toAiFields() ?: AiSettings.DEFAULT_SONG_FIELDS,
             libraryFields = this[Keys.aiLibraryFields]?.toAiFields() ?: AiSettings.DEFAULT_LIBRARY_FIELDS,
         ),
+        lyricoInPlayer = this[Keys.lyricoInPlayer] ?: false,
     )
 
     private fun Set<String>.toAiFields(): Set<AiField> =
@@ -191,6 +195,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { it[Keys.themeMode] = mode.name }
+    }
+
+    suspend fun setLyricoInPlayer(value: Boolean) {
+        context.dataStore.edit { it[Keys.lyricoInPlayer] = value }
     }
 
     suspend fun setMiniLyricsMode(mode: MiniLyricsMode) {
