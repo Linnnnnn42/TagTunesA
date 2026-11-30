@@ -1,11 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +33,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
@@ -62,6 +59,8 @@ import io.github.linnnnnn42.tagtunesa.domain.SearchField
 import io.github.linnnnnn42.tagtunesa.domain.SortOrder
 import io.github.linnnnnn42.tagtunesa.ui.SongsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
+import io.github.linnnnnn42.tagtunesa.ui.components.PullDownPanel
+import io.github.linnnnnn42.tagtunesa.ui.components.rememberPullDownPanelState
 import io.github.linnnnnn42.tagtunesa.ui.components.SongList
 import io.github.linnnnnn42.tagtunesa.ui.components.TabHeader
 import io.github.linnnnnn42.tagtunesa.ui.components.scrollToTop
@@ -83,29 +82,55 @@ fun SongsScreen(
 ) {
     val results by viewModel.results.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
-    val searchVisible by viewModel.searchVisible.collectAsStateWithLifecycle()
     val fields by viewModel.searchFields.collectAsStateWithLifecycle()
     var menuOpen by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-
-    BackHandler(enabled = searchVisible) { viewModel.setSearchVisible(false) }
+    val searching = query.isNotBlank()
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    // The search box hides above the list and is pulled down like the Playing tab's filters.
+    val panel = rememberPullDownPanelState()
+    val panelOpen by remember { derivedStateOf { panel.isOpen } }
+
+    BackHandler(enabled = panelOpen) { panel.close() }
+    // Tucking the panel away hides the keyboard; the query keeps filtering the list.
+    LaunchedEffect(panelOpen) {
+        if (!panelOpen) focusManager.clearFocus()
+    }
 
     Column(Modifier.fillMaxSize()) {
         TabHeader(
             title = stringResource(R.string.tab_songs),
             icon = Icons.Rounded.LibraryMusic,
-            subtitle = pluralStringResource(R.plurals.songs_count, totalSongs, totalSongs),
+            subtitle = if (searching) {
+                pluralStringResource(R.plurals.search_results_count, results.size, results.size)
+            } else {
+                pluralStringResource(R.plurals.songs_count, totalSongs, totalSongs)
+            },
             onDoubleTap = { scope.launch { listState.scrollToTop() } },
             actions = {
-                IconButton(onClick = { viewModel.setSearchVisible(!searchVisible) }) {
+                if (searching) {
+                    IconButton(onClick = { viewModel.setQuery("") }) {
+                        Icon(
+                            Icons.Rounded.SearchOff,
+                            contentDescription = stringResource(R.string.search_reset),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = {
+                        // Opening from the button means "I want to type": focus the box.
+                        if (!panelOpen) focusRequester.requestFocus()
+                        panel.toggle()
+                    },
+                ) {
                     Icon(
-                        if (searchVisible) Icons.Rounded.SearchOff else Icons.Rounded.Search,
+                        Icons.Rounded.Search,
                         contentDescription = stringResource(
-                            if (searchVisible) R.string.search_close else R.string.search_open,
+                            if (panelOpen) R.string.search_close else R.string.search_open,
                         ),
                         tint = MaterialTheme.colorScheme.primary,
                     )
@@ -147,13 +172,8 @@ fun SongsScreen(
             )
         }
 
-        AnimatedVisibility(
-            visible = searchVisible,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            LaunchedEffect(Unit) { focusRequester.requestFocus() }
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+        PullDownPanel(panel) {
+            Column(Modifier.padding(12.dp)) {
                 TextField(
                     value = query,
                     onValueChange = viewModel::setQuery,
@@ -190,7 +210,7 @@ fun SongsScreen(
                 MultiChoiceSegmentedButtonRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 10.dp, bottom = 4.dp),
+                        .padding(top = 10.dp),
                 ) {
                     options.forEachIndexed { index, (field, label) ->
                         val checked = field in fields
@@ -213,14 +233,16 @@ fun SongsScreen(
             onPlay = { index -> onPlay(results, index) },
             onEditTags = onEditTags,
             state = listState,
-            contentPadding = PaddingValues(top = 4.dp, bottom = bottomInset + 16.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = bottomInset + 16.dp),
             empty = {
                 EmptyState(
                     if (scanState is ScanState.Scanning) stringResource(R.string.splash_loading)
                     else stringResource(R.string.general_no_songs_found),
                 )
             },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .nestedScroll(panel.listConnection),
         )
     }
 }

@@ -73,6 +73,11 @@
     <string name="search_open">Search</string>
     <string name="search_close">Close search</string>
     <string name="search_clear">Clear</string>
+    <string name="search_reset">Clear search</string>
+    <plurals name="search_results_count">
+        <item quantity="one">%d match</item>
+        <item quantity="other">%d matches</item>
+    </plurals>
 
     <!-- Player -->
     <string name="player_empty_title">Unknown title</string>

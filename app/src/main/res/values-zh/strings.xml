@@ -64,6 +64,10 @@
     <string name="search_open">搜索</string>
     <string name="search_close">关闭搜索</string>
     <string name="search_clear">清空</string>
+    <string name="search_reset">清除搜索</string>
+    <plurals name="search_results_count">
+        <item quantity="other">找到 %d 首</item>
+    </plurals>
 
     <string name="player_empty_title">未知标题</string>
     <string name="player_empty_artist">佚名</string>

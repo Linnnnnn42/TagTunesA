@@ -20,25 +20,18 @@ class SongsViewModel(private val container: AppContainer, songs: Flow<List<Song>
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
-    private val _searchVisible = MutableStateFlow(false)
-    val searchVisible: StateFlow<Boolean> = _searchVisible.asStateFlow()
-
     val searchFields: StateFlow<Set<SearchField>> = container.settings.settings
         .map { it.searchFields }
         .stateIn(viewModelScope, SharingStarted.Eagerly, setOf(SearchField.Title))
 
+    /** Songs matching the query; the query keeps filtering while the search panel is tucked away. */
     val results: StateFlow<List<Song>> =
-        combine(songs, _query, searchFields, _searchVisible) { list, q, fields, visible ->
-            if (visible) SongSearch.filter(list, q, fields) else list
+        combine(songs, _query, searchFields) { list, q, fields ->
+            SongSearch.filter(list, q, fields)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     fun setQuery(value: String) {
         _query.value = value
-    }
-
-    fun setSearchVisible(visible: Boolean) {
-        _searchVisible.value = visible
-        if (!visible) _query.value = ""
     }
 
     /** Toggles a search field; at least one field always stays selected. */
