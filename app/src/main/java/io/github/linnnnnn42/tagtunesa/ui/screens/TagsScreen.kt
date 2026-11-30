@@ -38,7 +38,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
@@ -206,7 +206,7 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
                         }
                     }) {
                         Icon(
-                            if (editMode) Icons.Rounded.Check else Icons.Outlined.Edit,
+                            if (editMode) Icons.Rounded.Check else Icons.Rounded.Edit,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -488,7 +488,7 @@ private fun TagRow(
             }
             IconButton(onClick = onRename) {
                 Icon(
-                    Icons.Outlined.Edit,
+                    Icons.Rounded.Edit,
                     contentDescription = renameLabel,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
