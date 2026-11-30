@@ -60,6 +60,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -259,6 +260,7 @@ private fun PlayerContent(
                         positionMs = playback.positionMs,
                         palette = palette,
                         onSeek = actions.onSeek,
+                        onShowCover = { showLyrics = false },
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
@@ -452,17 +454,23 @@ private fun SeekBar(playback: PlaybackState, palette: PlayerPalette, enabled: Bo
     }
 }
 
-/** Scrolling lyrics. Synced lyrics follow playback; tap a line to jump to it. */
+/**
+ * Scrolling lyrics. A tap goes back to the cover. Synced lyrics follow playback; after the user
+ * drags them they are "browsing" for a few seconds, and during that time a tap on a line jumps
+ * playback to it instead.
+ */
 @Composable
 private fun LyricsPanel(
     lyrics: Lyrics,
     positionMs: Long,
     palette: PlayerPalette,
     onSeek: (Long) -> Unit,
+    onShowCover: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val tapToCover = Modifier.clickable(interactionSource = null, indication = null, onClick = onShowCover)
     when (lyrics) {
-        Lyrics.None -> Box(modifier, contentAlignment = Alignment.Center) {
+        Lyrics.None -> Box(modifier.then(tapToCover), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.player_no_lyrics), color = palette.lyrics, fontWeight = FontWeight.Bold)
         }
 
@@ -472,7 +480,10 @@ private fun LyricsPanel(
             fontSize = 17.sp,
             lineHeight = 28.sp,
             textAlign = TextAlign.Center,
-            modifier = modifier.verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
+            modifier = modifier
+                .then(tapToCover)
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 24.dp),
         )
 
         is Lyrics.Synced -> {
@@ -480,6 +491,7 @@ private fun LyricsPanel(
             val index = remember(lyrics, positionMs) { LrcParser.currentIndex(lyrics.lines, positionMs) }
             val userDragging by listState.interactionSource.collectIsDraggedAsState()
             var followPlayback by remember { mutableStateOf(true) }
+            val browsing = !followPlayback
 
             // Stop following while the user browses the lyrics; resume 3 s after they let go.
             LaunchedEffect(userDragging) {
@@ -498,7 +510,7 @@ private fun LyricsPanel(
 
             LazyColumn(
                 state = listState,
-                modifier = modifier,
+                modifier = modifier.then(tapToCover),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 120.dp),
             ) {
@@ -513,7 +525,17 @@ private fun LyricsPanel(
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSeek(line.timeMs) }
+                            .clickable(
+                                interactionSource = null,
+                                indication = if (browsing) ripple() else null,
+                            ) {
+                                if (browsing) {
+                                    onSeek(line.timeMs)
+                                    followPlayback = true
+                                } else {
+                                    onShowCover()
+                                }
+                            }
                             .padding(vertical = 10.dp, horizontal = 8.dp),
                     )
                 }
