@@ -34,6 +34,9 @@ Other languages: [English](README.md), [中文](README-zh.md).
   sub-tag also count under all its ancestors. In the Tags tab every top-level tag is a card
   holding its folder tree (with connector lines; tap a folder to fold it); the *Nest* action
   (swipe, edit mode or long-press) picks parents and sub-tags or creates a sub-tag
+- **Group tags** (the *Group only* switch in the *Nest* sheet) only organize sub-tags, like
+  *By language* above *Chinese* and *English*: they can't be put on songs, but can still be used
+  in the Playing filter, where they stand for all their sub-tags
 - Each tag row cycles through the covers of the most played songs under it (up to three)
 - Attach tags to the playing song from the full player, or to any song by long-pressing it
   (or swiping it left) in a list. Tags a song already has through a sub-tag are marked
