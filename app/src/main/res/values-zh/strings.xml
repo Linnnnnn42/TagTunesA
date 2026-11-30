@@ -257,4 +257,10 @@
     <string name="ai_field_lyrics">歌词</string>
     <string name="ai_field_cover">封面</string>
     <string name="ai_field_tags">已有标签</string>
+
+    <string name="lyrico_edit">用 Lyrico 编辑</string>
+    <string name="lyrico_not_installed">没有安装 Lyrico</string>
+    <string name="lyrico_write_denied">需要允许修改这个文件，Lyrico 才能保存</string>
+    <string name="lyrico_failed">无法打开 Lyrico</string>
+    <string name="lyrico_updated">已更新“%1$s”</string>
 </resources>

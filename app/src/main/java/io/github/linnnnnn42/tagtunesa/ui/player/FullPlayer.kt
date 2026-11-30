@@ -52,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
@@ -124,6 +125,8 @@ class FullPlayerActions(
     val onToggleTag: (Long) -> Unit,
     /** Creates a tag and attaches it to the song. */
     val onCreateTag: (songId: Long, name: String, onResult: (TagResult) -> Unit) -> Unit,
+    /** Opens the song in Lyrico; null (Lyrico not installed) hides the button. */
+    val onEditInLyrico: ((Song) -> Unit)? = null,
 )
 
 /**
@@ -276,6 +279,16 @@ private fun PlayerContent(
                     .background(palette.title.copy(alpha = 0.35f), CircleShape),
             )
             Spacer(Modifier.weight(1f))
+            val onEditInLyrico = actions.onEditInLyrico
+            if (song != null && onEditInLyrico != null) {
+                IconButton(onClick = { onEditInLyrico(song) }) {
+                    Icon(
+                        Icons.Rounded.EditNote,
+                        contentDescription = stringResource(R.string.lyrico_edit),
+                        tint = palette.title,
+                    )
+                }
+            }
             IconButton(onClick = { showLyrics = !showLyrics }) {
                 Icon(
                     if (showLyrics) Icons.Rounded.Album else Icons.AutoMirrored.Rounded.Notes,

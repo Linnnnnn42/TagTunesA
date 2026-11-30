@@ -51,7 +51,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.ui.components.LyricoError
 import io.github.linnnnnn42.tagtunesa.ui.components.SongTagsSheet
+import io.github.linnnnnn42.tagtunesa.ui.components.rememberLyricoEditor
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayer
 import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayerActions
 import io.github.linnnnnn42.tagtunesa.ui.player.MiniPlayer
@@ -191,6 +195,24 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
         }
     }
 
+    val scope = rememberCoroutineScope()
+    val lyrico = rememberLyricoEditor(
+        onEdited = { songId ->
+            libraryVm.refreshSong(songId) { song ->
+                scope.launch { snackbar.showSnackbar(resources.getString(R.string.lyrico_updated, song.title)) }
+            }
+        },
+        onError = { error ->
+            val message = when (error) {
+                LyricoError.NotInstalled -> R.string.lyrico_not_installed
+                LyricoError.WriteDenied -> R.string.lyrico_write_denied
+                LyricoError.Failed -> R.string.lyrico_failed
+            }
+            scope.launch { snackbar.showSnackbar(resources.getString(message)) }
+        },
+    )
+    val onEditInLyrico: ((Song) -> Unit)? = if (lyrico.available) lyrico::edit else null
+
     val onPlay: (List<Song>, Int) -> Unit = { list, index -> playerVm.playQueue(list, index) }
     val onEditTags: (Song) -> Unit = { editingSong = it }
 
@@ -327,7 +349,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
             tags = attachableTags,
             attachedTagIds = currentTagIds,
             inheritedTagIds = remember(tagGraph, currentTagIds) { tagGraph.inheritedTagIds(currentTagIds) },
-            actions = remember(playerVm) {
+            actions = remember(playerVm, lyrico.available) {
                 FullPlayerActions(
                     onDismiss = { playerOpen = false },
                     onPlayPause = playerVm::togglePlayPause,
@@ -338,6 +360,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                     onToggleShuffle = playerVm::toggleShuffle,
                     onToggleTag = playerVm::toggleTagOnCurrentSong,
                     onCreateTag = { songId, name, onResult -> tagsVm.addTag(name, songId = songId, onResult = onResult) },
+                    onEditInLyrico = onEditInLyrico,
                 )
             },
         )
@@ -358,6 +381,12 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                 editingSong = null
                 aiSong = song
                 aiOpen = true
+            },
+            onEditInLyrico = onEditInLyrico?.let { edit ->
+                {
+                    editingSong = null
+                    edit(song)
+                }
             },
         )
     }

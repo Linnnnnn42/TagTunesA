@@ -16,6 +16,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Lyrico, which can edit a song's tags, lyrics and cover for us (release and debug builds) -->
+    <queries>
+        <package android:name="com.lonx.lyrico" />
+        <package android:name="com.lonx.lyrico.debug" />
+    </queries>
+
     <application
         android:name=".TagTunesApp"
         android:allowBackup="true"

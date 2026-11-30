@@ -20,6 +20,8 @@ import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.Remove
@@ -168,6 +170,8 @@ fun SongTagsSheet(
     onDismiss: () -> Unit,
     /** Opens the AI tag helper for this song; null hides the button. */
     onAiSuggest: (() -> Unit)? = null,
+    /** Opens the song in Lyrico to edit its tags, lyrics and cover; null hides the button. */
+    onEditInLyrico: (() -> Unit)? = null,
 ) {
     var creating by rememberSaveable { mutableStateOf(false) }
     if (creating) {
@@ -205,6 +209,15 @@ fun SongTagsSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                     )
+                }
+                if (onEditInLyrico != null) {
+                    IconButton(onClick = onEditInLyrico) {
+                        Icon(
+                            Icons.Rounded.EditNote,
+                            contentDescription = stringResource(R.string.lyrico_edit),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.padding(top = 12.dp))
