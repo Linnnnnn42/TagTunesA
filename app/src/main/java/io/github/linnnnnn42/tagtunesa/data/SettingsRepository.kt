@@ -120,6 +120,7 @@ class SettingsRepository(private val context: Context) {
         val searchFields = stringSetPreferencesKey("search_fields")
         val miniLyricsMode = stringPreferencesKey("mini_lyrics_mode")
         val lyricoInPlayer = booleanPreferencesKey("lyrico_in_player")
+        val lyricsVersion = intPreferencesKey("lyrics_search_version")
         val aiModel = stringPreferencesKey("ai_model")
         val aiSpeed = stringPreferencesKey("ai_speed")
         val aiSongFields = stringSetPreferencesKey("ai_song_fields")
@@ -195,6 +196,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { it[Keys.themeMode] = mode.name }
+    }
+
+    /** Version of the lyrics parser the stored lyrics search texts were built with. */
+    suspend fun lyricsSearchVersion(): Int = context.dataStore.data.first()[Keys.lyricsVersion] ?: 1
+
+    suspend fun setLyricsSearchVersion(version: Int) {
+        context.dataStore.edit { it[Keys.lyricsVersion] = version }
     }
 
     suspend fun setLyricoInPlayer(value: Boolean) {

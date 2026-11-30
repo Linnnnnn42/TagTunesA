@@ -114,9 +114,25 @@ class LibraryRepository(
             dao.upsert(songs)
         }
 
+        rebuildLyricsSearchText()
+
         val result = ScanResult(added, toParse.size - added, removed.size, audio.size)
         Log.i(TAG, "Scan finished in ${System.currentTimeMillis() - started} ms: $result")
         return result
+    }
+
+    /**
+     * Rebuilds the stored lyrics search texts of unchanged songs from their stored lyrics once
+     * after the lyrics parser changed (e.g. word-timed lyrics used to keep their time tags).
+     */
+    private suspend fun rebuildLyricsSearchText() {
+        if (settings.lyricsSearchVersion() >= LyricsText.VERSION) return
+        val dao = db.songDao()
+        dao.getLyrics().forEach { song ->
+            val text = LyricsText.searchText(LrcParser.parse(song.lyrics))
+            if (text != song.lyricsSearchText) dao.setLyricsSearchText(song.id, text)
+        }
+        settings.setLyricsSearchVersion(LyricsText.VERSION)
     }
 
     /**

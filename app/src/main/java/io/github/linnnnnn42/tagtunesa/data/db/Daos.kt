@@ -27,7 +27,15 @@ interface SongDao {
 
     @Query("DELETE FROM songs WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
+
+    @Query("SELECT id, lyrics, lyricsSearchText FROM songs WHERE lyrics IS NOT NULL")
+    suspend fun getLyrics(): List<SongLyrics>
+
+    @Query("UPDATE songs SET lyricsSearchText = :text WHERE id = :id")
+    suspend fun setLyricsSearchText(id: Long, text: String?)
 }
+
+data class SongLyrics(val id: Long, val lyrics: String?, val lyricsSearchText: String?)
 
 @Dao
 interface PlayDao {
