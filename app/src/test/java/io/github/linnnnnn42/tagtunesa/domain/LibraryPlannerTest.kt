@@ -102,6 +102,17 @@ class LibraryPlannerTest {
     }
 
     @Test
+    fun `moving a tag again depends on the operation that placed it first`() {
+        // Into a new group (as its child), then out of the old one: one move in two steps.
+        val edits = plan(
+            LibraryOp.Create("Classical", false, listOf("By language"), listOf("Japanese"), ""),
+            LibraryOp.Move("Japanese", emptyList(), listOf("By language"), ""),
+            LibraryOp.Move("Rock", listOf("By language"), emptyList(), ""),
+        )
+        assertEquals(listOf(emptySet(), setOf(0), emptySet<Int>()), edits.map { it.dependsOn })
+    }
+
+    @Test
     fun `delete counts songs and children, and a subset can be planned again`() {
         val ops = listOf(
             LibraryOp.Create("By genre", true, emptyList(), emptyList(), ""),

@@ -69,6 +69,12 @@ object AiPrompts {
         - Refer to tags by their exact names. New names are short (under
           ${TagNameValidator.LENGTH_LIMIT} characters, no emoji) and in the language the existing
           tags use; if there are none, in $language.
+        - To move a tag into a new group, create the group without "children", then move the
+          tag with "add_parents" and "remove_parents" in one operation. Use "children" of create
+          only when the tags should also stay where they are.
+        - Change each tag's place at most once, and never propose operations that undo or
+          contradict each other. To give a tag a better name, rename it; don't create a new tag
+          to replace it.
         - At most 30 operations. An empty list is fine when nothing should change.
         - When "previousProposal" and "feedback" are given, revise the proposal as the feedback
           says and reply with the complete new list.

@@ -72,7 +72,8 @@ sealed interface LibraryStep {
 /**
  * A step of a plan, with the index of the operation it came from and the AI's reason.
  * [dependsOn]: earlier operations it relies on, because it names a tag they created (or a name
- * they gave); without them it can't be done as proposed.
+ * they gave), or moves a tag they already placed (the two together make one move, like "into a
+ * new group, then out of the old one"); without them it can't be done as proposed.
  */
 data class PlannedEdit(val opIndex: Int, val step: LibraryStep, val reason: String, val dependsOn: Set<Int> = emptySet())
 
@@ -89,6 +90,9 @@ object LibraryPlanner {
 
         /** The operation that gave it its current name, if the plan did. */
         var renamedBy: Int? = null
+
+        /** The last operation that changed its parents, if the plan did. */
+        var placedBy: Int? = null
     }
 
     private class Model(tags: List<AiTagInfo>, graph: TagGraph, songsByTag: Map<Long, Set<Long>>) {
@@ -142,6 +146,12 @@ object LibraryPlanner {
             return true
         }
 
+        /** Notes that the operation being planned changes [node]'s parents. */
+        fun place(node: Node) {
+            node.placedBy?.takeIf { it != current }?.let { deps += it }
+            node.placedBy = current
+        }
+
         fun remove(node: Node) {
             nodes.remove(node.ref)
             edges.removeAll { it.first === node || it.second === node }
@@ -178,7 +188,10 @@ object LibraryPlanner {
         val children = op.children.mapNotNull(model::find).distinct()
         model.nodes[node.ref] = node
         val linkedParents = parents.filter { model.canLink(it, node) }.onEach { model.edges += it to node }
-        val linkedChildren = children.filter { model.canLink(node, it) }.onEach { model.edges += node to it }
+        val linkedChildren = children.filter { model.canLink(node, it) }.onEach {
+            model.edges += node to it
+            model.place(it)
+        }
         return LibraryStep.Create(
             tag = node.ref as AiTagRef.New,
             isGroup = op.isGroup,
@@ -239,6 +252,7 @@ object LibraryPlanner {
                 if (child !in sources) {
                     model.edges.remove(source to child)
                     if (model.canLink(target, child)) model.edges += target to child
+                    model.place(child)
                 }
             }
         }
@@ -264,6 +278,7 @@ object LibraryPlanner {
         val add = op.addParents.mapNotNull(model::find).distinct().filter { model.canLink(it, node) }
         add.forEach { model.edges += it to node }
         if (add.isEmpty() && remove.isEmpty()) return null
+        model.place(node)
         return LibraryStep.Move(
             tag = node.ref,
             name = node.name,
