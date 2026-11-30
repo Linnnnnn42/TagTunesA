@@ -119,10 +119,30 @@ class LibraryRepository(
         return result
     }
 
-    private fun buildSong(file: AudioFile, oldCoverPath: String?): Song {
+    /**
+     * Reads the given songs again even if MediaStore doesn't report them as modified yet, e.g.
+     * right after another app (Lyrico) edited their tags.
+     */
+    suspend fun refreshSongs(ids: Collection<Long>): List<Song> {
+        if (ids.isEmpty()) return emptyList()
+        return scanMutex.withLock {
+            withContext(Dispatchers.IO) {
+                val dao = db.songDao()
+                val stamps = dao.getStamps().associateBy { it.id }
+                val songs = source.queryAudio(ids).map { file ->
+                    // A fresh cover file name, so image caches don't keep showing the old cover.
+                    buildSong(file, stamps[file.id]?.coverPath, coverStamp = System.currentTimeMillis())
+                }
+                dao.upsert(songs)
+                songs
+            }
+        }
+    }
+
+    private fun buildSong(file: AudioFile, oldCoverPath: String?, coverStamp: Long = file.dateModified): Song {
         val meta = reader.read(file)
         oldCoverPath?.let { File(it).delete() }
-        val coverPath = meta.cover?.let { saveCover(file.id, file.dateModified, it) }
+        val coverPath = meta.cover?.let { saveCover(file.id, coverStamp, it) }
         val lyrics = LrcParser.parse(meta.lyrics)
         val fallbackTitle = file.filename.substringBeforeLast('.').ifEmpty { file.filename }
 

@@ -112,6 +112,19 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { runScan(reportChanges = true, always = true) }
     }
 
+    /** Reads a song's file again after another app edited it. */
+    fun refreshSong(id: Long, onDone: (Song) -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                library.refreshSongs(listOf(id)).firstOrNull()?.let(onDone)
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                Log.e("LibraryViewModel", "Refreshing song $id failed", t)
+                _events.emit(LibraryEvent.LoadFailed)
+            }
+        }
+    }
+
     fun setSortOrder(order: SortOrder) {
         viewModelScope.launch { settingsRepo.setSortOrder(order) }
     }

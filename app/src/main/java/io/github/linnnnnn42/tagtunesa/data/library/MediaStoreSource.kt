@@ -43,7 +43,7 @@ class MediaStoreSource(private val context: Context) {
      * folder. Whether a song is *shown* depends on the "only Music folder" setting.
      */
     @Suppress("DEPRECATION") // MediaStore DATA: still the only way to get a file path for jaudiotagger
-    fun queryAudio(): List<AudioFile> {
+    fun queryAudio(onlyIds: Collection<Long>? = null): List<AudioFile> {
         val hasRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         val projection = buildList {
             add(MediaStore.Audio.Media._ID)
@@ -60,12 +60,18 @@ class MediaStoreSource(private val context: Context) {
             if (hasRelativePath) add(MediaStore.Audio.Media.RELATIVE_PATH)
         }.toTypedArray()
 
-        val (selection, args) = if (hasRelativePath) {
+        val (baseSelection, baseArgs) = if (hasRelativePath) {
             "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?)" to
                 arrayOf("Music/%")
         } else {
             "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.DATA} LIKE ?)" to
                 arrayOf("%/Music/%")
+        }
+        val (selection, args) = if (onlyIds == null) {
+            baseSelection to baseArgs
+        } else {
+            val ids = onlyIds.joinToString(",") { it.toString() } // numbers only, safe to inline
+            "$baseSelection AND ${MediaStore.Audio.Media._ID} IN ($ids)" to baseArgs
         }
 
         val result = mutableListOf<AudioFile>()
