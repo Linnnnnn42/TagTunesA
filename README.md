@@ -31,13 +31,21 @@ Other languages: [English](README.md), [中文](README-zh.md).
   (not empty, no emoji, < 25 characters, unique ignoring case)
 - **Nested tags**: a tag can contain other tags, e.g. *Cantonese*, *Hokkien* and *Mandarin*
   under *Chinese*. A tag may have several parents, but can never end up inside itself. Songs of a
-  sub-tag also count under all its ancestors. The Tags tab shows a collapsible tree; the *Nest*
-  action (swipe, edit mode or long-press) picks parents and sub-tags or creates a sub-tag
+  sub-tag also count under all its ancestors. In the Tags tab every top-level tag is a card
+  holding its folder tree (with connector lines; tap a folder to fold it); the *Nest* action
+  (swipe, edit mode or long-press) picks parents and sub-tags or creates a sub-tag
+- Each tag row cycles through the covers of the most played songs under it (up to three)
 - Attach tags to the playing song from the full player, or to any song by long-pressing it
   (or swiping it left) in a list. Tags a song already has through a sub-tag are marked
 - **Playing tab**: build a playlist from tags. Each tag cycles *neutral → include → exclude*;
   songs carrying any included tag and no excluded tag make up the playlist, counting sub-tags
   (include *Chinese* and exclude *Cantonese* for every other Chinese song). The filter is saved.
+
+### Listening statistics
+- Every listen is recorded on the device, including background and lock-screen playback: when
+  it started, how long it was actually played and the song's length. A listen counts as a play
+  once the song (longer than 30 s) has played for half its length or 4 minutes. This is the base
+  for the tag covers above and for future recommendations
 
 ### Interface
 - Floating mini player above the tab bar with the current synced lyric line and progress;
