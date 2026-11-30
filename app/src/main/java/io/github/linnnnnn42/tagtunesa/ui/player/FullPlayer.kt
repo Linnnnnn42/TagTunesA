@@ -266,8 +266,9 @@ private fun PlayerContent(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Top bar
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = actions.onDismiss) {
+        // The handle stays centred on the screen however many buttons sit on either side.
+        Box(Modifier.fillMaxWidth()) {
+            IconButton(onClick = actions.onDismiss, modifier = Modifier.align(Alignment.CenterStart)) {
                 Icon(
                     Icons.Rounded.KeyboardArrowDown,
                     contentDescription = stringResource(R.string.player_close),
@@ -275,31 +276,32 @@ private fun PlayerContent(
                     modifier = Modifier.size(32.dp),
                 )
             }
-            Spacer(Modifier.weight(1f))
             Box(
                 Modifier
+                    .align(Alignment.Center)
                     .size(width = 36.dp, height = 4.dp)
                     .background(palette.title.copy(alpha = 0.35f), CircleShape),
             )
-            Spacer(Modifier.weight(1f))
-            val onEditInLyrico = actions.onEditInLyrico
-            if (song != null && onEditInLyrico != null) {
-                IconButton(onClick = { onEditInLyrico(song) }) {
+            Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+                val onEditInLyrico = actions.onEditInLyrico
+                if (song != null && onEditInLyrico != null) {
+                    IconButton(onClick = { onEditInLyrico(song) }) {
+                        Icon(
+                            Icons.Rounded.EditNote,
+                            contentDescription = stringResource(R.string.lyrico_edit),
+                            tint = palette.title,
+                        )
+                    }
+                }
+                IconButton(onClick = { showLyrics = !showLyrics }) {
                     Icon(
-                        Icons.Rounded.EditNote,
-                        contentDescription = stringResource(R.string.lyrico_edit),
+                        if (showLyrics) Icons.Rounded.Album else Icons.AutoMirrored.Rounded.Notes,
+                        contentDescription = stringResource(
+                            if (showLyrics) R.string.player_show_cover else R.string.player_show_lyrics,
+                        ),
                         tint = palette.title,
                     )
                 }
-            }
-            IconButton(onClick = { showLyrics = !showLyrics }) {
-                Icon(
-                    if (showLyrics) Icons.Rounded.Album else Icons.AutoMirrored.Rounded.Notes,
-                    contentDescription = stringResource(
-                        if (showLyrics) R.string.player_show_cover else R.string.player_show_lyrics,
-                    ),
-                    tint = palette.title,
-                )
             }
         }
 
