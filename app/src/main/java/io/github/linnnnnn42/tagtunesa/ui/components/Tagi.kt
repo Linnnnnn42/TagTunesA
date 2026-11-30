@@ -48,25 +48,25 @@ import kotlin.random.Random
 /** What Tagi, the AI helper's mascot, is feeling. Each mood has its own face and motion. */
 enum class TagiMood(internal val face: String) {
     /** Waiting around; blinks now and then. */
-    Idle("・ω・"),
+    Idle("| _ |"),
 
     /** Working on a request; bobs and looks around. */
-    Thinking("・_・"),
+    Thinking("| _ |"),
 
     /** Something went well. */
-    Happy("＾▽＾"),
+    Happy("> ▽ <"),
 
     /** Something went wrong. */
     Oops("> _ <"),
 
     /** Nothing to show. */
-    Puzzled("´・ω・`"),
+    Puzzled("| _ －"),
 
     /** Can't work yet (no API key). */
-    Sleepy("－_－"),
+    Sleepy("－ _ －"),
 }
 
-private const val BLINK_FACE = "－ω－"
+private const val BLINK_FACE = "－ _ －"
 
 /**
  * Tagi: a sideways price tag in the theme's primary color, point to the right with a punched
