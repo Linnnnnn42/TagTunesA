@@ -50,6 +50,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -60,9 +61,12 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -94,6 +98,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.data.TagResult
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
@@ -102,6 +107,7 @@ import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import io.github.linnnnnn42.tagtunesa.playback.RepeatMode
 import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
+import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.formatDuration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -116,6 +122,8 @@ class FullPlayerActions(
     val onCycleRepeat: () -> Unit,
     val onToggleShuffle: () -> Unit,
     val onToggleTag: (Long) -> Unit,
+    /** Creates a tag and attaches it to the song. */
+    val onCreateTag: (songId: Long, name: String, onResult: (TagResult) -> Unit) -> Unit,
 )
 
 /**
@@ -141,7 +149,7 @@ fun FullPlayer(
         // along the bottom.
         val offset = remember { Animatable(heightPx).apply { updateBounds(lowerBound = 0f) } }
         val scope = rememberCoroutineScope()
-        val canShowTags = song != null && tags.isNotEmpty()
+        val canShowTags = song != null
         var showTags by rememberSaveable { mutableStateOf(false) }
         // How far the current drag went upwards while the sheet was fully open.
         var upDrag by remember { mutableFloatStateOf(0f) }
@@ -230,6 +238,18 @@ private fun PlayerContent(
     actions: FullPlayerActions,
 ) {
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var creatingTag by rememberSaveable { mutableStateOf(false) }
+    if (creatingTag && song != null) {
+        // Colored like the player, so creating a tag doesn't break the mood.
+        MaterialTheme(colorScheme = palette.dialogColorScheme(MaterialTheme.colorScheme)) {
+            NewTagDialog(
+                allowGroup = false,
+                note = stringResource(R.string.tags_new_attach_note),
+                onCreate = { name, _, onResult -> actions.onCreateTag(song.id, name, onResult) },
+                onDismiss = { creatingTag = false },
+            )
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -440,6 +460,23 @@ private fun PlayerContent(
                         .padding(top = 4.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 ) {
+                    // First, so it stays in view however many tags there are.
+                    AssistChip(
+                        onClick = { creatingTag = true },
+                        label = { Text(stringResource(R.string.tags_new_title)) },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
+                        },
+                        shape = RoundedCornerShape(50),
+                        colors = AssistChipDefaults.assistChipColors(
+                            labelColor = palette.title,
+                            leadingIconContentColor = palette.title,
+                        ),
+                        border = AssistChipDefaults.assistChipBorder(
+                            enabled = true,
+                            borderColor = palette.title.copy(alpha = 0.45f),
+                        ),
+                    )
                     tags.forEach { tag ->
                         AttachTagChip(
                             name = tag.name,

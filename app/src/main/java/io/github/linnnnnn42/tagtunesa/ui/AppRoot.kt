@@ -297,6 +297,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                     onCycleRepeat = playerVm::cycleRepeatMode,
                     onToggleShuffle = playerVm::toggleShuffle,
                     onToggleTag = playerVm::toggleTagOnCurrentSong,
+                    onCreateTag = { songId, name, onResult -> tagsVm.addTag(name, songId = songId, onResult = onResult) },
                 )
             },
         )

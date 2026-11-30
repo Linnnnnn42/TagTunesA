@@ -2,11 +2,13 @@ package io.github.linnnnnn42.tagtunesa.ui.player
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import io.github.linnnnnn42.tagtunesa.R
@@ -23,6 +25,41 @@ data class PlayerPalette(
 ) {
     /** Color for content drawn on top of [title] (e.g. the play button icon). */
     val onTitle: Color get() = if (title.luminance() > 0.5f) Color.Black else Color.White
+
+    /**
+     * [base] recolored with this palette, for dialogs shown over the player: the surface is the
+     * cover color, text and accents use the title color. Colors that would read poorly on the
+     * surface (WCAG contrast below 4.5:1) fall back to black or white.
+     */
+    fun dialogColorScheme(base: ColorScheme): ColorScheme {
+        val surface = title.copy(alpha = 0.10f).compositeOver(background)
+        val dark = surface.luminance() < 0.5f
+        val plain = if (dark) Color.White else Color.Black
+        val content = title.takeIf { contrast(it, surface) >= 4.5f } ?: plain
+        val muted = content.copy(alpha = 0.72f).compositeOver(surface).takeIf { contrast(it, surface) >= 4.5f } ?: content
+        val error = if (dark) Color(0xFFFFB4AB) else Color(0xFFBA1A1A)
+        return base.copy(
+            primary = content,
+            onPrimary = if (content.luminance() > 0.5f) Color.Black else Color.White,
+            secondary = content,
+            surface = surface,
+            onSurface = content,
+            onSurfaceVariant = muted,
+            surfaceContainer = surface,
+            surfaceContainerHigh = surface,
+            surfaceContainerHighest = content.copy(alpha = 0.10f).compositeOver(surface),
+            outline = content.copy(alpha = 0.6f).compositeOver(surface),
+            outlineVariant = content.copy(alpha = 0.3f).compositeOver(surface),
+            error = error,
+        )
+    }
+}
+
+/** WCAG contrast ratio between two opaque colors. */
+private fun contrast(a: Color, b: Color): Float {
+    val la = a.luminance() + 0.05f
+    val lb = b.luminance() + 0.05f
+    return if (la > lb) la / lb else lb / la
 }
 
 @Composable
