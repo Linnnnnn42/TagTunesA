@@ -5,10 +5,13 @@ import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
+import io.github.linnnnnn42.tagtunesa.domain.TagEdge
+import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.TagNameError
 import io.github.linnnnnn42.tagtunesa.domain.TagNameValidator
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 /** Snapshot of a deleted tag, used to undo the deletion. */
@@ -25,7 +28,12 @@ class TagRepository(private val db: AppDatabase) {
 
     val tags: Flow<List<TagWithCount>> = dao.observeTagsWithCount()
 
-    /** tagId -> ids of the songs carrying the tag. */
+    /** The tag hierarchy, in the same order as [tags]. */
+    val graph: Flow<TagGraph> = combine(tags, dao.observeTagEdges()) { tags, edges ->
+        TagGraph(tags.map { it.id }, edges.map { TagEdge(it.parentId, it.childId) })
+    }
+
+    /** tagId -> ids of the songs carrying the tag directly. */
     val songIdsByTag: Flow<Map<Long, Set<Long>>> = dao.observeLinks().map { links ->
         links.groupBy({ it.tagId }, { it.songId }).mapValues { it.value.toSet() }
     }

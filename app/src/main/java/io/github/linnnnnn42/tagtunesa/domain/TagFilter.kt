@@ -25,6 +25,9 @@ object TagFilter {
      * - otherwise it is kept when it carries at least one *included* tag;
      * - when no tag is included the list is empty (the playlist is built by including tags).
      *
+     * With a [graph], a song carries a tag when it carries the tag or any of its descendants, so
+     * including "Chinese" while excluding "Cantonese" gives the Chinese songs that aren't Cantonese.
+     *
      * The original order of [songs] is preserved.
      */
     fun <S> apply(
@@ -32,13 +35,16 @@ object TagFilter {
         songId: (S) -> Long,
         songIdsByTag: Map<Long, Set<Long>>,
         states: Map<Long, TagFilterState>,
+        graph: TagGraph? = null,
     ): List<S> {
         val included = states.filterValues { it == TagFilterState.Include }.keys
         if (included.isEmpty()) return emptyList()
         val excluded = states.filterValues { it == TagFilterState.Exclude }.keys
 
-        val includedSongs = included.flatMapTo(HashSet()) { songIdsByTag[it].orEmpty() }
-        val excludedSongs = excluded.flatMapTo(HashSet()) { songIdsByTag[it].orEmpty() }
+        fun songsOf(tagId: Long): Set<Long> =
+            graph?.songIdsOf(tagId, songIdsByTag) ?: songIdsByTag[tagId].orEmpty()
+        val includedSongs = included.flatMapTo(HashSet(), ::songsOf)
+        val excludedSongs = excluded.flatMapTo(HashSet(), ::songsOf)
 
         return songs.filter { song ->
             val id = songId(song)

@@ -41,6 +41,20 @@ class TagFilterTest {
         assertEquals(TagFilterState.Neutral, TagFilterState.Exclude.next())
         assertEquals(TagFilterState.Neutral, TagFilterState.fromCode(99))
     }
+
+    @Test
+    fun `nested tags count the songs of their descendants`() {
+        // 40 Chinese -> 50 Cantonese, 60 Mandarin
+        val nested = mapOf(40L to setOf(1L), 50L to setOf(2L, 3L), 60L to setOf(4L))
+        val graph = TagGraph(listOf(40L, 50L, 60L), listOf(TagEdge(40, 50), TagEdge(40, 60)))
+        fun apply(vararg states: Pair<Long, TagFilterState>) =
+            TagFilter.apply(songs, { it }, nested, states.toMap(), graph)
+
+        assertEquals(listOf(1L, 2L, 3L, 4L), apply(40L to TagFilterState.Include))
+        assertEquals(listOf(1L, 4L), apply(40L to TagFilterState.Include, 50L to TagFilterState.Exclude))
+        // Excluding a parent excludes its children's songs too.
+        assertEquals(emptyList<Long>(), apply(50L to TagFilterState.Include, 40L to TagFilterState.Exclude))
+    }
 }
 
 class TagNameValidatorTest {
