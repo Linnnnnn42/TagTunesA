@@ -35,10 +35,23 @@ class TagFilterTest {
     }
 
     @Test
-    fun `state cycles neutral include exclude`() {
+    fun `required tags narrow the list down`() {
+        // (rock or chill) and live
+        assertEquals(listOf(3L), apply(10L to TagFilterState.Include, 30L to TagFilterState.Include, 20L to TagFilterState.Require))
+        // Without included tags, required tags filter the whole library.
+        assertEquals(listOf(3L, 4L), apply(20L to TagFilterState.Require))
+        assertEquals(listOf(3L), apply(20L to TagFilterState.Require, 10L to TagFilterState.Require))
+        assertEquals(listOf(4L), apply(20L to TagFilterState.Require, 10L to TagFilterState.Exclude))
+        assertEquals(emptyList<Long>(), apply(20L to TagFilterState.Require, 30L to TagFilterState.Require))
+    }
+
+    @Test
+    fun `state cycles neutral include require exclude`() {
         assertEquals(TagFilterState.Include, TagFilterState.Neutral.next())
-        assertEquals(TagFilterState.Exclude, TagFilterState.Include.next())
+        assertEquals(TagFilterState.Require, TagFilterState.Include.next())
+        assertEquals(TagFilterState.Exclude, TagFilterState.Require.next())
         assertEquals(TagFilterState.Neutral, TagFilterState.Exclude.next())
+        assertEquals(TagFilterState.Require, TagFilterState.fromCode(3))
         assertEquals(TagFilterState.Neutral, TagFilterState.fromCode(99))
     }
 

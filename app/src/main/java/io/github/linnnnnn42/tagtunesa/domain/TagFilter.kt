@@ -4,12 +4,16 @@ package io.github.linnnnnn42.tagtunesa.domain
 enum class TagFilterState(val code: Int) {
     Neutral(0),
     Include(1),
-    Exclude(2);
+    Exclude(2),
 
-    /** neutral -> include -> exclude -> neutral */
+    /** Narrows the list down to songs carrying the tag ("and"). */
+    Require(3);
+
+    /** neutral -> include -> require -> exclude -> neutral */
     fun next(): TagFilterState = when (this) {
         Neutral -> Include
-        Include -> Exclude
+        Include -> Require
+        Require -> Exclude
         Exclude -> Neutral
     }
 
@@ -21,12 +25,15 @@ enum class TagFilterState(val code: Int) {
 object TagFilter {
     /**
      * Builds the playing list from tag states:
-     * - a song carrying any *excluded* tag is dropped;
-     * - otherwise it is kept when it carries at least one *included* tag;
-     * - when no tag is included the list is empty (the playlist is built by including tags).
+     * - the songs carrying at least one *included* tag ("or") form the list; with no included
+     *   tag but some *required* ones the whole library does;
+     * - a song must carry every *required* tag ("and");
+     * - a song carrying any *excluded* tag is dropped ("not");
+     * - with neither included nor required tags the list is empty.
      *
      * With a [graph], a song carries a tag when it carries the tag or any of its descendants, so
-     * including "Chinese" while excluding "Cantonese" gives the Chinese songs that aren't Cantonese.
+     * including "Chinese" while excluding "Cantonese" gives the Chinese songs that aren't Cantonese,
+     * and including "Japanese" and "Cantonese" while requiring "Pop" gives their pop songs.
      *
      * The original order of [songs] is preserved.
      */
@@ -37,18 +44,24 @@ object TagFilter {
         states: Map<Long, TagFilterState>,
         graph: TagGraph? = null,
     ): List<S> {
-        val included = states.filterValues { it == TagFilterState.Include }.keys
-        if (included.isEmpty()) return emptyList()
-        val excluded = states.filterValues { it == TagFilterState.Exclude }.keys
+        fun tagsIn(state: TagFilterState) = states.filterValues { it == state }.keys
+        val included = tagsIn(TagFilterState.Include)
+        val required = tagsIn(TagFilterState.Require)
+        if (included.isEmpty() && required.isEmpty()) return emptyList()
+        val excluded = tagsIn(TagFilterState.Exclude)
 
         fun songsOf(tagId: Long): Set<Long> =
             graph?.songIdsOf(tagId, songIdsByTag) ?: songIdsByTag[tagId].orEmpty()
-        val includedSongs = included.flatMapTo(HashSet(), ::songsOf)
+        // null: no included tag, every song is a candidate.
+        val includedSongs = if (included.isEmpty()) null else included.flatMapTo(HashSet(), ::songsOf)
+        val requiredSongs = required.map(::songsOf)
         val excludedSongs = excluded.flatMapTo(HashSet(), ::songsOf)
 
         return songs.filter { song ->
             val id = songId(song)
-            id !in excludedSongs && id in includedSongs
+            (includedSongs == null || id in includedSongs) &&
+                requiredSongs.all { id in it } &&
+                id !in excludedSongs
         }
     }
 }
