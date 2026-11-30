@@ -96,6 +96,12 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     val events: SharedFlow<AiEvent> = _events.asSharedFlow()
 
     private var songJob: Job? = null
+
+    /** Identifies the current song run; results of stopped or replaced runs are ignored. */
+    private var runToken = Any()
+
+    /** songId -> position in the song list of the run, to keep suggestions in that order. */
+    private var songOrder: Map<Long, Int> = emptyMap()
     private var planJob: Job? = null
 
     fun setApiKey(key: String) = viewModelScope.launch { container.settings.setAiApiKey(key) }
@@ -121,27 +127,50 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     /** Asks for tags for [songs], replacing any previous run. */
     fun suggestForSongs(songs: List<Song>) {
         songJob?.cancel()
+        songOrder = songs.withIndex().associate { it.value.id to it.index }
         if (songs.isEmpty()) {
+            runToken = Any()
             _songRun.value = AiSongRun()
             return
         }
-        _songRun.value = AiSongRun(total = songs.size, running = true)
-        songJob = viewModelScope.launch { runSongs(songs) }
+        start(songs, AiSongRun(total = songs.size, running = true))
     }
 
-    fun retryFailed() = suggestForSongs(_songRun.value.failed)
+    /**
+     * Asks again for the songs that got no answer. Suggestions already received are kept, so
+     * they can all be applied together afterwards.
+     */
+    fun retryFailed() {
+        val run = _songRun.value
+        if (run.running || run.failed.isEmpty()) return
+        start(run.failed, run.copy(done = run.total - run.failed.size, running = true, failed = emptyList(), error = null))
+    }
 
+    private fun start(songs: List<Song>, initial: AiSongRun) {
+        songJob?.cancel()
+        val token = Any()
+        runToken = token
+        _songRun.value = initial
+        songJob = viewModelScope.launch { runSongs(songs, token) }
+    }
+
+    /** Stops the run; songs not analyzed yet count as failed, so they can be retried. */
     fun cancelSongs() {
         songJob?.cancel()
-        _songRun.update { it.copy(running = false) }
     }
 
     fun clearSongs() {
         songJob?.cancel()
+        runToken = Any()
         _songRun.value = AiSongRun()
     }
 
-    private suspend fun runSongs(songs: List<Song>) {
+    /** Updates the run state, unless the run [token] belongs to was stopped or replaced. */
+    private inline fun updateRun(token: Any, transform: (AiSongRun) -> AiSongRun) {
+        if (token === runToken) _songRun.update(transform)
+    }
+
+    private suspend fun runSongs(songs: List<Song>, token: Any) {
         val settings = settings.value
         val tagInfos = tagInfos()
         val descriptions = tagDescriptions()
@@ -149,43 +178,53 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         val graph = graph.value
         val current = tagsBySong.value
         val withCovers = AiField.Cover in helper.songFields(settings)
-        val order = songs.withIndex().associate { it.value.id to it.index }
+        val order = songOrder
         val semaphore = Semaphore(CONCURRENT_REQUESTS)
+        // Songs that got an answer or failed; the batches all resume on the main thread.
+        val handled = HashSet<Long>()
 
-        coroutineScope {
-            songs.chunked(if (withCovers) BATCH_WITH_COVERS else BATCH).forEach { batch ->
-                launch {
-                    semaphore.withPermit {
-                        val described = batch.mapIndexed { i, song ->
-                            AiSongDescription(i + 1, song, current[song.id].orEmpty().mapNotNull(names::get))
-                        }
-                        val outcome = runCatching { helper.suggestSongTags(settings, descriptions, described) }
-                        outcome.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-                        val answer = outcome.getOrNull()
-                        val error = (outcome.exceptionOrNull() as? AiException)?.kind
-                            ?: outcome.exceptionOrNull()?.let {
-                                Log.e(TAG, "Tag suggestion failed", it)
-                                AiErrorKind.BadResponse
+        try {
+            coroutineScope {
+                songs.chunked(if (withCovers) BATCH_WITH_COVERS else BATCH).forEach { batch ->
+                    launch {
+                        semaphore.withPermit {
+                            val described = batch.mapIndexed { i, song ->
+                                AiSongDescription(i + 1, song, current[song.id].orEmpty().mapNotNull(names::get))
                             }
-                        val answered = described.mapNotNull { d ->
-                            answer?.get(d.id)?.let { AiSongSuggestion(d.song, AiTagging.resolveSongTags(it, tagInfos, graph)) }
+                            val outcome = runCatching { helper.suggestSongTags(settings, descriptions, described) }
+                            outcome.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+                            val answer = outcome.getOrNull()
+                            val error = (outcome.exceptionOrNull() as? AiException)?.kind
+                                ?: outcome.exceptionOrNull()?.let {
+                                    Log.e(TAG, "Tag suggestion failed", it)
+                                    AiErrorKind.BadResponse
+                                }
+                            val answered = described.mapNotNull { d ->
+                                answer?.get(d.id)?.let { AiSongSuggestion(d.song, AiTagging.resolveSongTags(it, tagInfos, graph)) }
+                            }
+                            val failed = described.map { it.song }.filter { s -> answered.none { it.song.id == s.id } }
+                            batch.forEach { handled += it.id }
+                            updateRun(token) { run ->
+                                run.copy(
+                                    done = run.done + batch.size,
+                                    suggestions = (run.suggestions + answered).sortedBy { order[it.song.id] ?: Int.MAX_VALUE },
+                                    failed = run.failed + failed,
+                                    error = error ?: run.error,
+                                )
+                            }
+                            // Without a working key or balance, the other batches would fail the same way.
+                            if (error in FATAL) this@coroutineScope.coroutineContext[Job]?.cancel()
                         }
-                        val failed = described.map { it.song }.filter { s -> answered.none { it.song.id == s.id } }
-                        _songRun.update { run ->
-                            run.copy(
-                                done = run.done + batch.size,
-                                suggestions = (run.suggestions + answered).sortedBy { order[it.song.id] },
-                                failed = run.failed + failed,
-                                error = error ?: run.error,
-                            )
-                        }
-                        // Without a working key or balance, the other batches would fail the same way.
-                        if (error in FATAL) this@coroutineScope.coroutineContext[Job]?.cancel()
                     }
                 }
             }
+        } finally {
+            // Songs left unanswered by a stop or a fatal error can be retried with the failed ones.
+            updateRun(token) { run ->
+                val left = songs.filter { it.id !in handled }
+                run.copy(running = false, done = run.done + left.size, failed = run.failed + left)
+            }
         }
-        _songRun.update { it.copy(running = false) }
     }
 
     /**
