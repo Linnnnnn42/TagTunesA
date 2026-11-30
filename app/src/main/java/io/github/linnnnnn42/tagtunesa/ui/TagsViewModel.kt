@@ -7,7 +7,10 @@ import io.github.linnnnnn42.tagtunesa.data.DeletedTag
 import io.github.linnnnnn42.tagtunesa.data.LinkResult
 import io.github.linnnnnn42.tagtunesa.data.TagResult
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
+import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
+import io.github.linnnnnn42.tagtunesa.domain.TopCovers
+import kotlinx.coroutines.Dispatchers
 import io.github.linnnnnn42.tagtunesa.domain.TagNameError
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -29,7 +33,7 @@ sealed interface TagEvent {
     data class Deleted(val deleted: DeletedTag) : TagEvent
 }
 
-class TagsViewModel(container: AppContainer) : ViewModel() {
+class TagsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewModel() {
     private val repo = container.tags
 
     val tags: StateFlow<List<TagWithCount>> =
@@ -45,6 +49,17 @@ class TagsViewModel(container: AppContainer) : ViewModel() {
             // The graph may lag one emission behind the tag list; never drop a tag meanwhile.
             graph.preorder().mapNotNull(byId::get) + tags.filter { it.id !in graph }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /**
+     * tagId -> covers of the most played songs under the tag (sub-tags included), at most three.
+     * Only songs in the current library scope are considered.
+     */
+    val topCovers: StateFlow<Map<Long, List<String>>> =
+        combine(graph, repo.songIdsByTag, songs, container.playStats.stats) { graph, direct, songs, stats ->
+            val byId = songs.associateBy { it.id }
+            graph.songIdsByTag(direct).mapValues { (_, ids) -> TopCovers.pick(ids, byId, stats) }
+        }.flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     /** tagId -> number of songs under the tag, sub-tags included. */
     val totalSongCounts: StateFlow<Map<Long, Int>> =

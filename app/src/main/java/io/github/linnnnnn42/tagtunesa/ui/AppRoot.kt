@@ -126,7 +126,7 @@ fun AppRoot(container: AppContainer, openPlayerRequests: Flow<Unit>) {
 @Composable
 private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, openPlayerRequests: Flow<Unit>) {
     val resources = LocalResources.current
-    val tagsVm: TagsViewModel = viewModel { TagsViewModel(container) }
+    val tagsVm: TagsViewModel = viewModel { TagsViewModel(container, libraryVm.songs) }
     val playingVm: PlayingViewModel = viewModel { PlayingViewModel(container, libraryVm.songs) }
     val songsVm: SongsViewModel = viewModel { SongsViewModel(container, libraryVm.songs) }
     val playerVm: PlayerViewModel = viewModel { PlayerViewModel(container, libraryVm.songsById) }

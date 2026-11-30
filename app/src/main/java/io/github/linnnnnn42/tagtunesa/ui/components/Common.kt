@@ -56,12 +56,14 @@ fun CoverArt(
     corner: Dp = 10.dp,
     placeholderTint: Color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
     placeholderBackground: Color = MaterialTheme.colorScheme.surfaceVariant,
+    /** Hide the image from screen readers when the surrounding content already describes it. */
+    decorative: Boolean = false,
 ) {
     val shape = RoundedCornerShape(corner)
     if (path != null) {
         AsyncImage(
             model = File(path),
-            contentDescription = stringResource(R.string.player_cover),
+            contentDescription = if (decorative) null else stringResource(R.string.player_cover),
             contentScale = ContentScale.Crop,
             modifier = modifier.clip(shape),
         )

@@ -90,6 +90,7 @@ import io.github.linnnnnn42.tagtunesa.domain.TagTreeRow
 import io.github.linnnnnn42.tagtunesa.ui.TagEvent
 import io.github.linnnnnn42.tagtunesa.ui.TagsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
+import io.github.linnnnnn42.tagtunesa.ui.components.CoverStack
 import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
 import io.github.linnnnnn42.tagtunesa.ui.components.SwipeRevealItem
 import io.github.linnnnnn42.tagtunesa.ui.components.TabHeader
@@ -104,6 +105,7 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
     val tags by viewModel.tags.collectAsStateWithLifecycle()
     val graph by viewModel.graph.collectAsStateWithLifecycle()
     val totals by viewModel.totalSongCounts.collectAsStateWithLifecycle()
+    val covers by viewModel.topCovers.collectAsStateWithLifecycle()
     val tagsById = remember(tags) { tags.associateBy { it.id } }
 
     var newName by rememberSaveable { mutableStateOf("") }
@@ -250,6 +252,8 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
                     lastInCard = next == null || next.depth == 0,
                     totalSongs = totals[tag.id] ?: tag.songCount,
                     childCount = graph.children(tag.id).size,
+                    covers = covers[tag.id].orEmpty(),
+                    coverPhaseMs = index % 4 * 700L,
                     collapsed = row.key in collapsed,
                     onToggleCollapsed = {
                         collapsed = if (row.key in collapsed) collapsed - row.key else collapsed + row.key
@@ -394,6 +398,8 @@ private fun TagRow(
     lastInCard: Boolean,
     totalSongs: Int,
     childCount: Int,
+    covers: List<String>,
+    coverPhaseMs: Long,
     collapsed: Boolean,
     onToggleCollapsed: () -> Unit,
     revealed: Boolean,
@@ -459,6 +465,8 @@ private fun TagRow(
             row = row,
             totalSongs = totalSongs,
             childCount = childCount,
+            covers = covers,
+            coverPhaseMs = coverPhaseMs,
             collapsed = collapsed,
             onToggleCollapsed = onToggleCollapsed,
             onLongClick = onNest,
@@ -475,6 +483,8 @@ private fun TagRowContent(
     row: TagTreeRow,
     totalSongs: Int,
     childCount: Int,
+    covers: List<String>,
+    coverPhaseMs: Long,
     collapsed: Boolean,
     onToggleCollapsed: () -> Unit,
     onLongClick: () -> Unit,
@@ -545,6 +555,11 @@ private fun TagRowContent(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        // The action buttons slide in over this area when the row is revealed.
+        if (covers.isNotEmpty() && !reserveActionSpace) {
+            Spacer(Modifier.width(12.dp))
+            CoverStack(covers, phaseMs = coverPhaseMs)
         }
     }
 }
