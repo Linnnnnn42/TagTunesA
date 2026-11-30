@@ -22,12 +22,47 @@ enum class ThemeMode { System, Light, Dark }
 /** Which part of a bilingual lyric line the floating player shows. */
 enum class MiniLyricsMode { Original, Translation, Both }
 
+/** DeepSeek models the AI tag helper can use. Only Flash can look at covers. */
+enum class AiModel(val id: String, val vision: Boolean) {
+    Flash("deepseek-flash", vision = true),
+    Pro("deepseek-v4-pro", vision = false),
+}
+
+/**
+ * How long the AI may think before answering: the model's reasoning effort, or no thinking at
+ * all for the fastest answers.
+ */
+enum class AiSpeed(val reasoningEffort: String?) {
+    Fast(null),
+    Balanced("low"),
+    Thorough("high"),
+}
+
+/** Song information that may be sent to the AI. */
+enum class AiField { Title, Artist, Album, Lyrics, Cover, Tags }
+
+data class AiSettings(
+    val apiKey: String = "",
+    val model: AiModel = AiModel.Flash,
+    val speed: AiSpeed = AiSpeed.Fast,
+    /** Sent when suggesting tags for songs. */
+    val songFields: Set<AiField> = DEFAULT_SONG_FIELDS,
+    /** Sent when suggesting new tags from the whole library (never covers). */
+    val libraryFields: Set<AiField> = DEFAULT_LIBRARY_FIELDS,
+) {
+    companion object {
+        val DEFAULT_SONG_FIELDS = AiField.entries.toSet()
+        val DEFAULT_LIBRARY_FIELDS = setOf(AiField.Title, AiField.Artist, AiField.Album, AiField.Tags)
+    }
+}
+
 data class AppSettings(
     val onlyMusicDir: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.System,
     val sortOrder: SortOrder = SortOrder.Title,
     val searchFields: Set<SearchField> = setOf(SearchField.Title),
     val miniLyricsMode: MiniLyricsMode = MiniLyricsMode.Both,
+    val ai: AiSettings = AiSettings(),
 )
 
 /** Last playback queue, restored (paused) on the next launch. */
@@ -46,6 +81,11 @@ class SettingsRepository(private val context: Context) {
         val sortOrder = stringPreferencesKey("sort_order")
         val searchFields = stringSetPreferencesKey("search_fields")
         val miniLyricsMode = stringPreferencesKey("mini_lyrics_mode")
+        val aiApiKey = stringPreferencesKey("ai_api_key")
+        val aiModel = stringPreferencesKey("ai_model")
+        val aiSpeed = stringPreferencesKey("ai_speed")
+        val aiSongFields = stringSetPreferencesKey("ai_song_fields")
+        val aiLibraryFields = stringSetPreferencesKey("ai_library_fields")
         val queue = stringPreferencesKey("session_queue")
         val index = intPreferencesKey("session_index")
         val position = longPreferencesKey("session_position")
@@ -73,7 +113,41 @@ class SettingsRepository(private val context: Context) {
         miniLyricsMode = this[Keys.miniLyricsMode]
             ?.let { name -> MiniLyricsMode.entries.firstOrNull { it.name == name } }
             ?: MiniLyricsMode.Both,
+        ai = AiSettings(
+            apiKey = this[Keys.aiApiKey].orEmpty(),
+            model = this[Keys.aiModel]
+                ?.let { name -> AiModel.entries.firstOrNull { it.name == name } }
+                ?: AiModel.Flash,
+            speed = this[Keys.aiSpeed]
+                ?.let { name -> AiSpeed.entries.firstOrNull { it.name == name } }
+                ?: AiSpeed.Fast,
+            songFields = this[Keys.aiSongFields]?.toAiFields() ?: AiSettings.DEFAULT_SONG_FIELDS,
+            libraryFields = this[Keys.aiLibraryFields]?.toAiFields() ?: AiSettings.DEFAULT_LIBRARY_FIELDS,
+        ),
     )
+
+    private fun Set<String>.toAiFields(): Set<AiField> =
+        mapNotNullTo(HashSet()) { name -> AiField.entries.firstOrNull { it.name == name } }
+
+    suspend fun setAiApiKey(key: String) {
+        context.dataStore.edit { it[Keys.aiApiKey] = key.trim() }
+    }
+
+    suspend fun setAiModel(model: AiModel) {
+        context.dataStore.edit { it[Keys.aiModel] = model.name }
+    }
+
+    suspend fun setAiSpeed(speed: AiSpeed) {
+        context.dataStore.edit { it[Keys.aiSpeed] = speed.name }
+    }
+
+    suspend fun setAiSongFields(fields: Set<AiField>) {
+        context.dataStore.edit { it[Keys.aiSongFields] = fields.map { f -> f.name }.toSet() }
+    }
+
+    suspend fun setAiLibraryFields(fields: Set<AiField>) {
+        context.dataStore.edit { it[Keys.aiLibraryFields] = fields.map { f -> f.name }.toSet() }
+    }
 
     suspend fun setOnlyMusicDir(value: Boolean) {
         context.dataStore.edit { it[Keys.onlyMusicDir] = value }

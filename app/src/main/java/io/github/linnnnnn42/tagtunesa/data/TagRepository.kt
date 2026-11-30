@@ -6,6 +6,8 @@ import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
+import io.github.linnnnnn42.tagtunesa.domain.AiPlannedTag
+import io.github.linnnnnn42.tagtunesa.domain.AiTagRef
 import io.github.linnnnnn42.tagtunesa.domain.TagEdge
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
@@ -158,6 +160,50 @@ class TagRepository(private val db: AppDatabase) {
         db.withTransaction {
             if (dao.getTag(tagId)?.isGroup == false) dao.insertLink(SongTag(songId, tagId))
         }
+    }
+
+    /**
+     * Sets the tags carried directly by each song (songId -> tagIds), skipping group tags and
+     * songs that no longer exist. Returns the songs' previous tags, to undo it.
+     */
+    suspend fun replaceSongTags(tagsBySong: Map<Long, Set<Long>>): Map<Long, Set<Long>> = db.withTransaction {
+        val groups = dao.getGroupIds().toSet()
+        val tagIds = dao.getAllTagIds().toSet()
+        tagsBySong.mapValues { (songId, ids) ->
+            val previous = dao.getTagIdsOfSong(songId).toSet()
+            dao.deleteLinksOfSong(songId)
+            ids.filter { it in tagIds && it !in groups }.forEach { dao.linkExistingSongs(it, listOf(songId)) }
+            previous
+        }
+    }
+
+    /**
+     * Creates the tags of an AI plan (parents first) with their links. Names taken meanwhile are
+     * skipped, and so are links that would close a cycle. Returns the ids of the created tags.
+     */
+    suspend fun createPlannedTags(plan: List<AiPlannedTag>): List<Long> = db.withTransaction {
+        val createdIds = LinkedHashMap<String, Long>()
+        for (tag in plan) {
+            if (TagNameValidator.validate(tag.name, dao.getAllNames()) != null) continue
+            createdIds[tag.name.lowercase()] = dao.insertTag(Tag(name = tag.name, isGroup = tag.isGroup))
+        }
+        var graph = loadGraph()
+        fun idOf(ref: AiTagRef): Long? = when (ref) {
+            is AiTagRef.Existing -> ref.id.takeIf { it in graph }
+            is AiTagRef.New -> createdIds[ref.name.lowercase()]
+        }
+        for (tag in plan) {
+            val id = createdIds[tag.name.lowercase()] ?: continue
+            val links = tag.parents.mapNotNull { idOf(it)?.let { parent -> parent to id } } +
+                tag.children.mapNotNull { idOf(it)?.let { child -> id to child } }
+            for ((parent, child) in links) {
+                if (graph.canLink(parent, child)) {
+                    dao.insertTagEdge(TagParent(parent, child))
+                    graph = loadGraph()
+                }
+            }
+        }
+        createdIds.values.toList()
     }
 
     /**

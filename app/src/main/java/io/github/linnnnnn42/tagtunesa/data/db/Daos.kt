@@ -65,6 +65,15 @@ interface TagDao {
     @Query("SELECT tagId FROM song_tag WHERE songId = :songId")
     fun observeTagIdsOfSong(songId: Long): Flow<List<Long>>
 
+    @Query("SELECT tagId FROM song_tag WHERE songId = :songId")
+    suspend fun getTagIdsOfSong(songId: Long): List<Long>
+
+    @Query("DELETE FROM song_tag WHERE songId = :songId")
+    suspend fun deleteLinksOfSong(songId: Long)
+
+    @Query("SELECT id FROM tags WHERE isGroup = 1")
+    suspend fun getGroupIds(): List<Long>
+
     @Query("SELECT * FROM tags WHERE id = :id")
     suspend fun getTag(id: Long): Tag?
 
