@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.heightIn
@@ -59,7 +60,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 
 /**
- * Tag button of the Playing-tab filter. Cycles neutral -> include -> exclude.
+ * Tag button of the Playing-tab filter. Cycles neutral -> include -> require -> exclude.
  * The state is conveyed by icon and style, not by color alone.
  */
 @Composable
@@ -68,11 +69,13 @@ fun TriStateTagChip(name: String, state: TagFilterState, onClick: () -> Unit, mo
     val (container, content, icon) = when (state) {
         TagFilterState.Neutral -> Triple(colors.surfaceContainerLow, colors.onSurface, Icons.Rounded.Add)
         TagFilterState.Include -> Triple(colors.primary, colors.onPrimary, Icons.Rounded.Check)
+        TagFilterState.Require -> Triple(colors.tertiary, colors.onTertiary, Icons.Rounded.FilterAlt)
         TagFilterState.Exclude -> Triple(colors.errorContainer, colors.onErrorContainer, Icons.Rounded.Remove)
     }
     val description = when (state) {
         TagFilterState.Neutral -> stringResource(R.string.tag_state_neutral, name)
         TagFilterState.Include -> stringResource(R.string.tag_state_include, name)
+        TagFilterState.Require -> stringResource(R.string.tag_state_require, name)
         TagFilterState.Exclude -> stringResource(R.string.tag_state_exclude, name)
     }
     Surface(

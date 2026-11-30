@@ -61,7 +61,8 @@ fun PlayingScreen(
     val tags by viewModel.filterTags.collectAsStateWithLifecycle()
     val playlist by viewModel.playlist.collectAsStateWithLifecycle()
     val anyActive = tags.any { it.state != TagFilterState.Neutral }
-    val anyIncluded = tags.any { it.state == TagFilterState.Include }
+    // Included or required tags build a playlist (an empty one means nothing matched).
+    val anyIncluded = tags.any { it.state == TagFilterState.Include || it.state == TagFilterState.Require }
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
