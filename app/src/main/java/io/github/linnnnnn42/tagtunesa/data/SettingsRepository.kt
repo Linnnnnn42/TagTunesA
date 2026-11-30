@@ -101,6 +101,10 @@ data class AppSettings(
     val ai: AiSettings = AiSettings(),
     /** Whether the full player shows a button to edit the song in Lyrico (off: keep it clean). */
     val lyricoInPlayer: Boolean = false,
+    /** Full player: sweep the active line word by word when the lyrics are word-timed. */
+    val lyricsWordByWord: Boolean = true,
+    /** Full player: show pronunciations (romaji, Jyutping, ...) above the lyrics. */
+    val lyricsPronunciation: Boolean = true,
 )
 
 /** Last playback queue, restored (paused) on the next launch. */
@@ -121,6 +125,8 @@ class SettingsRepository(private val context: Context) {
         val miniLyricsMode = stringPreferencesKey("mini_lyrics_mode")
         val lyricoInPlayer = booleanPreferencesKey("lyrico_in_player")
         val lyricsVersion = intPreferencesKey("lyrics_search_version")
+        val lyricsWordByWord = booleanPreferencesKey("lyrics_word_by_word")
+        val lyricsPronunciation = booleanPreferencesKey("lyrics_pronunciation")
         val aiModel = stringPreferencesKey("ai_model")
         val aiSpeed = stringPreferencesKey("ai_speed")
         val aiSongFields = stringSetPreferencesKey("ai_song_fields")
@@ -165,6 +171,8 @@ class SettingsRepository(private val context: Context) {
             libraryFields = this[Keys.aiLibraryFields]?.toAiFields() ?: AiSettings.DEFAULT_LIBRARY_FIELDS,
         ),
         lyricoInPlayer = this[Keys.lyricoInPlayer] ?: false,
+        lyricsWordByWord = this[Keys.lyricsWordByWord] ?: true,
+        lyricsPronunciation = this[Keys.lyricsPronunciation] ?: true,
     )
 
     private fun Set<String>.toAiFields(): Set<AiField> =
@@ -203,6 +211,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setLyricsSearchVersion(version: Int) {
         context.dataStore.edit { it[Keys.lyricsVersion] = version }
+    }
+
+    suspend fun setLyricsWordByWord(value: Boolean) {
+        context.dataStore.edit { it[Keys.lyricsWordByWord] = value }
+    }
+
+    suspend fun setLyricsPronunciation(value: Boolean) {
+        context.dataStore.edit { it[Keys.lyricsPronunciation] = value }
     }
 
     suspend fun setLyricoInPlayer(value: Boolean) {

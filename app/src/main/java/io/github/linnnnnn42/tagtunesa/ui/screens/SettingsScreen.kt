@@ -30,9 +30,11 @@ import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FormatColorText
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Translate
@@ -69,6 +71,8 @@ fun SettingsScreen(
     onRescan: () -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
     onMiniLyricsMode: (MiniLyricsMode) -> Unit,
+    onLyricsWordByWord: (Boolean) -> Unit,
+    onLyricsPronunciation: (Boolean) -> Unit,
     aiActions: AiSettingsActions,
     lyricoInstalled: Boolean,
     onLyricoInPlayer: (Boolean) -> Unit,
@@ -155,6 +159,31 @@ fun SettingsScreen(
                         )
                     }
                 }
+            }
+
+            SettingsSection(stringResource(R.string.settings_player_lyrics)) {
+                SettingsRow(
+                    icon = Icons.Rounded.FormatColorText,
+                    title = stringResource(R.string.settings_lyrics_word_by_word),
+                    subtitle = stringResource(R.string.settings_lyrics_word_by_word_desc),
+                    modifier = Modifier.toggleable(
+                        value = settings.lyricsWordByWord,
+                        role = Role.Switch,
+                        onValueChange = onLyricsWordByWord,
+                    ),
+                    trailing = { Switch(checked = settings.lyricsWordByWord, onCheckedChange = null) },
+                )
+                SettingsRow(
+                    icon = Icons.Rounded.RecordVoiceOver,
+                    title = stringResource(R.string.settings_lyrics_pronunciation),
+                    subtitle = stringResource(R.string.settings_lyrics_pronunciation_desc),
+                    modifier = Modifier.toggleable(
+                        value = settings.lyricsPronunciation,
+                        role = Role.Switch,
+                        onValueChange = onLyricsPronunciation,
+                    ),
+                    trailing = { Switch(checked = settings.lyricsPronunciation, onCheckedChange = null) },
+                )
             }
 
             SettingsSection(stringResource(R.string.settings_mini_lyrics)) {

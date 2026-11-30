@@ -162,6 +162,11 @@
     <string name="theme_system">Follow system</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="settings_player_lyrics">Player lyrics</string>
+    <string name="settings_lyrics_word_by_word">Word-by-word highlight</string>
+    <string name="settings_lyrics_word_by_word_desc">Sweep the current line along with the singing when the lyrics are timed word by word</string>
+    <string name="settings_lyrics_pronunciation">Show pronunciation</string>
+    <string name="settings_lyrics_pronunciation_desc">Romaji, Jyutping and the like, recognised automatically, shown above the lyrics</string>
     <string name="settings_mini_lyrics">Floating player lyrics</string>
     <string name="mini_lyrics_original">Original</string>
     <string name="mini_lyrics_translation">Translation</string>

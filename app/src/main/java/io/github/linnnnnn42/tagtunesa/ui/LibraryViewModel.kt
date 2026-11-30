@@ -137,6 +137,14 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { settingsRepo.setMiniLyricsMode(mode) }
     }
 
+    fun setLyricsWordByWord(value: Boolean) {
+        viewModelScope.launch { settingsRepo.setLyricsWordByWord(value) }
+    }
+
+    fun setLyricsPronunciation(value: Boolean) {
+        viewModelScope.launch { settingsRepo.setLyricsPronunciation(value) }
+    }
+
     fun setLyricoInPlayer(value: Boolean) {
         viewModelScope.launch { settingsRepo.setLyricoInPlayer(value) }
     }

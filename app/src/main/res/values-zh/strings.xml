@@ -146,6 +146,11 @@
     <string name="theme_system">跟随系统</string>
     <string name="theme_light">浅色</string>
     <string name="theme_dark">深色</string>
+    <string name="settings_player_lyrics">播放页歌词</string>
+    <string name="settings_lyrics_word_by_word">逐字高亮</string>
+    <string name="settings_lyrics_word_by_word_desc">歌词带逐字时间时，当前行跟随演唱逐字点亮</string>
+    <string name="settings_lyrics_pronunciation">显示注音</string>
+    <string name="settings_lyrics_pronunciation_desc">自动识别罗马音、粤拼等注音，显示在歌词上方</string>
     <string name="settings_mini_lyrics">悬浮播放器歌词</string>
     <string name="mini_lyrics_original">原文</string>
     <string name="mini_lyrics_translation">译文</string>
