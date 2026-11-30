@@ -212,7 +212,8 @@ fun AttachTagChip(
 @Composable
 fun SongTagsSheet(
     song: Song,
-    tags: List<TagWithCount>,
+    /** The plain tags to pick from, sectioned by group (see [tagChipSections]). */
+    sections: List<TagChipSection>,
     attachedIds: Set<Long>,
     inheritedIds: Set<Long>,
     onToggle: (tagId: Long, attach: Boolean) -> Unit,
@@ -278,7 +279,7 @@ fun SongTagsSheet(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
                 )
-                if (onAiSuggest != null && tags.isNotEmpty()) {
+                if (onAiSuggest != null && sections.isNotEmpty()) {
                     TextButton(onClick = onAiSuggest) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -287,7 +288,7 @@ fun SongTagsSheet(
                 }
             }
             Spacer(Modifier.padding(top = 4.dp))
-            if (tags.isEmpty()) {
+            if (sections.isEmpty()) {
                 Text(
                     stringResource(R.string.songs_edit_tags_empty_new),
                     style = MaterialTheme.typography.bodyMedium,
@@ -295,26 +296,26 @@ fun SongTagsSheet(
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
-            FlowRow(
+            SectionedTagChips(
+                sections = sections,
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                tags.forEach { tag ->
-                    val attached = tag.id in attachedIds
-                    AttachTagChip(
-                        name = tag.name,
-                        attached = attached,
-                        inherited = tag.id in inheritedIds,
-                        onClick = { onToggle(tag.id, !attached) },
+                trailing = {
+                    AssistChip(
+                        onClick = { creating = true },
+                        label = { Text(stringResource(R.string.tags_new_title)) },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
+                        },
+                        shape = RoundedCornerShape(50),
                     )
-                }
-                AssistChip(
-                    onClick = { creating = true },
-                    label = { Text(stringResource(R.string.tags_new_title)) },
-                    leadingIcon = {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
-                    },
-                    shape = RoundedCornerShape(50),
+                },
+            ) { tag ->
+                val attached = tag.id in attachedIds
+                AttachTagChip(
+                    name = tag.name,
+                    attached = attached,
+                    inherited = tag.id in inheritedIds,
+                    onClick = { onToggle(tag.id, !attached) },
                 )
             }
         }

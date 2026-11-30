@@ -53,6 +53,7 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.ui.components.LyricoError
 import io.github.linnnnnn42.tagtunesa.ui.components.SongTagsSheet
+import io.github.linnnnnn42.tagtunesa.ui.components.tagChipSections
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberLyricoEditor
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -146,7 +147,8 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
     val tags by tagsVm.orderedTags.collectAsStateWithLifecycle()
     val tagGraph by tagsVm.graph.collectAsStateWithLifecycle()
     // Group tags only organize sub-tags; they can't be attached to songs.
-    val attachableTags = remember(tags) { tags.filter { !it.isGroup } }
+    // Plain tags to put on songs, under the groups they belong to.
+    val tagSections = remember(tags, tagGraph) { tagChipSections(tags, tagGraph) }
     val playback by playerVm.playback.collectAsStateWithLifecycle()
     val currentSong by playerVm.currentSong.collectAsStateWithLifecycle()
     val lyrics by playerVm.lyrics.collectAsStateWithLifecycle()
@@ -355,7 +357,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                 pronunciation = settings.lyricsPronunciation,
             ),
             palette = palette,
-            tags = attachableTags,
+            tagSections = tagSections,
             attachedTagIds = currentTagIds,
             inheritedTagIds = remember(tagGraph, currentTagIds) { tagGraph.inheritedTagIds(currentTagIds) },
             actions = remember(playerVm, lyrico.available, settings.lyricoInPlayer) {
@@ -381,7 +383,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
             .collectAsStateWithLifecycle(initialValue = emptySet())
         SongTagsSheet(
             song = song,
-            tags = attachableTags,
+            sections = tagSections,
             attachedIds = attached,
             inheritedIds = remember(tagGraph, attached) { tagGraph.inheritedTagIds(attached) },
             onToggle = { tagId, attach -> tagsVm.setTagOnSong(song.id, tagId, attach) },

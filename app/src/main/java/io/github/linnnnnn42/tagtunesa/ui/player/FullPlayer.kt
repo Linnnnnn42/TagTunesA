@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -108,7 +107,6 @@ import androidx.compose.ui.unit.sp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.TagResult
 import io.github.linnnnnn42.tagtunesa.data.db.Song
-import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
@@ -116,6 +114,8 @@ import io.github.linnnnnn42.tagtunesa.playback.RepeatMode
 import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
+import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
+import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 import io.github.linnnnnn42.tagtunesa.ui.components.formatDuration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -149,7 +149,7 @@ fun FullPlayer(
     lyrics: Lyrics,
     lyricsStyle: LyricsStyle,
     palette: PlayerPalette,
-    tags: List<TagWithCount>,
+    tagSections: List<TagChipSection>,
     attachedTagIds: Set<Long>,
     inheritedTagIds: Set<Long>,
     actions: FullPlayerActions,
@@ -222,7 +222,7 @@ fun FullPlayer(
                 lyrics = lyrics,
                 lyricsStyle = lyricsStyle,
                 palette = palette,
-                tags = tags,
+                tagSections = tagSections,
                 attachedTagIds = attachedTagIds,
                 inheritedTagIds = inheritedTagIds,
                 showTags = showTags && canShowTags,
@@ -242,7 +242,7 @@ private fun PlayerContent(
     lyrics: Lyrics,
     lyricsStyle: LyricsStyle,
     palette: PlayerPalette,
-    tags: List<TagWithCount>,
+    tagSections: List<TagChipSection>,
     attachedTagIds: Set<Long>,
     inheritedTagIds: Set<Long>,
     showTags: Boolean,
@@ -499,42 +499,44 @@ private fun PlayerContent(
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
-                FlowRow(
+                SectionedTagChips(
+                    sections = tagSections,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 160.dp)
                         .verticalScroll(rememberScrollState())
                         .padding(top = 4.dp, bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                ) {
+                    titleColor = palette.title.copy(alpha = 0.7f),
+                    centered = true,
                     // First, so it stays in view however many tags there are.
-                    AssistChip(
-                        onClick = { creatingTag = true },
-                        label = { Text(stringResource(R.string.tags_new_title)) },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
-                        },
-                        shape = RoundedCornerShape(50),
-                        colors = AssistChipDefaults.assistChipColors(
-                            labelColor = palette.title,
-                            leadingIconContentColor = palette.title,
-                        ),
-                        border = AssistChipDefaults.assistChipBorder(
-                            enabled = true,
-                            borderColor = palette.title.copy(alpha = 0.45f),
-                        ),
-                    )
-                    tags.forEach { tag ->
-                        AttachTagChip(
-                            name = tag.name,
-                            attached = tag.id in attachedTagIds,
-                            inherited = tag.id in inheritedTagIds,
-                            onClick = { actions.onToggleTag(tag.id) },
-                            accent = palette.title,
-                            onAccent = palette.onTitle,
-                            idleContent = palette.title,
+                    leading = {
+                        AssistChip(
+                            onClick = { creatingTag = true },
+                            label = { Text(stringResource(R.string.tags_new_title)) },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
+                            },
+                            shape = RoundedCornerShape(50),
+                            colors = AssistChipDefaults.assistChipColors(
+                                labelColor = palette.title,
+                                leadingIconContentColor = palette.title,
+                            ),
+                            border = AssistChipDefaults.assistChipBorder(
+                                enabled = true,
+                                borderColor = palette.title.copy(alpha = 0.45f),
+                            ),
                         )
-                    }
+                    },
+                ) { tag ->
+                    AttachTagChip(
+                        name = tag.name,
+                        attached = tag.id in attachedTagIds,
+                        inherited = tag.id in inheritedTagIds,
+                        onClick = { actions.onToggleTag(tag.id) },
+                        accent = palette.title,
+                        onAccent = palette.onTitle,
+                        idleContent = palette.title,
+                    )
                 }
             }
         } else {
