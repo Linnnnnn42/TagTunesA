@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -395,8 +396,13 @@ private fun SongsPane(
 private fun LazyListScope.progressItems(run: AiSongRun, onRetry: () -> Unit, onStop: () -> Unit) {
     item {
         Card {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            // The first row always has a button's 48dp height (the Stop button's touch target), so
+            // the top padding is small: the text sits in the middle of that row.
+            Column(
+                Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(
                         stringResource(R.string.ai_progress, run.done, run.total),
                         style = MaterialTheme.typography.bodyMedium,
@@ -408,7 +414,9 @@ private fun LazyListScope.progressItems(run: AiSongRun, onRetry: () -> Unit, onS
                 }
                 LinearProgressIndicator(
                     progress = { if (run.total == 0) 0f else run.done.toFloat() / run.total },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 8.dp),
                 )
                 run.error?.let { ErrorLine(it) }
                 if (!run.running && run.failed.isNotEmpty()) {
