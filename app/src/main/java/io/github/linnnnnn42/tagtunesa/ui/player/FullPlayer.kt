@@ -5,6 +5,14 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -54,7 +62,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -459,13 +466,33 @@ private fun PlayerContent(
 
         // Tags of the current song (tap to attach / detach), folded away until asked for.
         if (canShowTags) {
-            IconButton(onClick = { onShowTagsChange(!showTags) }, modifier = Modifier.size(width = 64.dp, height = 32.dp)) {
-                Icon(
-                    if (showTags) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
-                    contentDescription = stringResource(if (showTags) R.string.player_hide_tags else R.string.player_show_tags),
-                    tint = palette.title.copy(alpha = 0.6f),
-                    modifier = Modifier.size(28.dp),
-                )
+            val toggleLabel = stringResource(if (showTags) R.string.player_hide_tags else R.string.player_show_tags)
+            // A flat chevron drawn like the drag handle at the top: points up while the tags are
+            // folded away and bends down once they are shown.
+            val bend by animateFloatAsState(if (showTags) 1f else -1f, label = "tagsChevron")
+            val chevronColor = palette.title.copy(alpha = 0.35f)
+            IconButton(
+                onClick = { onShowTagsChange(!showTags) },
+                modifier = Modifier
+                    .size(width = 64.dp, height = 32.dp)
+                    .semantics { contentDescription = toggleLabel },
+            ) {
+                Canvas(Modifier.size(width = 36.dp, height = 12.dp)) {
+                    val stroke = 4.dp.toPx()
+                    val rise = 3.dp.toPx() * bend
+                    val midY = size.height / 2
+                    val half = stroke / 2
+                    val path = Path().apply {
+                        moveTo(half, midY - rise)
+                        lineTo(size.width / 2, midY + rise)
+                        lineTo(size.width - half, midY - rise)
+                    }
+                    drawPath(
+                        path,
+                        chevronColor,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                }
             }
             AnimatedVisibility(
                 visible = showTags,
