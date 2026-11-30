@@ -1,6 +1,8 @@
 package io.github.linnnnnn42.tagtunesa.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -46,6 +48,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -60,11 +65,20 @@ import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 
 /**
- * Tag button of the Playing-tab filter. Cycles neutral -> include -> require -> exclude.
+ * Tag button of the Playing-tab filter. A tap cycles neutral -> include -> require -> exclude,
+ * a long press puts it back to neutral ([onReset]).
  * The state is conveyed by icon and style, not by color alone.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TriStateTagChip(name: String, state: TagFilterState, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun TriStateTagChip(
+    name: String,
+    state: TagFilterState,
+    onClick: () -> Unit,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
     val (container, content, icon) = when (state) {
         TagFilterState.Neutral -> Triple(colors.surfaceContainerLow, colors.onSurface, Icons.Rounded.Add)
@@ -78,16 +92,29 @@ fun TriStateTagChip(name: String, state: TagFilterState, onClick: () -> Unit, mo
         TagFilterState.Require -> stringResource(R.string.tag_state_require, name)
         TagFilterState.Exclude -> stringResource(R.string.tag_state_exclude, name)
     }
+    val resetLabel = stringResource(R.string.tag_state_reset)
     Surface(
-        onClick = onClick,
         shape = RoundedCornerShape(50),
         color = container,
         contentColor = content,
         border = if (state == TagFilterState.Neutral) BorderStroke(1.dp, colors.outlineVariant) else null,
-        modifier = modifier.semantics { contentDescription = description },
+        modifier = modifier,
     ) {
         Row(
-            modifier = Modifier.padding(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+            modifier = Modifier
+                .combinedClickable(
+                    role = Role.Button,
+                    onClick = onClick,
+                    onLongClickLabel = resetLabel.takeIf { state != TagFilterState.Neutral },
+                    onLongClick = if (state == TagFilterState.Neutral) null else {
+                        {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onReset()
+                        }
+                    },
+                )
+                .semantics { contentDescription = description }
+                .padding(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))

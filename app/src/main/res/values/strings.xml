@@ -36,13 +36,14 @@
     <string name="tags_error_too_long">Tag name must be shorter than %1$d characters</string>
 
     <!-- Playing tab -->
-    <string name="playing_hint">Pull the list down to show the tags, then tap them to build a playlist: once to include (any of them), twice to require (all of them), three times to exclude, four times to reset.</string>
+    <string name="playing_hint">Pull the list down to show the tags, then tap them to build a playlist: once to include (any of them), twice to require (all of them), three times to exclude, four times (or a long press) to reset.</string>
     <string name="playing_show_filters">Show tag filter</string>
     <string name="playing_hide_filters">Hide tag filter</string>
     <string name="tag_state_include">%1$s, included</string>
     <string name="tag_state_require">%1$s, required</string>
     <string name="tag_state_exclude">%1$s, excluded</string>
     <string name="tag_state_neutral">%1$s, not used</string>
+    <string name="tag_state_reset">Reset</string>
     <string name="playing_clear_filters">Reset all tag filters</string>
     <plurals name="playing_song_count">
         <item quantity="one">%d song in this playlist</item>

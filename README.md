@@ -51,7 +51,7 @@ Other languages: [English](README.md), [中文](README-zh.md).
   a sub-tag are marked
 - **Playing tab**: build a playlist from tags. The tag filter hides above the playlist: pull the
   list down (or tap the filter button) to show it, push it back up or scroll to hide it. Each tag
-  cycles *neutral → include → require → exclude*: the playlist holds the songs carrying any
+  cycles *neutral → include → require → exclude* (a long press resets it): the playlist holds the songs carrying any
   included tag ("or"), every required tag ("and") and no excluded tag ("not"), counting sub-tags.
   Include *Chinese* and exclude *Cantonese* for every other Chinese song; include *Japanese* and
   *Cantonese* and require *Pop* for their pop songs. Required tags alone filter the whole

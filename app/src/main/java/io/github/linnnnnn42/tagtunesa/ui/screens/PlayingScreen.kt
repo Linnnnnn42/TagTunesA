@@ -120,6 +120,7 @@ fun PlayingScreen(
                             name = tag.name,
                             state = tag.state,
                             onClick = { viewModel.cycle(tag) },
+                            onReset = { viewModel.reset(tag) },
                         )
                     }
                 }
