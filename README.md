@@ -85,11 +85,14 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   out towards the edges (tap a line to seek). Its tags stay folded away until you swipe up or tap
   the arrow; drag down or press back to close
 - Double-tap a tab's header to jump back to the top of its list
-- Synced LRC lyrics, including bilingual lyrics that share timestamps, `[offset:]` and
-  enhanced-LRC word timestamps
+- Synced LRC lyrics, including lines sharing a timestamp and `[offset:]`. Word-timed lyrics
+  (enhanced LRC `<mm:ss.xx>` or time tags inside the line) light up word by word in the full
+  player. Among lines sharing a timestamp, a Latin-script line under a Chinese / Japanese /
+  Korean original is recognised as its pronunciation (romaji, Jyutping, pinyin) and shown above
+  it; the others are translations
 - Animated splash screen showing scan progress on the first launch
 - Settings page (gear on the Songs tab): library scope, rescan, theme (system / light / dark),
-  mini player lyrics, AI tag helper, Lyrico button in the full player, app language, version
+  player lyrics (word-by-word highlight, pronunciation), mini player lyrics, AI tag helper, Lyrico button in the full player, app language, version
 - English and Chinese, with the per-app language setting on Android 13+; light and dark theme
   (on Flyme, turn off the system's forced dark mode for third-party apps, otherwise the system
   color-inverts the app on top of its own dark theme)
