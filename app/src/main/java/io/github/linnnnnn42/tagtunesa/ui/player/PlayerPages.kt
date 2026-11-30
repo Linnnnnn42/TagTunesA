@@ -588,7 +588,7 @@ internal fun PlayerContent(
     }
 }
 
-/** Two dots at the top: which page is showing. Tap to switch. */
+/** Two short lines at the top: the current page's is long. Tap to switch. */
 @Composable
 private fun PageDots(palette: PlayerPalette, progress: () -> Float, onMain: Boolean, onToggle: () -> Unit) {
     val label = stringResource(if (onMain) R.string.player_page_tags else R.string.player_page_main)
@@ -600,14 +600,22 @@ private fun PageDots(palette: PlayerPalette, progress: () -> Float, onMain: Bool
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        // Short lines; the current page's one is long. They stretch as the pages are swiped.
         repeat(2) { index ->
             Box(
                 Modifier
-                    .size(6.dp)
+                    .layout { measurable, _ ->
+                        val p = progress()
+                        val active = if (index == 0) 1f - p else p
+                        val width = lerp(8.dp.toPx(), 24.dp.toPx(), active).roundToInt()
+                        val height = 4.dp.roundToPx()
+                        val placeable = measurable.measure(Constraints.fixed(width, height))
+                        layout(width, height) { placeable.place(0, 0) }
+                    }
                     .graphicsLayer {
                         val p = progress()
                         val active = if (index == 0) 1f - p else p
-                        alpha = lerp(0.25f, 0.75f, active)
+                        alpha = lerp(0.3f, 0.75f, active)
                     }
                     .background(palette.title, CircleShape),
             )
