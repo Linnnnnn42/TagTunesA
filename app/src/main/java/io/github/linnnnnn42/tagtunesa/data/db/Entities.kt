@@ -82,7 +82,35 @@ data class SongTag(
     val tagId: Long,
 )
 
-/** Tag plus the number of songs carrying it. */
+/**
+ * Parent -> child link between two tags, e.g. "Chinese" -> "Cantonese". A tag may have several
+ * parents; cycles are rejected by `TagRepository`. Removed automatically with either tag.
+ */
+@Entity(
+    tableName = "tag_parent",
+    primaryKeys = ["parentId", "childId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = Tag::class,
+            parentColumns = ["id"],
+            childColumns = ["parentId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = Tag::class,
+            parentColumns = ["id"],
+            childColumns = ["childId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("childId")],
+)
+data class TagParent(
+    val parentId: Long,
+    val childId: Long,
+)
+
+/** Tag plus the number of songs carrying it directly. */
 data class TagWithCount(
     val id: Long,
     val name: String,

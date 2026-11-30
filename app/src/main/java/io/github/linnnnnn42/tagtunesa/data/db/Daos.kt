@@ -80,4 +80,25 @@ interface TagDao {
     /** Re-links [songIds] to a tag, skipping songs that no longer exist. */
     @Query("INSERT OR IGNORE INTO song_tag (songId, tagId) SELECT id, :tagId FROM songs WHERE id IN (:songIds)")
     suspend fun linkExistingSongs(tagId: Long, songIds: List<Long>)
+
+    @Query("SELECT id FROM tags ORDER BY createdAt, id")
+    suspend fun getAllTagIds(): List<Long>
+
+    @Query("SELECT * FROM tag_parent")
+    fun observeTagEdges(): Flow<List<TagParent>>
+
+    @Query("SELECT * FROM tag_parent")
+    suspend fun getTagEdges(): List<TagParent>
+
+    @Query("SELECT parentId FROM tag_parent WHERE childId = :childId")
+    suspend fun getParentIds(childId: Long): List<Long>
+
+    @Query("SELECT childId FROM tag_parent WHERE parentId = :parentId")
+    suspend fun getChildIds(parentId: Long): List<Long>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTagEdge(edge: TagParent)
+
+    @Query("DELETE FROM tag_parent WHERE parentId = :parentId AND childId = :childId")
+    suspend fun deleteTagEdge(parentId: Long, childId: Long)
 }
