@@ -43,7 +43,8 @@ Other languages: [English](README.md), [中文](README-zh.md).
 - **Group tags** (the *Group only* switch in the *Nest* sheet) only organize sub-tags, like
   *By language* above *Chinese* and *English*: they can't be put on songs, but can still be used
   in the Playing filter, where they stand for all their sub-tags
-- Each tag row cycles through the covers of the most played songs under it (up to three)
+- Each tag row cycles through the covers of random songs under it (up to three, one per album;
+  drawn anew each time the app starts)
 - Attach tags to the playing song from the full player, or to any song by long-pressing it
   (or swiping it left) in a list. In both places *New tag* creates a tag and puts it on the song
   at once; in the full player its dialog takes the cover colors. Tags a song already has through
@@ -86,15 +87,15 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   key and says what it is doing ("Crate-digging…"). Pick its look in Settings (smooth pixel art,
   retro pixel art or kaomoji), or just tap it to switch
 - Settings choose the model (DeepSeek Flash can look at covers, V4 Pro is stronger but can't),
-  the response speed (no thinking, brief or careful thinking) and which song information is sent
+  the thinking effort per task (see above) and which song information is sent
   for each task (title, artist, album, lyrics, cover, current tags). Requests use DeepSeek's JSON
   output mode
 
 ### Listening statistics
 - Every listen is recorded on the device, including background and lock-screen playback: when
   it started, how long it was actually played and the song's length. A listen counts as a play
-  once the song (longer than 30 s) has played for half its length or 4 minutes. This is the base
-  for the tag covers above and for future recommendations
+  once the song (longer than 30 s) has played for half its length or 4 minutes. The Songs tab
+  can sort by it, and it is the base for future recommendations
 
 ### Interface
 - Floating mini player above the tab bar with the current synced lyric line and progress;

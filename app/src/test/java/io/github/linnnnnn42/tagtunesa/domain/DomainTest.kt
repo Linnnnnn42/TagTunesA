@@ -1,6 +1,7 @@
 package io.github.linnnnnn42.tagtunesa.domain
 
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.SongPlayStats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -112,6 +113,12 @@ class SongSearchTest {
         assertEquals(listOf(2L, 1L, 3L), SongSearch.sort(songs, SortOrder.Duration).map { it.id })
         // Unknown artist last.
         assertEquals(3L, SongSearch.sort(songs, SortOrder.Artist).last().id)
+        // Most played first, ties by the last play; never played last.
+        val stats = mapOf(
+            1L to SongPlayStats(1, playCount = 2, lastPlayedAt = 10),
+            3L to SongPlayStats(3, playCount = 2, lastPlayedAt = 20),
+        )
+        assertEquals(listOf(3L, 1L, 2L), SongSearch.sort(songs, SortOrder.PlayCount, stats).map { it.id })
     }
 }
 

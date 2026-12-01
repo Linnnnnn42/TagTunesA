@@ -1,12 +1,13 @@
 package io.github.linnnnnn42.tagtunesa.domain
 
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.SongPlayStats
 import java.text.Collator
 import java.util.Locale
 
 enum class SearchField { Title, Artist, Lyrics }
 
-enum class SortOrder { Title, Artist, DateAdded, Duration }
+enum class SortOrder { Title, Artist, DateAdded, Duration, PlayCount }
 
 object SongSearch {
     /**
@@ -31,7 +32,13 @@ object SongSearch {
         }
     }
 
-    fun sort(songs: List<Song>, order: SortOrder, locale: Locale = Locale.getDefault()): List<Song> {
+    /** Sorts [songs] by [order]; [stats] (songId -> play stats) is needed for [SortOrder.PlayCount]. */
+    fun sort(
+        songs: List<Song>,
+        order: SortOrder,
+        stats: Map<Long, SongPlayStats> = emptyMap(),
+        locale: Locale = Locale.getDefault(),
+    ): List<Song> {
         val collator = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
         val byTitle = Comparator<Song> { a, b -> collator.compare(a.title, b.title) }
         val comparator = when (order) {
@@ -48,6 +55,10 @@ object SongSearch {
 
             SortOrder.DateAdded -> compareByDescending<Song> { it.dateAdded }.then(byTitle)
             SortOrder.Duration -> compareBy<Song> { it.durationMs }.then(byTitle)
+            // Most played first; among equals, the one played last comes first.
+            SortOrder.PlayCount -> compareByDescending<Song> { stats[it.id]?.playCount ?: 0 }
+                .thenByDescending { stats[it.id]?.lastPlayedAt ?: 0L }
+                .then(byTitle)
         }
         return songs.sortedWith(comparator)
     }

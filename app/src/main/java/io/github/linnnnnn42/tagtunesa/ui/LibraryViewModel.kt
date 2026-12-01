@@ -12,8 +12,12 @@ import io.github.linnnnnn42.tagtunesa.data.library.ScanResult
 import io.github.linnnnnn42.tagtunesa.data.library.ScanState
 import io.github.linnnnnn42.tagtunesa.domain.SongSearch
 import io.github.linnnnnn42.tagtunesa.domain.SortOrder
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -54,10 +58,17 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
     val settings: StateFlow<AppSettings> =
         settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
-    /** All visible songs, sorted by the user's sort order. */
-    val songs: StateFlow<List<Song>> = combine(library.songs, settingsRepo.settings) { songs, s ->
-        SongSearch.sort(songs, s.sortOrder)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /**
+     * All visible songs, sorted by the user's sort order. Play counts are only followed when
+     * sorting by them, so other orders don't re-sort after every play.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val songs: StateFlow<List<Song>> = settingsRepo.settings.map { it.sortOrder }.distinctUntilChanged()
+        .flatMapLatest { order ->
+            val stats = if (order == SortOrder.PlayCount) container.playStats.stats else flowOf(emptyMap())
+            combine(library.songs, stats) { songs, stats -> SongSearch.sort(songs, order, stats) }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val songsById: StateFlow<Map<Long, Song>> = songs
         .map { list -> list.associateBy { it.id } }

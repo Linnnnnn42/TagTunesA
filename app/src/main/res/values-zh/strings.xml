@@ -57,6 +57,7 @@
     <string name="sort_artist">作者</string>
     <string name="sort_date_added">最近添加</string>
     <string name="sort_duration">时长</string>
+    <string name="sort_play_count">播放次数</string>
     <string name="songs_edit_tags">编辑标签</string>
     <string name="songs_edit_tags_empty">还没有标签，请先在“标签”页创建。</string>
     <string name="library_updated">音乐库已更新：新增 %1$d，修改 %2$d，移除 %3$d</string>
