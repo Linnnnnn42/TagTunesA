@@ -1,13 +1,9 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -612,10 +608,7 @@ private fun TagRow(
             selected = selected,
             onToggleSelected = onToggleSelected,
             onLongClick = onStartSelection,
-            reserveActionSpace = revealed,
-            // Room for the action buttons (48dp each, plus the end padding), so the name ends
-            // with an ellipsis before them instead of running under them.
-            actionSpace = ((if (onFindSongs != null) 4 else 3) * 48 + 8).dp,
+            actionsShown = revealed,
             lastInCard = lastInCard,
         )
     }
@@ -637,15 +630,16 @@ private fun TagRowContent(
     selected: Boolean,
     onToggleSelected: () -> Unit,
     onLongClick: () -> Unit,
-    reserveActionSpace: Boolean,
-    actionSpace: Dp,
+    actionsShown: Boolean,
     lastInCard: Boolean,
 ) {
-    // Follows the buttons as they slide in and out (same spring as the swipe).
-    val endPadding by animateDpAsState(
-        if (reserveActionSpace) actionSpace else 12.dp,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
-        label = "endPadding",
+    // The layout never changes when the buttons come and go: they slide over the row, fading out
+    // what they cover, so the name doesn't re-wrap (and flicker) on the way. Only the covers fade:
+    // out at once, and back in once the buttons are gone.
+    val coverAlpha by animateFloatAsState(
+        if (actionsShown) 0f else 1f,
+        animationSpec = if (actionsShown) tween(durationMillis = 180) else tween(durationMillis = 220, delayMillis = 320),
+        label = "coverAlpha",
     )
     val isRoot = row.depth == 0
     val expandedFolder = row.hasChildren && !collapsed
@@ -675,7 +669,7 @@ private fun TagRowContent(
                     )
                 },
             )
-            .padding(start = RowStartPadding + IndentStep * row.depth, end = endPadding, top = 8.dp, bottom = 8.dp),
+            .padding(start = RowStartPadding + IndentStep * row.depth, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val colors = MaterialTheme.colorScheme
@@ -742,18 +736,14 @@ private fun TagRowContent(
             Spacer(Modifier.width(12.dp))
             Checkbox(checked = selected, onCheckedChange = null)
         } else if (covers.isNotEmpty()) {
-            // Leaving, the covers fade while the buttons push them left; coming back, they wait
-            // until the buttons are gone and fade in where they belong, instead of flying across.
-            AnimatedVisibility(
-                visible = !reserveActionSpace,
-                enter = fadeIn(tween(durationMillis = 220, delayMillis = 320)),
-                exit = fadeOut(tween(durationMillis = 180)),
-            ) {
-                Row {
-                    Spacer(Modifier.width(12.dp))
-                    CoverStack(covers, phaseMs = coverPhaseMs, paused = coversPaused)
-                }
-            }
+            Spacer(Modifier.width(12.dp))
+            CoverStack(
+                covers,
+                phaseMs = coverPhaseMs,
+                paused = coversPaused,
+                // Read while drawing only, so the fade doesn't recompose the row.
+                modifier = Modifier.graphicsLayer { alpha = coverAlpha },
+            )
         }
     }
 }

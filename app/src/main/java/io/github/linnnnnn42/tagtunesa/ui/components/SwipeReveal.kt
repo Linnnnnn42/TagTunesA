@@ -3,7 +3,6 @@ package io.github.linnnnnn42.tagtunesa.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.gestures.draggable
@@ -35,6 +34,14 @@ import androidx.compose.ui.unit.IntOffset
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.dp
+
+/** Width of the gradient that fades out what the overlaid buttons cover. */
+private val OverlayFade = 32.dp
 
 /**
  * A list row whose action buttons are hidden behind it: swipe the row left to reveal them,
@@ -77,10 +84,25 @@ fun SwipeRevealItem(
                     .onSizeChanged { actionsWidth = it.width }
                     .then(
                         if (overlay) {
-                            // Slide in from the right edge, over the row's (empty) trailing area.
+                            // Slide in from the right edge, over the row's trailing content. A
+                            // gradient ahead of the buttons fades out what they cover, so text
+                            // under them dissolves instead of ending at a hard edge.
                             Modifier
                                 .offset { IntOffset((actionsWidth + offset.value).roundToInt(), 0) }
-                                .background(overlayBackground)
+                                .drawBehind {
+                                    val fade = OverlayFade.toPx()
+                                    drawRect(
+                                        Brush.horizontalGradient(
+                                            0f to overlayBackground.copy(alpha = 0f),
+                                            1f to overlayBackground,
+                                            startX = -fade,
+                                            endX = 0f,
+                                        ),
+                                        topLeft = Offset(-fade, 0f),
+                                        size = Size(fade, size.height),
+                                    )
+                                    drawRect(overlayBackground)
+                                }
                         } else {
                             Modifier
                         },
