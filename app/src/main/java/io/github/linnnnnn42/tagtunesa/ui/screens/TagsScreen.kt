@@ -1,7 +1,13 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -126,7 +132,7 @@ fun TagsScreen(
     val tags by viewModel.tags.collectAsStateWithLifecycle()
     val graph by viewModel.graph.collectAsStateWithLifecycle()
     val totals by viewModel.totalSongCounts.collectAsStateWithLifecycle()
-    val covers by viewModel.topCovers.collectAsStateWithLifecycle()
+    val covers by viewModel.covers.collectAsStateWithLifecycle()
     val tagsById = remember(tags) { tags.associateBy { it.id } }
 
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -607,6 +613,9 @@ private fun TagRow(
             onToggleSelected = onToggleSelected,
             onLongClick = onStartSelection,
             reserveActionSpace = revealed,
+            // Room for the action buttons (48dp each, plus the end padding), so the name ends
+            // with an ellipsis before them instead of running under them.
+            actionSpace = ((if (onFindSongs != null) 4 else 3) * 48 + 8).dp,
             lastInCard = lastInCard,
         )
     }
@@ -629,9 +638,15 @@ private fun TagRowContent(
     onToggleSelected: () -> Unit,
     onLongClick: () -> Unit,
     reserveActionSpace: Boolean,
+    actionSpace: Dp,
     lastInCard: Boolean,
 ) {
-    val endPadding by animateDpAsState(if (reserveActionSpace) 152.dp else 12.dp, label = "endPadding")
+    // Follows the buttons as they slide in and out (same spring as the swipe).
+    val endPadding by animateDpAsState(
+        if (reserveActionSpace) actionSpace else 12.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "endPadding",
+    )
     val isRoot = row.depth == 0
     val expandedFolder = row.hasChildren && !collapsed
     val lineColor = MaterialTheme.colorScheme.outlineVariant
@@ -726,9 +741,19 @@ private fun TagRowContent(
         if (selecting) {
             Spacer(Modifier.width(12.dp))
             Checkbox(checked = selected, onCheckedChange = null)
-        } else if (covers.isNotEmpty() && !reserveActionSpace) {
-            Spacer(Modifier.width(12.dp))
-            CoverStack(covers, phaseMs = coverPhaseMs, paused = coversPaused)
+        } else if (covers.isNotEmpty()) {
+            // Leaving, the covers fade while the buttons push them left; coming back, they wait
+            // until the buttons are gone and fade in where they belong, instead of flying across.
+            AnimatedVisibility(
+                visible = !reserveActionSpace,
+                enter = fadeIn(tween(durationMillis = 220, delayMillis = 320)),
+                exit = fadeOut(tween(durationMillis = 180)),
+            ) {
+                Row {
+                    Spacer(Modifier.width(12.dp))
+                    CoverStack(covers, phaseMs = coverPhaseMs, paused = coversPaused)
+                }
+            }
         }
     }
 }
