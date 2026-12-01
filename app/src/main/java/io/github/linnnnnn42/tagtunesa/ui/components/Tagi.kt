@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.data.TagiShape
 import io.github.linnnnnn42.tagtunesa.data.TagiStyle
 import kotlinx.coroutines.delay
 import kotlin.random.Random
@@ -43,7 +44,7 @@ enum class TagiMood {
 }
 
 /** The look the user picked for Tagi in the settings. */
-val LocalTagiStyle = compositionLocalOf { TagiStyle.Smooth }
+val LocalTagiStyle = compositionLocalOf { TagiStyle() }
 
 /**
  * Tagi: a sideways tag in the theme's primary color, point to the right with a punched hole
@@ -57,10 +58,10 @@ val LocalTagiStyle = compositionLocalOf { TagiStyle.Smooth }
 @Composable
 fun Tagi(mood: TagiMood, modifier: Modifier = Modifier, size: Dp = 40.dp, style: TagiStyle? = null) {
     // Without a fixed [style] Tagi shows the user's choice.
-    when (style ?: LocalTagiStyle.current) {
-        TagiStyle.Smooth -> SmoothPixelTagi(mood, modifier, size)
-        TagiStyle.Stepped -> SteppedPixelTagi(mood, modifier, size)
-        TagiStyle.Kaomoji -> KaomojiTagi(mood, modifier, size)
+    val look = style ?: LocalTagiStyle.current
+    when (look.shape) {
+        TagiShape.Pixel -> PixelTagi(mood, look.motion, modifier, size)
+        TagiShape.Kaomoji -> KaomojiTagi(mood, look.motion, modifier, size)
     }
 }
 

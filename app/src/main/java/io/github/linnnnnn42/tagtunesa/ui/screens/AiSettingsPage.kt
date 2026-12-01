@@ -58,6 +58,8 @@ import io.github.linnnnnn42.tagtunesa.data.AiModel
 import io.github.linnnnnn42.tagtunesa.data.AiSettings
 import io.github.linnnnnn42.tagtunesa.data.AiSpeed
 import io.github.linnnnnn42.tagtunesa.data.AiTask
+import io.github.linnnnnn42.tagtunesa.data.TagiMotion
+import io.github.linnnnnn42.tagtunesa.data.TagiShape
 import io.github.linnnnnn42.tagtunesa.data.TagiStyle
 import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
@@ -254,9 +256,34 @@ private fun TaskSpeed(task: AiTask, speed: AiSpeed, onSpeed: (AiSpeed) -> Unit) 
     }
 }
 
-/** The mascot's looks side by side, each one alive, so the choice is easy to see. */
+/**
+ * The mascot's look, as a shape and a motion. Each option shows Tagi alive in that option, with
+ * the other half of the current choice, so the difference is easy to see.
+ */
 @Composable
 private fun TagiStylePicker(selected: TagiStyle, onSelect: (TagiStyle) -> Unit) {
+    SubHeader(stringResource(R.string.tagi_shape))
+    StyleOptions(
+        options = listOf(
+            selected.copy(shape = TagiShape.Pixel) to R.string.tagi_shape_pixel,
+            selected.copy(shape = TagiShape.Kaomoji) to R.string.tagi_shape_kaomoji,
+        ),
+        selected = selected,
+        onSelect = onSelect,
+    )
+    SubHeader(stringResource(R.string.tagi_motion))
+    StyleOptions(
+        options = listOf(
+            selected.copy(motion = TagiMotion.Smooth) to R.string.tagi_motion_smooth,
+            selected.copy(motion = TagiMotion.Stepped) to R.string.tagi_motion_stepped,
+        ),
+        selected = selected,
+        onSelect = onSelect,
+    )
+}
+
+@Composable
+private fun StyleOptions(options: List<Pair<TagiStyle, Int>>, selected: TagiStyle, onSelect: (TagiStyle) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -264,11 +291,7 @@ private fun TagiStylePicker(selected: TagiStyle, onSelect: (TagiStyle) -> Unit) 
             .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        listOf(
-            TagiStyle.Smooth to R.string.tagi_style_smooth,
-            TagiStyle.Stepped to R.string.tagi_style_stepped,
-            TagiStyle.Kaomoji to R.string.tagi_style_kaomoji,
-        ).forEach { (style, label) ->
+        options.forEach { (style, label) ->
             val chosen = style == selected
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -283,7 +306,7 @@ private fun TagiStylePicker(selected: TagiStyle, onSelect: (TagiStyle) -> Unit) 
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Tagi(TagiMood.Thinking, size = 24.dp, style = style)
+                    Tagi(TagiMood.Thinking, size = 28.dp, style = style)
                     Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
                 }
             }

@@ -89,17 +89,26 @@ enum class AiTask(val defaultSpeed: AiSpeed) {
     TagSweep(AiSpeed.Fast),
 }
 
-/** How the AI helper's mascot is drawn. */
-enum class TagiStyle {
-    /** Pixel art that moves smoothly at the display's frame rate. */
-    Smooth,
+/** What the AI helper's mascot is drawn with. */
+enum class TagiShape {
+    /** Pixel art. */
+    Pixel,
 
-    /** Pixel art that moves in steps, frame by frame. */
-    Stepped,
-
-    /** A tag with a kaomoji face. */
+    /** A smooth tag with a kaomoji face. */
     Kaomoji,
 }
+
+/** How the mascot moves. */
+enum class TagiMotion {
+    /** Glides at the display's frame rate. */
+    Smooth,
+
+    /** Jumps from frame to frame, a few times a second, like an old game. */
+    Stepped,
+}
+
+/** How the AI helper's mascot looks: any shape with any motion. */
+data class TagiStyle(val shape: TagiShape = TagiShape.Pixel, val motion: TagiMotion = TagiMotion.Smooth)
 
 /** Song information that may be sent to the AI. */
 enum class AiField { Title, Artist, Album, Lyrics, Cover, Tags }
@@ -113,7 +122,7 @@ data class AiSettings(
     val songFields: Set<AiField> = DEFAULT_SONG_FIELDS,
     /** Sent when suggesting new tags from the whole library (never covers). */
     val libraryFields: Set<AiField> = DEFAULT_LIBRARY_FIELDS,
-    val tagiStyle: TagiStyle = TagiStyle.Smooth,
+    val tagiStyle: TagiStyle = TagiStyle(),
     /** Ask for tags in the background while a song plays, for the full player to show. */
     val autoSuggest: Boolean = true,
     /** Only do that for songs without tags. */
@@ -164,7 +173,10 @@ class SettingsRepository(private val context: Context) {
         fun aiSpeed(task: AiTask) = stringPreferencesKey("ai_speed_${task.name.lowercase()}")
         val aiSongFields = stringSetPreferencesKey("ai_song_fields")
         val aiLibraryFields = stringSetPreferencesKey("ai_library_fields")
-        val tagiStyle = stringPreferencesKey("tagi_style")
+        /** Before shape and motion were separate: Smooth, Stepped (both pixel art) or Kaomoji. */
+        val legacyTagiStyle = stringPreferencesKey("tagi_style")
+        val tagiShape = stringPreferencesKey("tagi_shape")
+        val tagiMotion = stringPreferencesKey("tagi_motion")
         val aiAutoSuggest = booleanPreferencesKey("ai_auto_suggest")
         val aiAutoUntaggedOnly = booleanPreferencesKey("ai_auto_untagged_only")
         val queue = stringPreferencesKey("session_queue")
@@ -205,15 +217,22 @@ class SettingsRepository(private val context: Context) {
             }.toMap(),
             songFields = this[Keys.aiSongFields]?.toAiFields() ?: AiSettings.DEFAULT_SONG_FIELDS,
             libraryFields = this[Keys.aiLibraryFields]?.toAiFields() ?: AiSettings.DEFAULT_LIBRARY_FIELDS,
-            tagiStyle = this[Keys.tagiStyle]
-                ?.let { name -> TagiStyle.entries.firstOrNull { it.name == name } }
-                ?: TagiStyle.Smooth,
+            tagiStyle = tagiStyle(),
             autoSuggest = this[Keys.aiAutoSuggest] ?: true,
             autoSuggestUntaggedOnly = this[Keys.aiAutoUntaggedOnly] ?: true,
         ),
         lyricsWordByWord = this[Keys.lyricsWordByWord] ?: true,
         lyricsPronunciation = this[Keys.lyricsPronunciation] ?: true,
     )
+
+    private fun Preferences.tagiStyle(): TagiStyle {
+        val legacy = this[Keys.legacyTagiStyle]
+        val shape = this[Keys.tagiShape]?.let { name -> TagiShape.entries.firstOrNull { it.name == name } }
+            ?: if (legacy == "Kaomoji") TagiShape.Kaomoji else TagiShape.Pixel
+        val motion = this[Keys.tagiMotion]?.let { name -> TagiMotion.entries.firstOrNull { it.name == name } }
+            ?: if (legacy == "Stepped") TagiMotion.Stepped else TagiMotion.Smooth
+        return TagiStyle(shape, motion)
+    }
 
     private fun Set<String>.toAiFields(): Set<AiField> =
         mapNotNullTo(HashSet()) { name -> AiField.entries.firstOrNull { it.name == name } }
@@ -231,7 +250,11 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setTagiStyle(style: TagiStyle) {
-        context.dataStore.edit { it[Keys.tagiStyle] = style.name }
+        context.dataStore.edit {
+            it[Keys.tagiShape] = style.shape.name
+            it[Keys.tagiMotion] = style.motion.name
+            it.remove(Keys.legacyTagiStyle)
+        }
     }
 
     suspend fun setAiAutoSuggest(value: Boolean) {

@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
             }
             TagTunesTheme(darkTheme = dark) {
                 CompositionLocalProvider(
-                    LocalTagiStyle provides (settings?.ai?.tagiStyle ?: TagiStyle.Smooth),
+                    LocalTagiStyle provides (settings?.ai?.tagiStyle ?: TagiStyle()),
                 ) {
                     AppRoot(container, openPlayerRequests.receiveAsFlow())
                 }

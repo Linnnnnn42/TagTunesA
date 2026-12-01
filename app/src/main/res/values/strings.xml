@@ -252,9 +252,12 @@
     </plurals>
     <string name="ai_plan_running">Looking through your library. This can take a minute or two…</string>
     <string name="settings_ai_tagi">Helper look</string>
-    <string name="tagi_style_smooth">Smooth pixel</string>
-    <string name="tagi_style_stepped">Retro pixel</string>
-    <string name="tagi_style_kaomoji">Kaomoji</string>
+    <string name="tagi_shape">Shape</string>
+    <string name="tagi_shape_pixel">Pixel</string>
+    <string name="tagi_shape_kaomoji">Kaomoji</string>
+    <string name="tagi_motion">Motion</string>
+    <string name="tagi_motion_smooth">Smooth</string>
+    <string name="tagi_motion_stepped">Retro</string>
     <string name="player_ai_ask">Suggest tags with AI</string>
     <string name="player_ai_ask_again">Suggest again</string>
     <string name="player_ai_title">AI suggests</string>
