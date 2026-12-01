@@ -70,8 +70,9 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   are kept until the tag library changes, so replaying a song costs nothing
 - **Tidy up tags**: say in your own words how the tag library should change, or pick a quick
   request (build a tag system from scratch, add missing tags, merge duplicates, tidy the tree,
-  remove unused tags). The AI proposes new tags, renames, deletions, merges and moves, each with
-  a reason; they are checked against the library first (taken names, unknown tags and cycles are
+  remove unused tags, split tags that lump too much together). The AI proposes new tags, renames,
+  deletions, merges, moves and splits, each with a reason (for a split, choose song by song which
+  new tag it goes to, and whether the old tag stays as a group); they are checked against the library first (taken names, unknown tags and cycles are
   left out). Tick the ones to keep (changes that depend on an unticked one are skipped), ask for
   a revision in plain words, then apply them all at once; undo restores the whole library. After
   building a tag system it offers to tag all songs right away

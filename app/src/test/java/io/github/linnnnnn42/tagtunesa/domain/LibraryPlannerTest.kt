@@ -163,4 +163,52 @@ class LibraryPlannerTest {
         val some = LibraryPlanner.plan(listOf(ops[1], ops[2]), tags, graph, songs)
         assertEquals(1, some.size)
     }
+
+    @Test
+    fun `split shares the songs out and keeps the tag as a group`() {
+        val ops = listOf(
+            LibraryOp.Split(
+                "rock",
+                listOf(SplitPart("Hard rock", listOf(20L, 99L)), SplitPart("Rock music", listOf(21L))),
+                keepAsGroup = true,
+                reason = "",
+            ),
+            LibraryOp.Create("Metal", false, listOf("Hard rock"), emptyList(), ""),
+        )
+        val result = LibraryPlanner.simulate(ops, tags, graph, songs)
+        val split = result.edits[0].step as LibraryStep.Split
+        assertEquals(listOf(20L, 21L), split.songs)
+        // Songs the tag didn't carry are left out.
+        assertEquals(LibraryStep.Split.Part(AiTagRef.New("Hard rock"), "Hard rock", true, setOf(20L)), split.parts[0])
+        assertEquals(LibraryStep.Split.Part(ref(6), "Rock music", false, setOf(21L)), split.parts[1])
+        assertTrue(split.unsorted.isEmpty())
+        assertEquals(setOf(0), result.edits[1].dependsOn)
+        assertTrue(result.issues.isEmpty())
+
+        val rock = result.after.tags.getValue(5)
+        assertTrue(rock.isGroup && rock.becameGroup)
+        assertEquals(0, rock.songCount)
+        val hard = result.after.tags.values.single { it.name == "Hard rock" }
+        assertEquals(listOf(hard.id), result.after.graph.children(5))
+        assertEquals(1, hard.songCount)
+    }
+
+    @Test
+    fun `split without keeping deletes the tag and reports songs left over`() {
+        val result = LibraryPlanner.simulate(
+            listOf(
+                LibraryOp.Split("Chinese", listOf(SplitPart("Mandarin", emptyList())), keepAsGroup = false, reason = ""),
+                LibraryOp.Split("By language", listOf(SplitPart("A", emptyList())), keepAsGroup = true, reason = ""),
+                LibraryOp.Split("Rock", listOf(SplitPart("Soft", emptyList()), SplitPart("soft ", listOf(20L))), true, ""),
+            ),
+            tags, graph, songs,
+        )
+        assertEquals(1, result.edits.size)
+        assertEquals(listOf(DropReason.SplitGroup, DropReason.BadName), result.dropped.map { it.reason })
+        assertTrue(PlanIssue.Unsorted("Chinese", 1) in result.issues)
+        assertTrue(PlanIssue.Stranded("Cantonese", listOf("Chinese")) in result.issues)
+        assertEquals(listOf("Chinese"), result.after.deleted)
+        val mandarin = result.after.tags.values.single { it.name == "Mandarin" }
+        assertEquals(listOf(1L), result.after.graph.parents(mandarin.id))
+    }
 }

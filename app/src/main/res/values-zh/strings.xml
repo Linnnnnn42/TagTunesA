@@ -237,6 +237,7 @@
     <string name="ai_preset_merge">合并重复或意思相近的标签</string>
     <string name="ai_preset_tree">整理分组和层级</string>
     <string name="ai_preset_unused">删掉几乎没用的标签</string>
+    <string name="ai_preset_split">拆分含义太杂的标签</string>
     <string name="ai_edit_none">AI 觉得不需要修改</string>
     <plurals name="ai_edit_count">
         <item quantity="other">AI 建议了 %d 项修改</item>
@@ -256,6 +257,7 @@
     <string name="ai_kind_delete">删除</string>
     <string name="ai_kind_merge">合并</string>
     <string name="ai_kind_move">移动</string>
+    <string name="ai_kind_split">拆分</string>
     <string name="ai_quoted">“%1$s”</string>
     <string name="ai_step_create">新建“%1$s”</string>
     <string name="ai_step_create_group">新建分组“%1$s”</string>
@@ -274,6 +276,18 @@
     </plurals>
     <string name="ai_step_move_in">把“%1$s”放到 %2$s 下</string>
     <string name="ai_step_move_out">把“%1$s”移出 %2$s</string>
+    <string name="ai_step_split">把“%1$s”拆分为 %2$s</string>
+    <plurals name="ai_step_split_part">
+        <item quantity="other">%2$s：%1$d 首</item>
+    </plurals>
+    <string name="ai_step_split_group">“%1$s”变成分组，收纳拆出的标签</string>
+    <string name="ai_step_split_delete">删除“%1$s”</string>
+    <plurals name="ai_step_split_unsorted">
+        <item quantity="other">%1$d 首不归入任何一个，会失去“%2$s”</item>
+    </plurals>
+    <string name="ai_split_adjust">调整歌曲分配</string>
+    <string name="ai_split_keep">保留“%1$s”作为分组</string>
+    <string name="ai_split_song_unsorted">会失去“%1$s”</string>
     <string name="ai_edit_checking">检查方案中…</string>
     <plurals name="ai_edit_fixed">
         <item quantity="other">AI 自查后修正了 %d 处问题</item>
@@ -284,6 +298,10 @@
     <string name="ai_issue_redundant">“%1$s”同时在“%2$s”和它的上级“%3$s”下</string>
     <string name="ai_tree_title">整理后的标签树</string>
     <string name="ai_tree_renamed">原名“%1$s”</string>
+    <string name="ai_tree_became_group">变成分组</string>
+    <plurals name="ai_issue_unsorted">
+        <item quantity="other">“%2$s”有 %1$d 首歌没分到任何拆出的标签</item>
+    </plurals>
     <plurals name="ai_tree_songs">
         <item quantity="other">%d 首</item>
     </plurals>

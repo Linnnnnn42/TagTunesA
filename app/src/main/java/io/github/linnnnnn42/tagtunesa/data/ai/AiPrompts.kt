@@ -6,6 +6,7 @@ import io.github.linnnnnn42.tagtunesa.domain.DropReason
 import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
 import io.github.linnnnnn42.tagtunesa.domain.LibraryPlan
 import io.github.linnnnnn42.tagtunesa.domain.PlanIssue
+import io.github.linnnnnn42.tagtunesa.domain.SplitPart
 import io.github.linnnnnn42.tagtunesa.domain.TagNameValidator
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,7 +14,10 @@ import org.json.JSONObject
 /** A tag as described to the AI; [songCount] is how many songs carry it directly. */
 data class AiTagDescription(val name: String, val isGroup: Boolean, val parents: List<String>, val songCount: Int? = null)
 
-/** A song as described to the AI; [id] is its number within the request. */
+/**
+ * A song as described to the AI; [id] is its number within the request (for library edits, the
+ * song's own id, so that splits can name songs across revisions).
+ */
 data class AiSongDescription(val id: Int, val song: Song, val tags: List<String>)
 
 /** Prompts and answer parsing for the AI tag helper. Answers are JSON objects (JSON mode). */
@@ -62,6 +66,14 @@ object AiPrompts {
           for tags that mean the same or nearly the same.
         - {"op": "move", "tag": "...", "add_parents": [...], "remove_parents": [...]} Puts the
           tag under other tags or takes it out from under them.
+        - {"op": "split", "tag": "...", "into": [{"name": "...", "songs": [song ids]}, ...], "keep_as_group": true}
+          For a plain tag that lumps different things together: its songs are shared out among
+          the "into" tags (existing plain tags or new names), each listing the ids of the songs
+          (from "songs") that go to it; a song may go to several. Songs given to none lose the
+          tag. With "keep_as_group": true the tag becomes a group holding the new tags;
+          otherwise it is deleted and the new tags take its place. Only possible when the songs'
+          tags are given; give every song carrying the tag somewhere to go unless it really
+          fits none.
         Every operation has "reason": one short sentence in $language saying why.
 
         Rules:
@@ -208,6 +220,7 @@ object AiPrompts {
                 DropReason.BadName -> "the name \"${d.detail}\" is taken or not allowed"
                 DropReason.MixedKinds -> "it merges group tags with plain tags"
                 DropReason.NoEffect -> "it changes nothing"
+                DropReason.SplitGroup -> "it splits a group tag, which carries no songs"
             }
             add("Operation ${d.opIndex + 1} $op was not applied: $why.")
         }
@@ -219,6 +232,8 @@ object AiPrompts {
                     is PlanIssue.EmptyGroup -> "The group \"${issue.tag}\" ends up holding nothing."
                     is PlanIssue.Redundant ->
                         "\"${issue.tag}\" is under both \"${issue.parent}\" and \"${issue.ancestor}\", which is above it already."
+                    is PlanIssue.Unsorted ->
+                        "${issue.count} songs of \"${issue.tag}\" go to none of the tags it is split into and lose it."
                 },
             )
         }
@@ -235,6 +250,12 @@ object AiPrompts {
                     is LibraryOp.Merge -> JSONObject().put("op", "merge").put("tags", JSONArray(op.tags)).put("into", op.into)
                     is LibraryOp.Move -> JSONObject().put("op", "move").put("tag", op.tag)
                         .put("add_parents", JSONArray(op.addParents)).put("remove_parents", JSONArray(op.removeParents))
+                    is LibraryOp.Split -> JSONObject().put("op", "split").put("tag", op.tag)
+                        .put(
+                            "into",
+                            JSONArray(op.parts.map { JSONObject().put("name", it.name).put("songs", JSONArray(it.songs)) }),
+                        )
+                        .put("keep_as_group", op.keepAsGroup)
                 }.put("reason", op.reason),
             )
         }
@@ -264,6 +285,21 @@ object AiPrompts {
                 "move" -> text("tag")?.let {
                     LibraryOp.Move(it, strings(e.optJSONArray("add_parents")), strings(e.optJSONArray("remove_parents")), reason)
                 }
+                "split" -> {
+                    val into = e.optJSONArray("into")
+                    val parts = if (into == null) {
+                        emptyList()
+                    } else {
+                        (0 until into.length()).mapNotNull { j ->
+                            val part = into.optJSONObject(j) ?: return@mapNotNull null
+                            val name = part.optString("name").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                            SplitPart(name, ids(part.optJSONArray("songs")))
+                        }
+                    }
+                    text("tag")?.takeIf { parts.isNotEmpty() }?.let {
+                        LibraryOp.Split(it, parts, e.optBoolean("keep_as_group", true), reason)
+                    }
+                }
                 else -> null
             }
         }
@@ -284,6 +320,11 @@ object AiPrompts {
     private fun strings(array: JSONArray?): List<String> =
         if (array == null) emptyList()
         else (0 until array.length()).mapNotNull { array.opt(it) as? String }.map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** Song ids given as numbers or strings. */
+    private fun ids(array: JSONArray?): List<Long> =
+        if (array == null) emptyList()
+        else (0 until array.length()).mapNotNull { array.opt(it)?.toString()?.trim()?.toLongOrNull() }.distinct()
 
     private fun excerpt(text: String, limit: Int): String =
         if (text.length <= limit) text else text.take(limit).trimEnd() + "…"

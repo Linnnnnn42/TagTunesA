@@ -68,6 +68,13 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.material.icons.rounded.CallSplit
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.PlannedEdit
 import io.github.linnnnnn42.tagtunesa.ui.AiEditState
 import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
@@ -92,6 +99,7 @@ internal fun LibraryPane(
 ) {
     val state by viewModel.edit.collectAsStateWithLifecycle()
     val songs by viewModel.songs.collectAsStateWithLifecycle()
+    val songsById = remember(songs) { songs.associateBy { it.id } }
     var request by rememberSaveable { mutableStateOf("") }
     var feedback by rememberSaveable { mutableStateOf("") }
     val language = LocalConfiguration.current.locales[0].getDisplayLanguage(Locale.ENGLISH)
@@ -144,6 +152,9 @@ internal fun LibraryPane(
                             skipped = edit.opIndex in s.skipped,
                             enabled = !s.revising,
                             onToggle = { viewModel.toggleEdit(edit.opIndex) },
+                            songsById = songsById,
+                            onSplitSong = { part, song, included -> viewModel.setSplitSong(edit.opIndex, part, song, included) },
+                            onSplitKeep = { viewModel.setSplitKeep(edit.opIndex, it) },
                         )
                     }
                     item {
@@ -225,6 +236,7 @@ internal fun LibraryPane(
                             add(R.string.ai_preset_merge)
                             add(R.string.ai_preset_tree)
                             add(R.string.ai_preset_unused)
+                            add(R.string.ai_preset_split)
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             presets.forEach { preset ->
@@ -272,9 +284,19 @@ internal fun LibraryPane(
 
 /** One proposed change: what kind, what it does, and the AI's reason. */
 @Composable
-private fun EditRow(edit: PlannedEdit, checked: Boolean, skipped: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+private fun EditRow(
+    edit: PlannedEdit,
+    checked: Boolean,
+    skipped: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    songsById: Map<Long, Song>,
+    onSplitSong: (part: Int, song: Long, included: Boolean) -> Unit,
+    onSplitKeep: (Boolean) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val (icon, kind, accent) = when (edit.step) {
+        is LibraryStep.Split -> Triple(Icons.Rounded.CallSplit, R.string.ai_kind_split, colors.tertiary)
         is LibraryStep.Create -> Triple(Icons.Rounded.NewLabel, R.string.ai_kind_create, colors.primary)
         is LibraryStep.Rename -> Triple(Icons.Rounded.DriveFileRenameOutline, R.string.ai_kind_rename, colors.secondary)
         is LibraryStep.Merge -> Triple(Icons.Rounded.CallMerge, R.string.ai_kind_merge, colors.tertiary)
@@ -311,6 +333,74 @@ private fun EditRow(edit: PlannedEdit, checked: Boolean, skipped: Boolean, enabl
                 }
                 if (skipped) {
                     Text(stringResource(R.string.ai_edit_skipped), style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
+                }
+                val step = edit.step
+                if (step is LibraryStep.Split && checked && active) {
+                    SplitEditor(step, songsById, onSplitSong, onSplitKeep)
+                }
+            }
+        }
+    }
+}
+
+/** Which song goes to which part of a split, and whether the split tag stays as a group. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SplitEditor(
+    step: LibraryStep.Split,
+    songsById: Map<Long, Song>,
+    onSong: (part: Int, song: Long, included: Boolean) -> Unit,
+    onKeep: (Boolean) -> Unit,
+) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Column {
+        TextButton(onClick = { open = !open }, contentPadding = PaddingValues(horizontal = 0.dp)) {
+            Text(stringResource(R.string.ai_split_adjust))
+            Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null)
+        }
+        AnimatedVisibility(visible = open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .toggleable(value = step.keepAsGroup, role = Role.Switch, onValueChange = onKeep),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.ai_split_keep, step.name),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(checked = step.keepAsGroup, onCheckedChange = null)
+                }
+                step.songs.forEach { songId ->
+                    val song = songsById[songId]
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            song?.let { listOfNotNull(it.title, it.artist).joinToString(" · ") } ?: "#$songId",
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            step.parts.forEachIndexed { i, part ->
+                                val selected = songId in part.songs
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onSong(i, songId, !selected) },
+                                    label = { Text(part.name) },
+                                )
+                            }
+                        }
+                        if (step.parts.none { songId in it.songs }) {
+                            Text(
+                                stringResource(R.string.ai_split_song_unsorted, step.name),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.error,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -371,6 +461,16 @@ private fun describe(step: LibraryStep): Pair<String, List<String>> {
             }
             lines.first() to lines.drop(1)
         }
+
+        is LibraryStep.Split -> {
+            val title = stringResource(R.string.ai_step_split, step.name, list(step.parts.map { it.name }))
+            title to buildList {
+                step.parts.forEach { add(pluralStringResource(R.plurals.ai_step_split_part, it.songs.size, it.songs.size, it.name)) }
+                add(stringResource(if (step.keepAsGroup) R.string.ai_step_split_group else R.string.ai_step_split_delete, step.name))
+                val unsorted = step.unsorted.size
+                if (unsorted > 0) add(pluralStringResource(R.plurals.ai_step_split_unsorted, unsorted, unsorted, step.name))
+            }
+        }
     }
 }
 
@@ -395,6 +495,7 @@ private fun IssuesCard(issues: List<PlanIssue>) {
                         is PlanIssue.Stranded -> stringResource(R.string.ai_issue_stranded, issue.tag)
                         is PlanIssue.EmptyGroup -> stringResource(R.string.ai_issue_empty_group, issue.tag)
                         is PlanIssue.Redundant -> stringResource(R.string.ai_issue_redundant, issue.tag, issue.parent, issue.ancestor)
+                        is PlanIssue.Unsorted -> pluralStringResource(R.plurals.ai_issue_unsorted, issue.count, issue.count, issue.tag)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -481,6 +582,7 @@ private fun TreeRow(tag: TreeTag, depth: Int) {
         if (tag.isNew) ChangeMark(stringResource(R.string.ai_kind_create), colors.primary)
         tag.renamedFrom?.let { ChangeMark(stringResource(R.string.ai_tree_renamed, it), colors.secondary) }
         if (tag.moved) ChangeMark(stringResource(R.string.ai_kind_move), colors.secondary)
+        if (tag.becameGroup) ChangeMark(stringResource(R.string.ai_tree_became_group), colors.tertiary)
         if (tag.gainedSongs > 0) {
             ChangeMark(pluralStringResource(R.plurals.ai_tree_gained, tag.gainedSongs, tag.gainedSongs), colors.tertiary)
         }

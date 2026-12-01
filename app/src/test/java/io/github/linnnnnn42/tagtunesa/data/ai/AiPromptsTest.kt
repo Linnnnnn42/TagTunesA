@@ -5,6 +5,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.AiTagInfo
 import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
 import io.github.linnnnnn42.tagtunesa.domain.LibraryPlanner
+import io.github.linnnnnn42.tagtunesa.domain.SplitPart
 import io.github.linnnnnn42.tagtunesa.domain.TagEdge
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import org.json.JSONArray
@@ -61,11 +62,16 @@ class AiPromptsTest {
                 {"op":"move","tag":"Calm","add_parents":["X"],"remove_parents":[]},
                 {"op":"rename","tag":"No target"},
                 {"op":"merge","tags":[],"into":"A"},
-                {"op":"split","tag":"A"}
+                {"op":"split","tag":"A"},
+                {"op":"split","tag":"Rock","into":[{"name":"Hard","songs":[3,"4",3]},{"songs":[5]},{"name":"Soft"}],"keep_as_group":false}
             ]}""",
         )
         val ops = AiPrompts.parseLibraryOps(answer)
-        assertEquals(5, ops.size)
+        assertEquals(6, ops.size)
+        assertEquals(
+            LibraryOp.Split("Rock", listOf(SplitPart("Hard", listOf(3L, 4L)), SplitPart("Soft", emptyList())), false, ""),
+            ops[5],
+        )
         assertEquals(LibraryOp.Create("Calm", false, listOf("By mood"), emptyList(), "quiet songs"), ops[0])
         assertEquals(LibraryOp.Rename("Rock music", "Rock", ""), ops[1])
         assertEquals(LibraryOp.Merge(listOf("A", "B"), "A", ""), ops[3])

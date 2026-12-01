@@ -245,6 +245,28 @@ class TagRepository(private val db: AppDatabase) {
                     step.remove.forEach { parent -> idOf(parent)?.let { dao.deleteTagEdge(it, id) } }
                     step.add.forEach { link(idOf(it), id) }
                 }
+
+                is LibraryStep.Split -> {
+                    val id = idOf(step.tag) ?: continue
+                    if (dao.getTag(id)?.isGroup != false) continue
+                    val carrying = dao.getSongIdsOfTag(id).toSet()
+                    val home = if (step.keepAsGroup) listOf(id) else loadGraph().parents(id)
+                    // Make it a group first, so the new parts can go under it.
+                    if (step.keepAsGroup) {
+                        dao.deleteLinksOfTag(id)
+                        dao.setGroup(id, true)
+                    }
+                    for (part in step.parts) {
+                        val partId = if (part.creates) {
+                            create(part.name, isGroup = false)?.also { new -> home.forEach { link(it, new) } }
+                        } else {
+                            idOf(part.tag)
+                        } ?: continue
+                        if (dao.getTag(partId)?.isGroup != false) continue
+                        part.songs.filter { it in carrying }.chunked(500).forEach { dao.linkExistingSongs(partId, it) }
+                    }
+                    if (!step.keepAsGroup) dao.deleteTag(id)
+                }
             }
         }
         snapshot

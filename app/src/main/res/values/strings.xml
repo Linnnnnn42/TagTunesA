@@ -262,6 +262,7 @@
     <string name="ai_preset_merge">Merge duplicate or near-duplicate tags</string>
     <string name="ai_preset_tree">Tidy up the groups and nesting</string>
     <string name="ai_preset_unused">Remove tags that are hardly used</string>
+    <string name="ai_preset_split">Split tags that lump too much together</string>
     <string name="ai_edit_none">No changes needed</string>
     <plurals name="ai_edit_count">
         <item quantity="one">%d change suggested</item>
@@ -284,6 +285,7 @@
     <string name="ai_kind_delete">Delete</string>
     <string name="ai_kind_merge">Merge</string>
     <string name="ai_kind_move">Move</string>
+    <string name="ai_kind_split">Split</string>
     <string name="ai_quoted">“%1$s”</string>
     <string name="ai_step_create">Create “%1$s”</string>
     <string name="ai_step_create_group">Create the group “%1$s”</string>
@@ -304,6 +306,20 @@
     </plurals>
     <string name="ai_step_move_in">Put “%1$s” under %2$s</string>
     <string name="ai_step_move_out">Take “%1$s” out of %2$s</string>
+    <string name="ai_step_split">Split “%1$s” into %2$s</string>
+    <plurals name="ai_step_split_part">
+        <item quantity="one">%2$s: %1$d song</item>
+        <item quantity="other">%2$s: %1$d songs</item>
+    </plurals>
+    <string name="ai_step_split_group">“%1$s” becomes a group holding them</string>
+    <string name="ai_step_split_delete">“%1$s” is deleted</string>
+    <plurals name="ai_step_split_unsorted">
+        <item quantity="one">%1$d song goes to none of them and loses “%2$s”</item>
+        <item quantity="other">%1$d songs go to none of them and lose “%2$s”</item>
+    </plurals>
+    <string name="ai_split_adjust">Adjust songs</string>
+    <string name="ai_split_keep">Keep “%1$s” as a group</string>
+    <string name="ai_split_song_unsorted">Loses “%1$s”</string>
     <string name="ai_edit_checking">Checking the plan…</string>
     <plurals name="ai_edit_fixed">
         <item quantity="one">The AI checked its plan and fixed %d problem</item>
@@ -315,6 +331,11 @@
     <string name="ai_issue_redundant">“%1$s” is under both “%2$s” and “%3$s”, which is above it already</string>
     <string name="ai_tree_title">The tags afterwards</string>
     <string name="ai_tree_renamed">was “%1$s”</string>
+    <string name="ai_tree_became_group">now a group</string>
+    <plurals name="ai_issue_unsorted">
+        <item quantity="one">%1$d song of “%2$s” goes to none of the tags it is split into</item>
+        <item quantity="other">%1$d songs of “%2$s” go to none of the tags it is split into</item>
+    </plurals>
     <plurals name="ai_tree_songs">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>

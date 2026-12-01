@@ -26,7 +26,22 @@ sealed interface LibraryOp {
         val removeParents: List<String>,
         override val reason: String,
     ) : LibraryOp
+
+    /**
+     * Shares the songs of the plain tag [tag] out among [parts] (existing plain tags or new
+     * names). With [keepAsGroup] the tag becomes a group holding the new parts; otherwise it is
+     * deleted and the new parts take its place. Songs given to no part lose the tag.
+     */
+    data class Split(
+        val tag: String,
+        val parts: List<SplitPart>,
+        val keepAsGroup: Boolean,
+        override val reason: String,
+    ) : LibraryOp
 }
+
+/** A part of a split: a tag name and the songs (by id) that go to it. */
+data class SplitPart(val name: String, val songs: List<Long>)
 
 /**
  * A checked change, ready to apply. Tags are [AiTagRef]s: existing ones by id, new ones by the
@@ -67,6 +82,23 @@ sealed interface LibraryStep {
         val remove: List<AiTagRef>,
         val removeNames: List<String>,
     ) : LibraryStep
+
+    /**
+     * [tag]'s songs go to [parts]; new parts are created under [tag] when [keepAsGroup] (it
+     * becomes a group), or else under its parents (it is deleted). [songs]: all songs it carried;
+     * those in no part ([unsorted]) lose it.
+     */
+    data class Split(
+        val tag: AiTagRef,
+        val name: String,
+        val parts: List<Part>,
+        val keepAsGroup: Boolean,
+        val songs: List<Long>,
+    ) : LibraryStep {
+        data class Part(val tag: AiTagRef, val name: String, val creates: Boolean, val songs: Set<Long>)
+
+        val unsorted: List<Long> get() = songs.filter { id -> parts.none { id in it.songs } }
+    }
 }
 
 /**
@@ -90,6 +122,9 @@ enum class DropReason {
 
     /** Nothing would change. */
     NoEffect,
+
+    /** A group tag to split; groups carry no songs. */
+    SplitGroup,
 }
 
 data class DroppedOp(val opIndex: Int, val reason: DropReason, val detail: String)
@@ -104,6 +139,9 @@ sealed interface PlanIssue {
 
     /** [tag] sits both under [parent] and under [ancestor], which is above [parent] already. */
     data class Redundant(val tag: String, val parent: String, val ancestor: String) : PlanIssue
+
+    /** [count] songs of [tag], which was split, went to none of its parts and lose it. */
+    data class Unsorted(val tag: String, val count: Int) : PlanIssue
 }
 
 /** A tag in [LibraryTree]: what it is after the plan and what the plan changed about it. */
@@ -116,6 +154,8 @@ data class TreeTag(
     val renamedFrom: String?,
     val moved: Boolean,
     val gainedSongs: Int,
+    /** An existing plain tag that became a group (split into its sub-tags). */
+    val becameGroup: Boolean = false,
 )
 
 /**
@@ -146,7 +186,7 @@ data class LibraryPlan(
  * effect of earlier ones, so a tag created or renamed earlier can be referred to by its new name.
  */
 object LibraryPlanner {
-    private class Node(val ref: AiTagRef, var name: String, val isGroup: Boolean, val songs: MutableSet<Long>) {
+    private class Node(val ref: AiTagRef, var name: String, var isGroup: Boolean, val songs: MutableSet<Long>) {
         /** The operation that created this tag, if the plan did. */
         var createdBy: Int? = null
 
@@ -157,6 +197,7 @@ object LibraryPlanner {
         var placedBy: Int? = null
 
         val originalName = name
+        val originalIsGroup = isGroup
         val originalSongCount = songs.size
         var originalParents: Set<Node> = emptySet()
         var hadChildren = false
@@ -191,6 +232,9 @@ object LibraryPlanner {
         val deletedNames = ArrayList<String>()
         val mergedNames = ArrayList<String>()
 
+        /** Split tags and how many of their songs went to none of the parts. */
+        val unsorted = ArrayList<PlanIssue.Unsorted>()
+
         fun drop(reason: DropReason, detail: String = ""): LibraryStep? {
             why = reason
             whyDetail = detail
@@ -222,6 +266,7 @@ object LibraryPlanner {
                     break
                 }
             }
+            addAll(unsorted)
         }
 
         fun tree(): LibraryTree {
@@ -240,7 +285,8 @@ object LibraryPlanner {
                     isNew = !existing,
                     renamedFrom = node.originalName.takeIf { existing && it != node.name },
                     moved = existing && parents(node).toSet() != node.originalParents,
-                    gainedSongs = if (existing) node.songs.size - node.originalSongCount else 0,
+                    gainedSongs = if (existing && !node.isGroup) node.songs.size - node.originalSongCount else 0,
+                    becameGroup = existing && node.isGroup && !node.originalIsGroup,
                 )
             }
             val graph = TagGraph(
@@ -323,6 +369,7 @@ object LibraryPlanner {
                 is LibraryOp.Delete -> delete(model, op)
                 is LibraryOp.Merge -> merge(model, op)
                 is LibraryOp.Move -> move(model, op)
+                is LibraryOp.Split -> split(model, op)
             }
             if (step != null) {
                 edits += PlannedEdit(index, step, op.reason.trim(), model.deps.toSet())
@@ -446,5 +493,51 @@ object LibraryPlanner {
             remove = remove.map { it.ref },
             removeNames = remove.map { it.name },
         )
+    }
+
+    private fun split(model: Model, op: LibraryOp.Split): LibraryStep? {
+        val node = model.find(op.tag) ?: return model.drop(DropReason.UnknownTag, op.tag)
+        if (node.isGroup) return model.drop(DropReason.SplitGroup, node.name)
+        val songs = node.songs.toList()
+        // Resolve the parts first: one bad part drops the whole split, so no song gets lost.
+        class Resolved(val existing: Node?, val name: String, val songs: Set<Long>)
+        val parts = ArrayList<Resolved>()
+        val taken = model.names().toMutableList()
+        for (part in op.parts) {
+            val partSongs = part.songs.filterTo(LinkedHashSet()) { it in node.songs }
+            val found = model.find(part.name)
+            if (found != null) {
+                if (found === node) return model.drop(DropReason.NoEffect)
+                if (found.isGroup) return model.drop(DropReason.MixedKinds, found.name)
+                if (parts.any { it.existing === found }) continue
+                parts += Resolved(found, found.name, partSongs)
+            } else {
+                val name = part.name.trim()
+                if (TagNameValidator.validate(name, taken) != null) return model.drop(DropReason.BadName, name)
+                taken += name
+                parts += Resolved(null, name, partSongs)
+            }
+        }
+        if (parts.isEmpty()) return model.drop(DropReason.NoEffect)
+
+        val home = if (op.keepAsGroup) listOf(node) else model.parents(node)
+        val stepParts = parts.map { part ->
+            val target = part.existing ?: Node(AiTagRef.New(part.name), part.name, false, mutableSetOf()).also { created ->
+                created.createdBy = model.current
+                model.nodes[created.ref] = created
+                home.forEach { model.edges += it to created }
+            }
+            target.songs += part.songs
+            LibraryStep.Split.Part(target.ref, target.name, part.existing == null, part.songs)
+        }
+        val step = LibraryStep.Split(node.ref, node.name, stepParts, op.keepAsGroup, songs)
+        step.unsorted.size.takeIf { it > 0 }?.let { model.unsorted += PlanIssue.Unsorted(node.name, it) }
+        if (op.keepAsGroup) {
+            node.isGroup = true
+            node.songs.clear()
+        } else {
+            model.remove(node)
+        }
+        return step
     }
 }

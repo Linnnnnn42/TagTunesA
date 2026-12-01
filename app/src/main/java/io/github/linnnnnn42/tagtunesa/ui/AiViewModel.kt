@@ -426,6 +426,36 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         }
     }
 
+    /** Puts [songId] into the split part [partIndex] of operation [opIndex], or takes it out. */
+    fun setSplitSong(opIndex: Int, partIndex: Int, songId: Long, included: Boolean) = updateSplit(opIndex) { op ->
+        op.copy(
+            parts = op.parts.mapIndexed { i, part ->
+                when {
+                    i != partIndex -> part
+                    included -> part.copy(songs = (part.songs + songId).distinct())
+                    else -> part.copy(songs = part.songs - songId)
+                }
+            },
+        )
+    }
+
+    /** Whether the tag split by operation [opIndex] stays, as a group, or is deleted. */
+    fun setSplitKeep(opIndex: Int, keepAsGroup: Boolean) = updateSplit(opIndex) { it.copy(keepAsGroup = keepAsGroup) }
+
+    /** Changes a split as the user adjusted it, and plans everything again with it. */
+    private fun updateSplit(opIndex: Int, change: (LibraryOp.Split) -> LibraryOp.Split) {
+        _edit.update { state ->
+            if (state !is AiEditState.Done || state.revising) return@update state
+            val op = state.ops.getOrNull(opIndex) as? LibraryOp.Split ?: return@update state
+            val ops = state.ops.toMutableList().also { it[opIndex] = change(op) }
+            val edits = simulate(ops).edits
+            val skipped = skippedWith(edits, state.unticked)
+            val kept = edits.map { it.opIndex }.filter { it !in state.unticked && it !in skipped }.toSet()
+            val result = simulate(ops.filterIndexed { i, _ -> i in kept })
+            state.copy(ops = ops, edits = edits, skipped = skipped, preview = result.after, issues = result.issues)
+        }
+    }
+
     fun cancelEdits() {
         editJob?.cancel()
         _edit.value = AiEditState.Idle
@@ -470,8 +500,9 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     private fun describedSongs(): List<AiSongDescription> {
         val names = tagNames()
         val current = tagsBySong.value
-        return songs.value.mapIndexed { i, song ->
-            AiSongDescription(i + 1, song, current[song.id].orEmpty().mapNotNull(names::get))
+        // Songs go by their own ids, so a split names the same songs in every revision.
+        return songs.value.map { song ->
+            AiSongDescription(song.id.toInt(), song, current[song.id].orEmpty().mapNotNull(names::get))
         }
     }
 
