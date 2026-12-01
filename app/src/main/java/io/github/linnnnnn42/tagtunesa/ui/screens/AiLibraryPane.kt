@@ -38,6 +38,8 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -78,9 +80,10 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.PlannedEdit
 import io.github.linnnnnn42.tagtunesa.ui.AiEditState
 import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
-import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiStatus
+import io.github.linnnnnn42.tagtunesa.ui.components.TagiOrIcon
+import io.github.linnnnnn42.tagtunesa.ui.components.LocalTagiElsewhere
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberSpinnerVerb
 import java.util.Locale
 
@@ -130,15 +133,19 @@ internal fun LibraryPane(
             when (val s = state) {
                 is AiEditState.Done -> {
                     item {
-                        TagiStatus(
-                            if (s.edits.isEmpty()) TagiMood.Puzzled else TagiMood.Happy,
-                            if (s.edits.isEmpty()) {
-                                stringResource(R.string.ai_edit_none)
-                            } else {
-                                pluralStringResource(R.plurals.ai_edit_count, s.edits.size, s.edits.size)
-                            },
-                            Modifier.padding(horizontal = 8.dp),
-                        )
+                        // While a revision runs or failed, Tagi is down there with it.
+                        val elsewhere = LocalTagiElsewhere.current || s.revising || s.error != null
+                        CompositionLocalProvider(LocalTagiElsewhere provides elsewhere) {
+                            TagiStatus(
+                                if (s.edits.isEmpty()) TagiMood.Puzzled else TagiMood.Happy,
+                                if (s.edits.isEmpty()) {
+                                    stringResource(R.string.ai_edit_none)
+                                } else {
+                                    pluralStringResource(R.plurals.ai_edit_count, s.edits.size, s.edits.size)
+                                },
+                                Modifier.padding(horizontal = 8.dp),
+                            )
+                        }
                     }
                     if (s.fixed > 0) {
                         item { Hint(pluralStringResource(R.plurals.ai_edit_fixed, s.fixed, s.fixed)) }
@@ -192,7 +199,15 @@ internal fun LibraryPane(
                             )
                         }
                     }
-                    s.error?.let { item { TagiStatus(TagiMood.Oops, aiErrorMessage(it), Modifier.padding(horizontal = 8.dp)) } }
+                    s.error?.let {
+                        item {
+                            if (s.revising) {
+                                ErrorLine(it)
+                            } else {
+                                TagiStatus(TagiMood.Oops, aiErrorMessage(it), Modifier.padding(horizontal = 8.dp))
+                            }
+                        }
+                    }
                 }
 
                 is AiEditState.Running -> item {
@@ -203,7 +218,7 @@ internal fun LibraryPane(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Tagi(TagiMood.Thinking, size = 56.dp, modifier = Modifier.padding(bottom = 8.dp))
+                        TagiOrIcon(TagiMood.Thinking, size = 56.dp, modifier = Modifier.padding(bottom = 8.dp))
                         Text(
                             rememberSpinnerVerb(),
                             style = MaterialTheme.typography.titleMedium,
@@ -246,7 +261,9 @@ internal fun LibraryPane(
                         }
                     }
                     item { Hint(pluralStringResource(R.plurals.ai_plan_sends, songs.size, songs.size)) }
-                    (state as? AiEditState.Failed)?.let { item { ErrorLine(it.error) } }
+                    (state as? AiEditState.Failed)?.let {
+                        item { TagiStatus(TagiMood.Oops, aiErrorMessage(it.error), Modifier.padding(horizontal = 8.dp)) }
+                    }
                 }
             }
         }
@@ -485,7 +502,7 @@ private fun IssuesCard(issues: List<PlanIssue>) {
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Tagi(TagiMood.Puzzled, size = 18.dp)
+                Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
                 Text(stringResource(R.string.ai_edit_issues_title), style = MaterialTheme.typography.titleSmall)
             }

@@ -2,6 +2,15 @@ package io.github.linnnnnn42.tagtunesa.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -86,11 +96,42 @@ fun rememberSpinnerVerb(): String {
     return verbs[index]
 }
 
-/** Tagi with a line of text beside it. */
+/**
+ * True inside a part of the screen while a Tagi is shown somewhere else on it. [TagiOrIcon] and
+ * [TagiStatus] then show a plain icon, keeping to one Tagi at a time.
+ */
+val LocalTagiElsewhere = compositionLocalOf { false }
+
+private val TagiMood.icon: ImageVector
+    get() = when (this) {
+        TagiMood.Idle -> Icons.Rounded.AutoAwesome
+        TagiMood.Thinking -> Icons.Rounded.HourglassTop
+        TagiMood.Happy -> Icons.Rounded.CheckCircle
+        TagiMood.Oops -> Icons.Rounded.Error
+        TagiMood.Puzzled -> Icons.Rounded.Info
+        TagiMood.Sleepy -> Icons.Rounded.Bedtime
+    }
+
+/** Tagi, or an icon for its mood where [LocalTagiElsewhere] says another Tagi is on screen. */
+@Composable
+fun TagiOrIcon(mood: TagiMood, modifier: Modifier = Modifier, size: Dp = 28.dp) {
+    if (LocalTagiElsewhere.current) {
+        Icon(
+            mood.icon,
+            contentDescription = null,
+            tint = if (mood == TagiMood.Oops) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier.size(size * 0.8f),
+        )
+    } else {
+        Tagi(mood, modifier, size)
+    }
+}
+
+/** Tagi (or its icon, see [TagiOrIcon]) with a line of text beside it. */
 @Composable
 fun TagiStatus(mood: TagiMood, text: String, modifier: Modifier = Modifier, size: Dp = 28.dp) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Tagi(mood, size = size)
+        TagiOrIcon(mood, size = size)
         Text(
             text,
             style = MaterialTheme.typography.bodyMedium,

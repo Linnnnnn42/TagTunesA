@@ -84,8 +84,8 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   songs for a tag each get their own effort (fast / balanced / thorough; by default balanced,
   fast, thorough and fast). The AI settings have a page of their own
 - **Tagi**, the helper's mascot: a little tag with a face that thinks, cheers, dozes without an API
-  key and says what it is doing ("Crate-digging…"). Pick its look in Settings (smooth pixel art,
-  retro pixel art or kaomoji), or just tap it to switch
+  key and says what it is doing ("Crate-digging…"). Pick its look in Settings: pixel art or
+  kaomoji, moving smoothly or frame by frame like an old game
 - Settings choose the model (DeepSeek Flash can look at covers, V4 Pro is stronger but can't),
   the thinking effort per task (see above) and which song information is sent
   for each task (title, artist, album, lyrics, cover, current tags). Requests use DeepSeek's JSON

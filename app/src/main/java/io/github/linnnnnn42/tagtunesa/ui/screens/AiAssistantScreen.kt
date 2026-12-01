@@ -34,7 +34,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,6 +62,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,7 +95,8 @@ import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
-import io.github.linnnnnn42.tagtunesa.ui.components.TagiStatus
+import io.github.linnnnnn42.tagtunesa.ui.components.LocalTagiElsewhere
+import io.github.linnnnnn42.tagtunesa.ui.components.TagiOrIcon
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberSpinnerVerb
 import java.util.Locale
 
@@ -196,13 +197,6 @@ fun AiAssistantScreen(
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f),
                     )
-                    val run by viewModel.songRun.collectAsStateWithLifecycle()
-                    val edit by viewModel.edit.collectAsStateWithLifecycle()
-                    Tagi(
-                        mood = headerMood(hasKey, if (tab == 0) run else null, if (tab == 1) edit else null),
-                        size = 26.dp,
-                        modifier = Modifier.padding(end = 12.dp),
-                    )
                 }
 
                 SingleChoiceSegmentedButtonRow(
@@ -224,30 +218,33 @@ fun AiAssistantScreen(
                     NoKeyCard(onOpenSettings)
                 }
 
+                // Without a key the card above has the dozing Tagi, so the panes show icons instead.
                 Box(Modifier.weight(1f)) {
-                    if (tab == 0) {
-                        SongsPane(
-                            viewModel = viewModel,
-                            enabled = hasKey,
-                            scope = scope,
-                            onScope = { scope = it },
-                            sweepTag = sweepTag,
-                            onSweepTag = { sweepTag = it },
-                            initialSong = initialSong,
-                            currentSong = currentSong,
-                        )
-                    } else {
-                        LibraryPane(
-                            viewModel = viewModel,
-                            enabled = hasKey,
-                            offerTagAll = offerTagAll,
-                            onTagAll = {
-                                offerTagAll = false
-                                tab = 0
-                                scope = AiSongScope.All
-                                viewModel.suggestForSongs(viewModel.songs.value)
-                            },
-                        )
+                    CompositionLocalProvider(LocalTagiElsewhere provides !hasKey) {
+                        if (tab == 0) {
+                            SongsPane(
+                                viewModel = viewModel,
+                                enabled = hasKey,
+                                scope = scope,
+                                onScope = { scope = it },
+                                sweepTag = sweepTag,
+                                onSweepTag = { sweepTag = it },
+                                initialSong = initialSong,
+                                currentSong = currentSong,
+                            )
+                        } else {
+                            LibraryPane(
+                                viewModel = viewModel,
+                                enabled = hasKey,
+                                offerTagAll = offerTagAll,
+                                onTagAll = {
+                                    offerTagAll = false
+                                    tab = 0
+                                    scope = AiSongScope.All
+                                    viewModel.suggestForSongs(viewModel.songs.value)
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -262,14 +259,12 @@ fun AiAssistantScreen(
     }
 }
 
-/** How Tagi in the header feels about the open tab's run. */
-private fun headerMood(hasKey: Boolean, run: AiSongRun?, edit: AiEditState?): TagiMood = when {
-    run?.running == true || edit is AiEditState.Running || (edit as? AiEditState.Done)?.revising == true -> TagiMood.Thinking
-    run?.error != null || edit is AiEditState.Failed || (edit as? AiEditState.Done)?.error != null -> TagiMood.Oops
-    !hasKey -> TagiMood.Sleepy
-    edit is AiEditState.Done -> if (edit.edits.isEmpty()) TagiMood.Puzzled else TagiMood.Happy
-    run != null && run.total > 0 -> if (run.suggestions.isEmpty()) TagiMood.Puzzled else TagiMood.Happy
-    else -> TagiMood.Idle
+/** How Tagi in the progress card feels about a run of song suggestions. */
+private fun AiSongRun.mood(): TagiMood = when {
+    running -> TagiMood.Thinking
+    error != null -> TagiMood.Oops
+    suggestions.isEmpty() -> TagiMood.Puzzled
+    else -> TagiMood.Happy
 }
 
 @Composable
@@ -282,7 +277,7 @@ private fun NoKeyCard(onOpenSettings: () -> Unit) {
             .padding(start = 16.dp, end = 16.dp, top = 12.dp),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Key, contentDescription = null)
+            Tagi(TagiMood.Sleepy, size = 24.dp)
             Spacer(Modifier.width(12.dp))
             Text(stringResource(R.string.ai_no_key), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.ai_open_settings)) }
@@ -551,6 +546,8 @@ private fun LazyListScope.progressItems(run: AiSongRun, onRetry: () -> Unit, onS
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
+                    TagiOrIcon(run.mood(), size = 24.dp)
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         if (run.running) {
                             Text(
