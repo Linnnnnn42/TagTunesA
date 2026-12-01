@@ -15,9 +15,6 @@ import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
 import io.github.linnnnnn42.tagtunesa.ui.components.LocalTagiStyle
 import io.github.linnnnnn42.tagtunesa.data.TagiStyle
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
-import io.github.linnnnnn42.tagtunesa.ui.components.LocalTagiStyleChange
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 
@@ -40,10 +37,8 @@ class MainActivity : ComponentActivity() {
                 else -> isSystemInDarkTheme()
             }
             TagTunesTheme(darkTheme = dark) {
-                val scope = rememberCoroutineScope()
                 CompositionLocalProvider(
                     LocalTagiStyle provides (settings?.ai?.tagiStyle ?: TagiStyle.Smooth),
-                    LocalTagiStyleChange provides { style -> scope.launch { container.settings.setTagiStyle(style) } },
                 ) {
                     AppRoot(container, openPlayerRequests.receiveAsFlow())
                 }

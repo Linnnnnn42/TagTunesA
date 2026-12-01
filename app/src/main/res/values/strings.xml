@@ -255,7 +255,6 @@
     <string name="tagi_style_smooth">Smooth pixel</string>
     <string name="tagi_style_stepped">Retro pixel</string>
     <string name="tagi_style_kaomoji">Kaomoji</string>
-    <string name="tagi_switch_style">Switch look</string>
     <string name="player_ai_ask">Suggest tags with AI</string>
     <string name="player_ai_ask_again">Suggest again</string>
     <string name="player_ai_title">AI suggests</string>

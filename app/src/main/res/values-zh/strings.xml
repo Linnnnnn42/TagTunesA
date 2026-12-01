@@ -228,7 +228,6 @@
     <string name="tagi_style_smooth">流畅像素</string>
     <string name="tagi_style_stepped">复古像素</string>
     <string name="tagi_style_kaomoji">颜文字</string>
-    <string name="tagi_switch_style">切换形象</string>
     <string name="player_ai_ask">让 AI 推荐标签</string>
     <string name="player_ai_ask_again">重新推荐</string>
     <string name="player_ai_title">AI 推荐</string>
