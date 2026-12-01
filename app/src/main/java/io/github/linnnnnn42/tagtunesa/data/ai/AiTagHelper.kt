@@ -42,6 +42,20 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
         return AiPrompts.parseSongTags(answer)
     }
 
+    /** Ids (within [songs]) of the songs [tag] fits. Covers are never sent: there are too many songs. */
+    suspend fun findSongsForTag(settings: AiSettings, tag: AiSweepTag, songs: List<AiSongDescription>): Set<Int> {
+        val effort = settings.speed(AiTask.TagSweep).reasoningEffort
+        val answer = client.chatJson(
+            apiKey = settings.apiKey,
+            model = settings.model.id,
+            reasoningEffort = effort,
+            system = AiPrompts.tagSweepSystem(),
+            user = AiPrompts.tagSweepUser(tag, songs, settings.songFields),
+            maxTokens = if (effort != null) 16_000 else 200 + 10 * songs.size,
+        )
+        return AiPrompts.parseSweep(answer)
+    }
+
     private suspend fun covers(songs: List<AiSongDescription>, fields: Set<AiField>): Map<Int, String> =
         if (AiField.Cover in fields) {
             songs.mapNotNull { s -> s.song.coverPath?.let { path -> coverDataUrl(path)?.let { s.id to it } } }.toMap()

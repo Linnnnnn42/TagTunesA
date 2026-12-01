@@ -185,6 +185,16 @@
     <plurals name="ai_scope_all">
         <item quantity="other">所有歌曲（%d 首）</item>
     </plurals>
+    <string name="ai_scope_tag">为一个标签找歌</string>
+    <string name="ai_sweep_tag">标签</string>
+    <plurals name="ai_sweep_candidates">
+        <item quantity="other">将检查 %d 首还没有这个标签（或它的子标签）的歌曲，不发送封面。</item>
+    </plurals>
+    <plurals name="ai_sweep_found">
+        <item quantity="other">找到 %1$d 首适合“%2$s”的歌曲</item>
+    </plurals>
+    <string name="ai_sweep_none">没有找到适合“%1$s”的歌曲。</string>
+    <string name="ai_sweep_action">让 AI 找适合的歌</string>
     <string name="ai_apply_mode">应用方式</string>
     <string name="ai_mode_merge">合并到现有标签</string>
     <string name="ai_mode_overwrite">覆盖现有标签</string>

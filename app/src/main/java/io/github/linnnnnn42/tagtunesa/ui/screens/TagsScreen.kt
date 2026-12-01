@@ -115,7 +115,13 @@ private val LongSetSaver = listSaver<Set<Long>, Long>(save = { it.toList() }, re
 
 
 @Composable
-fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInset: Dp, onOpenAi: () -> Unit) {
+fun TagsScreen(
+    viewModel: TagsViewModel,
+    snackbar: SnackbarHostState,
+    bottomInset: Dp,
+    onOpenAi: () -> Unit,
+    onFindSongs: (tagId: Long) -> Unit,
+) {
     val resources = LocalResources.current
     val tags by viewModel.tags.collectAsStateWithLifecycle()
     val graph by viewModel.graph.collectAsStateWithLifecycle()
@@ -315,6 +321,15 @@ fun TagsScreen(viewModel: TagsViewModel, snackbar: SnackbarHostState, bottomInse
                         renaming = tag
                     },
                     onDelete = { deleting = listOf(tag.id) },
+                    // Groups carry no songs, so there is nothing to find for them.
+                    onFindSongs = if (tag.isGroup) {
+                        null
+                    } else {
+                        {
+                            openKey = null
+                            onFindSongs(tag.id)
+                        }
+                    },
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -513,8 +528,10 @@ private fun TagRow(
     onNest: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    onFindSongs: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val findLabel = stringResource(R.string.ai_sweep_action)
     val nestLabel = stringResource(R.string.tags_hierarchy)
     val renameLabel = stringResource(R.string.tags_rename)
     val deleteLabel = stringResource(R.string.alert_delete)
@@ -531,12 +548,22 @@ private fun TagRow(
         swipeEnabled = !selecting,
         overlay = true,
         overlayBackground = cardColor,
-        accessibilityActions = listOf(
+        accessibilityActions = listOfNotNull(
+            onFindSongs?.let { find -> CustomAccessibilityAction(findLabel) { find(); true } },
             CustomAccessibilityAction(nestLabel) { onNest(); true },
             CustomAccessibilityAction(renameLabel) { onRename(); true },
             CustomAccessibilityAction(deleteLabel) { onDelete(); true },
         ),
         actions = {
+            if (onFindSongs != null) {
+                IconButton(onClick = onFindSongs) {
+                    Icon(
+                        Icons.Rounded.AutoAwesome,
+                        contentDescription = findLabel,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
             IconButton(onClick = onNest) {
                 Icon(
                     Icons.Rounded.AccountTree,

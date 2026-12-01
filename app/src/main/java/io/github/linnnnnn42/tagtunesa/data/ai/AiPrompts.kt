@@ -20,10 +20,23 @@ data class AiTagDescription(val name: String, val isGroup: Boolean, val parents:
  */
 data class AiSongDescription(val id: Int, val song: Song, val tags: List<String>)
 
+/**
+ * A tag to find songs for, with its neighbours in the tag tree and [examples] of songs that carry
+ * it ("Title — Artist"), so the AI sees what it means to the user.
+ */
+data class AiSweepTag(
+    val name: String,
+    val parents: List<String>,
+    val siblings: List<String>,
+    val children: List<String>,
+    val examples: List<String>,
+)
+
 /** Prompts and answer parsing for the AI tag helper. Answers are JSON objects (JSON mode). */
 object AiPrompts {
     private const val SONG_LYRICS_LIMIT = 1_200
     private const val LIBRARY_LYRICS_LIMIT = 160
+    private const val SWEEP_LYRICS_LIMIT = 300
 
     private val tagListRules = """
         The user's tags come as a list. A tag may have parents (several are allowed), and a song
@@ -47,6 +60,39 @@ object AiPrompts {
         Reply with json only, one entry per song id, like:
         {"songs": [{"id": 1, "tags": ["Tag A", "Tag B"]}, {"id": 2, "tags": []}]}
     """.trimIndent()
+
+    fun tagSweepSystem(): String = """
+        You help someone organize their personal music library with their own tags.
+        You get one of the user's tags: its name, the tags above it ("parents"), beside it
+        ("siblings": other tags under the same parents) and below it ("children"), and some
+        songs the user has already given it ("examples"), which show what it means to them.
+        Then a list of songs.
+
+        Choose the songs the tag clearly fits, judging from the information given (title,
+        artist, album, lyrics, their current tags; some may be missing). Rules:
+        - Go by what the tag means to this user: its examples and its place among the other tags.
+        - Leave out a song that only fits one of the siblings, and any song you are unsure about.
+        - An empty list is fine.
+
+        Reply with json only, the ids of the chosen songs, like: {"fits": [3, 17]}
+    """.trimIndent()
+
+    /** The user message for finding songs for [tag] among [songs]. */
+    fun tagSweepUser(tag: AiSweepTag, songs: List<AiSongDescription>, fields: Set<AiField>): String = JSONObject()
+        .put(
+            "tag",
+            JSONObject().put("name", tag.name).apply {
+                if (tag.parents.isNotEmpty()) put("parents", JSONArray(tag.parents))
+                if (tag.siblings.isNotEmpty()) put("siblings", JSONArray(tag.siblings))
+                if (tag.children.isNotEmpty()) put("children", JSONArray(tag.children))
+                if (tag.examples.isNotEmpty()) put("examples", JSONArray(tag.examples))
+            },
+        )
+        .put("songs", JSONArray().apply { songs.forEach { put(songJson(it, fields - AiField.Cover, SWEEP_LYRICS_LIMIT)) } })
+        .toString()
+
+    /** Ids of the songs the tag fits. */
+    fun parseSweep(answer: JSONObject): Set<Int> = ids(answer.optJSONArray("fits")).mapTo(HashSet()) { it.toInt() }
 
     fun libraryEditSystem(language: String): String = """
         You help someone organize their personal music library with their own tags.

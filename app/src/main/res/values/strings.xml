@@ -205,6 +205,18 @@
         <item quantity="one">All songs (%d)</item>
         <item quantity="other">All songs (%d)</item>
     </plurals>
+    <string name="ai_scope_tag">Find songs for one tag</string>
+    <string name="ai_sweep_tag">Tag</string>
+    <plurals name="ai_sweep_candidates">
+        <item quantity="one">Checks %d song that doesn\'t have this tag (or a sub-tag) yet. Covers are not sent.</item>
+        <item quantity="other">Checks %d songs that don\'t have this tag (or a sub-tag) yet. Covers are not sent.</item>
+    </plurals>
+    <plurals name="ai_sweep_found">
+        <item quantity="one">Found %1$d song for “%2$s”</item>
+        <item quantity="other">Found %1$d songs for “%2$s”</item>
+    </plurals>
+    <string name="ai_sweep_none">No songs found for “%1$s”.</string>
+    <string name="ai_sweep_action">Let the AI find songs</string>
     <string name="ai_apply_mode">When applying</string>
     <string name="ai_mode_merge">Add to current tags</string>
     <string name="ai_mode_overwrite">Replace current tags</string>

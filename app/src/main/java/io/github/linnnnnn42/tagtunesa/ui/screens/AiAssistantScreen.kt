@@ -36,6 +36,13 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material.icons.rounded.Sell
+import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -92,16 +99,19 @@ import io.github.linnnnnn42.tagtunesa.ui.components.TagiStatus
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberSpinnerVerb
 import java.util.Locale
 
-private enum class AiSongScope { Single, Playing, Untagged, All }
+/** Which songs to ask about; [Tag]: every song, for the one tag picked. */
+private enum class AiSongScope { Single, Playing, Untagged, All, Tag }
 
 /**
- * AI tag helper: suggests tags for songs (reviewed, then merged into or replacing their tags) and
- * new tags for the library. When [initialSong] is given it starts right away with that song.
+ * AI tag helper: suggests tags for songs (reviewed, then merged into or replacing their tags) or
+ * finds the songs one tag fits, and tidies up the tag library. When [initialSong] is given it
+ * starts right away with that song; [initialTag] picks the tag to find songs for.
  */
 @Composable
 fun AiAssistantScreen(
     viewModel: AiViewModel,
     initialSong: Song?,
+    initialTag: Long?,
     currentSong: Song?,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -113,7 +123,17 @@ fun AiAssistantScreen(
     var tab by rememberSaveable { mutableStateOf(0) }
     var scope by rememberSaveable { mutableStateOf(if (initialSong != null) AiSongScope.Single else AiSongScope.Untagged) }
     var offerTagAll by rememberSaveable { mutableStateOf(false) }
+    var sweepTag by rememberSaveable { mutableStateOf(initialTag) }
     val hasKey = settings.apiKey.isNotBlank()
+
+    LaunchedEffect(initialTag) {
+        // Picked from the tags page: ready to go, but started by the user, as it may be a big job.
+        if (initialTag != null) {
+            tab = 0
+            scope = AiSongScope.Tag
+            sweepTag = initialTag
+        }
+    }
 
     LaunchedEffect(initialSong?.id) {
         if (initialSong != null && hasKey) {
@@ -211,6 +231,8 @@ fun AiAssistantScreen(
                             enabled = hasKey,
                             scope = scope,
                             onScope = { scope = it },
+                            sweepTag = sweepTag,
+                            onSweepTag = { sweepTag = it },
                             initialSong = initialSong,
                             currentSong = currentSong,
                         )
@@ -277,6 +299,8 @@ private fun SongsPane(
     enabled: Boolean,
     scope: AiSongScope,
     onScope: (AiSongScope) -> Unit,
+    sweepTag: Long?,
+    onSweepTag: (Long) -> Unit,
     initialSong: Song?,
     currentSong: Song?,
 ) {
@@ -285,7 +309,14 @@ private fun SongsPane(
     val tagsBySong by viewModel.tagsBySong.collectAsStateWithLifecycle()
     val tags by viewModel.tags.collectAsStateWithLifecycle()
     val tagNames = remember(tags) { tags.associate { it.id to it.name } }
-    var mode by rememberSaveable { mutableStateOf(AiApplyMode.Merge) }
+    var chosenMode by rememberSaveable { mutableStateOf(AiApplyMode.Merge) }
+    // Finding songs for a tag only ever adds that tag.
+    val sweeping = if (run.total > 0) run.sweepTag != null else scope == AiSongScope.Tag
+    val mode = if (sweeping) AiApplyMode.Merge else chosenMode
+    val plainTags = remember(tags) { tags.filter { !it.isGroup }.sortedBy { it.name.lowercase() } }
+    val sweepCandidates = remember(sweepTag, songs, tagsBySong, tags) {
+        sweepTag?.let { viewModel.sweepCandidates(it) }.orEmpty()
+    }
     // Songs the user unticked; every other changed song is applied.
     var unticked by remember { mutableStateOf(emptySet<Long>()) }
 
@@ -295,6 +326,12 @@ private fun SongsPane(
         AiSongScope.Playing -> listOfNotNull(currentSong)
         AiSongScope.Untagged -> untagged
         AiSongScope.All -> songs
+        AiSongScope.Tag -> sweepCandidates
+    }
+
+    fun startRun() {
+        val tagId = sweepTag
+        if (scope == AiSongScope.Tag && tagId != null) viewModel.sweepTag(tagId) else viewModel.suggestForSongs(songsOf(scope))
     }
 
     // Final tags per answered song, in the chosen mode; only songs whose tags would change.
@@ -325,15 +362,32 @@ private fun SongsPane(
                                 }
                                 add(AiSongScope.Untagged to pluralStringResource(R.plurals.ai_scope_untagged, untagged.size, untagged.size))
                                 add(AiSongScope.All to pluralStringResource(R.plurals.ai_scope_all, songs.size, songs.size))
+                                if (plainTags.isNotEmpty()) add(AiSongScope.Tag to stringResource(R.string.ai_scope_tag))
                             }
                             options.forEach { (option, label) ->
                                 RadioRow(label = label, selected = scope == option, onClick = { onScope(option) })
                             }
                         }
+                        if (scope == AiSongScope.Tag) {
+                            SweepTagPicker(
+                                tags = plainTags,
+                                selected = sweepTag,
+                                onSelect = onSweepTag,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+                            )
+                            if (sweepTag != null) {
+                                Text(
+                                    pluralStringResource(R.plurals.ai_sweep_candidates, sweepCandidates.size, sweepCandidates.size),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
-            item {
+            if (!sweeping) item {
                 Card(title = stringResource(R.string.ai_apply_mode)) {
                     SingleChoiceSegmentedButtonRow(
                         Modifier
@@ -346,7 +400,7 @@ private fun SongsPane(
                         ).forEachIndexed { index, (option, label) ->
                             SegmentedButton(
                                 selected = mode == option,
-                                onClick = { mode = option },
+                                onClick = { chosenMode = option },
                                 shape = SegmentedButtonDefaults.itemShape(index, 2),
                                 label = { Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             )
@@ -356,7 +410,19 @@ private fun SongsPane(
             }
             if (started) progressItems(run, onRetry = viewModel::retryFailed, onStop = viewModel::cancelSongs)
 
-            if (started && !run.running && changes.isEmpty() && run.suggestions.isNotEmpty()) {
+            val sweptTag = run.sweepTag?.let(tagNames::get)
+            if (started && !run.running && sweptTag != null) {
+                item {
+                    Hint(
+                        if (changes.isEmpty()) {
+                            stringResource(R.string.ai_sweep_none, sweptTag)
+                        } else {
+                            pluralStringResource(R.plurals.ai_sweep_found, changes.size, changes.size, sweptTag)
+                        },
+                    )
+                }
+            }
+            if (started && !run.running && changes.isEmpty() && run.suggestions.isNotEmpty() && sweptTag == null) {
                 item { Hint(stringResource(R.string.ai_tags_none_changed_hint)) }
             }
             val unchanged = run.suggestions.size - changes.size
@@ -380,7 +446,7 @@ private fun SongsPane(
                 Button(
                     onClick = {
                         unticked = emptySet()
-                        viewModel.suggestForSongs(songsOf(scope))
+                        startRun()
                     },
                     enabled = enabled && songsOf(scope).isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
@@ -410,6 +476,66 @@ private fun SongsPane(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Picks the plain tag to find songs for; typing narrows the list down. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SweepTagPicker(
+    tags: List<TagWithCount>,
+    selected: Long?,
+    onSelect: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val selectedName = tags.firstOrNull { it.id == selected }?.name.orEmpty()
+    var expanded by remember { mutableStateOf(false) }
+    // While the menu is open, the field holds what is typed; otherwise the chosen tag.
+    var query by remember(selectedName) { mutableStateOf(selectedName) }
+    val shown = remember(tags, query, selectedName) {
+        if (query == selectedName) tags else tags.filter { it.name.contains(query.trim(), ignoreCase = true) }
+    }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = {
+                query = it
+                expanded = true
+            },
+            singleLine = true,
+            label = { Text(stringResource(R.string.ai_sweep_tag)) },
+            leadingIcon = { Icon(Icons.Rounded.Sell, contentDescription = null) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded && shown.isNotEmpty(),
+            onDismissRequest = {
+                expanded = false
+                query = selectedName
+            },
+        ) {
+            shown.forEach { tag ->
+                DropdownMenuItem(
+                    text = { Text(tag.name) },
+                    trailingIcon = {
+                        Text(
+                            pluralStringResource(R.plurals.ai_tree_songs, tag.songCount, tag.songCount),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    onClick = {
+                        onSelect(tag.id)
+                        query = tag.name
+                        expanded = false
+                    },
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                )
             }
         }
     }

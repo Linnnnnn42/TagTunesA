@@ -16,6 +16,7 @@ import io.github.linnnnnn42.tagtunesa.data.TagLibrarySnapshot
 import io.github.linnnnnn42.tagtunesa.data.ai.AiErrorKind
 import io.github.linnnnnn42.tagtunesa.data.ai.AiException
 import io.github.linnnnnn42.tagtunesa.data.ai.AiSongDescription
+import io.github.linnnnnn42.tagtunesa.data.ai.AiSweepTag
 import io.github.linnnnnn42.tagtunesa.data.ai.AiTagDescription
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
@@ -61,6 +62,11 @@ data class AiSongRun(
     val failed: List<Song> = emptyList(),
     /** Why the last batch failed, or why the run stopped. */
     val error: AiErrorKind? = null,
+    /**
+     * Set when the run looks for the songs one tag fits, instead of choosing tags for each song:
+     * then only songs it fits get a suggestion (that tag), always added to their tags.
+     */
+    val sweepTag: Long? = null,
 )
 
 /** Changes to the tag library proposed by the AI, for the user to review. */
@@ -192,6 +198,52 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         start(songs, AiSongRun(total = songs.size, running = true))
     }
 
+    /** Goes through the library for the songs the plain tag [tagId] fits, replacing any previous run. */
+    fun sweepTag(tagId: Long) {
+        val songs = sweepCandidates(tagId)
+        songJob?.cancel()
+        songOrder = songs.withIndex().associate { it.value.id to it.index }
+        if (songs.isEmpty()) {
+            runToken = Any()
+            _songRun.value = AiSongRun()
+            return
+        }
+        start(songs, AiSongRun(total = songs.size, running = true, sweepTag = tagId))
+    }
+
+    /**
+     * Songs to look at for [tagId]: all but those carrying it, or one of its sub-tags (which
+     * count under it already).
+     */
+    fun sweepCandidates(tagId: Long): List<Song> {
+        val covered = graph.value.descendants(tagId) + tagId
+        val current = tagsBySong.value
+        return songs.value.filter { song -> current[song.id].orEmpty().none { it in covered } }
+    }
+
+    /** [tagId] described for the AI, with up to [SWEEP_EXAMPLES] songs that carry it. */
+    private fun sweepDescription(tagId: Long): AiSweepTag? {
+        val tag = tags.value.firstOrNull { it.id == tagId } ?: return null
+        val names = tagNames()
+        val graph = graph.value
+        val parents = graph.parents(tagId)
+        val siblings = parents.flatMap { graph.children(it) }.distinct() - tagId
+        val direct = songIdsByTag.value[tagId].orEmpty()
+        val underIt = graph.songIdsOf(tagId, songIdsByTag.value)
+        val byId = songs.value.associateBy { it.id }
+        // Songs carrying the tag itself say most about it; those of its sub-tags come next.
+        val examples = (direct.toList() + (underIt - direct)).mapNotNull(byId::get).take(SWEEP_EXAMPLES).map { song ->
+            listOfNotNull(song.title, song.artists ?: song.artist).joinToString(" — ")
+        }
+        return AiSweepTag(
+            name = tag.name,
+            parents = parents.mapNotNull(names::get),
+            siblings = siblings.mapNotNull(names::get),
+            children = graph.children(tagId).mapNotNull(names::get),
+            examples = examples,
+        )
+    }
+
     /**
      * Asks again for the songs that got no answer. Suggestions already received are kept, so
      * they can all be applied together afterwards.
@@ -207,7 +259,7 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         val token = Any()
         runToken = token
         _songRun.value = initial
-        songJob = viewModelScope.launch { runSongs(songs, token) }
+        songJob = viewModelScope.launch { runSongs(songs, token, initial.sweepTag) }
     }
 
     /** Stops the run; songs not analyzed yet count as failed, so they can be retried. */
@@ -226,39 +278,61 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         if (token === runToken) _songRun.update(transform)
     }
 
-    private suspend fun runSongs(songs: List<Song>, token: Any) {
+    /** Runs [songs] in batches; with [sweepTag], looks for the songs that tag fits. */
+    private suspend fun runSongs(songs: List<Song>, token: Any, sweepTag: Long?) {
         val settings = settings.value
         val tagInfos = tagInfos()
         val descriptions = tagDescriptions()
         val names = tagNames()
         val graph = graph.value
         val current = tagsBySong.value
-        val withCovers = AiField.Cover in helper.songFields(settings)
+        val sweep = sweepTag?.let { sweepDescription(it) }
+        if (sweepTag != null && sweep == null) {
+            // The tag is gone.
+            updateRun(token) { it.copy(running = false, done = it.total, failed = songs) }
+            return
+        }
+        val withCovers = sweep == null && AiField.Cover in helper.songFields(settings)
+        val batchSize = when {
+            sweep != null -> SWEEP_BATCH
+            withCovers -> BATCH_WITH_COVERS
+            else -> BATCH
+        }
         val order = songOrder
         val semaphore = Semaphore(CONCURRENT_REQUESTS)
         // Songs that got an answer or failed; the batches all resume on the main thread.
         val handled = HashSet<Long>()
 
+        /** Suggestions for one batch, and the songs that got no answer. Throws when the request fails. */
+        suspend fun ask(described: List<AiSongDescription>): Pair<List<AiSongSuggestion>, List<Song>> {
+            if (sweep != null && sweepTag != null) {
+                val fits = helper.findSongsForTag(settings, sweep, described)
+                return described.filter { it.id in fits }.map { AiSongSuggestion(it.song, setOf(sweepTag)) } to emptyList()
+            }
+            val answer = helper.suggestSongTags(settings, descriptions, described)
+            val answered = described.mapNotNull { d ->
+                answer[d.id]?.let { AiSongSuggestion(d.song, AiTagging.resolveSongTags(it, tagInfos, graph)) }
+            }
+            return answered to described.map { it.song }.filter { s -> answered.none { it.song.id == s.id } }
+        }
+
         try {
             coroutineScope {
-                songs.chunked(if (withCovers) BATCH_WITH_COVERS else BATCH).forEach { batch ->
+                songs.chunked(batchSize).forEach { batch ->
                     launch {
                         semaphore.withPermit {
                             val described = batch.mapIndexed { i, song ->
                                 AiSongDescription(i + 1, song, current[song.id].orEmpty().mapNotNull(names::get))
                             }
-                            val outcome = runCatching { helper.suggestSongTags(settings, descriptions, described) }
+                            val outcome = runCatching { ask(described) }
                             outcome.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-                            val answer = outcome.getOrNull()
                             val error = (outcome.exceptionOrNull() as? AiException)?.kind
                                 ?: outcome.exceptionOrNull()?.let {
                                     Log.e(TAG, "Tag suggestion failed", it)
                                     AiErrorKind.BadResponse
                                 }
-                            val answered = described.mapNotNull { d ->
-                                answer?.get(d.id)?.let { AiSongSuggestion(d.song, AiTagging.resolveSongTags(it, tagInfos, graph)) }
-                            }
-                            val failed = described.map { it.song }.filter { s -> answered.none { it.song.id == s.id } }
+                            val answered = outcome.getOrNull()?.first.orEmpty()
+                            val failed = outcome.getOrNull()?.second ?: batch
                             batch.forEach { handled += it.id }
                             updateRun(token) { run ->
                                 run.copy(
@@ -515,6 +589,8 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         const val TAG = "AiViewModel"
         const val BATCH = 10
         const val BATCH_WITH_COVERS = 5
+        const val SWEEP_BATCH = 30
+        const val SWEEP_EXAMPLES = 10
         const val CONCURRENT_REQUESTS = 3
         const val SETUP_THRESHOLD = 5
         val FATAL = setOf(AiErrorKind.NoApiKey, AiErrorKind.InvalidApiKey, AiErrorKind.InsufficientBalance)

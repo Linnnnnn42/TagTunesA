@@ -100,6 +100,19 @@ class AiPromptsTest {
     }
 
     @Test
+    fun `a tag sweep sends the tag with its neighbours, never covers, and reads the fitting ids`() {
+        val tag = AiSweepTag("Calm", listOf("By mood"), listOf("Energetic"), emptyList(), listOf("Song — Singer"))
+        val user = JSONObject(AiPrompts.tagSweepUser(tag, listOf(song), AiField.entries.toSet()))
+        val sent = user.getJSONObject("tag")
+        assertEquals("Calm", sent.getString("name"))
+        assertEquals("Energetic", sent.getJSONArray("siblings").getString(0))
+        assertFalse(sent.has("children"))
+        assertEquals(1, user.getJSONArray("songs").length())
+        assertFalse(user.getJSONArray("songs").getJSONObject(0).has("cover"))
+        assertEquals(setOf(3, 7), AiPrompts.parseSweep(JSONObject("""{"fits":[3,"7","x"]}""")))
+    }
+
+    @Test
     fun `parseAnswer extracts the JSON content and rejects blank or cut off answers`() {
         fun response(content: String, finish: String = "stop") = JSONObject()
             .put(

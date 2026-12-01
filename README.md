@@ -76,6 +76,12 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   left out). Tick the ones to keep (changes that depend on an unticked one are skipped), ask for
   a revision in plain words, then apply them all at once; undo restores the whole library. After
   building a tag system it offers to tag all songs right away
+- **Finding songs for a tag**: pick a tag (or swipe it on the Tags page and tap ✨); the AI goes
+  through the songs that don't have it yet, guided by the songs that do and by the tag's place in
+  the tree, and you add it to the ones you confirm
+- **Thinking per task**: suggestions while playing, tagging songs, tidying up tags and finding
+  songs for a tag each get their own effort (fast / balanced / thorough; by default balanced,
+  fast, thorough and fast). The AI settings have a page of their own
 - **Tagi**, the helper's mascot: a little tag with a face that thinks, cheers, dozes without an API
   key and says what it is doing ("Crate-digging…"). Pick its look in Settings (smooth pixel art,
   retro pixel art or kaomoji), or just tap it to switch

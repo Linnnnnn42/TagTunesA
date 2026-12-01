@@ -164,6 +164,8 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
     var aiOpen by rememberSaveable { mutableStateOf(false) }
     // Song the AI helper was opened for, from its tag sheet.
     var aiSong by remember { mutableStateOf<Song?>(null) }
+    // Tag the AI helper was opened for, to find songs for it.
+    var aiTag by remember { mutableStateOf<Long?>(null) }
     var editingSong by remember { mutableStateOf<Song?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val tabStates = rememberSaveableStateHolder()
@@ -264,6 +266,12 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                             bottomInset = MiniPlayerSpace,
                             onOpenAi = {
                                 aiSong = null
+                                aiTag = null
+                                aiOpen = true
+                            },
+                            onFindSongs = { tagId ->
+                                aiSong = null
+                                aiTag = tagId
                                 aiOpen = true
                             },
                         )
@@ -314,6 +322,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
             AiAssistantScreen(
                 viewModel = aiVm,
                 initialSong = aiSong,
+                initialTag = aiTag,
                 currentSong = currentSong,
                 onBack = { aiOpen = false },
                 onOpenSettings = { settingsOpen = true },
@@ -403,6 +412,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
             onAiSuggest = {
                 editingSong = null
                 aiSong = song
+                aiTag = null
                 aiOpen = true
             },
             onEditInLyrico = onEditInLyrico?.let { edit ->
