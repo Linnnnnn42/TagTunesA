@@ -74,6 +74,21 @@ enum class AiSpeed(val reasoningEffort: String?) {
     Thorough("high"),
 }
 
+/** Kinds of work the AI does, each with its own [AiSpeed]; [defaultSpeed] suits its size. */
+enum class AiTask(val defaultSpeed: AiSpeed) {
+    /** Tags for the song that is playing: one song, in the background. */
+    Playing(AiSpeed.Balanced),
+
+    /** Tags for many songs at once. */
+    Songs(AiSpeed.Fast),
+
+    /** Changes to the tag library, and the AI's check of them: one request shapes everything. */
+    Library(AiSpeed.Thorough),
+
+    /** Going through the library for the songs one tag fits. */
+    TagSweep(AiSpeed.Fast),
+}
+
 /** How the AI helper's mascot is drawn. */
 enum class TagiStyle {
     /** Pixel art that moves smoothly at the display's frame rate. */
@@ -92,7 +107,8 @@ enum class AiField { Title, Artist, Album, Lyrics, Cover, Tags }
 data class AiSettings(
     val apiKey: String = "",
     val model: AiModel = AiModel.Flash,
-    val speed: AiSpeed = AiSpeed.Fast,
+    /** Speeds the user chose; tasks missing here use their default. */
+    val speeds: Map<AiTask, AiSpeed> = emptyMap(),
     /** Sent when suggesting tags for songs. */
     val songFields: Set<AiField> = DEFAULT_SONG_FIELDS,
     /** Sent when suggesting new tags from the whole library (never covers). */
@@ -103,6 +119,8 @@ data class AiSettings(
     /** Only do that for songs without tags. */
     val autoSuggestUntaggedOnly: Boolean = true,
 ) {
+    fun speed(task: AiTask): AiSpeed = speeds[task] ?: task.defaultSpeed
+
     companion object {
         val DEFAULT_SONG_FIELDS = AiField.entries.toSet()
         val DEFAULT_LIBRARY_FIELDS = setOf(AiField.Title, AiField.Artist, AiField.Album, AiField.Tags)
@@ -142,7 +160,8 @@ class SettingsRepository(private val context: Context) {
         val lyricsWordByWord = booleanPreferencesKey("lyrics_word_by_word")
         val lyricsPronunciation = booleanPreferencesKey("lyrics_pronunciation")
         val aiModel = stringPreferencesKey("ai_model")
-        val aiSpeed = stringPreferencesKey("ai_speed")
+        // The old single "ai_speed" is no longer read: each task has its own now.
+        fun aiSpeed(task: AiTask) = stringPreferencesKey("ai_speed_${task.name.lowercase()}")
         val aiSongFields = stringSetPreferencesKey("ai_song_fields")
         val aiLibraryFields = stringSetPreferencesKey("ai_library_fields")
         val tagiStyle = stringPreferencesKey("tagi_style")
@@ -181,9 +200,9 @@ class SettingsRepository(private val context: Context) {
             model = this[Keys.aiModel]
                 ?.let { name -> AiModel.entries.firstOrNull { it.name == name } }
                 ?: AiModel.Flash,
-            speed = this[Keys.aiSpeed]
-                ?.let { name -> AiSpeed.entries.firstOrNull { it.name == name } }
-                ?: AiSpeed.Fast,
+            speeds = AiTask.entries.mapNotNull { task ->
+                this[Keys.aiSpeed(task)]?.let { name -> AiSpeed.entries.firstOrNull { it.name == name } }?.let { task to it }
+            }.toMap(),
             songFields = this[Keys.aiSongFields]?.toAiFields() ?: AiSettings.DEFAULT_SONG_FIELDS,
             libraryFields = this[Keys.aiLibraryFields]?.toAiFields() ?: AiSettings.DEFAULT_LIBRARY_FIELDS,
             tagiStyle = this[Keys.tagiStyle]
@@ -207,8 +226,8 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.aiModel] = model.name }
     }
 
-    suspend fun setAiSpeed(speed: AiSpeed) {
-        context.dataStore.edit { it[Keys.aiSpeed] = speed.name }
+    suspend fun setAiSpeed(task: AiTask, speed: AiSpeed) {
+        context.dataStore.edit { it[Keys.aiSpeed(task)] = speed.name }
     }
 
     suspend fun setTagiStyle(style: TagiStyle) {

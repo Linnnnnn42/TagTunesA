@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.AiSettings
+import io.github.linnnnnn42.tagtunesa.data.AiTask
 import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
 import io.github.linnnnnn42.tagtunesa.domain.LibraryPlan
 import kotlinx.coroutines.Dispatchers
@@ -19,29 +20,34 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
     fun songFields(settings: AiSettings): Set<AiField> =
         if (settings.model.vision) settings.songFields else settings.songFields - AiField.Cover
 
-    /** Song id -> names of the tags chosen for it, for one batch of songs. */
+    /** Song id -> names of the tags chosen for it, for one batch of songs, at the speed of [task]. */
     suspend fun suggestSongTags(
         settings: AiSettings,
         tags: List<AiTagDescription>,
         songs: List<AiSongDescription>,
+        task: AiTask = AiTask.Songs,
     ): Map<Int, List<String>> {
         val fields = songFields(settings)
-        val covers = if (AiField.Cover in fields) {
+        val covers = covers(songs, fields)
+        val effort = settings.speed(task).reasoningEffort
+        val answer = client.chatJson(
+            apiKey = settings.apiKey,
+            model = settings.model.id,
+            reasoningEffort = effort,
+            system = AiPrompts.songTagsSystem(),
+            user = AiPrompts.songTagsUser(tags, songs, fields, covers),
+            // Thinking tokens count towards the limit too.
+            maxTokens = if (effort != null) 16_000 else 1_000 + 120 * songs.size,
+        )
+        return AiPrompts.parseSongTags(answer)
+    }
+
+    private suspend fun covers(songs: List<AiSongDescription>, fields: Set<AiField>): Map<Int, String> =
+        if (AiField.Cover in fields) {
             songs.mapNotNull { s -> s.song.coverPath?.let { path -> coverDataUrl(path)?.let { s.id to it } } }.toMap()
         } else {
             emptyMap()
         }
-        val answer = client.chatJson(
-            apiKey = settings.apiKey,
-            model = settings.model.id,
-            reasoningEffort = settings.speed.reasoningEffort,
-            system = AiPrompts.songTagsSystem(),
-            user = AiPrompts.songTagsUser(tags, songs, fields, covers),
-            // Thinking tokens count towards the limit too.
-            maxTokens = if (settings.speed.reasoningEffort != null) 16_000 else 1_000 + 120 * songs.size,
-        )
-        return AiPrompts.parseSongTags(answer)
-    }
 
     /**
      * Changes to the tag library for the user's [request]. [language] is the name of the app
@@ -76,10 +82,10 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
         val answer = client.chatJson(
             apiKey = settings.apiKey,
             model = settings.model.id,
-            reasoningEffort = settings.speed.reasoningEffort,
+            reasoningEffort = settings.speed(AiTask.Library).reasoningEffort,
             system = AiPrompts.libraryEditSystem(language),
             user = user,
-            maxTokens = if (settings.speed.reasoningEffort != null) 32_000 else 8_000,
+            maxTokens = if (settings.speed(AiTask.Library).reasoningEffort != null) 32_000 else 8_000,
         )
         return AiPrompts.parseLibraryOps(answer)
     }

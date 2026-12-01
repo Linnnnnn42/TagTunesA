@@ -1,26 +1,29 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.NewLabel
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Balance
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -29,6 +32,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -48,23 +57,16 @@ import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.AiModel
 import io.github.linnnnnn42.tagtunesa.data.AiSettings
 import io.github.linnnnnn42.tagtunesa.data.AiSpeed
+import io.github.linnnnnn42.tagtunesa.data.AiTask
 import io.github.linnnnnn42.tagtunesa.data.TagiStyle
 import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.rounded.NewLabel
-import androidx.compose.material3.Switch
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
-import androidx.compose.ui.Alignment
 
-/** Callbacks of the AI part of the settings page. */
+/** Callbacks of the AI settings page. */
 class AiSettingsActions(
     val onApiKey: (String) -> Unit,
     val onModel: (AiModel) -> Unit,
-    val onSpeed: (AiSpeed) -> Unit,
+    val onSpeed: (AiTask, AiSpeed) -> Unit,
     val onTagiStyle: (TagiStyle) -> Unit,
     val onAutoSuggest: (Boolean) -> Unit,
     val onAutoSuggestUntaggedOnly: (Boolean) -> Unit,
@@ -82,8 +84,49 @@ val AiField.label: Int
         AiField.Tags -> R.string.ai_field_tags
     }
 
+val AiSpeed.label: Int
+    get() = when (this) {
+        AiSpeed.Fast -> R.string.ai_speed_fast
+        AiSpeed.Balanced -> R.string.ai_speed_balanced
+        AiSpeed.Thorough -> R.string.ai_speed_thorough
+    }
+
+private val AiTask.texts: Pair<Int, Int>
+    get() = when (this) {
+        AiTask.Playing -> R.string.ai_task_playing to R.string.ai_task_playing_desc
+        AiTask.Songs -> R.string.ai_task_songs to R.string.ai_task_songs_desc
+        AiTask.Library -> R.string.ai_task_library to R.string.ai_task_library_desc
+        AiTask.TagSweep -> R.string.ai_task_sweep to R.string.ai_task_sweep_desc
+    }
+
+/** The entry on the main settings page that opens [AiSettingsPage]. */
 @Composable
-fun AiSettingsSection(ai: AiSettings, actions: AiSettingsActions) {
+fun AiSettingsEntry(ai: AiSettings, onOpen: () -> Unit) {
+    SettingsSection(stringResource(R.string.settings_ai)) {
+        val model = stringResource(if (ai.model == AiModel.Flash) R.string.ai_model_flash else R.string.ai_model_pro)
+        SettingsRow(
+            icon = Icons.Rounded.AutoAwesome,
+            title = stringResource(R.string.settings_ai),
+            subtitle = if (ai.apiKey.isBlank()) {
+                stringResource(R.string.settings_ai_entry_no_key)
+            } else {
+                stringResource(R.string.settings_ai_entry, model)
+            },
+            modifier = Modifier.clickable(onClick = onOpen),
+            trailing = {
+                Icon(
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+        )
+    }
+}
+
+/** Everything about the AI tag helper, on a page of its own. */
+@Composable
+fun AiSettingsPage(ai: AiSettings, actions: AiSettingsActions) {
     var editingKey by rememberSaveable { mutableStateOf(false) }
     if (editingKey) {
         ApiKeyDialog(
@@ -96,7 +139,7 @@ fun AiSettingsSection(ai: AiSettings, actions: AiSettingsActions) {
         )
     }
 
-    SettingsSection(stringResource(R.string.settings_ai)) {
+    SettingsSection(stringResource(R.string.settings_ai_connection)) {
         SettingsRow(
             icon = Icons.Rounded.Key,
             title = stringResource(R.string.settings_ai_key),
@@ -107,7 +150,33 @@ fun AiSettingsSection(ai: AiSettings, actions: AiSettingsActions) {
             },
             modifier = Modifier.clickable { editingKey = true },
         )
+        SubHeader(stringResource(R.string.settings_ai_model))
+        Column(Modifier.selectableGroup()) {
+            listOf(
+                Triple(AiModel.Flash, R.string.ai_model_flash, R.string.ai_model_flash_desc),
+                Triple(AiModel.Pro, R.string.ai_model_pro, R.string.ai_model_pro_desc),
+            ).forEach { (model, title, desc) ->
+                SettingsRow(
+                    icon = if (model == AiModel.Flash) Icons.Rounded.Bolt else Icons.Rounded.AutoAwesome,
+                    title = stringResource(title),
+                    subtitle = stringResource(desc),
+                    modifier = Modifier.selectable(
+                        selected = ai.model == model,
+                        role = Role.RadioButton,
+                        onClick = { actions.onModel(model) },
+                    ),
+                    trailing = { RadioButton(selected = ai.model == model, onClick = null) },
+                )
+            }
+        }
+    }
 
+    SettingsSection(stringResource(R.string.settings_ai_speed)) {
+        AiTask.entries.forEach { task -> TaskSpeed(task, ai.speed(task)) { actions.onSpeed(task, it) } }
+        Note(stringResource(R.string.settings_ai_speed_note))
+    }
+
+    SettingsSection(stringResource(R.string.settings_ai_playing)) {
         SettingsRow(
             icon = Icons.Rounded.AutoAwesome,
             title = stringResource(R.string.settings_ai_auto),
@@ -128,48 +197,9 @@ fun AiSettingsSection(ai: AiSettings, actions: AiSettingsActions) {
                 trailing = { Switch(checked = ai.autoSuggestUntaggedOnly, onCheckedChange = null) },
             )
         }
+    }
 
-        SubHeader(stringResource(R.string.settings_ai_model))
-        Column(Modifier.selectableGroup()) {
-            listOf(
-                Triple(AiModel.Flash, R.string.ai_model_flash, R.string.ai_model_flash_desc),
-                Triple(AiModel.Pro, R.string.ai_model_pro, R.string.ai_model_pro_desc),
-            ).forEach { (model, title, desc) ->
-                SettingsRow(
-                    icon = if (model == AiModel.Flash) Icons.Rounded.Bolt else Icons.Rounded.AutoAwesome,
-                    title = stringResource(title),
-                    subtitle = stringResource(desc),
-                    modifier = Modifier.selectable(
-                        selected = ai.model == model,
-                        role = Role.RadioButton,
-                        onClick = { actions.onModel(model) },
-                    ),
-                    trailing = { RadioButton(selected = ai.model == model, onClick = null) },
-                )
-            }
-        }
-
-        SubHeader(stringResource(R.string.settings_ai_speed))
-        Column(Modifier.selectableGroup()) {
-            listOf(
-                Triple(AiSpeed.Fast, R.string.ai_speed_fast to R.string.ai_speed_fast_desc, Icons.Rounded.Speed),
-                Triple(AiSpeed.Balanced, R.string.ai_speed_balanced to R.string.ai_speed_balanced_desc, Icons.Rounded.Balance),
-                Triple(AiSpeed.Thorough, R.string.ai_speed_thorough to R.string.ai_speed_thorough_desc, Icons.Rounded.Psychology),
-            ).forEach { (speed, text, icon) ->
-                SettingsRow(
-                    icon = icon,
-                    title = stringResource(text.first),
-                    subtitle = stringResource(text.second),
-                    modifier = Modifier.selectable(
-                        selected = ai.speed == speed,
-                        role = Role.RadioButton,
-                        onClick = { actions.onSpeed(speed) },
-                    ),
-                    trailing = { RadioButton(selected = ai.speed == speed, onClick = null) },
-                )
-            }
-        }
-
+    SettingsSection(stringResource(R.string.settings_ai_sent)) {
         SubHeader(stringResource(R.string.settings_ai_song_fields))
         FieldChips(
             fields = AiField.entries,
@@ -188,9 +218,39 @@ fun AiSettingsSection(ai: AiSettings, actions: AiSettingsActions) {
         )
         Note(stringResource(R.string.settings_ai_library_note))
         Note(stringResource(R.string.settings_ai_privacy))
+    }
 
-        SubHeader(stringResource(R.string.settings_ai_tagi))
+    SettingsSection(stringResource(R.string.settings_ai_tagi)) {
         TagiStylePicker(ai.tagiStyle, actions.onTagiStyle)
+    }
+}
+
+/** How hard the AI thinks for one kind of work. */
+@Composable
+private fun TaskSpeed(task: AiTask, speed: AiSpeed, onSpeed: (AiSpeed) -> Unit) {
+    val (title, desc) = task.texts
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SingleChoiceSegmentedButtonRow(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+        ) {
+            AiSpeed.entries.forEachIndexed { i, option ->
+                SegmentedButton(
+                    selected = option == speed,
+                    onClick = { onSpeed(option) },
+                    shape = SegmentedButtonDefaults.itemShape(i, AiSpeed.entries.size),
+                    label = { Text(stringResource(option.label)) },
+                )
+            }
+        }
     }
 }
 

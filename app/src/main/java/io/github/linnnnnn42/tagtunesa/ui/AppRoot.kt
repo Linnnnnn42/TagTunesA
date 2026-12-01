@@ -340,7 +340,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                     AiSettingsActions(
                         onApiKey = { aiVm.setApiKey(it) },
                         onModel = { aiVm.setModel(it) },
-                        onSpeed = { aiVm.setSpeed(it) },
+                        onSpeed = { task, speed -> aiVm.setSpeed(task, speed) },
                         onTagiStyle = { aiVm.setTagiStyle(it) },
                         onAutoSuggest = { aiVm.setAutoSuggest(it) },
                         onAutoSuggestUntaggedOnly = { aiVm.setAutoSuggestUntaggedOnly(it) },

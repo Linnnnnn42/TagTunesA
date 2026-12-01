@@ -5,6 +5,16 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -76,7 +86,10 @@ fun SettingsScreen(
     aiActions: AiSettingsActions,
 ) {
     val context = LocalContext.current
-    BackHandler(onBack = onBack)
+    // The AI helper's settings are a page of their own, opened from the main one.
+    var aiOpen by rememberSaveable { mutableStateOf(false) }
+    val back = { if (aiOpen) aiOpen = false else onBack() }
+    BackHandler(onBack = back)
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
     Column(
@@ -90,13 +103,40 @@ fun SettingsScreen(
                 .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = back) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.settings_back))
             }
             Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.settings), style = MaterialTheme.typography.titleLarge)
+            Text(
+                stringResource(if (aiOpen) R.string.settings_ai else R.string.settings),
+                style = MaterialTheme.typography.titleLarge,
+            )
         }
 
+        AnimatedContent(
+            targetState = aiOpen,
+            transitionSpec = {
+                // Deeper pages come in from the right, like the tags page of the player.
+                val forward = targetState
+                (slideInHorizontally { if (forward) it / 4 else -it / 4 } + fadeIn()) togetherWith
+                    (slideOutHorizontally { if (forward) -it / 4 else it / 4 } + fadeOut())
+            },
+            label = "settings page",
+        ) { open ->
+        if (open) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                AiSettingsPage(settings.ai, aiActions)
+                Spacer(Modifier.padding(bottom = 16.dp))
+            }
+            return@AnimatedContent
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -211,7 +251,7 @@ fun SettingsScreen(
                 )
             }
 
-            AiSettingsSection(settings.ai, aiActions)
+            AiSettingsEntry(settings.ai, onOpen = { aiOpen = true })
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 SettingsSection(stringResource(R.string.settings_language)) {
@@ -242,6 +282,7 @@ fun SettingsScreen(
                 )
             }
             Spacer(Modifier.padding(bottom = 16.dp))
+        }
         }
     }
     }

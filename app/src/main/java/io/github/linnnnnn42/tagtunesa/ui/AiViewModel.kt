@@ -8,6 +8,7 @@ import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.AiModel
 import io.github.linnnnnn42.tagtunesa.data.AiSettings
 import io.github.linnnnnn42.tagtunesa.data.AiSpeed
+import io.github.linnnnnn42.tagtunesa.data.AiTask
 import io.github.linnnnnn42.tagtunesa.data.TagiStyle
 import io.github.linnnnnn42.tagtunesa.data.ai.PlayingSuggestion
 import io.github.linnnnnn42.tagtunesa.data.ai.describeTags
@@ -145,7 +146,7 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
 
     fun setApiKey(key: String) = viewModelScope.launch { container.settings.setAiApiKey(key) }
     fun setModel(model: AiModel) = viewModelScope.launch { container.settings.setAiModel(model) }
-    fun setSpeed(speed: AiSpeed) = viewModelScope.launch { container.settings.setAiSpeed(speed) }
+    fun setSpeed(task: AiTask, speed: AiSpeed) = viewModelScope.launch { container.settings.setAiSpeed(task, speed) }
 
     fun setTagiStyle(style: TagiStyle) = viewModelScope.launch { container.settings.setTagiStyle(style) }
     fun setAutoSuggest(value: Boolean) = viewModelScope.launch { container.settings.setAiAutoSuggest(value) }

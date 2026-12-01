@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.data.ai
 
 import android.util.Log
 import io.github.linnnnnn42.tagtunesa.data.AiSettings
+import io.github.linnnnnn42.tagtunesa.data.AiTask
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
 import io.github.linnnnnn42.tagtunesa.data.TagRepository
 import io.github.linnnnnn42.tagtunesa.data.db.AiSuggestionCache
@@ -161,7 +162,7 @@ class AiAutoSuggester(
         val key = AiTagging.libraryKey(infos, graph)
         val result = try {
             val described = listOf(AiSongDescription(1, song, tagIdsOf(songId).mapNotNull(names::get)))
-            val answer = helper.suggestSongTags(ai, describeTags(tags, graph), described)[1]
+            val answer = helper.suggestSongTags(ai, describeTags(tags, graph), described, AiTask.Playing)[1]
             if (answer == null) {
                 SongSuggestion.Failed(AiErrorKind.BadResponse)
             } else {
