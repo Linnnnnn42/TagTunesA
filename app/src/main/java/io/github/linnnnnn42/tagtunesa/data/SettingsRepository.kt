@@ -147,6 +147,8 @@ data class AppSettings(
     val lyricsWordByWord: Boolean = true,
     /** Full player: show pronunciations (romaji, Jyutping, ...) above the lyrics. */
     val lyricsPronunciation: Boolean = true,
+    /** Meizu Flyme: show the current lyric line in the status bar (on devices that support it). */
+    val statusBarLyrics: Boolean = true,
 )
 
 /** Last playback queue, restored (paused) on the next launch. */
@@ -168,6 +170,7 @@ class SettingsRepository(private val context: Context) {
         val lyricsVersion = intPreferencesKey("lyrics_search_version")
         val lyricsWordByWord = booleanPreferencesKey("lyrics_word_by_word")
         val lyricsPronunciation = booleanPreferencesKey("lyrics_pronunciation")
+        val statusBarLyrics = booleanPreferencesKey("status_bar_lyrics")
         val aiModel = stringPreferencesKey("ai_model")
         // The old single "ai_speed" is no longer read: each task has its own now.
         fun aiSpeed(task: AiTask) = stringPreferencesKey("ai_speed_${task.name.lowercase()}")
@@ -223,6 +226,7 @@ class SettingsRepository(private val context: Context) {
         ),
         lyricsWordByWord = this[Keys.lyricsWordByWord] ?: true,
         lyricsPronunciation = this[Keys.lyricsPronunciation] ?: true,
+        statusBarLyrics = this[Keys.statusBarLyrics] ?: true,
     )
 
     private fun Preferences.tagiStyle(): TagiStyle {
@@ -294,6 +298,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setLyricsPronunciation(value: Boolean) {
         context.dataStore.edit { it[Keys.lyricsPronunciation] = value }
+    }
+
+    suspend fun setStatusBarLyrics(value: Boolean) {
+        context.dataStore.edit { it[Keys.statusBarLyrics] = value }
     }
 
 

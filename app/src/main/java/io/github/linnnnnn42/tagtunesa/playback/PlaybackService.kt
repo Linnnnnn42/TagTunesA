@@ -9,6 +9,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
@@ -23,6 +24,7 @@ import io.github.linnnnnn42.tagtunesa.TagTunesApp
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var tracker: PlayTracker? = null
+    private var statusBarLyrics: StatusBarLyrics? = null
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -55,6 +57,16 @@ class PlaybackService : MediaSessionService() {
 
         val container = (application as TagTunesApp).container
         tracker = PlayTracker(player, container.playStats, container.appScope).also { it.start() }
+
+        if (FlymeTicker.isSupported) {
+            val lyrics = StatusBarLyrics(player, container.database.songDao(), container.settings.settings, container.appScope) {
+                triggerNotificationUpdate()
+            }
+            setMediaNotificationProvider(
+                LyricTickerNotificationProvider(DefaultMediaNotificationProvider.Builder(this).build()) { lyrics.line },
+            )
+            statusBarLyrics = lyrics.also { it.start() }
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -71,6 +83,8 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         tracker?.stop()
         tracker = null
+        statusBarLyrics?.stop()
+        statusBarLyrics = null
         session?.run {
             player.release()
             release()

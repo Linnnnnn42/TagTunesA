@@ -345,6 +345,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                 onMiniLyricsMode = libraryVm::setMiniLyricsMode,
                 onLyricsWordByWord = libraryVm::setLyricsWordByWord,
                 onLyricsPronunciation = libraryVm::setLyricsPronunciation,
+                onStatusBarLyrics = libraryVm::setStatusBarLyrics,
                 aiActions = remember(aiVm) {
                     AiSettingsActions(
                         onApiKey = { aiVm.setApiKey(it) },

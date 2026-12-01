@@ -156,6 +156,10 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { settingsRepo.setLyricsPronunciation(value) }
     }
 
+    fun setStatusBarLyrics(value: Boolean) {
+        viewModelScope.launch { settingsRepo.setStatusBarLyrics(value) }
+    }
+
 
     fun setOnlyMusicDir(value: Boolean) {
         viewModelScope.launch { settingsRepo.setOnlyMusicDir(value) }

@@ -31,6 +31,9 @@ interface SongDao {
     @Query("SELECT id, lyrics, lyricsSearchText FROM songs WHERE lyrics IS NOT NULL")
     suspend fun getLyrics(): List<SongLyrics>
 
+    @Query("SELECT lyrics FROM songs WHERE id = :id")
+    fun observeLyrics(id: Long): Flow<String?>
+
     @Query("UPDATE songs SET lyricsSearchText = :text WHERE id = :id")
     suspend fun setLyricsSearchText(id: Long, text: String?)
 }

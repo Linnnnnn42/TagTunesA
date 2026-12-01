@@ -35,6 +35,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.DarkMode
@@ -66,6 +67,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.playback.FlymeTicker
 import io.github.linnnnnn42.tagtunesa.data.AppSettings
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.data.ThemeMode
@@ -83,6 +85,7 @@ fun SettingsScreen(
     onMiniLyricsMode: (MiniLyricsMode) -> Unit,
     onLyricsWordByWord: (Boolean) -> Unit,
     onLyricsPronunciation: (Boolean) -> Unit,
+    onStatusBarLyrics: (Boolean) -> Unit,
     aiActions: AiSettingsActions,
 ) {
     val context = LocalContext.current
@@ -249,6 +252,23 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
                 )
+            }
+
+            // Only Meizu's Flyme can show lyrics in the status bar.
+            if (FlymeTicker.isSupported) {
+                SettingsSection(stringResource(R.string.settings_status_bar_lyrics)) {
+                    SettingsRow(
+                        icon = Icons.Rounded.MusicNote,
+                        title = stringResource(R.string.settings_status_bar_lyrics_title),
+                        subtitle = stringResource(R.string.settings_status_bar_lyrics_desc),
+                        modifier = Modifier.toggleable(
+                            value = settings.statusBarLyrics,
+                            role = Role.Switch,
+                            onValueChange = onStatusBarLyrics,
+                        ),
+                        trailing = { Switch(checked = settings.statusBarLyrics, onCheckedChange = null) },
+                    )
+                }
             }
 
             AiSettingsEntry(settings.ai, onOpen = { aiOpen = true })

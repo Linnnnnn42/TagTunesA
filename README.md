@@ -101,6 +101,8 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
 - Floating mini player above the tab bar with the current synced lyric line and progress;
   tap or swipe it up for the full player. For bilingual lyrics it shows the original, the
   translation or both (set in Settings)
+- Status bar lyrics on Meizu Flyme: the line being sung scrolls in the status bar while playing
+  (switch in Settings, shown only on devices that support it)
 - Full player themed with colors extracted from the album cover (Palette), synced lyrics line,
   and a scrolling lyrics view that follows playback, keeps the current line centered and fades
   out towards the edges (tap a line to seek). Swipe left for the song's tags: the cover, title and
