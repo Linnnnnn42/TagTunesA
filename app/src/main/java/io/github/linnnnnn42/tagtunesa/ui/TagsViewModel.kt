@@ -9,7 +9,8 @@ import io.github.linnnnnn42.tagtunesa.data.TagResult
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
-import io.github.linnnnnn42.tagtunesa.domain.TopCovers
+import io.github.linnnnnn42.tagtunesa.domain.TagCovers
+import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import io.github.linnnnnn42.tagtunesa.domain.TagNameError
 import kotlinx.coroutines.flow.Flow
@@ -51,14 +52,17 @@ class TagsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewMode
             graph.preorder().mapNotNull(byId::get) + tags.filter { it.id !in graph }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Drawn once per run of the app, so the covers change between runs but not meanwhile. */
+    private val coverSeed = Random.nextLong()
+
     /**
-     * tagId -> covers of the most played songs under the tag (sub-tags included), at most three.
-     * Only songs in the current library scope are considered.
+     * tagId -> covers of random songs under the tag (sub-tags included), at most three. Only
+     * songs in the current library scope are considered.
      */
-    val topCovers: StateFlow<Map<Long, List<String>>> =
-        combine(graph, repo.songIdsByTag, songs, container.playStats.stats) { graph, direct, songs, stats ->
+    val covers: StateFlow<Map<Long, List<String>>> =
+        combine(graph, repo.songIdsByTag, songs) { graph, direct, songs ->
             val byId = songs.associateBy { it.id }
-            graph.songIdsByTag(direct).mapValues { (_, ids) -> TopCovers.pick(ids, byId, stats) }
+            graph.songIdsByTag(direct).mapValues { (tagId, ids) -> TagCovers.pick(ids, byId, coverSeed, tagId) }
         }.flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
