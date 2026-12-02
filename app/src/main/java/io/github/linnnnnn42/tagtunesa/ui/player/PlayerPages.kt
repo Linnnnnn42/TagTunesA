@@ -573,6 +573,9 @@ internal fun PlayerContent(
                     corner = 0.dp,
                     placeholderTint = palette.title.copy(alpha = 0.4f),
                     placeholderBackground = palette.title.copy(alpha = 0.1f),
+                    // Always at the main page's size (never wider than the player), even when the
+                    // song changes while the cover is small in a side page's header.
+                    loadSizePx = widthPx.roundToInt(),
                     modifier = Modifier
                         .morph({ anchors.mainCover }, { anchors.tagsCover }, progress)
                         .graphicsLayer {

@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
 import io.github.linnnnnn42.tagtunesa.R
 import java.io.File
 
@@ -62,11 +65,21 @@ fun CoverArt(
     placeholderBackground: Color = MaterialTheme.colorScheme.surfaceVariant,
     /** Hide the image from screen readers when the surrounding content already describes it. */
     decorative: Boolean = false,
+    /**
+     * Load the image this many pixels wide and high, whatever size it is laid out at. Otherwise it
+     * loads at its size when first laid out and keeps that: a cover that loads small and then
+     * grows (the player's, as it moves between pages) would stay blurry.
+     */
+    loadSizePx: Int? = null,
 ) {
     val shape = RoundedCornerShape(corner)
     if (path != null) {
+        val context = LocalPlatformContext.current
+        val model: Any = remember(path, loadSizePx) {
+            if (loadSizePx == null) File(path) else ImageRequest.Builder(context).data(File(path)).size(loadSizePx).build()
+        }
         AsyncImage(
-            model = File(path),
+            model = model,
             contentDescription = if (decorative) null else stringResource(R.string.player_cover),
             contentScale = ContentScale.Crop,
             modifier = modifier.clip(shape),
