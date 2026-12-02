@@ -66,11 +66,16 @@ class TagsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewMode
         }.flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    /** tagId -> number of songs under the tag, sub-tags included. */
+    /**
+     * tagId -> number of songs under the tag, sub-tags included. Only songs in the current
+     * library scope count, like the covers: tags stay on songs outside it, but those aren't shown.
+     */
     val totalSongCounts: StateFlow<Map<Long, Int>> =
-        combine(graph, repo.songIdsByTag) { graph, direct ->
-            graph.songIdsByTag(direct).mapValues { it.value.size }
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+        combine(graph, repo.songIdsByTag, songs) { graph, direct, songs ->
+            val visible = songs.mapTo(HashSet()) { it.id }
+            graph.songIdsByTag(direct).mapValues { (_, ids) -> ids.count { it in visible } }
+        }.flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     private val _events = MutableSharedFlow<TagEvent>(extraBufferCapacity = 4)
     val events: SharedFlow<TagEvent> = _events.asSharedFlow()
