@@ -9,13 +9,16 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.linnnnnn42.tagtunesa.MainActivity
 import io.github.linnnnnn42.tagtunesa.TagTunesApp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /**
  * Hosts the player so that music keeps playing in the background, with media notification,
@@ -25,6 +28,10 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var tracker: PlayTracker? = null
     private var statusBarLyrics: StatusBarLyrics? = null
+    private var iconsJob: Job? = null
+
+    /** The notification's play controls use the app's rounded icons (a setting). */
+    @Volatile private var roundedIcons = true
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -58,14 +65,22 @@ class PlaybackService : MediaSessionService() {
         val container = (application as TagTunesApp).container
         tracker = PlayTracker(player, container.playStats, container.appScope).also { it.start() }
 
+        val notifications = RoundedNotificationProvider(this) { roundedIcons }
+        iconsJob = container.appScope.launch {
+            container.settings.settings.map { it.roundedNotificationIcons }.distinctUntilChanged().collect {
+                if (it == roundedIcons) return@collect
+                roundedIcons = it
+                triggerNotificationUpdate()
+            }
+        }
         if (FlymeTicker.isSupported) {
             val lyrics = StatusBarLyrics(player, container.database.songDao(), container.settings.settings, container.appScope) {
                 triggerNotificationUpdate()
             }
-            setMediaNotificationProvider(
-                LyricTickerNotificationProvider(DefaultMediaNotificationProvider.Builder(this).build()) { lyrics.line },
-            )
+            setMediaNotificationProvider(LyricTickerNotificationProvider(notifications) { lyrics.line })
             statusBarLyrics = lyrics.also { it.start() }
+        } else {
+            setMediaNotificationProvider(notifications)
         }
     }
 
@@ -85,6 +100,8 @@ class PlaybackService : MediaSessionService() {
         tracker = null
         statusBarLyrics?.stop()
         statusBarLyrics = null
+        iconsJob?.cancel()
+        iconsJob = null
         session?.run {
             player.release()
             release()

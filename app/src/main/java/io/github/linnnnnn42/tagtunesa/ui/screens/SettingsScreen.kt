@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Icon
@@ -113,6 +114,7 @@ fun SettingsScreen(
     onLyricsWordByWord: (Boolean) -> Unit,
     onLyricsPronunciation: (Boolean) -> Unit,
     onStatusBarLyrics: (Boolean) -> Unit,
+    onRoundedNotificationIcons: (Boolean) -> Unit,
     onLocateFallback: (LocateFallback) -> Unit,
     aiActions: AiSettingsActions,
 ) {
@@ -359,9 +361,20 @@ fun SettingsScreen(
                 }
             }
 
-            // Only Meizu's Flyme can show lyrics in the status bar.
-            if (FlymeTicker.isSupported) {
-                SettingsSection(stringResource(R.string.settings_status_bar_lyrics)) {
+            SettingsSection(stringResource(R.string.settings_notification)) {
+                SettingsRow(
+                    icon = Icons.Rounded.RoundedCorner,
+                    title = stringResource(R.string.settings_rounded_notification_icons),
+                    subtitle = stringResource(R.string.settings_rounded_notification_icons_desc),
+                    modifier = Modifier.toggleable(
+                        value = settings.roundedNotificationIcons,
+                        role = Role.Switch,
+                        onValueChange = onRoundedNotificationIcons,
+                    ),
+                    trailing = { Switch(checked = settings.roundedNotificationIcons, onCheckedChange = null) },
+                )
+                // Only Meizu's Flyme can show lyrics in the status bar.
+                if (FlymeTicker.isSupported) {
                     SettingsRow(
                         icon = Icons.Rounded.MusicNote,
                         title = stringResource(R.string.settings_status_bar_lyrics_title),

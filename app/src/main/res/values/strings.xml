@@ -215,7 +215,9 @@
     <string name="mini_lyrics_translation">Translation</string>
     <string name="mini_lyrics_both">Original and translation</string>
     <string name="settings_mini_lyrics_desc">Lines without a translation always show the original.</string>
-    <string name="settings_status_bar_lyrics">Status bar lyrics</string>
+    <string name="settings_notification">Notification</string>
+    <string name="settings_rounded_notification_icons">Rounded play controls</string>
+    <string name="settings_rounded_notification_icons_desc">Previous, play and next in the notification and on the lock screen use the app\'s rounded icons. Takes effect where the system shows the app\'s own icons (such as Flyme); stock Android 13 and later draws its own.</string>
     <string name="settings_status_bar_lyrics_title">Show lyrics in the status bar</string>
     <string name="settings_status_bar_lyrics_desc">Meizu Flyme: shows the line being sung in the status bar while playing, original or translation as set for the floating player above.</string>
     <string name="settings_language">Language</string>

@@ -198,7 +198,9 @@
     <string name="mini_lyrics_translation">译文</string>
     <string name="mini_lyrics_both">原文 + 译文</string>
     <string name="settings_mini_lyrics_desc">没有译文的歌词始终显示原文</string>
-    <string name="settings_status_bar_lyrics">状态栏歌词</string>
+    <string name="settings_notification">通知栏</string>
+    <string name="settings_rounded_notification_icons">圆角播放按钮</string>
+    <string name="settings_rounded_notification_icons_desc">通知栏和锁屏上的上一首、播放、下一首使用与 App 内一致的圆角图标。仅在显示 App 自带图标的系统（如 Flyme）上生效，原生 Android 13 及以上会用系统自己的图标</string>
     <string name="settings_status_bar_lyrics_title">在状态栏显示歌词</string>
     <string name="settings_status_bar_lyrics_desc">魅族 Flyme：播放时在状态栏显示正在唱的那句，原文、译文跟随上面悬浮播放器的设置</string>
     <string name="settings_language">语言</string>

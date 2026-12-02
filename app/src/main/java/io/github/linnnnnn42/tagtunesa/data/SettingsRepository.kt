@@ -195,6 +195,8 @@ data class AppSettings(
     val lyricsPronunciation: Boolean = true,
     /** Meizu Flyme: show the current lyric line in the status bar (on devices that support it). */
     val statusBarLyrics: Boolean = true,
+    /** The notification's play controls use the app's rounded icons instead of Media3's square ones. */
+    val roundedNotificationIcons: Boolean = true,
     val locateFallback: LocateFallback = LocateFallback.Ask,
 )
 
@@ -221,6 +223,7 @@ class SettingsRepository(private val context: Context) {
         val lyricsWordByWord = booleanPreferencesKey("lyrics_word_by_word")
         val lyricsPronunciation = booleanPreferencesKey("lyrics_pronunciation")
         val statusBarLyrics = booleanPreferencesKey("status_bar_lyrics")
+        val roundedNotificationIcons = booleanPreferencesKey("rounded_notification_icons")
         val locateFallback = stringPreferencesKey("locate_fallback")
         val aiModel = stringPreferencesKey("ai_model")
         // The old single "ai_speed" is no longer read: each task has its own now.
@@ -287,6 +290,7 @@ class SettingsRepository(private val context: Context) {
         lyricsWordByWord = this[Keys.lyricsWordByWord] ?: true,
         lyricsPronunciation = this[Keys.lyricsPronunciation] ?: true,
         statusBarLyrics = this[Keys.statusBarLyrics] ?: true,
+        roundedNotificationIcons = this[Keys.roundedNotificationIcons] ?: true,
         locateFallback = this[Keys.locateFallback]
             ?.let { name -> LocateFallback.entries.firstOrNull { it.name == name } }
             ?: LocateFallback.Ask,
@@ -377,6 +381,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setStatusBarLyrics(value: Boolean) {
         context.dataStore.edit { it[Keys.statusBarLyrics] = value }
+    }
+
+    suspend fun setRoundedNotificationIcons(value: Boolean) {
+        context.dataStore.edit { it[Keys.roundedNotificationIcons] = value }
     }
 
     suspend fun setLocateFallback(value: LocateFallback) {
