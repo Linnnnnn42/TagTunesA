@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.AppSettings
 import io.github.linnnnnn42.tagtunesa.data.LocateFallback
+import io.github.linnnnnn42.tagtunesa.data.ThemeColorSource
+import io.github.linnnnnn42.tagtunesa.data.ThemePreset
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.data.ThemeMode
 import io.github.linnnnnn42.tagtunesa.data.db.Song
@@ -159,6 +161,14 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setStatusBarLyrics(value: Boolean) {
         viewModelScope.launch { settingsRepo.setStatusBarLyrics(value) }
+    }
+
+    fun setThemeColorSource(source: ThemeColorSource) {
+        viewModelScope.launch { settingsRepo.setThemeColorSource(source) }
+    }
+
+    fun setThemePreset(preset: ThemePreset) {
+        viewModelScope.launch { settingsRepo.setThemePreset(preset) }
     }
 
     fun setLocateFallback(value: LocateFallback) {

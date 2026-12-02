@@ -175,6 +175,21 @@
     <string name="settings_back">Back</string>
     <string name="settings_library">Music library</string>
     <string name="settings_only_music_dir_desc">When off, all music on the device is shown. Tags are kept either way.</string>
+    <string name="settings_theme_color">Theme color</string>
+    <string name="theme_color_preset">Preset color</string>
+    <string name="theme_color_song">Follow the playing song</string>
+    <string name="theme_color_wallpaper">Follow the wallpaper</string>
+    <string name="theme_color_song_fallback">Songs without a cover, or without a color that suits a theme, use the color picked here. When paused, the last song\'s color stays.</string>
+    <string-array name="theme_preset_names">
+        <item>Blue</item>
+        <item>Teal</item>
+        <item>Green</item>
+        <item>Yellow</item>
+        <item>Orange</item>
+        <item>Red</item>
+        <item>Pink</item>
+        <item>Purple</item>
+    </string-array>
     <string name="settings_appearance">Appearance</string>
     <string name="theme_system">Follow system</string>
     <string name="theme_light">Light</string>

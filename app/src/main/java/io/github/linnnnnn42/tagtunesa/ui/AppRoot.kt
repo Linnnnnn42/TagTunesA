@@ -31,6 +31,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import io.github.linnnnnn42.tagtunesa.ui.theme.seededColorScheme
+import io.github.linnnnnn42.tagtunesa.ui.theme.animateColorScheme
+import io.github.linnnnnn42.tagtunesa.data.ThemeColorSource
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
 import io.github.linnnnnn42.tagtunesa.ui.components.LocateRequest
 import io.github.linnnnnn42.tagtunesa.data.LocateFallback
 import androidx.compose.material3.SnackbarResult
@@ -138,8 +143,35 @@ fun AppRoot(container: AppContainer, openPlayerRequests: Flow<Unit>) {
     }
 }
 
+/**
+ * The app in its theme color: a preset, the playing song's cover or the wallpaper (see
+ * [ThemeColorSource]). Changes glide from one scheme to the next.
+ */
 @Composable
 private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, openPlayerRequests: Flow<Unit>) {
+    val playerVm: PlayerViewModel = viewModel { PlayerViewModel(container, libraryVm.songsById) }
+    val settings by libraryVm.settings.collectAsStateWithLifecycle()
+    val songSeed by playerVm.themeSeed.collectAsStateWithLifecycle()
+    // Light or dark was decided by the theme around us (the app's own, with the user's mode).
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val context = LocalContext.current
+    val source = settings.themeColorSource
+    val preset = settings.themePreset
+    val scheme = remember(source, preset, songSeed, dark) {
+        when {
+            source == ThemeColorSource.Wallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            source == ThemeColorSource.Song && songSeed != null -> seededColorScheme(songSeed!!, dark)
+            else -> seededColorScheme(preset.seed.toInt(), dark)
+        }
+    }
+    MaterialTheme(colorScheme = animateColorScheme(scheme), typography = MaterialTheme.typography) {
+        MainScaffoldContent(container, libraryVm, openPlayerRequests)
+    }
+}
+
+@Composable
+private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewModel, openPlayerRequests: Flow<Unit>) {
     val resources = LocalResources.current
     val tagsVm: TagsViewModel = viewModel { TagsViewModel(container, libraryVm.songs) }
     val playingVm: PlayingViewModel = viewModel { PlayingViewModel(container, libraryVm.songs) }
@@ -386,6 +418,8 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                 onOnlyMusicDir = libraryVm::setOnlyMusicDir,
                 onRescan = libraryVm::rescan,
                 onThemeMode = libraryVm::setThemeMode,
+                onThemeColorSource = libraryVm::setThemeColorSource,
+                onThemePreset = libraryVm::setThemePreset,
                 onMiniLyricsMode = libraryVm::setMiniLyricsMode,
                 onLyricsWordByWord = libraryVm::setLyricsWordByWord,
                 onLyricsPronunciation = libraryVm::setLyricsPronunciation,

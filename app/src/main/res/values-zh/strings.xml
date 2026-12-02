@@ -158,6 +158,21 @@
     <string name="settings_back">返回</string>
     <string name="settings_library">音乐库</string>
     <string name="settings_only_music_dir_desc">关闭后显示设备上的所有音乐，标签不会丢失</string>
+    <string name="settings_theme_color">主题色</string>
+    <string name="theme_color_preset">预设颜色</string>
+    <string name="theme_color_song">跟随正在播放的歌曲</string>
+    <string name="theme_color_wallpaper">跟随系统壁纸</string>
+    <string name="theme_color_song_fallback">没有封面或封面取不出合适的颜色时，用这里选中的颜色；暂停后保持上一首歌的颜色</string>
+    <string-array name="theme_preset_names">
+        <item>蓝</item>
+        <item>青</item>
+        <item>绿</item>
+        <item>黄</item>
+        <item>橙</item>
+        <item>红</item>
+        <item>粉</item>
+        <item>紫</item>
+    </string-array>
     <string name="settings_appearance">外观</string>
     <string name="theme_system">跟随系统</string>
     <string name="theme_light">浅色</string>

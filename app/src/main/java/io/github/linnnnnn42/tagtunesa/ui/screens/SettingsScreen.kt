@@ -35,6 +35,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.MusicNote
@@ -62,6 +66,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import io.github.linnnnnn42.tagtunesa.ui.theme.seededColorScheme
+import io.github.linnnnnn42.tagtunesa.data.ThemePreset
+import io.github.linnnnnn42.tagtunesa.data.ThemeColorSource
+import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -85,6 +103,8 @@ fun SettingsScreen(
     onOnlyMusicDir: (Boolean) -> Unit,
     onRescan: () -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
+    onThemeColorSource: (ThemeColorSource) -> Unit,
+    onThemePreset: (ThemePreset) -> Unit,
     onMiniLyricsMode: (MiniLyricsMode) -> Unit,
     onLyricsWordByWord: (Boolean) -> Unit,
     onLyricsPronunciation: (Boolean) -> Unit,
@@ -201,6 +221,41 @@ fun SettingsScreen(
                                 onClick = { onThemeMode(mode) },
                             ),
                             trailing = { RadioButton(selected = settings.themeMode == mode, onClick = null) },
+                        )
+                    }
+                }
+            }
+
+            SettingsSection(stringResource(R.string.settings_theme_color)) {
+                Column(Modifier.selectableGroup()) {
+                    buildList {
+                        add(Triple(ThemeColorSource.Preset, R.string.theme_color_preset, Icons.Rounded.Palette))
+                        add(Triple(ThemeColorSource.Song, R.string.theme_color_song, Icons.Rounded.Album))
+                        // Wallpaper colors arrived with Android 12.
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            add(Triple(ThemeColorSource.Wallpaper, R.string.theme_color_wallpaper, Icons.Rounded.Wallpaper))
+                        }
+                    }.forEach { (source, label, icon) ->
+                        SettingsRow(
+                            icon = icon,
+                            title = stringResource(label),
+                            modifier = Modifier.selectable(
+                                selected = settings.themeColorSource == source,
+                                role = Role.RadioButton,
+                                onClick = { onThemeColorSource(source) },
+                            ),
+                            trailing = { RadioButton(selected = settings.themeColorSource == source, onClick = null) },
+                        )
+                    }
+                }
+                if (settings.themeColorSource != ThemeColorSource.Wallpaper) {
+                    PresetSwatches(settings.themePreset, onThemePreset)
+                    if (settings.themeColorSource == ThemeColorSource.Song) {
+                        Text(
+                            stringResource(R.string.theme_color_song_fallback),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
                         )
                     }
                 }
@@ -393,4 +448,37 @@ private fun GroupLabel(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp),
     )
+}
+
+/** The preset colors as dots showing each one's primary color in the current light or dark mode. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PresetSwatches(selected: ThemePreset, onSelect: (ThemePreset) -> Unit) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val names = stringArrayResource(R.array.theme_preset_names)
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ThemePreset.entries.forEach { preset ->
+            val scheme = remember(preset, dark) { seededColorScheme(preset.seed.toInt(), dark) }
+            val chosen = preset == selected
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primary)
+                    .then(if (chosen) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                    .selectable(selected = chosen, role = Role.RadioButton, onClick = { onSelect(preset) })
+                    .semantics { contentDescription = names.getOrElse(preset.ordinal) { preset.name } },
+            ) {
+                if (chosen) Icon(Icons.Rounded.Check, contentDescription = null, tint = scheme.onPrimary)
+            }
+        }
+    }
 }

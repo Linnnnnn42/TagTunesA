@@ -1,6 +1,9 @@
 package io.github.linnnnnn42.tagtunesa.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -9,6 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.materialkolor.hct.Hct
+import com.materialkolor.scheme.SchemeTonalSpot
+import io.github.linnnnnn42.tagtunesa.data.ThemePreset
 
 /** Brand blue of the original app. */
 val Brand = Color(0xFF00B2FF)
@@ -100,3 +106,94 @@ fun TagTunesTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composab
         content = content,
     )
 }
+
+/**
+ * The color scheme made from [seed] (ARGB) with Material's tonal-spot palette. The app's own
+ * blue keeps its hand-tuned scheme.
+ */
+fun seededColorScheme(seed: Int, dark: Boolean): ColorScheme {
+    if (seed == ThemePreset.Blue.seed.toInt()) return if (dark) DarkColors else LightColors
+    val s = SchemeTonalSpot(Hct.fromInt(seed), dark, 0.0)
+    // Start from the matching baseline, so any role not set here still fits light or dark.
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = Color(s.primary),
+        onPrimary = Color(s.onPrimary),
+        primaryContainer = Color(s.primaryContainer),
+        onPrimaryContainer = Color(s.onPrimaryContainer),
+        inversePrimary = Color(s.inversePrimary),
+        secondary = Color(s.secondary),
+        onSecondary = Color(s.onSecondary),
+        secondaryContainer = Color(s.secondaryContainer),
+        onSecondaryContainer = Color(s.onSecondaryContainer),
+        tertiary = Color(s.tertiary),
+        onTertiary = Color(s.onTertiary),
+        tertiaryContainer = Color(s.tertiaryContainer),
+        onTertiaryContainer = Color(s.onTertiaryContainer),
+        background = Color(s.background),
+        onBackground = Color(s.onBackground),
+        surface = Color(s.surface),
+        onSurface = Color(s.onSurface),
+        surfaceVariant = Color(s.surfaceVariant),
+        onSurfaceVariant = Color(s.onSurfaceVariant),
+        surfaceTint = Color(s.surfaceTint),
+        inverseSurface = Color(s.inverseSurface),
+        inverseOnSurface = Color(s.inverseOnSurface),
+        error = Color(s.error),
+        onError = Color(s.onError),
+        errorContainer = Color(s.errorContainer),
+        onErrorContainer = Color(s.onErrorContainer),
+        outline = Color(s.outline),
+        outlineVariant = Color(s.outlineVariant),
+        scrim = Color(s.scrim),
+        surfaceBright = Color(s.surfaceBright),
+        surfaceContainer = Color(s.surfaceContainer),
+        surfaceContainerHigh = Color(s.surfaceContainerHigh),
+        surfaceContainerHighest = Color(s.surfaceContainerHighest),
+        surfaceContainerLow = Color(s.surfaceContainerLow),
+        surfaceContainerLowest = Color(s.surfaceContainerLowest),
+        surfaceDim = Color(s.surfaceDim),
+    )
+}
+
+/** [target] with every color easing toward its new value, so a change of theme color glides. */
+@Composable
+fun animateColorScheme(target: ColorScheme): ColorScheme {
+    @Composable
+    fun Color.animated(): Color = animateColorAsState(this, tween(SCHEME_FADE_MS), label = "scheme").value
+    return target.copy(
+        primary = target.primary.animated(),
+        onPrimary = target.onPrimary.animated(),
+        primaryContainer = target.primaryContainer.animated(),
+        onPrimaryContainer = target.onPrimaryContainer.animated(),
+        inversePrimary = target.inversePrimary.animated(),
+        secondary = target.secondary.animated(),
+        onSecondary = target.onSecondary.animated(),
+        secondaryContainer = target.secondaryContainer.animated(),
+        onSecondaryContainer = target.onSecondaryContainer.animated(),
+        tertiary = target.tertiary.animated(),
+        onTertiary = target.onTertiary.animated(),
+        tertiaryContainer = target.tertiaryContainer.animated(),
+        onTertiaryContainer = target.onTertiaryContainer.animated(),
+        background = target.background.animated(),
+        onBackground = target.onBackground.animated(),
+        surface = target.surface.animated(),
+        onSurface = target.onSurface.animated(),
+        surfaceVariant = target.surfaceVariant.animated(),
+        onSurfaceVariant = target.onSurfaceVariant.animated(),
+        surfaceTint = target.surfaceTint.animated(),
+        inverseSurface = target.inverseSurface.animated(),
+        inverseOnSurface = target.inverseOnSurface.animated(),
+        outline = target.outline.animated(),
+        outlineVariant = target.outlineVariant.animated(),
+        surfaceBright = target.surfaceBright.animated(),
+        surfaceDim = target.surfaceDim.animated(),
+        surfaceContainer = target.surfaceContainer.animated(),
+        surfaceContainerHigh = target.surfaceContainerHigh.animated(),
+        surfaceContainerHighest = target.surfaceContainerHighest.animated(),
+        surfaceContainerLow = target.surfaceContainerLow.animated(),
+        surfaceContainerLowest = target.surfaceContainerLowest.animated(),
+    )
+}
+
+private const val SCHEME_FADE_MS = 600

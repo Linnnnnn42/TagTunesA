@@ -6,6 +6,8 @@ import android.util.LruCache
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.palette.graphics.Palette
+import com.materialkolor.quantize.QuantizerCelebi
+import com.materialkolor.score.Score
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.CoverColorPicker
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -61,6 +64,16 @@ class PlayerViewModel(
         .mapLatest { path -> path?.let { colorsFor(it) } ?: PlayerColors() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, PlayerColors())
 
+    /**
+     * The playing song's color for theming the app, or null for the preset (no cover, or none of
+     * its colors suits a theme). With nothing playing it keeps the last song's color.
+     */
+    val themeSeed: StateFlow<Int?> = combine(currentSong.map { it != null }, colors) { playing, c -> playing to c.themeSeed }
+        .filter { (playing, _) -> playing }
+        .map { (_, seed) -> seed }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     val currentTagIds: StateFlow<Set<Long>> = currentSong
         .map { it?.id }
         .distinctUntilChanged()
@@ -84,7 +97,8 @@ class PlayerViewModel(
     private suspend fun colorsFor(path: String): PlayerColors {
         colorCache.get(path)?.let { return it }
         val colors = withContext(Dispatchers.Default) {
-            CoverColorPicker.pick(runCatching { extractSwatches(path) }.getOrNull())
+            val swatches = runCatching { extractSwatches(path) }.getOrNull()
+            CoverColorPicker.pick(swatches).copy(themeSeed = swatches?.themeSeed)
         }
         colorCache.put(path, colors)
         return colors
@@ -102,6 +116,7 @@ class PlayerViewModel(
         val average = Bitmap.createScaledBitmap(bitmap, 1, 1, true).let { pixel ->
             pixel.getPixel(0, 0).also { if (pixel !== bitmap) pixel.recycle() }
         }
+        val themeSeed = themeSeedOf(bitmap)
         bitmap.recycle()
         return CoverSwatches(
             dominant = palette.dominantSwatch?.rgb,
@@ -112,6 +127,24 @@ class PlayerViewModel(
             darkMuted = palette.darkMutedSwatch?.rgb,
             lightMuted = palette.lightMutedSwatch?.rgb,
             muted = palette.mutedSwatch?.rgb,
+            themeSeed = themeSeed,
         )
+    }
+
+    /**
+     * Material's pick of a theme color from [bitmap]: vivid, common colors win and near-greys are
+     * left out. Null when nothing qualifies.
+     */
+    private fun themeSeedOf(bitmap: Bitmap): Int? {
+        val small = Bitmap.createScaledBitmap(bitmap, SEED_SIZE, SEED_SIZE, true)
+        val pixels = IntArray(SEED_SIZE * SEED_SIZE)
+        small.getPixels(pixels, 0, SEED_SIZE, 0, 0, SEED_SIZE, SEED_SIZE)
+        if (small !== bitmap) small.recycle()
+        val population = QuantizerCelebi.quantize(pixels, 128)
+        return Score.score(population, 1, null, true).firstOrNull()
+    }
+
+    private companion object {
+        const val SEED_SIZE = 112
     }
 }

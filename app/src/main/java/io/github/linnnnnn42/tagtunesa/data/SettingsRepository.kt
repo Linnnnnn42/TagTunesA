@@ -55,6 +55,31 @@ private val Context.secretsStore by preferencesDataStore(
 
 enum class ThemeMode { System, Light, Dark }
 
+/** Where the app's colors come from. */
+enum class ThemeColorSource {
+    /** One of the [ThemePreset]s. */
+    Preset,
+
+    /** The cover of the playing song; the preset when it has no usable color. */
+    Song,
+
+    /** The system's wallpaper colors (Android 12 and later). */
+    Wallpaper,
+}
+
+/** Preset theme colors: the seed each color scheme is made from. */
+enum class ThemePreset(val seed: Long) {
+    /** The app's own blue, with its hand-tuned scheme. */
+    Blue(0xFF00B2FF),
+    Teal(0xFF00A99D),
+    Green(0xFF43A047),
+    Yellow(0xFFFFC107),
+    Orange(0xFFFF7A1A),
+    Red(0xFFE53935),
+    Pink(0xFFEC407A),
+    Purple(0xFF7E57C2),
+}
+
 /** Which part of a bilingual lyric line the floating player shows. */
 enum class MiniLyricsMode { Original, Translation, Both }
 
@@ -148,6 +173,8 @@ data class AiSettings(
 data class AppSettings(
     val onlyMusicDir: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.System,
+    val themeColorSource: ThemeColorSource = ThemeColorSource.Preset,
+    val themePreset: ThemePreset = ThemePreset.Blue,
     val sortOrder: SortOrder = SortOrder.Title,
     val searchFields: Set<SearchField> = setOf(SearchField.Title),
     val miniLyricsMode: MiniLyricsMode = MiniLyricsMode.Both,
@@ -174,6 +201,8 @@ class SettingsRepository(private val context: Context) {
     private object Keys {
         val onlyMusicDir = booleanPreferencesKey("only_music_dir")
         val themeMode = stringPreferencesKey("theme_mode")
+        val themeColorSource = stringPreferencesKey("theme_color_source")
+        val themePreset = stringPreferencesKey("theme_preset")
         val sortOrder = stringPreferencesKey("sort_order")
         val searchFields = stringSetPreferencesKey("search_fields")
         val miniLyricsMode = stringPreferencesKey("mini_lyrics_mode")
@@ -211,6 +240,12 @@ class SettingsRepository(private val context: Context) {
         themeMode = this[Keys.themeMode]
             ?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
             ?: ThemeMode.System,
+        themeColorSource = this[Keys.themeColorSource]
+            ?.let { name -> ThemeColorSource.entries.firstOrNull { it.name == name } }
+            ?: ThemeColorSource.Preset,
+        themePreset = this[Keys.themePreset]
+            ?.let { name -> ThemePreset.entries.firstOrNull { it.name == name } }
+            ?: ThemePreset.Blue,
         sortOrder = this[Keys.sortOrder]
             ?.let { name -> SortOrder.entries.firstOrNull { it.name == name } }
             ?: SortOrder.Title,
@@ -297,6 +332,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { it[Keys.themeMode] = mode.name }
+    }
+
+    suspend fun setThemeColorSource(source: ThemeColorSource) {
+        context.dataStore.edit { it[Keys.themeColorSource] = source.name }
+    }
+
+    suspend fun setThemePreset(preset: ThemePreset) {
+        context.dataStore.edit { it[Keys.themePreset] = preset.name }
     }
 
     /** Version of the lyrics parser the stored lyrics search texts were built with. */
