@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
     private val openPlayerRequests = Channel<Unit>(Channel.CONFLATED)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // The system splash hands over immediately to the animated Compose splash.
+        // The system splash hands over at once to the same logo in Compose (StartupSplash).
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

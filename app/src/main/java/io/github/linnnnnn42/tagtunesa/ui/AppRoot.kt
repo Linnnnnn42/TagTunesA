@@ -81,7 +81,7 @@ import io.github.linnnnnn42.tagtunesa.ui.player.animatedPlayerPalette
 import io.github.linnnnnn42.tagtunesa.ui.player.currentLyricLine
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiAssistantScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiSettingsActions
-import io.github.linnnnnn42.tagtunesa.ui.screens.AnimatedSplash
+import io.github.linnnnnn42.tagtunesa.ui.screens.StartupSplash
 import io.github.linnnnnn42.tagtunesa.ui.screens.PermissionScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.SettingsScreen
 import androidx.compose.animation.AnimatedVisibility
@@ -113,7 +113,6 @@ fun AppRoot(container: AppContainer, openPlayerRequests: Flow<Unit>) {
     val libraryVm: LibraryViewModel = viewModel { LibraryViewModel(container) }
     val startup by libraryVm.startup.collectAsStateWithLifecycle()
     val scanState by libraryVm.scanState.collectAsStateWithLifecycle()
-    var splashDone by rememberSaveable { mutableStateOf(false) }
 
     fun hasPermission() =
         ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
@@ -136,13 +135,9 @@ fun AppRoot(container: AppContainer, openPlayerRequests: Flow<Unit>) {
             StartupState.NeedsPermission -> PermissionScreen(onRequest = { permissionLauncher.launch(audioPermission) })
             else -> Unit
         }
-        if (!splashDone && startup != StartupState.NeedsPermission) {
-            AnimatedSplash(
-                loading = startup != StartupState.Ready,
-                scanState = scanState,
-                onFinished = { splashDone = true },
-            )
-        }
+        // Until the library can be shown: at once with songs read before, after the first scan
+        // otherwise.
+        if (startup == StartupState.Checking || startup == StartupState.Loading) StartupSplash(scanState)
     }
 }
 

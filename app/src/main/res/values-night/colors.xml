@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="window_background">#111416</color>
+    <!-- The splash on the dark window background, so starting up doesn't flash white. -->
+    <color name="splash_background">#111416</color>
+    <color name="splash_text">#B0B4B8</color>
 </resources>
