@@ -22,4 +22,13 @@ class ThemeSeedTest {
     fun `a cover of greys has no seed`() {
         assertNull(ThemeSeed.pickFrom(mapOf(tintedBlack to 6000, grey to 1500)))
     }
+
+    @Test
+    fun `the player's accent leads, unless it is grey`() {
+        val gold = 0xFFF5C04A.toInt()
+        assertEquals(gold, ThemeSeed.fromPlayer(PlayerColors(background = tintedBlack, title = gold, lyrics = orange)))
+        // Grey title: the lyrics color.
+        assertEquals(orange, ThemeSeed.fromPlayer(PlayerColors(title = grey, lyrics = orange)))
+        assertNull(ThemeSeed.fromPlayer(PlayerColors(title = grey, lyrics = 0xFFFFFFFF.toInt())))
+    }
 }

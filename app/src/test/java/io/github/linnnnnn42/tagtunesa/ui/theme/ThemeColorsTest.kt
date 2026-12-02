@@ -38,4 +38,20 @@ class ThemeColorsTest {
             seededColorScheme(ThemePreset.Green.seed.toInt(), false).primary,
         )
     }
+
+    @Test
+    fun `a song's gold stays gold`() {
+        val gold = 0xFFF5C04A.toInt()
+        val seed = Hct.fromInt(gold)
+        // Light: the gold itself fills the containers; text and icons need a darker gold.
+        val light = songColorScheme(gold, dark = false)
+        assertEquals(gold, light.primaryContainer.toArgb())
+        // Dark: gold on a warm near-black, about as vivid as the seed.
+        val dark = songColorScheme(gold, dark = true)
+        val primary = Hct.fromInt(dark.primary.toArgb())
+        assertTrue("chroma ${primary.chroma}", primary.chroma > seed.chroma - 8)
+        assertTrue(abs(primary.hue - seed.hue) < 10)
+        assertTrue(dark.background.luminance() < 0.02f)
+        assertTrue(Hct.fromInt(dark.primary.toArgb()).chroma > Hct.fromInt(seededColorScheme(gold, true).primary.toArgb()).chroma)
+    }
 }

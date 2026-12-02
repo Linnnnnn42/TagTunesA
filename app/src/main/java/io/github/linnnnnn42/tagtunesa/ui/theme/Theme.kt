@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.materialkolor.hct.Hct
+import com.materialkolor.scheme.DynamicScheme
+import com.materialkolor.scheme.SchemeFidelity
 import com.materialkolor.scheme.SchemeTonalSpot
 import io.github.linnnnnn42.tagtunesa.data.ThemePreset
 
@@ -113,7 +115,25 @@ fun TagTunesTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composab
  */
 fun seededColorScheme(seed: Int, dark: Boolean): ColorScheme {
     if (seed == ThemePreset.Blue.seed.toInt()) return if (dark) DarkColors else LightColors
-    val s = SchemeTonalSpot(Hct.fromInt(seed), dark, 0.0)
+    return SchemeTonalSpot(Hct.fromInt(seed), dark, 0.0).toColorScheme(dark)
+}
+
+/**
+ * The color scheme for a song's color (the player's accent): Material's fidelity scheme, made for
+ * content-based colors, keeps the seed's own chroma, and its primary container is the seed itself.
+ * In dark mode its primary would be washed out to tone 90; tone 80 of the same palette is close to
+ * the player's text on its dark background (gold on black stays gold on black).
+ */
+fun songColorScheme(seed: Int, dark: Boolean): ColorScheme {
+    val scheme = SchemeFidelity(Hct.fromInt(seed), dark, 0.0)
+    val colors = scheme.toColorScheme(dark)
+    if (!dark) return colors
+    val primary = Color(scheme.primaryPalette.tone(80))
+    return colors.copy(primary = primary, onPrimary = Color(scheme.primaryPalette.tone(20)), surfaceTint = primary)
+}
+
+private fun DynamicScheme.toColorScheme(dark: Boolean): ColorScheme {
+    val s = this
     // Start from the matching baseline, so any role not set here still fits light or dark.
     val base = if (dark) darkColorScheme() else lightColorScheme()
     return base.copy(

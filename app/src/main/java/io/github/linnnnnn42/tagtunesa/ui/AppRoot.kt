@@ -32,6 +32,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import io.github.linnnnnn42.tagtunesa.ui.theme.seededColorScheme
+import io.github.linnnnnn42.tagtunesa.ui.theme.songColorScheme
 import io.github.linnnnnn42.tagtunesa.ui.theme.animateColorScheme
 import io.github.linnnnnn42.tagtunesa.data.ThemeColorSource
 import androidx.compose.material3.dynamicLightColorScheme
@@ -161,7 +162,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
         when {
             source == ThemeColorSource.Wallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
                 if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            source == ThemeColorSource.Song && songSeed != null -> seededColorScheme(songSeed!!, dark)
+            source == ThemeColorSource.Song && songSeed != null -> songColorScheme(songSeed!!, dark)
             else -> seededColorScheme(preset.seed.toInt(), dark)
         }
     }

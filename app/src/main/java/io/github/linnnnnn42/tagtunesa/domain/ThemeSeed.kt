@@ -20,5 +20,13 @@ object ThemeSeed {
     fun pickFrom(population: Map<Int, Int>): Int? =
         Score.score(population, CANDIDATES, null, true).firstOrNull { Hct.fromInt(it).chroma >= MIN_CHROMA }
 
+    /**
+     * The player's accent as the app's theme color: its title color, else its lyrics color,
+     * when one of them has color enough. Keeps the app in tune with the player (gold text on a
+     * black cover gives a gold app).
+     */
+    fun fromPlayer(colors: PlayerColors): Int? =
+        listOfNotNull(colors.title, colors.lyrics).firstOrNull { Hct.fromInt(it).chroma >= MIN_CHROMA }
+
     private const val CANDIDATES = 8
 }

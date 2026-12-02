@@ -97,7 +97,9 @@ class PlayerViewModel(
         colorCache.get(path)?.let { return it }
         val colors = withContext(Dispatchers.Default) {
             val swatches = runCatching { extractSwatches(path) }.getOrNull()
-            CoverColorPicker.pick(swatches).copy(themeSeed = swatches?.themeSeed)
+            val player = CoverColorPicker.pick(swatches)
+            // The app follows the player's own accent; Material's pick only when that is grey.
+            player.copy(themeSeed = ThemeSeed.fromPlayer(player) ?: swatches?.themeSeed)
         }
         colorCache.put(path, colors)
         return colors
