@@ -106,7 +106,7 @@ fun CoverArt(
 /**
  * Large tab title with a big tilted, faded icon peeking from the right edge — the visual signature
  * of the original app's tab headers. Double-tapping it (status bar area included) calls
- * [onDoubleTap], which the tabs use to jump back to the top of their list. With [progress] a thin
+ * [onDoubleTap], which the tabs use to jump back to the top of their list. With [progress] a
  * progress line runs along its bottom edge, like the floating player's.
  */
 @Composable
@@ -185,8 +185,7 @@ fun TabHeader(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 28.dp)
-                    .fillMaxWidth()
-                    .height(2.dp),
+                    .fillMaxWidth(),
             )
         }
     }
