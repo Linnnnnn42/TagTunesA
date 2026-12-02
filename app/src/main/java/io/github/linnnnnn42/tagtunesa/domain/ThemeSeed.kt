@@ -68,15 +68,23 @@ object ThemeSeed {
 
     /**
      * The theme a song's [colors] make: a vivid color when there is one, else a faint tint, else
-     * grey. [matchPlayer] follows the player's own colors first ([fromPlayer]); otherwise only
-     * Material's picks from the cover count. Null without a cover to take colors from.
+     * grey. Null without a cover to take colors from.
+     *
+     * [matchPlayer] takes only the colors the player shows: its vivid color ([fromPlayer]), else a
+     * faint one of its background or text (cream text on black gives a cream app), else grey. It
+     * never reaches for a color of the cover the player doesn't show, such as a red detail on a
+     * cover the player shows as black and cream. Otherwise only Material's picks from the cover
+     * count.
      */
     fun songTheme(colors: PlayerColors, matchPlayer: Boolean): SongTheme? {
         if (colors.background == null && colors.byLuminance.isEmpty()) return null
-        val vivid = if (matchPlayer) colors.accentSeed ?: colors.coverSeed else colors.coverSeed
-        if (vivid != null) return SongTheme.Vivid(vivid, faithful = matchPlayer)
-        val backgroundTint = colors.background?.takeIf { matchPlayer && Hct.fromInt(it).isTint() }
-        return (backgroundTint ?: colors.coverTint)?.let { SongTheme.Tint(it) } ?: SongTheme.Grey
+        if (matchPlayer) {
+            colors.accentSeed?.let { return SongTheme.Vivid(it, faithful = true) }
+            val tint = listOfNotNull(colors.background, colors.title, colors.lyrics).firstOrNull { Hct.fromInt(it).isTint() }
+            return tint?.let { SongTheme.Tint(it) } ?: SongTheme.Grey
+        }
+        colors.coverSeed?.let { return SongTheme.Vivid(it, faithful = false) }
+        return colors.coverTint?.let { SongTheme.Tint(it) } ?: SongTheme.Grey
     }
 
     /** A background reads as a color, not as black, white or grey. */

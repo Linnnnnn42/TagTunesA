@@ -123,8 +123,8 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   it; the others are translations
 - Animated splash screen showing scan progress on the first launch
 - Theme color for the whole app: by default the playing song (by default
-  Material's softer pick from the whole cover, or matching the player: its background when
-  colored, else its text color; gliding from song to song;
+  Material's softer pick from the whole cover, or matching the player: only colors the player shows, its
+  background when colored, else its text color, kept vivid, or soft or grey when the player is; gliding from song to song;
   a cover with only a faint hue gives a soft low-color theme, a black-and-white one a grey theme; songs without a cover use a fallback color), or a preset
   (eight colors), or the wallpaper on Android 12+; the player
   keeps its own cover colors

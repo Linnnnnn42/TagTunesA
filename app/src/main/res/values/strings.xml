@@ -201,7 +201,7 @@
     <string name="theme_color_wallpaper">Follow the wallpaper</string>
     <string name="song_theme_style">How to pick the color</string>
     <string name="song_theme_player">Match the player</string>
-    <string name="song_theme_player_desc">Matches the player, more vivid</string>
+    <string name="song_theme_player_desc">Only colors the player shows, kept vivid</string>
     <string name="song_theme_cover">Cover\'s main color</string>
     <string name="song_theme_cover_desc">From the whole cover, softer</string>
     <string name="theme_color_fallback_label">Fallback color</string>

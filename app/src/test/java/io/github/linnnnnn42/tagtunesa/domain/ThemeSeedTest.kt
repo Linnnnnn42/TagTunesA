@@ -68,6 +68,23 @@ class ThemeSeedTest {
     }
 
     @Test
+    fun `matching the player never takes a cover color the player doesn't show`() {
+        // Measured from 不死鸟: a cream and black ink painting with red details (about 3% of it).
+        // The player shows it black with cream text, so the app goes cream; the cover's own pick
+        // is still the red.
+        val black = 0xFF101010.toInt()
+        val cream = 0xFFE8DFCB.toInt()
+        val red = 0xFFE26F5D.toInt()
+        val phoenix = PlayerColors(background = black, title = cream, lyrics = cream, coverSeed = red, coverTint = 0xFF879C9D.toInt())
+        assertEquals(SongTheme.Tint(cream), ThemeSeed.songTheme(phoenix, matchPlayer = true))
+        assertEquals(SongTheme.Vivid(red, faithful = false), ThemeSeed.songTheme(phoenix, matchPlayer = false))
+
+        // White text on black: grey, even though the cover has a color of its own.
+        val photo = PlayerColors(background = black, title = 0xFFF0F0F0.toInt(), lyrics = 0xFFC0C0C0.toInt(), coverSeed = red)
+        assertEquals(SongTheme.Grey, ThemeSeed.songTheme(photo, matchPlayer = true))
+    }
+
+    @Test
     fun `a faint hue is found among greys, plain greys give none`() {
         val paper = 0xFFE3DAC9.toInt()
         assertEquals(paper, ThemeSeed.tintFrom(mapOf(paper to 2500, 0xFF2E2D2B.toInt() to 700)))

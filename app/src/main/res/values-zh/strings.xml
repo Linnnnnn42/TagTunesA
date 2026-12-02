@@ -182,7 +182,7 @@
     <string name="theme_color_wallpaper">跟随系统壁纸</string>
     <string name="song_theme_style">取色方式</string>
     <string name="song_theme_player">与播放页一致</string>
-    <string name="song_theme_player_desc">和播放页呼应，颜色更鲜艳</string>
+    <string name="song_theme_player_desc">只用播放页上的颜色，保留原色鲜艳</string>
     <string name="song_theme_cover">封面主色调</string>
     <string name="song_theme_cover_desc">从整张封面取色，颜色更柔和</string>
     <string name="theme_color_fallback_label">后备颜色</string>
