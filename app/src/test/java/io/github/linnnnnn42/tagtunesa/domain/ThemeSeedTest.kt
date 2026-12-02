@@ -27,9 +27,12 @@ class ThemeSeedTest {
     fun `the player's accent leads, unless it is grey`() {
         val gold = 0xFFF5C04A.toInt()
         assertEquals(gold, ThemeSeed.fromPlayer(PlayerColors(background = tintedBlack, title = gold, lyrics = orange)))
-        // Grey title: the lyrics color.
-        assertEquals(orange, ThemeSeed.fromPlayer(PlayerColors(title = grey, lyrics = orange)))
+        // Grey title: no accent, even with colored lyrics; they aren't a source.
+        assertNull(ThemeSeed.fromPlayer(PlayerColors(title = grey, lyrics = orange)))
         assertNull(ThemeSeed.fromPlayer(PlayerColors(title = grey, lyrics = 0xFFFFFFFF.toInt())))
+        // Nor for the faint tint: grey title, cream lyrics on black give grey.
+        val greyTitle = PlayerColors(background = 0xFF101010.toInt(), title = 0xFF9A9A9A.toInt(), lyrics = 0xFFE8DFCB.toInt(), coverSeed = orange)
+        assertEquals(SongTheme.Grey, ThemeSeed.songTheme(greyTitle, matchPlayer = true))
     }
 
     @Test

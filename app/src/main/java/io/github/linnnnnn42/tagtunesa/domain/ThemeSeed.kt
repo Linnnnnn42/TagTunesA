@@ -58,12 +58,13 @@ object ThemeSeed {
      * The color that defines the player's look, as the app's theme color. That is its background
      * when the background has a color of its own (a pink cover gives a pink app); the text on a
      * light background is only a dark color picked to be readable. On a near-black, near-white or
-     * grey background the text carries the color instead (gold text on black gives a gold app):
-     * the title, else the lyrics. Null when none of them has color enough.
+     * grey background the title carries the color instead (gold text on black gives a gold app).
+     * The lyrics color is left out: a secondary color, it made poor themes. Null when neither has
+     * color enough.
      */
     fun fromPlayer(colors: PlayerColors): Int? {
         colors.background?.takeIf { Hct.fromInt(it).isColorfulBackground() }?.let { return it }
-        return listOfNotNull(colors.title, colors.lyrics).firstOrNull { Hct.fromInt(it).chroma >= MIN_CHROMA }
+        return colors.title?.takeIf { Hct.fromInt(it).chroma >= MIN_CHROMA }
     }
 
     /**
@@ -71,7 +72,7 @@ object ThemeSeed {
      * grey. Null without a cover to take colors from.
      *
      * [matchPlayer] takes only the colors the player shows: its vivid color ([fromPlayer]), else a
-     * faint one of its background or text (cream text on black gives a cream app), else grey. It
+     * faint one of its background or title (cream text on black gives a cream app), else grey. It
      * never reaches for a color of the cover the player doesn't show, such as a red detail on a
      * cover the player shows as black and cream. Otherwise only Material's picks from the cover
      * count.
@@ -80,7 +81,7 @@ object ThemeSeed {
         if (colors.background == null && colors.byLuminance.isEmpty()) return null
         if (matchPlayer) {
             colors.accentSeed?.let { return SongTheme.Vivid(it, faithful = true) }
-            val tint = listOfNotNull(colors.background, colors.title, colors.lyrics).firstOrNull { Hct.fromInt(it).isTint() }
+            val tint = listOfNotNull(colors.background, colors.title).firstOrNull { Hct.fromInt(it).isTint() }
             return tint?.let { SongTheme.Tint(it) } ?: SongTheme.Grey
         }
         colors.coverSeed?.let { return SongTheme.Vivid(it, faithful = false) }
