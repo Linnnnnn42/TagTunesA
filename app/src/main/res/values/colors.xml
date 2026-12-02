@@ -2,5 +2,7 @@
 <resources>
     <color name="splash_background">#FFFFFF</color>
     <color name="window_background">#FCFCFF</color>
-    <color name="ic_launcher_background">#0091D1</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- The logo's blue: the brand blue. -->
+    <color name="logo_blue">#0091D1</color>
 </resources>

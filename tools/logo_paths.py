@@ -3,7 +3,7 @@ tilted eighth note cut out of it. Design units are a 100x100 square centered on 
 
 Prints the path data for a 108x108 viewport, the design scaled by the argument:
     python tools/logo_paths.py 0.8    # app/src/main/res/drawable/ic_launcher_foreground.xml
-    python tools/logo_paths.py 0.72   # the white path in app/src/main/res/drawable/splash_logo.xml
+    python tools/logo_paths.py 0.8    # app/src/main/res/drawable/splash_logo.xml too
 """
 import math, sys
 

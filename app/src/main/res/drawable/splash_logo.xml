@@ -1,16 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The logo on its blue disc, for the splash screens. The system splash shows the middle two
-     thirds of the canvas as a circle, which the disc fills. -->
+<!-- The logo for the splash screens, on their white background. The system splash shows only the
+     middle two thirds of the canvas, as a circle; the logo stays within it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="288dp"
     android:height="288dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="@color/ic_launcher_background"
-        android:pathData="M54,18A36,36 0 1,1 54,90A36,36 0 1,1 54,18Z" />
-    <path
-        android:fillColor="#FFFFFF"
+        android:fillColor="@color/logo_blue"
         android:fillType="evenOdd"
-        android:pathData="M72.641,33.171A2.52,2.52 0 0,1 74.829,35.359L76.865,51.651A2.52,2.52 0 0,1 76.147,53.745L49.673,80.22A2.52,2.52 0 0,1 46.109,80.22L27.78,61.891A2.52,2.52 0 0,1 27.78,58.327L54.255,31.853A2.52,2.52 0 0,1 56.349,31.135Z M54.393,38.291L58.128,39.65C56.649,45.456 63.982,49.711 61.841,57.919C60.931,61.289 58.766,63.462 56.525,64.972C59.319,59.328 57.877,54.574 53.676,51.881L49.345,63.781A7.949,5.962 0 1,1 47.237,57.951Z" />
+        android:pathData="M74.712,30.857A2.8,2.8 0 0,1 77.143,33.288L79.406,51.39A2.8,2.8 0 0,1 78.607,53.717L49.192,83.133A2.8,2.8 0 0,1 45.232,83.133L24.867,62.768A2.8,2.8 0 0,1 24.867,58.808L54.283,29.393A2.8,2.8 0 0,1 56.61,28.594Z M54.437,36.545L58.587,38.056C56.943,44.507 65.091,49.235 62.712,58.355C61.701,62.099 59.296,64.513 56.805,66.191C59.91,59.92 58.308,54.637 53.64,51.646L48.828,64.868A8.832,6.624 0 1,1 46.486,58.39Z" />
 </vector>

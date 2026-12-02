@@ -97,7 +97,8 @@ fun AnimatedSplash(loading: Boolean, scanState: ScanState, onFinished: () -> Uni
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             modifier = Modifier
-                .offset(y = 120.dp)
+                // Clear of the logo's lower corner even at the top of its pulse.
+                .offset(y = 136.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
