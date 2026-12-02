@@ -162,6 +162,12 @@
     <string name="theme_color_preset">预设颜色</string>
     <string name="theme_color_song">跟随正在播放的歌曲</string>
     <string name="theme_color_wallpaper">跟随系统壁纸</string>
+    <string name="song_theme_style">取色方式</string>
+    <string name="song_theme_player">与播放页一致</string>
+    <string name="song_theme_player_desc">用播放页文字的颜色，保留原色的鲜艳</string>
+    <string name="song_theme_cover">封面主色调</string>
+    <string name="song_theme_cover_desc">按 Material 算法从整张封面挑选主色调，色彩更柔和</string>
+    <string name="theme_color_fallback_label">后备颜色</string>
     <string name="theme_color_song_fallback">没有封面或封面取不出合适的颜色时，用这里选中的颜色；暂停后保持上一首歌的颜色</string>
     <string-array name="theme_preset_names">
         <item>蓝</item>

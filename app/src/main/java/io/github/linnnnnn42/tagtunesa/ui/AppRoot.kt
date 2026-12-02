@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import io.github.linnnnnn42.tagtunesa.ui.theme.seededColorScheme
 import io.github.linnnnnn42.tagtunesa.ui.theme.songColorScheme
 import io.github.linnnnnn42.tagtunesa.ui.theme.animateColorScheme
+import io.github.linnnnnn42.tagtunesa.data.SongThemeStyle
 import io.github.linnnnnn42.tagtunesa.data.ThemeColorSource
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -152,17 +153,27 @@ fun AppRoot(container: AppContainer, openPlayerRequests: Flow<Unit>) {
 private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, openPlayerRequests: Flow<Unit>) {
     val playerVm: PlayerViewModel = viewModel { PlayerViewModel(container, libraryVm.songsById) }
     val settings by libraryVm.settings.collectAsStateWithLifecycle()
-    val songSeed by playerVm.themeSeed.collectAsStateWithLifecycle()
+    val songColors by playerVm.themeColors.collectAsStateWithLifecycle()
     // Light or dark was decided by the theme around us (the app's own, with the user's mode).
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val context = LocalContext.current
     val source = settings.themeColorSource
     val preset = settings.themePreset
-    val scheme = remember(source, preset, songSeed, dark) {
+    val style = settings.songThemeStyle
+    val scheme = remember(source, preset, style, songColors, dark) {
+        val song = if (source == ThemeColorSource.Song) {
+            when (style) {
+                // Like the player: its text color, kept vivid; the cover's pick when that is grey.
+                SongThemeStyle.Player -> (songColors.accentSeed ?: songColors.coverSeed)?.let { songColorScheme(it, dark) }
+                SongThemeStyle.Cover -> songColors.coverSeed?.let { seededColorScheme(it, dark) }
+            }
+        } else {
+            null
+        }
         when {
             source == ThemeColorSource.Wallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
                 if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            source == ThemeColorSource.Song && songSeed != null -> songColorScheme(songSeed!!, dark)
+            song != null -> song
             else -> seededColorScheme(preset.seed.toInt(), dark)
         }
     }
@@ -421,6 +432,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                 onThemeMode = libraryVm::setThemeMode,
                 onThemeColorSource = libraryVm::setThemeColorSource,
                 onThemePreset = libraryVm::setThemePreset,
+                onSongThemeStyle = libraryVm::setSongThemeStyle,
                 onMiniLyricsMode = libraryVm::setMiniLyricsMode,
                 onLyricsWordByWord = libraryVm::setLyricsWordByWord,
                 onLyricsPronunciation = libraryVm::setLyricsPronunciation,

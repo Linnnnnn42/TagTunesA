@@ -7,6 +7,7 @@ import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.AppSettings
 import io.github.linnnnnn42.tagtunesa.data.LocateFallback
 import io.github.linnnnnn42.tagtunesa.data.ThemeColorSource
+import io.github.linnnnnn42.tagtunesa.data.SongThemeStyle
 import io.github.linnnnnn42.tagtunesa.data.ThemePreset
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.data.ThemeMode
@@ -169,6 +170,10 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setThemePreset(preset: ThemePreset) {
         viewModelScope.launch { settingsRepo.setThemePreset(preset) }
+    }
+
+    fun setSongThemeStyle(style: SongThemeStyle) {
+        viewModelScope.launch { settingsRepo.setSongThemeStyle(style) }
     }
 
     fun setLocateFallback(value: LocateFallback) {

@@ -64,14 +64,14 @@ class PlayerViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, PlayerColors())
 
     /**
-     * The playing song's color for theming the app, or null for the preset (no cover, or none of
-     * its colors suits a theme). With nothing playing it keeps the last song's color.
+     * The colors of the song to theme the app with ([PlayerColors.accentSeed] and
+     * [PlayerColors.coverSeed]). With nothing playing it keeps the last song's.
      */
-    val themeSeed: StateFlow<Int?> = combine(currentSong.map { it != null }, colors) { playing, c -> playing to c.themeSeed }
+    val themeColors: StateFlow<PlayerColors> = combine(currentSong.map { it != null }, colors) { playing, c -> playing to c }
         .filter { (playing, _) -> playing }
-        .map { (_, seed) -> seed }
+        .map { (_, colors) -> colors }
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, PlayerColors())
 
     val currentTagIds: StateFlow<Set<Long>> = currentSong
         .map { it?.id }
@@ -98,8 +98,7 @@ class PlayerViewModel(
         val colors = withContext(Dispatchers.Default) {
             val swatches = runCatching { extractSwatches(path) }.getOrNull()
             val player = CoverColorPicker.pick(swatches)
-            // The app follows the player's own accent; Material's pick only when that is grey.
-            player.copy(themeSeed = ThemeSeed.fromPlayer(player) ?: swatches?.themeSeed)
+            player.copy(accentSeed = ThemeSeed.fromPlayer(player), coverSeed = swatches?.coverSeed)
         }
         colorCache.put(path, colors)
         return colors
@@ -117,7 +116,7 @@ class PlayerViewModel(
         val average = Bitmap.createScaledBitmap(bitmap, 1, 1, true).let { pixel ->
             pixel.getPixel(0, 0).also { if (pixel !== bitmap) pixel.recycle() }
         }
-        val themeSeed = themeSeedOf(bitmap)
+        val coverSeed = coverSeedOf(bitmap)
         bitmap.recycle()
         return CoverSwatches(
             dominant = palette.dominantSwatch?.rgb,
@@ -128,7 +127,7 @@ class PlayerViewModel(
             darkMuted = palette.darkMutedSwatch?.rgb,
             lightMuted = palette.lightMutedSwatch?.rgb,
             muted = palette.mutedSwatch?.rgb,
-            themeSeed = themeSeed,
+            coverSeed = coverSeed,
         )
     }
 
@@ -136,7 +135,7 @@ class PlayerViewModel(
      * Material's pick of a theme color from [bitmap]: vivid, common colors win and near-greys are
      * left out. Null when nothing qualifies.
      */
-    private fun themeSeedOf(bitmap: Bitmap): Int? {
+    private fun coverSeedOf(bitmap: Bitmap): Int? {
         val small = Bitmap.createScaledBitmap(bitmap, SEED_SIZE, SEED_SIZE, true)
         val pixels = IntArray(SEED_SIZE * SEED_SIZE)
         small.getPixels(pixels, 0, SEED_SIZE, 0, 0, SEED_SIZE, SEED_SIZE)

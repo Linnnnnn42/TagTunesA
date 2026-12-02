@@ -118,8 +118,8 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   Korean original is recognised as its pronunciation (romaji, Jyutping, pinyin) and shown above
   it; the others are translations
 - Animated splash screen showing scan progress on the first launch
-- Theme color for the whole app: a preset (eight colors), the playing song's cover (Material's
-  pick of a theme color, gliding from song to song) or the wallpaper on Android 12+; the player
+- Theme color for the whole app: a preset (eight colors), the playing song (matching the
+  player's own text color, or Material's softer pick from the whole cover; gliding from song to song) or the wallpaper on Android 12+; the player
   keeps its own cover colors
 - Settings page (gear on the Songs tab): library scope, rescan, theme (system / light / dark), theme color,
   player lyrics (word-by-word highlight, pronunciation), mini player lyrics, AI tag helper, app language, version

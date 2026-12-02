@@ -16,8 +16,10 @@ data class PlayerColors(
     val title: Int? = null,
     val lyrics: Int? = null,
     val byLuminance: List<NamedColor> = emptyList(),
-    /** The color to theme the whole app with, or null when the cover has none fit for it. */
-    val themeSeed: Int? = null,
+    /** The player's accent ([title] or [lyrics]) as a theme color, or null when both are grey. */
+    val accentSeed: Int? = null,
+    /** Material's pick of a theme color from the whole cover, or null when it is all near-grey. */
+    val coverSeed: Int? = null,
 )
 
 /** The eight swatches the original app read from the cover (react-native-image-colors on Android). */
@@ -30,8 +32,8 @@ data class CoverSwatches(
     val darkMuted: Int?,
     val lightMuted: Int?,
     val muted: Int?,
-    /** See [PlayerColors.themeSeed]. */
-    val themeSeed: Int? = null,
+    /** See [PlayerColors.coverSeed]. */
+    val coverSeed: Int? = null,
 )
 
 object CoverColorPicker {

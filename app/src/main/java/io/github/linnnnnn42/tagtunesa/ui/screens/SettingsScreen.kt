@@ -35,6 +35,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Gradient
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Album
@@ -68,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import io.github.linnnnnn42.tagtunesa.ui.theme.seededColorScheme
 import io.github.linnnnnn42.tagtunesa.data.ThemePreset
+import io.github.linnnnnn42.tagtunesa.data.SongThemeStyle
 import io.github.linnnnnn42.tagtunesa.data.ThemeColorSource
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.contentDescription
@@ -105,6 +108,7 @@ fun SettingsScreen(
     onThemeMode: (ThemeMode) -> Unit,
     onThemeColorSource: (ThemeColorSource) -> Unit,
     onThemePreset: (ThemePreset) -> Unit,
+    onSongThemeStyle: (SongThemeStyle) -> Unit,
     onMiniLyricsMode: (MiniLyricsMode) -> Unit,
     onLyricsWordByWord: (Boolean) -> Unit,
     onLyricsPronunciation: (Boolean) -> Unit,
@@ -247,6 +251,28 @@ fun SettingsScreen(
                             trailing = { RadioButton(selected = settings.themeColorSource == source, onClick = null) },
                         )
                     }
+                }
+                if (settings.themeColorSource == ThemeColorSource.Song) {
+                    GroupLabel(stringResource(R.string.song_theme_style))
+                    Column(Modifier.selectableGroup()) {
+                        listOf(
+                            Triple(SongThemeStyle.Player, R.string.song_theme_player, R.string.song_theme_player_desc),
+                            Triple(SongThemeStyle.Cover, R.string.song_theme_cover, R.string.song_theme_cover_desc),
+                        ).forEach { (style, label, desc) ->
+                            SettingsRow(
+                                icon = if (style == SongThemeStyle.Player) Icons.Rounded.Contrast else Icons.Rounded.Gradient,
+                                title = stringResource(label),
+                                subtitle = stringResource(desc),
+                                modifier = Modifier.selectable(
+                                    selected = settings.songThemeStyle == style,
+                                    role = Role.RadioButton,
+                                    onClick = { onSongThemeStyle(style) },
+                                ),
+                                trailing = { RadioButton(selected = settings.songThemeStyle == style, onClick = null) },
+                            )
+                        }
+                    }
+                    GroupLabel(stringResource(R.string.theme_color_fallback_label))
                 }
                 if (settings.themeColorSource != ThemeColorSource.Wallpaper) {
                     PresetSwatches(settings.themePreset, onThemePreset)

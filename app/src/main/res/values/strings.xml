@@ -179,6 +179,12 @@
     <string name="theme_color_preset">Preset color</string>
     <string name="theme_color_song">Follow the playing song</string>
     <string name="theme_color_wallpaper">Follow the wallpaper</string>
+    <string name="song_theme_style">How to pick the color</string>
+    <string name="song_theme_player">Match the player</string>
+    <string name="song_theme_player_desc">The player\'s text color, kept vivid</string>
+    <string name="song_theme_cover">Cover\'s main color</string>
+    <string name="song_theme_cover_desc">Material\'s pick from the whole cover, in softer colors</string>
+    <string name="theme_color_fallback_label">Fallback color</string>
     <string name="theme_color_song_fallback">Songs without a cover, or without a color that suits a theme, use the color picked here. When paused, the last song\'s color stays.</string>
     <string-array name="theme_preset_names">
         <item>Blue</item>

@@ -67,6 +67,15 @@ enum class ThemeColorSource {
     Wallpaper,
 }
 
+/** How the app takes its colors from the playing song. */
+enum class SongThemeStyle {
+    /** The player's own text color, kept vivid: the app matches the player. */
+    Player,
+
+    /** Material's pick from the whole cover, in a softer scheme. */
+    Cover,
+}
+
 /** Preset theme colors: the seed each color scheme is made from. */
 enum class ThemePreset(val seed: Long) {
     /** The app's own blue, with its hand-tuned scheme. */
@@ -175,6 +184,7 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.System,
     val themeColorSource: ThemeColorSource = ThemeColorSource.Preset,
     val themePreset: ThemePreset = ThemePreset.Blue,
+    val songThemeStyle: SongThemeStyle = SongThemeStyle.Player,
     val sortOrder: SortOrder = SortOrder.Title,
     val searchFields: Set<SearchField> = setOf(SearchField.Title),
     val miniLyricsMode: MiniLyricsMode = MiniLyricsMode.Both,
@@ -203,6 +213,7 @@ class SettingsRepository(private val context: Context) {
         val themeMode = stringPreferencesKey("theme_mode")
         val themeColorSource = stringPreferencesKey("theme_color_source")
         val themePreset = stringPreferencesKey("theme_preset")
+        val songThemeStyle = stringPreferencesKey("song_theme_style")
         val sortOrder = stringPreferencesKey("sort_order")
         val searchFields = stringSetPreferencesKey("search_fields")
         val miniLyricsMode = stringPreferencesKey("mini_lyrics_mode")
@@ -246,6 +257,9 @@ class SettingsRepository(private val context: Context) {
         themePreset = this[Keys.themePreset]
             ?.let { name -> ThemePreset.entries.firstOrNull { it.name == name } }
             ?: ThemePreset.Blue,
+        songThemeStyle = this[Keys.songThemeStyle]
+            ?.let { name -> SongThemeStyle.entries.firstOrNull { it.name == name } }
+            ?: SongThemeStyle.Player,
         sortOrder = this[Keys.sortOrder]
             ?.let { name -> SortOrder.entries.firstOrNull { it.name == name } }
             ?: SortOrder.Title,
@@ -340,6 +354,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setThemePreset(preset: ThemePreset) {
         context.dataStore.edit { it[Keys.themePreset] = preset.name }
+    }
+
+    suspend fun setSongThemeStyle(style: SongThemeStyle) {
+        context.dataStore.edit { it[Keys.songThemeStyle] = style.name }
     }
 
     /** Version of the lyrics parser the stored lyrics search texts were built with. */
