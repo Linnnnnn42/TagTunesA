@@ -337,8 +337,8 @@ internal fun LyricsPanel(
     palette: PlayerPalette,
     onSeek: (Long) -> Unit,
     onShowCover: () -> Unit,
-    /** A long press on a line: its text (and translations), to pick words from. */
-    onPickWords: (List<String>) -> Unit,
+    /** A long press on a line: the lyrics, from that line, to pick words from. */
+    onPickWords: (BigBangLyrics) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tapToCover = Modifier.clickable(interactionSource = null, indication = null, onClick = onShowCover)
@@ -383,13 +383,10 @@ internal fun LyricsPanel(
                             onLongPress = { at ->
                                 // The line of the text under the finger, not just the wrapped row.
                                 val offset = layout?.getOffsetForPosition(at) ?: return@detectTapGestures
-                                val text = lyrics.text
-                                val start = text.lastIndexOf('\n', offset - 1) + 1
-                                val end = text.indexOf('\n', offset).let { if (it < 0) text.length else it }
-                                val line = text.substring(start, end).trim()
-                                if (line.isNotEmpty()) {
+                                val pressed = lyrics.text.substring(0, offset).count { it == '\n' }
+                                BigBangLyrics.of(lyrics.text.split('\n').map { listOf(it) }, pressed)?.let {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onPickWords(listOf(line))
+                                    onPickWords(it)
                                 }
                             },
                         )
@@ -450,8 +447,8 @@ internal fun LyricsPanel(
                                 interactionSource = null,
                                 indication = if (browsing) ripple() else null,
                                 onLongClick = {
-                                    val texts = (listOf(line.text) + line.translations).filter { it.isNotBlank() }
-                                    if (texts.isNotEmpty()) onPickWords(texts)
+                                    BigBangLyrics.of(lyrics.lines.map { listOf(it.text) + it.translations }, i)
+                                        ?.let(onPickWords)
                                 },
                             ) {
                                 if (browsing) {

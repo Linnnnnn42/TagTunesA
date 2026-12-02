@@ -276,13 +276,13 @@ internal fun PlayerContent(
     }
 
     // A long-pressed lyric line, split into words to search for.
-    var bigBangLines by remember { mutableStateOf<List<String>?>(null) }
-    bigBangLines?.let { lines ->
+    var bigBang by remember { mutableStateOf<BigBangLyrics?>(null) }
+    bigBang?.let { lyrics ->
         LyricsBigBangSheet(
-            lines = lines,
+            lyrics = lyrics,
             palette = palette,
             onSearch = actions.onSearchLyrics,
-            onDismiss = { bigBangLines = null },
+            onDismiss = { bigBang = null },
         )
     }
 
@@ -417,7 +417,7 @@ internal fun PlayerContent(
                                 palette = palette,
                                 onSeek = actions.onSeek,
                                 onShowCover = { showLyrics = false },
-                                onPickWords = { bigBangLines = it },
+                                onPickWords = { bigBang = it },
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .mainFade(position),

@@ -465,4 +465,6 @@
     <string name="bigbang_search">搜索歌词</string>
     <string name="bigbang_copy">复制</string>
     <string name="bigbang_copied">已复制</string>
+    <string name="bigbang_previous_line">上一句</string>
+    <string name="bigbang_next_line">下一句</string>
 </resources>

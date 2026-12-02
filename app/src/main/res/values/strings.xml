@@ -506,4 +506,6 @@
     <string name="bigbang_search">Search lyrics</string>
     <string name="bigbang_copy">Copy</string>
     <string name="bigbang_copied">Copied</string>
+    <string name="bigbang_previous_line">Previous line</string>
+    <string name="bigbang_next_line">Next line</string>
 </resources>
