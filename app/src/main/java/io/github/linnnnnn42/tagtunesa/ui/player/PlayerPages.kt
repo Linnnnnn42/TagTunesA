@@ -77,9 +77,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -693,7 +697,16 @@ private fun QueueList(
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (queue.current - 2).coerceAtLeast(0))
     LazyColumn(
         state = listState,
-        modifier = modifier,
+        modifier = modifier
+            // Songs fade out as they scroll up under the header, rather than being cut off.
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = 32.dp.toPx()),
+                    blendMode = BlendMode.DstIn,
+                )
+            },
         contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
     ) {
         itemsIndexed(queue.entries, key = { _, entry -> entry.index }) { i, entry ->
@@ -753,8 +766,9 @@ private fun QueueRow(
             // The playing song gets the bars the song lists show, in front of its artist.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (current) {
-                    PlayingBars(playing = playing, color = palette.title)
-                    Spacer(Modifier.width(6.dp))
+                    // As tall as the artist's letters, not the song lists' larger bars.
+                    PlayingBars(playing = playing, color = palette.title, modifier = Modifier.size(11.dp))
+                    Spacer(Modifier.width(5.dp))
                 }
                 Text(
                     text = song.artist ?: stringResource(R.string.player_empty_artist),
