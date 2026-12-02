@@ -190,6 +190,8 @@
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>
     </plurals>
+    <string name="library_folders_keep_one">Keep at least one folder</string>
+    <string name="library_folders_parent_songs">A folder above holds songs of its own, so this can only go together with it</string>
     <string name="library_storage_internal">Internal storage</string>
     <string name="library_storage_card">SD card %1$s</string>
     <string name="library_scope_note">Tags stay when the scope changes. Only files the system counts as music are included.</string>

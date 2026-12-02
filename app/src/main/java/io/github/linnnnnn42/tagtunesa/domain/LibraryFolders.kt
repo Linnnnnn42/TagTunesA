@@ -11,6 +11,8 @@ data class FolderNode(
     val songCount: Int,
     val parent: String?,
     val hasChildren: Boolean,
+    /** Songs lie in the folder itself, not only in its subfolders. */
+    val hasOwnSongs: Boolean = false,
 ) {
     /** A whole storage volume (internal storage, an SD card), not a folder on it. */
     val isVolume: Boolean get() = depth == 0
@@ -74,7 +76,10 @@ object LibraryFolders {
                 }
             }
             val kids = childrenOf(bottom)
-            result += FolderNode(path, names.joinToString("/"), depth, counts.getValue(path), parent, kids.isNotEmpty())
+            result += FolderNode(
+                path, names.joinToString("/"), depth, counts.getValue(path), parent, kids.isNotEmpty(),
+                hasOwnSongs = (direct[bottom] ?: 0) > 0,
+            )
             kids.forEach { add(it, depth + 1, path) }
         }
         volumes.sortedWith(compareBy<String> { !isInternal(it) }.thenBy { it }).forEach { add(it, 0, null) }
@@ -100,16 +105,35 @@ object LibraryFolders {
     }
 
     /**
-     * [chosen] after tapping [folder]: a chosen folder is dropped, unless it is the only one left;
-     * any other is chosen, taking the place of the folders below it, which it now includes. A
-     * folder included through a chosen parent can't be toggled on its own.
+     * [chosen] after tapping [folder] in [tree]. A chosen folder is dropped. One included through
+     * a chosen parent is dropped by choosing, in that parent's place, everything else under it:
+     * the rows beside [folder] and beside each folder between them. Any other folder is chosen,
+     * taking the place of the folders below it, which it now includes. Nothing changes when that
+     * would leave no folder at all.
      */
-    fun toggle(chosen: Set<String>, folder: String): Set<String> = when (check(chosen, folder)) {
-        Check.On -> if (chosen.size > 1) chosen - folder else chosen
-        Check.Inherited -> chosen
-        Check.Partial, Check.Off -> chosen.filterNotTo(HashSet()) { isUnder(it, folder) } + folder
+    fun toggle(chosen: Set<String>, folder: String, tree: List<FolderNode>): Set<String> {
+        val next = when (check(chosen, folder)) {
+            Check.On -> chosen - folder
+            Check.Inherited -> {
+                val byPath = tree.associateBy { it.path }
+                val ancestor = chosen.first { folder != it && isUnder(folder, it) }
+                val result = HashSet(chosen - ancestor)
+                var step = folder
+                while (true) {
+                    val parent = byPath[step]?.parent?.takeIf { isUnder(it, ancestor) } ?: break
+                    // Its own songs can't be kept without its subfolders: choosing it takes them all.
+                    if (byPath[parent]?.hasOwnSongs == true) return chosen
+                    tree.filter { it.parent == parent && it.path != step }.mapTo(result) { it.path }
+                    step = parent
+                }
+                result
+            }
+            Check.Partial, Check.Off -> chosen.filterNotTo(HashSet()) { isUnder(it, folder) } + folder
+        }
+        return next.ifEmpty { chosen }
     }
 
     /** Whether tapping [folder] would change anything (see [toggle]). */
-    fun canToggle(chosen: Set<String>, folder: String): Boolean = toggle(chosen, folder) != chosen
+    fun canToggle(chosen: Set<String>, folder: String, tree: List<FolderNode>): Boolean =
+        toggle(chosen, folder, tree) != chosen
 }

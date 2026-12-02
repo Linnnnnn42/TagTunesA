@@ -171,6 +171,8 @@
     <plurals name="library_folder_songs">
         <item quantity="other">%d 首</item>
     </plurals>
+    <string name="library_folders_keep_one">至少要选一个文件夹</string>
+    <string name="library_folders_parent_songs">上级文件夹里也直接放了歌，只能连同上级一起取消</string>
     <string name="library_storage_internal">内部存储</string>
     <string name="library_storage_card">存储卡 %1$s</string>
     <string name="library_scope_note">切换范围不会丢失标签。只包括系统识别为音乐的文件。</string>

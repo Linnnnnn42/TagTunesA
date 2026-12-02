@@ -98,13 +98,38 @@ class LibraryFoldersTest {
 
     @Test
     fun `choosing a folder replaces the ones below it, and the last one can't be dropped`() {
+        val tree = LibraryFolders.tree(paths)
         val sub = "$internal/Music/华语"
         val download = "$internal/Download"
-        assertEquals(setOf("$internal/Music"), LibraryFolders.toggle(setOf(sub), "$internal/Music"))
-        assertEquals(setOf(sub, download), LibraryFolders.toggle(setOf(sub), download))
-        assertEquals(setOf(download), LibraryFolders.toggle(setOf(sub, download), sub))
-        assertEquals(setOf(sub), LibraryFolders.toggle(setOf(sub), sub))
-        assertFalse(LibraryFolders.canToggle(setOf(sub), sub))
-        assertFalse(LibraryFolders.canToggle(setOf(internal), "$internal/Music"))
+        assertEquals(setOf("$internal/Music"), LibraryFolders.toggle(setOf(sub), "$internal/Music", tree))
+        assertEquals(setOf(sub, download), LibraryFolders.toggle(setOf(sub), download, tree))
+        assertEquals(setOf(download), LibraryFolders.toggle(setOf(sub, download), sub, tree))
+        assertEquals(setOf(sub), LibraryFolders.toggle(setOf(sub), sub, tree))
+        assertFalse(LibraryFolders.canToggle(setOf(sub), sub, tree))
+    }
+
+    @Test
+    fun `dropping a folder included through a parent keeps everything else under that parent`() {
+        val tree = LibraryFolders.tree(paths)
+        // The whole internal storage, then Download dropped: Music stays.
+        assertEquals(setOf("$internal/Music"), LibraryFolders.toggle(setOf(internal), "$internal/Download", tree))
+        // Music has songs of its own, which can't be kept without 华语 below it: unchanged.
+        assertEquals(setOf(internal), LibraryFolders.toggle(setOf(internal), "$internal/Music/华语", tree))
+        // Two levels down through folders without songs of their own: everything beside each step.
+        val deep = LibraryFolders.tree(
+            listOf("$internal/A/x/1.mp3", "$internal/A/y/2.mp3", "$internal/B/3.mp3"),
+        )
+        assertEquals(
+            setOf("$internal/A/y", "$internal/B"),
+            LibraryFolders.toggle(setOf(internal), "$internal/A/x", deep),
+        )
+        // Other chosen folders are kept.
+        assertEquals(
+            setOf("$internal/Music", "$card/Music"),
+            LibraryFolders.toggle(setOf(internal, "$card/Music"), "$internal/Download", tree),
+        )
+        // Nothing would be left: unchanged.
+        val single = LibraryFolders.tree(listOf("$internal/Music/a.mp3", "$internal/Music/b.mp3"))
+        assertEquals(setOf(internal), LibraryFolders.toggle(setOf(internal), "$internal/Music", single))
     }
 }

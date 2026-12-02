@@ -1,5 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -136,6 +138,7 @@ private fun FolderTree(tree: List<FolderNode>, chosen: Set<String>, onFolders: (
     var open by rememberSaveable { mutableStateOf<List<String>?>(null) }
     val openSet = open?.toSet() ?: initiallyOpen
     val byPath = remember(tree) { tree.associateBy { it.path } }
+    val context = LocalContext.current
 
     Column {
         tree.forEach { node ->
@@ -150,9 +153,17 @@ private fun FolderTree(tree: List<FolderNode>, chosen: Set<String>, onFolders: (
             FolderRow(
                 node = node,
                 check = check,
-                enabled = LibraryFolders.canToggle(chosen, node.path),
                 isOpen = isOpen,
-                onToggle = { onFolders(LibraryFolders.toggle(chosen, node.path)) },
+                onToggle = {
+                    val next = LibraryFolders.toggle(chosen, node.path, tree)
+                    if (next != chosen) {
+                        onFolders(next)
+                    } else {
+                        // Say why nothing changed, rather than leave the tap unanswered.
+                        val reason = if (check == Check.On) R.string.library_folders_keep_one else R.string.library_folders_parent_songs
+                        Toast.makeText(context, reason, Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onOpen = { open = (if (isOpen) openSet - node.path else openSet + node.path).toList() },
             )
         }
@@ -163,7 +174,6 @@ private fun FolderTree(tree: List<FolderNode>, chosen: Set<String>, onFolders: (
 private fun FolderRow(
     node: FolderNode,
     check: Check,
-    enabled: Boolean,
     isOpen: Boolean,
     onToggle: () -> Unit,
     onOpen: () -> Unit,
@@ -177,7 +187,7 @@ private fun FolderRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .triStateToggleable(state = state, enabled = enabled, role = Role.Checkbox, onClick = onToggle)
+            .triStateToggleable(state = state, role = Role.Checkbox, onClick = onToggle)
             // Indents stop deepening after a few levels, so deep folders keep room for their names.
             .padding(start = 8.dp + 16.dp * node.depth.coerceAtMost(MAX_INDENT), end = 8.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -213,8 +223,8 @@ private fun FolderRow(
                 maxLines = 1,
             )
         }
-        // The row carries the toggle; an inherited folder shows checked but can't change.
-        TriStateCheckbox(state = state, onClick = null, enabled = enabled || check == Check.On)
+        // The row carries the toggle.
+        TriStateCheckbox(state = state, onClick = null)
     }
 }
 
