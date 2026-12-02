@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo: a tag tilted 45 degrees, pointed end to the top right, with an eighth note cut out
+     of it. Fits the adaptive icon's 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M74.712,30.857A2.8,2.8 0 0,1 77.143,33.288L79.406,51.39A2.8,2.8 0 0,1 78.607,53.717L49.192,83.133A2.8,2.8 0 0,1 45.232,83.133L24.867,62.768A2.8,2.8 0 0,1 24.867,58.808L54.283,29.393A2.8,2.8 0 0,1 56.61,28.594Z M54.437,36.545L58.587,38.056C56.943,44.507 65.091,49.235 62.712,58.355C61.701,62.099 59.296,64.513 56.805,66.191C59.91,59.92 58.308,54.637 53.64,51.646L48.828,64.868A8.832,6.624 0 1,1 46.486,58.39Z" />
+</vector>
