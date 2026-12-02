@@ -198,9 +198,32 @@ Icons: use the filled Material icons (`Icons.Rounded.*`, or `Icons.AutoMirrored.
 icons that flip in right-to-left layouts) unless there is a specific reason for another style.
 
 ## Acknowledgements
-- [Media3](https://developer.android.com/media/media3) - playback and media session
-- [jaudiotagger](https://bitbucket.org/ijabz/jaudiotagger) - audio tag reading
-- [Coil](https://coil-kt.github.io/coil/) - image loading
-- [Room](https://developer.android.com/training/data-storage/room),
-  [DataStore](https://developer.android.com/topic/libraries/architecture/datastore),
-  [Palette](https://developer.android.com/develop/ui/views/graphics/palette-colors)
+
+TagTunes is built on these libraries, under their own licenses:
+
+| Library | Used for | License |
+|---|---|---|
+| [Media3](https://developer.android.com/media/media3) | Playback and media session | Apache-2.0 |
+| [jaudiotagger](https://bitbucket.org/ijabz/jaudiotagger) | Reading audio tags | LGPL-2.1 |
+| [Coil](https://coil-kt.github.io/coil/) | Image loading | Apache-2.0 |
+| [Jetpack Compose](https://developer.android.com/compose), [Room](https://developer.android.com/training/data-storage/room), [DataStore](https://developer.android.com/topic/libraries/architecture/datastore), [Palette](https://developer.android.com/develop/ui/views/graphics/palette-colors) and other AndroidX libraries | UI, database, settings, cover colors | Apache-2.0 |
+| [MaterialKolor's Material Color Utilities](https://github.com/jordond/materialkolor) | Theme colors from covers | MIT |
+| [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) | Concurrency | Apache-2.0 |
+
+jaudiotagger is used unmodified, as published on Maven Central; its source is available from
+the link above.
+
+## License
+
+Copyright (C) 2025-2026 Linnnnnn
+
+TagTunes is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3 of
+the License, or (at your option) any later version.
+
+TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with TagTunes (see
+[LICENSE](LICENSE)). If not, see <https://www.gnu.org/licenses/>.

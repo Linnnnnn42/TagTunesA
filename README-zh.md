@@ -150,3 +150,31 @@ git config core.hooksPath .githooks
 
 图标：没有特殊理由时统一使用实心的 Material 图标（`Icons.Rounded.*`；需要随从右到左布局翻转的图标用
 `Icons.AutoMirrored.Rounded.*`）。
+
+## 致谢
+
+本项目用到了下面这些库，它们各自遵循自己的许可证：
+
+| 库 | 用途 | 许可证 |
+|---|---|---|
+| [Media3](https://developer.android.com/media/media3) | 播放与媒体会话 | Apache-2.0 |
+| [jaudiotagger](https://bitbucket.org/ijabz/jaudiotagger) | 读取音频标签 | LGPL-2.1 |
+| [Coil](https://coil-kt.github.io/coil/) | 图片加载 | Apache-2.0 |
+| [Jetpack Compose](https://developer.android.com/compose)、[Room](https://developer.android.com/training/data-storage/room)、[DataStore](https://developer.android.com/topic/libraries/architecture/datastore)、[Palette](https://developer.android.com/develop/ui/views/graphics/palette-colors) 等 AndroidX 库 | 界面、数据库、设置、封面取色 | Apache-2.0 |
+| [MaterialKolor 的 Material Color Utilities](https://github.com/jordond/materialkolor) | 从封面生成主题色 | MIT |
+| [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) | 并发 | Apache-2.0 |
+
+jaudiotagger 未经修改，直接使用 Maven Central 上发布的版本，源码可从上面的链接获取。
+
+## 许可证
+
+Copyright (C) 2025-2026 Linnnnnn
+
+本程序是自由软件：你可以依据自由软件基金会发布的 GNU 通用公共许可证（GPL）第 3 版，
+或（由你选择）任何更新的版本，重新分发和/或修改本程序。
+
+发布本程序是希望它有用，但不提供任何担保，甚至不包括对适销性或特定用途适用性的默示担保。
+详情参见 GNU 通用公共许可证。
+
+你应该已随本程序收到一份 GNU 通用公共许可证的副本（见 [LICENSE](LICENSE)）；如果没有，请访问
+<https://www.gnu.org/licenses/>。以上为中文说明，具有法律效力的是 [LICENSE](LICENSE) 中的英文原文。
