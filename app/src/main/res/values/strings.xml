@@ -215,6 +215,11 @@
     <string name="mini_lyrics_translation">Translation</string>
     <string name="mini_lyrics_both">Original and translation</string>
     <string name="settings_mini_lyrics_desc">Lines without a translation always show the original.</string>
+    <string name="settings_reset">Reset to defaults</string>
+    <string name="settings_reset_desc">Your library, tags and API key stay</string>
+    <string name="settings_reset_confirm_title">Reset to defaults?</string>
+    <string name="settings_reset_confirm_text">Every setting, the AI helper\'s included, goes back to its default. Your library, tags, play queue and API key stay as they are.</string>
+    <string name="settings_reset_confirm">Reset</string>
     <string name="settings_notification">Notification</string>
     <string name="settings_rounded_notification_icons">Rounded play controls</string>
     <string name="settings_rounded_notification_icons_desc">Same as the app\'s icons; not on recent stock Android</string>

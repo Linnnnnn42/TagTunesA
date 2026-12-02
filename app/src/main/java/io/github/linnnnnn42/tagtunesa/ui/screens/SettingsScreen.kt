@@ -55,10 +55,13 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -116,9 +119,11 @@ fun SettingsScreen(
     onStatusBarLyrics: (Boolean) -> Unit,
     onRoundedNotificationIcons: (Boolean) -> Unit,
     onLocateFallback: (LocateFallback) -> Unit,
+    onResetSettings: () -> Unit,
     aiActions: AiSettingsActions,
 ) {
     val context = LocalContext.current
+    var confirmReset by rememberSaveable { mutableStateOf(false) }
     // The AI helper's settings are a page of their own, opened from the main one.
     var aiOpen by rememberSaveable { mutableStateOf(false) }
     val back = { if (aiOpen) aiOpen = false else onBack() }
@@ -410,6 +415,12 @@ fun SettingsScreen(
             }
 
             SettingsSection(stringResource(R.string.settings_about)) {
+                SettingsRow(
+                    icon = Icons.Rounded.RestartAlt,
+                    title = stringResource(R.string.settings_reset),
+                    subtitle = stringResource(R.string.settings_reset_desc),
+                    modifier = Modifier.clickable { confirmReset = true },
+                )
                 val version = runCatching {
                     context.packageManager.getPackageInfo(context.packageName, 0).versionName
                 }.getOrNull().orEmpty()
@@ -417,6 +428,23 @@ fun SettingsScreen(
                     icon = Icons.Rounded.Info,
                     title = stringResource(R.string.app_name),
                     subtitle = stringResource(R.string.settings_version, version),
+                )
+            }
+            if (confirmReset) {
+                AlertDialog(
+                    onDismissRequest = { confirmReset = false },
+                    icon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null) },
+                    title = { Text(stringResource(R.string.settings_reset_confirm_title)) },
+                    text = { Text(stringResource(R.string.settings_reset_confirm_text)) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            confirmReset = false
+                            onResetSettings()
+                        }) { Text(stringResource(R.string.settings_reset_confirm)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.alert_cancel)) }
+                    },
                 )
             }
             Spacer(Modifier.padding(bottom = 16.dp))

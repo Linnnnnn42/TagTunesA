@@ -198,6 +198,11 @@
     <string name="mini_lyrics_translation">译文</string>
     <string name="mini_lyrics_both">原文 + 译文</string>
     <string name="settings_mini_lyrics_desc">没有译文的歌词始终显示原文</string>
+    <string name="settings_reset">恢复默认设置</string>
+    <string name="settings_reset_desc">曲库、标签和 API Key 不受影响</string>
+    <string name="settings_reset_confirm_title">恢复默认设置？</string>
+    <string name="settings_reset_confirm_text">所有设置（包括 AI 助手的设置）都会回到默认值。曲库、标签、播放队列和 API Key 保持不变。</string>
+    <string name="settings_reset_confirm">恢复</string>
     <string name="settings_notification">通知栏</string>
     <string name="settings_rounded_notification_icons">圆角播放按钮</string>
     <string name="settings_rounded_notification_icons_desc">与 App 内图标一致，高版本原生系统不生效</string>

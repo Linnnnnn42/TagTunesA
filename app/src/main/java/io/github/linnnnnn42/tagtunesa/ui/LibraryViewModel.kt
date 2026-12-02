@@ -164,6 +164,10 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { settingsRepo.setStatusBarLyrics(value) }
     }
 
+    fun resetSettings() {
+        viewModelScope.launch { settingsRepo.resetToDefaults() }
+    }
+
     fun setRoundedNotificationIcons(value: Boolean) {
         viewModelScope.launch { settingsRepo.setRoundedNotificationIcons(value) }
     }

@@ -241,6 +241,15 @@ class SettingsRepository(private val context: Context) {
         val position = longPreferencesKey("session_position")
         val repeatMode = intPreferencesKey("session_repeat_mode")
         val shuffle = booleanPreferencesKey("session_shuffle")
+
+        /** What "reset to defaults" clears: the options on the settings pages. */
+        val resettable: List<Preferences.Key<*>> = listOf(
+            onlyMusicDir, themeMode, themeColorSource, themePreset, songThemeStyle,
+            miniLyricsMode, lyricsWordByWord, lyricsPronunciation, statusBarLyrics,
+            roundedNotificationIcons, locateFallback,
+            aiModel, aiSongFields, aiLibraryFields, legacyTagiStyle, tagiShape, tagiMotion,
+            aiAutoSuggest, aiAutoUntaggedOnly,
+        ) + AiTask.entries.map { aiSpeed(it) }
     }
 
     val settings: Flow<AppSettings> = combine(context.dataStore.data, context.secretsStore.data) { prefs, secrets ->
@@ -342,6 +351,15 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAiLibraryFields(fields: Set<AiField>) {
         context.dataStore.edit { it[Keys.aiLibraryFields] = fields.map { f -> f.name }.toSet() }
+    }
+
+    /**
+     * Puts every option on the settings pages (the AI helper's included) back to its default.
+     * The API key, the playback session, the sort order and search fields, and the library itself
+     * are kept.
+     */
+    suspend fun resetToDefaults() {
+        context.dataStore.edit { prefs -> Keys.resettable.forEach { prefs.remove(it) } }
     }
 
     suspend fun setOnlyMusicDir(value: Boolean) {

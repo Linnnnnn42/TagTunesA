@@ -435,6 +435,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                 onLyricsPronunciation = libraryVm::setLyricsPronunciation,
                 onStatusBarLyrics = libraryVm::setStatusBarLyrics,
                 onRoundedNotificationIcons = libraryVm::setRoundedNotificationIcons,
+                onResetSettings = libraryVm::resetSettings,
                 onLocateFallback = libraryVm::setLocateFallback,
                 aiActions = remember(aiVm) {
                     AiSettingsActions(
