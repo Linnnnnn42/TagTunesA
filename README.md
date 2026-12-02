@@ -113,7 +113,8 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   and a scrolling lyrics view that follows playback, keeps the current line centered and fades
   out towards the edges (tap a line to seek). Swipe left for the song's tags: the cover, title and
   play button glide into a compact header following your finger, and the rest of the screen holds
-  the AI suggestions and every tag by group. Swipe up on the main page for more actions (Lyrico);
+  the AI suggestions and every tag by group. Swipe right for the play queue, in play order (the
+  shuffled order while shuffle is on), opened at the current song; tap a song to play it. Swipe up on the main page for more actions (Lyrico);
   drag down or press back to close
 - Double-tap a tab's header to jump back to the top of its list
 - Synced LRC lyrics, including lines sharing a timestamp and `[offset:]`. Word-timed lyrics
