@@ -1,7 +1,7 @@
 # 标签音乐（Android）
 
 一个基于标签的本地音乐播放器，使用 Kotlin 与 Jetpack Compose 构建，
-是 [TagMusicPlayer](../TagMusicPlayer)（React Native / Expo）的原生重写版本。
+是 [TagMusicPlayer](https://github.com/Linnnnnn42/TagMusicPlayer)（React Native / Expo）的原生重写版本。
 
 其他语言版本: [English](README.md), [中文](README-zh.md).
 
@@ -158,7 +158,7 @@ git config core.hooksPath .githooks
 | 库 | 用途 | 许可证 |
 |---|---|---|
 | [Media3](https://developer.android.com/media/media3) | 播放与媒体会话 | Apache-2.0 |
-| [jaudiotagger](https://bitbucket.org/ijabz/jaudiotagger) | 读取音频标签 | LGPL-2.1 |
+| [jaudiotagger](https://bitbucket.org/ijabz/jaudiotagger) | 读取音频标签 | LGPL-2.1-or-later |
 | [Coil](https://coil-kt.github.io/coil/) | 图片加载 | Apache-2.0 |
 | [Jetpack Compose](https://developer.android.com/compose)、[Room](https://developer.android.com/training/data-storage/room)、[DataStore](https://developer.android.com/topic/libraries/architecture/datastore)、[Palette](https://developer.android.com/develop/ui/views/graphics/palette-colors) 等 AndroidX 库 | 界面、数据库、设置、封面取色 | Apache-2.0 |
 | [MaterialKolor 的 Material Color Utilities](https://github.com/jordond/materialkolor) | 从封面生成主题色 | MIT |
@@ -168,7 +168,7 @@ jaudiotagger 未经修改，直接使用 Maven Central 上发布的版本，源�
 
 ## 许可证
 
-Copyright (C) 2025-2026 Linnnnnn
+Copyright (C) 2025-2026 Linnnnnn42
 
 本程序是自由软件：你可以依据自由软件基金会发布的 GNU 通用公共许可证（GPL）第 3 版，
 或（由你选择）任何更新的版本，重新分发和/或修改本程序。

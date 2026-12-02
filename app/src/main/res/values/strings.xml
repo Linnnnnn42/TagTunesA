@@ -508,4 +508,14 @@
     <string name="bigbang_copied">Copied</string>
     <string name="bigbang_previous_line">Previous line</string>
     <string name="bigbang_next_line">Next line</string>
+    <string name="alert_close">Close</string>
+    <string name="about_source_code">Source code</string>
+    <string name="about_license">License</string>
+    <string name="about_license_desc">GNU GPL version 3 or later: free to use, change and share</string>
+    <string name="about_license_notice">TagTunes is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+
+TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.</string>
+    <string name="about_license_full_text">Full text</string>
+    <string name="about_libraries">Open source libraries</string>
+    <string name="about_libraries_desc">What TagTunes is built on, and their licenses</string>
 </resources>

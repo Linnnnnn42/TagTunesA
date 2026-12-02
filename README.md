@@ -1,7 +1,7 @@
 # TagTunes (Android)
 
 A tag-based local music player for Android, written in Kotlin with Jetpack Compose.
-It is a native rewrite of [TagMusicPlayer](../TagMusicPlayer) (React Native / Expo).
+It is a native rewrite of [TagMusicPlayer](https://github.com/Linnnnnn42/TagMusicPlayer) (React Native / Expo).
 
 Other languages: [English](README.md), [中文](README-zh.md).
 
@@ -204,7 +204,7 @@ TagTunes is built on these libraries, under their own licenses:
 | Library | Used for | License |
 |---|---|---|
 | [Media3](https://developer.android.com/media/media3) | Playback and media session | Apache-2.0 |
-| [jaudiotagger](https://bitbucket.org/ijabz/jaudiotagger) | Reading audio tags | LGPL-2.1 |
+| [jaudiotagger](https://bitbucket.org/ijabz/jaudiotagger) | Reading audio tags | LGPL-2.1-or-later |
 | [Coil](https://coil-kt.github.io/coil/) | Image loading | Apache-2.0 |
 | [Jetpack Compose](https://developer.android.com/compose), [Room](https://developer.android.com/training/data-storage/room), [DataStore](https://developer.android.com/topic/libraries/architecture/datastore), [Palette](https://developer.android.com/develop/ui/views/graphics/palette-colors) and other AndroidX libraries | UI, database, settings, cover colors | Apache-2.0 |
 | [MaterialKolor's Material Color Utilities](https://github.com/jordond/materialkolor) | Theme colors from covers | MIT |
@@ -215,7 +215,7 @@ the link above.
 
 ## License
 
-Copyright (C) 2025-2026 Linnnnnn
+Copyright (C) 2025-2026 Linnnnnn42
 
 TagTunes is free software: you can redistribute it and/or modify it under the terms of the
 GNU General Public License as published by the Free Software Foundation, either version 3 of

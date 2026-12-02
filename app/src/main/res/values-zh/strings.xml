@@ -467,4 +467,14 @@
     <string name="bigbang_copied">已复制</string>
     <string name="bigbang_previous_line">上一句</string>
     <string name="bigbang_next_line">下一句</string>
+    <string name="alert_close">关闭</string>
+    <string name="about_source_code">源代码</string>
+    <string name="about_license">许可证</string>
+    <string name="about_license_desc">GNU GPL 第 3 版或更新版本：可自由使用、修改和分享</string>
+    <string name="about_license_notice">本程序是自由软件：你可以依据自由软件基金会发布的 GNU 通用公共许可证第 3 版，或（由你选择）任何更新的版本，重新分发和/或修改本程序。
+
+发布本程序是希望它有用，但不提供任何担保，甚至不包括对适销性或特定用途适用性的默示担保。详情参见 GNU 通用公共许可证（具有法律效力的是英文原文）。</string>
+    <string name="about_license_full_text">查看全文</string>
+    <string name="about_libraries">开源库</string>
+    <string name="about_libraries_desc">本应用用到的开源库及其许可证</string>
 </resources>

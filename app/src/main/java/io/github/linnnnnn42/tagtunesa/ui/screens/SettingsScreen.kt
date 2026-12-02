@@ -51,7 +51,6 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FormatColorText
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -427,22 +426,7 @@ fun SettingsScreen(
                 }
             }
 
-            SettingsSection(stringResource(R.string.settings_about)) {
-                SettingsRow(
-                    icon = Icons.Rounded.RestartAlt,
-                    title = stringResource(R.string.settings_reset),
-                    subtitle = stringResource(R.string.settings_reset_desc),
-                    modifier = Modifier.clickable { confirmReset = true },
-                )
-                val version = runCatching {
-                    context.packageManager.getPackageInfo(context.packageName, 0).versionName
-                }.getOrNull().orEmpty()
-                SettingsRow(
-                    icon = Icons.Rounded.Info,
-                    title = stringResource(R.string.app_name),
-                    subtitle = stringResource(R.string.settings_version, version),
-                )
-            }
+            AboutSection(onReset = { confirmReset = true })
             if (confirmReset) {
                 AlertDialog(
                     onDismissRequest = { confirmReset = false },
