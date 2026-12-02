@@ -215,7 +215,7 @@ icons that flip in right-to-left layouts) unless there is a specific reason for 
 
 ### Releases
 
-Versions follow [Semantic Versioning](https://semver.org/), read off the commits since the last
+Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html), read off the commits since the last
 release:
 
 | Commits | Version |

@@ -2,7 +2,7 @@
 
 All notable changes to TagTunes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
-[Semantic Versioning](https://semver.org/). The section of a version is also its release notes on
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). The section of a version is also its release notes on
 GitHub.
 
 ## [1.0.0] - 2026-12-02

@@ -168,7 +168,7 @@ git config core.hooksPath .githooks
 
 ### 发版
 
-版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)，根据上次发版以来的提交决定：
+版本号遵循[语义化版本](https://semver.org/lang/zh-CN/spec/v2.0.0.html)，根据上次发版以来的提交决定：
 
 | 提交 | 版本号 |
 |---|---|
