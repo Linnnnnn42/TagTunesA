@@ -69,11 +69,11 @@ enum class ThemeColorSource {
 
 /** How the app takes its colors from the playing song. */
 enum class SongThemeStyle {
-    /** The player's own text color, kept vivid: the app matches the player. */
-    Player,
-
-    /** Material's pick from the whole cover, in a softer scheme. */
+    /** Material's pick from the whole cover, in a softer scheme. The default. */
     Cover,
+
+    /** The color the player shows, kept vivid: the app matches the player. */
+    Player,
 }
 
 /** Preset theme colors: the seed each color scheme is made from. */
@@ -184,7 +184,7 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.System,
     val themeColorSource: ThemeColorSource = ThemeColorSource.Preset,
     val themePreset: ThemePreset = ThemePreset.Blue,
-    val songThemeStyle: SongThemeStyle = SongThemeStyle.Player,
+    val songThemeStyle: SongThemeStyle = SongThemeStyle.Cover,
     val sortOrder: SortOrder = SortOrder.Title,
     val searchFields: Set<SearchField> = setOf(SearchField.Title),
     val miniLyricsMode: MiniLyricsMode = MiniLyricsMode.Both,
@@ -259,7 +259,7 @@ class SettingsRepository(private val context: Context) {
             ?: ThemePreset.Blue,
         songThemeStyle = this[Keys.songThemeStyle]
             ?.let { name -> SongThemeStyle.entries.firstOrNull { it.name == name } }
-            ?: SongThemeStyle.Player,
+            ?: SongThemeStyle.Cover,
         sortOrder = this[Keys.sortOrder]
             ?.let { name -> SortOrder.entries.firstOrNull { it.name == name } }
             ?: SortOrder.Title,

@@ -256,8 +256,8 @@ fun SettingsScreen(
                     GroupLabel(stringResource(R.string.song_theme_style))
                     Column(Modifier.selectableGroup()) {
                         listOf(
-                            Triple(SongThemeStyle.Player, R.string.song_theme_player, R.string.song_theme_player_desc),
                             Triple(SongThemeStyle.Cover, R.string.song_theme_cover, R.string.song_theme_cover_desc),
+                            Triple(SongThemeStyle.Player, R.string.song_theme_player, R.string.song_theme_player_desc),
                         ).forEach { (style, label, desc) ->
                             SettingsRow(
                                 icon = if (style == SongThemeStyle.Player) Icons.Rounded.Contrast else Icons.Rounded.Gradient,
