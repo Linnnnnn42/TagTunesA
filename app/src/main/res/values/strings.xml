@@ -181,7 +181,7 @@
     <string name="theme_color_wallpaper">Follow the wallpaper</string>
     <string name="song_theme_style">How to pick the color</string>
     <string name="song_theme_player">Match the player</string>
-    <string name="song_theme_player_desc">The player\'s text color, kept vivid</string>
+    <string name="song_theme_player_desc">The color the player shows: its background when that has a color, its text on black or white; kept vivid</string>
     <string name="song_theme_cover">Cover\'s main color</string>
     <string name="song_theme_cover_desc">Material\'s pick from the whole cover, in softer colors</string>
     <string name="theme_color_fallback_label">Fallback color</string>
