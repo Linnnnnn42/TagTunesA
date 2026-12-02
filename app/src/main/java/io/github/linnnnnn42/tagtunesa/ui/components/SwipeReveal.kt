@@ -82,12 +82,6 @@ fun SwipeRevealItem(
                     .align(Alignment.CenterEnd)
                     .fillMaxHeight()
                     .onSizeChanged { actionsWidth = it.width }
-                    // Before the overlay's fade, so that the fade is hidden with the buttons too:
-                    // otherwise it stays drawn at the row's trailing edge, which shows on a row
-                    // whose background differs from the overlay's (a selected one).
-                    .graphicsLayer {
-                        alpha = if (actionsWidth == 0) 0f else (-offset.value / actionsWidth).coerceIn(0f, 1f)
-                    }
                     .then(
                         if (overlay) {
                             // Slide in from the right edge, over the row's trailing content. A
@@ -96,6 +90,11 @@ fun SwipeRevealItem(
                             Modifier
                                 .offset { IntOffset((actionsWidth + offset.value).roundToInt(), 0) }
                                 .drawBehind {
+                                    // Hidden, the fade would still lie over the row's trailing
+                                    // edge, showing on a row whose background differs from the
+                                    // overlay's (a selected one). Opaque while sliding, so what the
+                                    // buttons cover stays covered.
+                                    if (offset.value == 0f) return@drawBehind
                                     val fade = OverlayFade.toPx()
                                     drawRect(
                                         Brush.horizontalGradient(
@@ -112,7 +111,10 @@ fun SwipeRevealItem(
                         } else {
                             Modifier
                         },
-                    ),
+                    )
+                    .graphicsLayer {
+                        alpha = if (actionsWidth == 0) 0f else (-offset.value / actionsWidth).coerceIn(0f, 1f)
+                    },
                 verticalAlignment = Alignment.CenterVertically,
                 content = actions,
             )
