@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import com.materialkolor.hct.Hct
 import io.github.linnnnnn42.tagtunesa.data.ThemePreset
+import io.github.linnnnnn42.tagtunesa.domain.SongTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -62,5 +63,21 @@ class ThemeColorsTest {
         val primary = Hct.fromInt(scheme.primary.toArgb())
         assertTrue("chroma ${primary.chroma}", primary.chroma > 25)
         assertTrue(abs(primary.hue - Hct.fromInt(pink).hue) < 15)
+    }
+
+    @Test
+    fun `a tint stays soft and keeps its hue, grey has no hue at all`() {
+        val paper = 0xFFE0D8C8.toInt()
+        listOf(false, true).forEach { dark ->
+            val tint = SongTheme.Tint(paper).colorScheme(dark)
+            val primary = Hct.fromInt(tint.primary.toArgb())
+            assertTrue("chroma ${primary.chroma}", primary.chroma in 4.0..20.0)
+            assertTrue(abs(primary.hue - Hct.fromInt(paper).hue) < 20)
+            val grey = SongTheme.Grey.colorScheme(dark)
+            // Plain greys: red, green and blue (nearly) equal.
+            listOf(grey.primary, grey.surface, grey.secondaryContainer).forEach {
+                assertTrue("dark=$dark $it", maxOf(abs(it.red - it.green), abs(it.green - it.blue)) < 0.02f)
+            }
+        }
     }
 }

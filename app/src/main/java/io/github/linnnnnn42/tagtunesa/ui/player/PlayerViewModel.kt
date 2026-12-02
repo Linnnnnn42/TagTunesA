@@ -9,6 +9,7 @@ import androidx.palette.graphics.Palette
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.CoverColorPicker
+import io.github.linnnnnn42.tagtunesa.domain.CoverSeeds
 import io.github.linnnnnn42.tagtunesa.domain.CoverSwatches
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
@@ -98,7 +99,11 @@ class PlayerViewModel(
         val colors = withContext(Dispatchers.Default) {
             val swatches = runCatching { extractSwatches(path) }.getOrNull()
             val player = CoverColorPicker.pick(swatches)
-            player.copy(accentSeed = ThemeSeed.fromPlayer(player), coverSeed = swatches?.coverSeed)
+            player.copy(
+                accentSeed = ThemeSeed.fromPlayer(player),
+                coverSeed = swatches?.coverSeed,
+                coverTint = swatches?.coverTint,
+            )
         }
         colorCache.put(path, colors)
         return colors
@@ -116,7 +121,7 @@ class PlayerViewModel(
         val average = Bitmap.createScaledBitmap(bitmap, 1, 1, true).let { pixel ->
             pixel.getPixel(0, 0).also { if (pixel !== bitmap) pixel.recycle() }
         }
-        val coverSeed = coverSeedOf(bitmap)
+        val seeds = coverSeedsOf(bitmap)
         bitmap.recycle()
         return CoverSwatches(
             dominant = palette.dominantSwatch?.rgb,
@@ -127,7 +132,8 @@ class PlayerViewModel(
             darkMuted = palette.darkMutedSwatch?.rgb,
             lightMuted = palette.lightMutedSwatch?.rgb,
             muted = palette.mutedSwatch?.rgb,
-            coverSeed = coverSeed,
+            coverSeed = seeds.vivid,
+            coverTint = seeds.tint,
         )
     }
 
@@ -135,12 +141,12 @@ class PlayerViewModel(
      * Material's pick of a theme color from [bitmap]: vivid, common colors win and near-greys are
      * left out. Null when nothing qualifies.
      */
-    private fun coverSeedOf(bitmap: Bitmap): Int? {
+    private fun coverSeedsOf(bitmap: Bitmap): CoverSeeds {
         val small = Bitmap.createScaledBitmap(bitmap, SEED_SIZE, SEED_SIZE, true)
         val pixels = IntArray(SEED_SIZE * SEED_SIZE)
         small.getPixels(pixels, 0, SEED_SIZE, 0, 0, SEED_SIZE, SEED_SIZE)
         if (small !== bitmap) small.recycle()
-        return ThemeSeed.pick(pixels)
+        return ThemeSeed.seeds(pixels)
     }
 
     private companion object {

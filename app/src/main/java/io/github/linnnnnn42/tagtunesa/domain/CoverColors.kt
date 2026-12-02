@@ -20,6 +20,8 @@ data class PlayerColors(
     val accentSeed: Int? = null,
     /** Material's pick of a theme color from the whole cover, or null when it is all near-grey. */
     val coverSeed: Int? = null,
+    /** The cover's faint hue (see [ThemeSeed.TINT_MIN_CHROMA]), or null when it is plain grey. */
+    val coverTint: Int? = null,
 )
 
 /** The eight swatches the original app read from the cover (react-native-image-colors on Android). */
@@ -34,6 +36,8 @@ data class CoverSwatches(
     val muted: Int?,
     /** See [PlayerColors.coverSeed]. */
     val coverSeed: Int? = null,
+    /** See [PlayerColors.coverTint]. */
+    val coverTint: Int? = null,
 )
 
 object CoverColorPicker {

@@ -185,7 +185,7 @@
     <string name="song_theme_cover">Cover\'s main color</string>
     <string name="song_theme_cover_desc">Material\'s pick from the whole cover, in softer colors</string>
     <string name="theme_color_fallback_label">Fallback color</string>
-    <string name="theme_color_song_fallback">Songs without a cover, or without a color that suits a theme, use the color picked here. When paused, the last song\'s color stays.</string>
+    <string name="theme_color_song_fallback">Songs without a cover use the color picked here. A cover with only a faint hue gives a soft, low-color theme, a black-and-white one a grey theme. When paused, the last song\'s color stays.</string>
     <string-array name="theme_preset_names">
         <item>Blue</item>
         <item>Teal</item>

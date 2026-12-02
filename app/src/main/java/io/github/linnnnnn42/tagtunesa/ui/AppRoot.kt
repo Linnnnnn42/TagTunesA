@@ -32,7 +32,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import io.github.linnnnnn42.tagtunesa.ui.theme.seededColorScheme
-import io.github.linnnnnn42.tagtunesa.ui.theme.songColorScheme
+import io.github.linnnnnn42.tagtunesa.ui.theme.colorScheme
+import io.github.linnnnnn42.tagtunesa.domain.ThemeSeed
 import io.github.linnnnnn42.tagtunesa.ui.theme.animateColorScheme
 import io.github.linnnnnn42.tagtunesa.data.SongThemeStyle
 import io.github.linnnnnn42.tagtunesa.data.ThemeColorSource
@@ -162,11 +163,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
     val style = settings.songThemeStyle
     val scheme = remember(source, preset, style, songColors, dark) {
         val song = if (source == ThemeColorSource.Song) {
-            when (style) {
-                // Like the player: its text color, kept vivid; the cover's pick when that is grey.
-                SongThemeStyle.Player -> (songColors.accentSeed ?: songColors.coverSeed)?.let { songColorScheme(it, dark) }
-                SongThemeStyle.Cover -> songColors.coverSeed?.let { seededColorScheme(it, dark) }
-            }
+            ThemeSeed.songTheme(songColors, matchPlayer = style == SongThemeStyle.Player)?.colorScheme(dark)
         } else {
             null
         }

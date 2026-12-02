@@ -119,7 +119,8 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   it; the others are translations
 - Animated splash screen showing scan progress on the first launch
 - Theme color for the whole app: a preset (eight colors), the playing song (matching the
-  player: its background when colored, else its text color; or Material's softer pick from the whole cover; gliding from song to song) or the wallpaper on Android 12+; the player
+  player: its background when colored, else its text color; or Material's softer pick from the whole cover; gliding from song to song;
+  a cover with only a faint hue gives a soft low-color theme, a black-and-white one a grey theme) or the wallpaper on Android 12+; the player
   keeps its own cover colors
 - Settings page (gear on the Songs tab): library scope, rescan, theme (system / light / dark), theme color,
   player lyrics (word-by-word highlight, pronunciation), mini player lyrics, AI tag helper, app language, version

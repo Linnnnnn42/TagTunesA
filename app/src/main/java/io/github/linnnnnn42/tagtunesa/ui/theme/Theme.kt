@@ -15,8 +15,11 @@ import androidx.compose.ui.unit.sp
 import com.materialkolor.hct.Hct
 import com.materialkolor.scheme.DynamicScheme
 import com.materialkolor.scheme.SchemeFidelity
+import com.materialkolor.scheme.SchemeMonochrome
+import com.materialkolor.scheme.SchemeNeutral
 import com.materialkolor.scheme.SchemeTonalSpot
 import io.github.linnnnnn42.tagtunesa.data.ThemePreset
+import io.github.linnnnnn42.tagtunesa.domain.SongTheme
 
 /** Brand blue of the original app. */
 val Brand = Color(0xFF00B2FF)
@@ -134,6 +137,16 @@ fun songColorScheme(seed: Int, dark: Boolean): ColorScheme {
     val primary = Color(scheme.primaryPalette.tone(80))
     return colors.copy(primary = primary, onPrimary = Color(scheme.primaryPalette.tone(20)), surfaceTint = primary)
 }
+
+/** The color scheme for a song's theme: vivid, a faint tint, or grey. */
+fun SongTheme.colorScheme(dark: Boolean): ColorScheme = when (this) {
+    is SongTheme.Vivid -> if (faithful) songColorScheme(seed, dark) else seededColorScheme(seed, dark)
+    // Material's neutral scheme: low chroma throughout, so paper beige stays paper beige.
+    is SongTheme.Tint -> SchemeNeutral(Hct.fromInt(seed), dark, 0.0).toColorScheme(dark)
+    SongTheme.Grey -> SchemeMonochrome(Hct.fromInt(GREY), dark, 0.0).toColorScheme(dark)
+}
+
+private const val GREY = 0xFF808080.toInt()
 
 private fun DynamicScheme.toColorScheme(dark: Boolean): ColorScheme {
     val s = this

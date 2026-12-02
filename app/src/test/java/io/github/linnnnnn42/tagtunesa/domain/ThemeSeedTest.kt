@@ -44,4 +44,33 @@ class ThemeSeedTest {
         // White or grey backgrounds leave it to the text too.
         assertEquals(olive, ThemeSeed.fromPlayer(PlayerColors(background = 0xFFF4F4F4.toInt(), title = olive)))
     }
+
+    @Test
+    fun `a song's colors make a vivid, a tinted or a grey theme`() {
+        // Measured from an ink painting on rice paper: the player's beige background, black text.
+        val paper = 0xFFE0D8C8.toInt()
+        val black = 0xFF101010.toInt()
+        val ink = PlayerColors(background = paper, title = black, lyrics = black, coverTint = 0xFFD9D0BE.toInt())
+        assertEquals(SongTheme.Tint(paper), ThemeSeed.songTheme(ink, matchPlayer = true))
+        // Without matching the player, the cover's own faint hue.
+        assertEquals(SongTheme.Tint(0xFFD9D0BE.toInt()), ThemeSeed.songTheme(ink, matchPlayer = false))
+
+        val photo = PlayerColors(background = black, title = 0xFFF0F0F0.toInt(), lyrics = 0xFFC0C0C0.toInt())
+        assertEquals(SongTheme.Grey, ThemeSeed.songTheme(photo, matchPlayer = true))
+
+        val gold = 0xFFF8D070.toInt()
+        val flame = PlayerColors(background = black, title = gold, accentSeed = gold, coverSeed = orange)
+        assertEquals(SongTheme.Vivid(gold, faithful = true), ThemeSeed.songTheme(flame, matchPlayer = true))
+        assertEquals(SongTheme.Vivid(orange, faithful = false), ThemeSeed.songTheme(flame, matchPlayer = false))
+
+        // No cover: the preset.
+        assertNull(ThemeSeed.songTheme(PlayerColors(), matchPlayer = true))
+    }
+
+    @Test
+    fun `a faint hue is found among greys, plain greys give none`() {
+        val paper = 0xFFE3DAC9.toInt()
+        assertEquals(paper, ThemeSeed.tintFrom(mapOf(paper to 2500, 0xFF2E2D2B.toInt() to 700)))
+        assertNull(ThemeSeed.tintFrom(mapOf(0xFF808080.toInt() to 2500, 0xFF101010.toInt() to 700)))
+    }
 }
