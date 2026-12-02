@@ -105,6 +105,8 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   Settings)
 - Status bar lyrics on Meizu Flyme: the line being sung scrolls in the status bar while playing
   (switch in Settings, shown only on devices that support it)
+- Rounded previous / play / next in the media notification and on the lock screen, matching the
+  app's own icons (switch in Settings; where the system shows the app's icons, such as Flyme)
 - Full player themed with colors extracted from the album cover (Palette), synced lyrics line,
   and a scrolling lyrics view that follows playback, keeps the current line centered and fades
   out towards the edges (tap a line to seek). Swipe left for the song's tags: the cover, title and
@@ -124,7 +126,7 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   a cover with only a faint hue gives a soft low-color theme, a black-and-white one a grey theme) or the wallpaper on Android 12+; the player
   keeps its own cover colors
 - Settings page (gear on the Songs tab): library scope, rescan, theme (system / light / dark), theme color,
-  player lyrics (word-by-word highlight, pronunciation), mini player lyrics, AI tag helper, app language, version
+  player lyrics (word-by-word highlight, pronunciation), mini player lyrics, notification, AI tag helper, app language, version
 - English and Chinese, with the per-app language setting on Android 13+; light and dark theme
   (on Flyme, turn off the system's forced dark mode for third-party apps, otherwise the system
   color-inverts the app on top of its own dark theme)
