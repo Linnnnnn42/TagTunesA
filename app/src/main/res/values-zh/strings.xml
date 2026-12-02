@@ -31,7 +31,7 @@
     <string name="tags_error_empty">标签名称不能为空</string>
     <string name="tags_error_too_long">标签名称需少于 %1$d 个字符</string>
 
-    <string name="playing_hint">下拉列表显示标签，点击标签来组成播放列表：点一次包含（有其一即可），点两次限定（必须都有），点三次排除，点四次复原。长按未使用的标签直接限定，长按其他标签复原。</string>
+    <string name="playing_hint">下拉显示标签，点击轮换组合方式，长按在限定和复原间轮换</string>
     <string name="playing_show_filters">显示标签筛选</string>
     <string name="playing_hide_filters">收起标签筛选</string>
     <string name="tag_state_include">%1$s，已包含</string>
@@ -164,11 +164,11 @@
     <string name="theme_color_wallpaper">跟随系统壁纸</string>
     <string name="song_theme_style">取色方式</string>
     <string name="song_theme_player">与播放页一致</string>
-    <string name="song_theme_player_desc">用播放页最显眼的颜色：背景有颜色时用背景色，黑白背景时用文字色；保留原色的鲜艳</string>
+    <string name="song_theme_player_desc">和播放页呼应，颜色更鲜艳</string>
     <string name="song_theme_cover">封面主色调</string>
-    <string name="song_theme_cover_desc">按 Material 算法从整张封面挑选主色调，色彩更柔和</string>
+    <string name="song_theme_cover_desc">从整张封面取色，颜色更柔和</string>
     <string name="theme_color_fallback_label">后备颜色</string>
-    <string name="theme_color_song_fallback">没有封面的歌用这里选中的颜色；封面颜色很淡时用低饱和的淡色调，黑白封面用灰色配色；暂停后保持上一首歌的颜色</string>
+    <string name="theme_color_song_fallback">没有封面时使用；暂停后保留上一首的颜色</string>
     <string-array name="theme_preset_names">
         <item>蓝</item>
         <item>青</item>
@@ -200,9 +200,9 @@
     <string name="settings_mini_lyrics_desc">没有译文的歌词始终显示原文</string>
     <string name="settings_notification">通知栏</string>
     <string name="settings_rounded_notification_icons">圆角播放按钮</string>
-    <string name="settings_rounded_notification_icons_desc">通知栏和锁屏上的上一首、播放、下一首使用与 App 内一致的圆角图标。仅在显示 App 自带图标的系统（如 Flyme）上生效，原生 Android 13 及以上会用系统自己的图标</string>
-    <string name="settings_status_bar_lyrics_title">在状态栏显示歌词</string>
-    <string name="settings_status_bar_lyrics_desc">魅族 Flyme：播放时在状态栏显示正在唱的那句，原文、译文跟随上面悬浮播放器的设置</string>
+    <string name="settings_rounded_notification_icons_desc">与 App 内图标一致，高版本原生系统不生效</string>
+    <string name="settings_status_bar_lyrics_title">魅族 Flyme 状态栏歌词</string>
+    <string name="settings_status_bar_lyrics_desc">原文或译文跟随悬浮播放器的设置</string>
     <string name="settings_language">语言</string>
     <string name="settings_app_language">应用语言</string>
     <string name="settings_app_language_desc">在系统设置中选择语言</string>
@@ -275,7 +275,7 @@
     <string name="player_ai_nothing">没找到合适的标签</string>
     <string name="player_ai_add_tag">添加标签 %1$s</string>
     <string name="settings_ai_auto">播放时自动推荐</string>
-    <string name="settings_ai_auto_desc">歌曲播放 10 秒后，AI 在后台为它挑选标签，在播放页左滑即可查看</string>
+    <string name="settings_ai_auto_desc">播放 10 秒后在后台推荐，播放页左滑查看</string>
     <string name="settings_ai_auto_untagged">只为没有标签的歌曲推荐</string>
     <string name="settings_ai_auto_untagged_desc">其他歌曲可以在播放页点按钮手动推荐</string>
     <string name="ai_tab_library">整理标签库</string>
@@ -403,7 +403,7 @@
     <string name="ai_model_pro">DeepSeek V4 Pro</string>
     <string name="ai_model_pro_desc">能力更强，不能看封面</string>
     <string name="settings_ai_speed">思考强度</string>
-    <string name="settings_ai_speed_note">快速：不思考，直接回答。均衡：先简单思考一下。深入：仔细思考，更慢，结果通常更好。</string>
+    <string name="settings_ai_speed_note">快速不思考，均衡略想，深入更慢但通常更好</string>
     <string name="ai_task_playing">播放时推荐</string>
     <string name="ai_task_playing_desc">一次一首，在后台慢慢来</string>
     <string name="ai_task_songs">为歌曲选标签</string>
