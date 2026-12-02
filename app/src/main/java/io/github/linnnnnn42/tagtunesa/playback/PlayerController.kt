@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.core.net.toUri
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -57,6 +58,10 @@ data class PlaybackState(
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false,
     val queue: List<Long> = emptyList(),
+    /** Indices into [queue] in the order they play: shuffled while [shuffle] is on. */
+    val playOrder: List<Int> = emptyList(),
+    /** Index into [queue] of the current song, or -1. */
+    val currentIndex: Int = -1,
 )
 
 /**
@@ -231,6 +236,15 @@ class PlayerController(
         publish()
     }
 
+    /** Plays the song at [index] in the queue; the current song just resumes if paused. */
+    fun playAt(index: Int) {
+        val c = controller ?: return
+        if (index !in 0 until c.mediaItemCount) return
+        if (index != c.currentMediaItemIndex) c.seekToDefaultPosition(index)
+        if (c.playbackState == Player.STATE_IDLE) c.prepare()
+        c.play()
+    }
+
     fun next() {
         controller?.takeIf { it.hasNextMediaItem() }?.seekToNextMediaItem()
     }
@@ -265,7 +279,23 @@ class PlayerController(
             hasNext = c.hasNextMediaItem(),
             hasPrevious = c.hasPreviousMediaItem(),
             queue = queue,
+            playOrder = playOrderOf(c),
+            currentIndex = if (queue.isEmpty()) -1 else c.currentMediaItemIndex,
         )
+    }
+
+    /** The queue's indices in play order; the timeline carries the shuffle order to the controller. */
+    private fun playOrderOf(c: MediaController): List<Int> {
+        val timeline = c.currentTimeline
+        if (timeline.isEmpty) return emptyList()
+        val shuffle = c.shuffleModeEnabled
+        val order = ArrayList<Int>(timeline.windowCount)
+        var i = timeline.getFirstWindowIndex(shuffle)
+        while (i != C.INDEX_UNSET && order.size < timeline.windowCount) {
+            order += i
+            i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, shuffle)
+        }
+        return order
     }
 
     private fun updateProgressTicker() {

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -39,6 +40,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +50,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -64,6 +69,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,8 +77,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -87,12 +95,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,6 +110,7 @@ import androidx.compose.ui.util.lerp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
+import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import io.github.linnnnnn42.tagtunesa.playback.RepeatMode
 import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
@@ -108,6 +119,9 @@ import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 private val TopBarHeight = 32.dp
@@ -184,25 +198,37 @@ private fun Modifier.morph(
     }
 }
 
-/** Fades and slides out to the left as the tags page comes in. */
-private fun Modifier.mainFade(progress: () -> Float): Modifier = graphicsLayer {
-    val p = progress()
-    alpha = (1f - p * 1.6f).coerceIn(0f, 1f)
+/**
+ * Fades out as a side page comes in, sliding the other way: left as the tags page comes in from
+ * the right, right as the queue comes in from the left. [position] is the page, -1 through 1.
+ */
+private fun Modifier.mainFade(position: () -> Float): Modifier = graphicsLayer {
+    val p = position()
+    alpha = (1f - abs(p) * 1.6f).coerceIn(0f, 1f)
     translationX = -p * 48.dp.toPx()
 }
 
 /** Comes in from the right as the tags page comes in. */
-private fun Modifier.tagsFade(progress: () -> Float): Modifier = graphicsLayer {
-    val p = progress()
+private fun Modifier.tagsFade(position: () -> Float): Modifier = graphicsLayer {
+    val p = position().coerceAtLeast(0f)
     alpha = ((p - 0.3f) / 0.7f).coerceIn(0f, 1f)
     translationX = (1f - p) * 64.dp.toPx()
 }
 
+/** Comes in from the left as the queue page comes in. */
+private fun Modifier.queueFade(position: () -> Float): Modifier = graphicsLayer {
+    val p = (-position()).coerceAtLeast(0f)
+    alpha = ((p - 0.3f) / 0.7f).coerceIn(0f, 1f)
+    translationX = -(1f - p) * 64.dp.toPx()
+}
+
 /**
- * The full player's two pages: the main page (cover or lyrics, controls) and, swiped in from
- * the right, the song's tags. Between them the cover, title and play button move into a compact
- * header like the floating player's. [page] runs from 0 (main) to 1 (tags) and follows the
- * finger. Swiping up on the main page opens the "more" panel at the bottom.
+ * The full player's three pages: the main page (cover or lyrics, controls) in the middle, the
+ * song's tags swiped in from the right and the play queue swiped in from the left. Between the
+ * main page and either side page the cover, title and play button move into a compact header
+ * like the floating player's, shared by both side pages. [page] runs from -1 (queue) through 0
+ * (main) to 1 (tags) and follows the finger. Swiping up on the main page opens the "more" panel
+ * at the bottom.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -215,6 +241,7 @@ internal fun PlayerContent(
     tagSections: List<TagChipSection>,
     attachedTagIds: Set<Long>,
     inheritedTagIds: Set<Long>,
+    queue: PlayQueue,
     ai: PlayerAi?,
     page: Animatable<Float, AnimationVector1D>,
     showMore: Boolean,
@@ -237,15 +264,22 @@ internal fun PlayerContent(
 
     val scope = rememberCoroutineScope()
     val anchors = remember { MorphAnchors() }
-    val progress = remember(page) { { page.value } }
+    // The page itself (-1 through 1), and how far it is from the main page (0 through 1): the
+    // header morphs the same way towards either side page.
+    val position = remember(page) { { page.value } }
+    val progress = remember(page) { { abs(page.value) } }
     // Only thresholds recompose; the swipe itself is drawn from the progress directly.
-    val onMain by remember(page) { derivedStateOf { page.value < 0.5f } }
+    val currentPage by remember(page) { derivedStateOf { page.value.roundToInt() } }
+    val onMain = currentPage == 0
     val tagsShown by remember(page) { derivedStateOf { page.value > 0f } }
+    val queueShown by remember(page) { derivedStateOf { page.value < 0f } }
     val hasSong = song != null
     fun goTo(target: Float) {
         scope.launch { page.animateTo(target, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f)) }
     }
     BackHandler(enabled = !onMain) { goTo(0f) }
+    // The page a drag started on: one drag moves at most one page from it, never past the main page.
+    var dragStart by remember { mutableFloatStateOf(0f) }
     val coverShown by animateFloatAsState(if (showLyrics) 0f else 1f, tween(250), label = "coverShown")
 
     val closeLabel = stringResource(R.string.player_close)
@@ -270,15 +304,18 @@ internal fun PlayerContent(
                     orientation = Orientation.Horizontal,
                     enabled = hasSong,
                     state = rememberDraggableState { delta ->
-                        scope.launch { page.snapTo((page.value - delta / widthPx).coerceIn(0f, 1f)) }
+                        val low = if (dragStart > 0f) 0f else -1f
+                        val high = if (dragStart < 0f) 0f else 1f
+                        scope.launch { page.snapTo((page.value - delta / widthPx).coerceIn(low, high)) }
                     },
+                    onDragStarted = { dragStart = page.value.roundToInt().toFloat() },
                     onDragStopped = { velocity ->
+                        val p = page.value
                         goTo(
                             when {
-                                velocity < -800f -> 1f
-                                velocity > 800f -> 0f
-                                page.value > 0.5f -> 1f
-                                else -> 0f
+                                velocity < -800f -> ceil(p)
+                                velocity > 800f -> floor(p)
+                                else -> p.roundToInt().toFloat()
                             },
                         )
                     },
@@ -315,7 +352,7 @@ internal fun PlayerContent(
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .padding(top = 2.dp, bottom = 16.dp)
-                        .mainFade(progress)
+                        .mainFade(position)
                         .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
                 )
 
@@ -342,7 +379,7 @@ internal fun PlayerContent(
                                 onShowCover = { showLyrics = false },
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .mainFade(progress),
+                                    .mainFade(position),
                             )
                         } else {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -367,7 +404,7 @@ internal fun PlayerContent(
                         Modifier
                             .height(64.dp)
                             .fillMaxWidth()
-                            .mainFade(progress),
+                            .mainFade(position),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -382,7 +419,7 @@ internal fun PlayerContent(
                     }
                 }
 
-                Box(Modifier.mainFade(progress)) {
+                Box(Modifier.mainFade(position)) {
                     SeekBar(playback, palette, enabled = hasSong && onMain, onSeek = actions.onSeek)
                 }
 
@@ -391,13 +428,13 @@ internal fun PlayerContent(
                     palette = palette,
                     enabled = onMain,
                     actions = actions,
-                    progress = progress,
+                    position = position,
                     playAnchor = Modifier.anchor(anchors) { anchors.mainPlay = it },
                 )
 
                 // The "more" panel, folded away until swiped up.
                 if (hasSong) {
-                    Column(Modifier.mainFade(progress), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.mainFade(position), horizontalAlignment = Alignment.CenterHorizontally) {
                         MoreChevron(showMore, palette, enabled = onMain) { onShowMoreChange(!showMore) }
                         AnimatedVisibility(
                             visible = showMore,
@@ -412,7 +449,7 @@ internal fun PlayerContent(
                 }
             }
 
-            // ---- Tags page ---------------------------------------------------------------
+            // ---- Side pages: tags and queue, under a shared header --------------------------
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -458,53 +495,66 @@ internal fun PlayerContent(
                     Box(Modifier.size(44.dp).anchor(anchors) { anchors.tagsPlay = it })
                 }
 
-                if (tagsShown && hasSong) {
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .tagsFade(progress)
-                            .verticalScroll(rememberScrollState())
-                            .padding(top = 12.dp, bottom = 24.dp),
-                    ) {
-                        if (ai != null) {
-                            val tagNames = remember(tagSections) {
-                                tagSections.flatMap { it.tags }.associate { it.id to it.name }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (queueShown && hasSong) {
+                        QueueList(
+                            queue = queue,
+                            playing = playback.isPlaying,
+                            palette = palette,
+                            onPlayAt = actions.onPlayAt,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .queueFade(position),
+                        )
+                    }
+                    if (tagsShown && hasSong) {
+                        Column(
+                            Modifier
+                                .fillMaxSize()
+                                .tagsFade(position)
+                                .verticalScroll(rememberScrollState())
+                                .padding(top = 12.dp, bottom = 24.dp),
+                        ) {
+                            if (ai != null) {
+                                val tagNames = remember(tagSections) {
+                                    tagSections.flatMap { it.tags }.associate { it.id to it.name }
+                                }
+                                PlayerAiSuggestions(ai, attachedTagIds, tagNames, palette, Modifier.padding(bottom = 8.dp))
                             }
-                            PlayerAiSuggestions(ai, attachedTagIds, tagNames, palette, Modifier.padding(bottom = 8.dp))
-                        }
-                        SectionedTagChips(
-                            sections = tagSections,
-                            modifier = Modifier.fillMaxWidth(),
-                            titleColor = palette.title.copy(alpha = 0.7f),
-                            centered = true,
-                            leading = {
-                                AssistChip(
-                                    onClick = { creatingTag = true },
-                                    label = { Text(stringResource(R.string.tags_new_title)) },
-                                    leadingIcon = {
-                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
-                                    },
-                                    shape = RoundedCornerShape(50),
-                                    colors = AssistChipDefaults.assistChipColors(
-                                        labelColor = palette.title,
-                                        leadingIconContentColor = palette.title,
-                                    ),
-                                    border = AssistChipDefaults.assistChipBorder(
-                                        enabled = true,
-                                        borderColor = palette.title.copy(alpha = 0.45f),
-                                    ),
+                            SectionedTagChips(
+                                sections = tagSections,
+                                modifier = Modifier.fillMaxWidth(),
+                                titleColor = palette.title.copy(alpha = 0.7f),
+                                centered = true,
+                                leading = {
+                                    AssistChip(
+                                        onClick = { creatingTag = true },
+                                        label = { Text(stringResource(R.string.tags_new_title)) },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
+                                        },
+                                        shape = RoundedCornerShape(50),
+                                        colors = AssistChipDefaults.assistChipColors(
+                                            labelColor = palette.title,
+                                            leadingIconContentColor = palette.title,
+                                        ),
+                                        border = AssistChipDefaults.assistChipBorder(
+                                            enabled = true,
+                                            borderColor = palette.title.copy(alpha = 0.45f),
+                                        ),
+                                    )
+                                },
+                            ) { tag ->
+                                AttachTagChip(
+                                    name = tag.name,
+                                    attached = tag.id in attachedTagIds,
+                                    inherited = tag.id in inheritedTagIds,
+                                    onClick = { actions.onToggleTag(tag.id) },
+                                    accent = palette.title,
+                                    onAccent = palette.onTitle,
+                                    idleContent = palette.title,
                                 )
-                            },
-                        ) { tag ->
-                            AttachTagChip(
-                                name = tag.name,
-                                attached = tag.id in attachedTagIds,
-                                inherited = tag.id in inheritedTagIds,
-                                onClick = { actions.onToggleTag(tag.id) },
-                                accent = palette.title,
-                                onAccent = palette.onTitle,
-                                idleContent = palette.title,
-                            )
+                            }
                         }
                     }
                 }
@@ -572,7 +622,7 @@ internal fun PlayerContent(
                 }
             }
 
-            // ---- Page dots, shared by both pages -----------------------------------------
+            // ---- Page dots, shared by all pages ------------------------------------------
             if (hasSong) {
                 Box(
                     Modifier
@@ -581,43 +631,152 @@ internal fun PlayerContent(
                         .height(TopBarHeight),
                     contentAlignment = Alignment.Center,
                 ) {
-                    PageDots(palette, progress, onMain) { goTo(if (onMain) 1f else 0f) }
+                    PageDots(palette, position, currentPage) { goTo(it.toFloat()) }
                 }
             }
         }
     }
 }
 
-/** Two short lines at the top: the current page's is long. Tap to switch. */
+/**
+ * Three short lines at the top, for the queue, main and tags pages: the current page's is long.
+ * Tap one to go to its page.
+ */
 @Composable
-private fun PageDots(palette: PlayerPalette, progress: () -> Float, onMain: Boolean, onToggle: () -> Unit) {
-    val label = stringResource(if (onMain) R.string.player_page_tags else R.string.player_page_main)
-    val state = stringResource(if (onMain) R.string.player_page_main else R.string.player_page_tags)
+private fun PageDots(palette: PlayerPalette, position: () -> Float, current: Int, onSelect: (Int) -> Unit) {
+    val names = listOf(R.string.player_page_queue, R.string.player_page_main, R.string.player_page_tags)
+        .map { stringResource(it) }
     Row(
         Modifier
-            .clickable(role = Role.Button, onClickLabel = label, interactionSource = null, indication = null, onClick = onToggle)
-            .semantics { stateDescription = state }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .semantics { stateDescription = names[current + 1] }
+            .padding(horizontal = 9.dp),
     ) {
         // Short lines; the current page's one is long. They stretch as the pages are swiped.
-        repeat(2) { index ->
+        names.forEachIndexed { index, name ->
+            val target = index - 1
             Box(
                 Modifier
+                    .clickable(role = Role.Button, onClickLabel = name, interactionSource = null, indication = null) {
+                        onSelect(target)
+                    }
+                    .padding(horizontal = 3.dp, vertical = 8.dp)
                     .layout { measurable, _ ->
-                        val p = progress()
-                        val active = if (index == 0) 1f - p else p
+                        val active = (1f - abs(position() - target)).coerceIn(0f, 1f)
                         val width = lerp(8.dp.toPx(), 24.dp.toPx(), active).roundToInt()
                         val height = 4.dp.roundToPx()
                         val placeable = measurable.measure(Constraints.fixed(width, height))
                         layout(width, height) { placeable.place(0, 0) }
                     }
                     .graphicsLayer {
-                        val p = progress()
-                        val active = if (index == 0) 1f - p else p
+                        val active = (1f - abs(position() - target)).coerceIn(0f, 1f)
                         alpha = lerp(0.3f, 0.75f, active)
                     }
                     .background(palette.title, CircleShape),
+            )
+        }
+    }
+}
+
+/**
+ * The play queue in play order (shuffled while shuffle is on), opened on the current song.
+ * Songs already played are dimmed. Tap a song to play it.
+ */
+@Composable
+private fun QueueList(
+    queue: PlayQueue,
+    playing: Boolean,
+    palette: PlayerPalette,
+    onPlayAt: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Created each time the page comes in, so it opens with the current song near the top.
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (queue.current - 2).coerceAtLeast(0))
+    Column(modifier) {
+        Text(
+            text = stringResource(R.string.player_queue_title, queue.current + 1, queue.entries.size),
+            style = MaterialTheme.typography.labelLarge,
+            color = palette.title.copy(alpha = 0.7f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp, bottom = 8.dp),
+        )
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+        ) {
+            itemsIndexed(queue.entries, key = { _, entry -> entry.index }) { i, entry ->
+                QueueRow(
+                    song = entry.song,
+                    current = i == queue.current,
+                    played = queue.current >= 0 && i < queue.current,
+                    playing = playing,
+                    palette = palette,
+                    onClick = { onPlayAt(entry.index) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueRow(
+    song: Song,
+    current: Boolean,
+    played: Boolean,
+    playing: Boolean,
+    palette: PlayerPalette,
+    onClick: () -> Unit,
+) {
+    val content = palette.title.copy(alpha = if (played) 0.5f else 1f)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (current) palette.title.copy(alpha = 0.1f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) { selected = current }
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CoverArt(
+            path = song.coverPath,
+            corner = 8.dp,
+            placeholderTint = palette.title.copy(alpha = 0.4f),
+            placeholderBackground = palette.title.copy(alpha = 0.1f),
+            decorative = true,
+            modifier = Modifier
+                .size(44.dp)
+                .graphicsLayer { alpha = if (played) 0.5f else 1f },
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = song.title,
+                color = content,
+                fontSize = 15.sp,
+                fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = song.artist ?: stringResource(R.string.player_empty_artist),
+                color = content.copy(alpha = content.alpha * 0.6f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (current) {
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                if (playing) Icons.Rounded.GraphicEq else Icons.Rounded.Pause,
+                contentDescription = stringResource(if (playing) R.string.player_queue_now_playing else R.string.player_queue_paused),
+                tint = palette.title,
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -629,7 +788,7 @@ private fun Controls(
     palette: PlayerPalette,
     enabled: Boolean,
     actions: FullPlayerActions,
-    progress: () -> Float,
+    position: () -> Float,
     playAnchor: Modifier,
 ) {
     Row(
@@ -639,7 +798,7 @@ private fun Controls(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val fade = Modifier.mainFade(progress)
+        val fade = Modifier.mainFade(position)
         IconButton(onClick = actions.onToggleShuffle, enabled = enabled, modifier = fade) {
             Icon(
                 Icons.Rounded.Shuffle,

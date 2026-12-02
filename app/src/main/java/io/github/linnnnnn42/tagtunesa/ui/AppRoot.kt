@@ -201,6 +201,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
     val lyrics by playerVm.lyrics.collectAsStateWithLifecycle()
     val coverColors by playerVm.colors.collectAsStateWithLifecycle()
     val currentTagIds by playerVm.currentTagIds.collectAsStateWithLifecycle()
+    val playQueue by playerVm.queue.collectAsStateWithLifecycle()
     val playingSuggestion by aiVm.playingSuggestion.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableStateOf(Tab.Playing) }
@@ -468,6 +469,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
             tagSections = tagSections,
             attachedTagIds = currentTagIds,
             inheritedTagIds = remember(tagGraph, currentTagIds) { tagGraph.inheritedTagIds(currentTagIds) },
+            queue = playQueue,
             // Without a key there is nothing the AI can do, so the player stays as it was.
             ai = currentSong?.takeIf { settings.ai.apiKey.isNotBlank() }?.let { song ->
                 PlayerAi(
@@ -488,6 +490,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                     onToggleTag = playerVm::toggleTagOnCurrentSong,
                     onCreateTag = { songId, name, onResult -> tagsVm.addTag(name, songId = songId, onResult = onResult) },
                     onEditInLyrico = onEditInLyrico,
+                    onPlayAt = playerVm::playAt,
                 )
             },
         )

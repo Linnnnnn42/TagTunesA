@@ -13,6 +13,7 @@ import io.github.linnnnnn42.tagtunesa.domain.CoverSeeds
 import io.github.linnnnnn42.tagtunesa.domain.CoverSwatches
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
+import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
 import io.github.linnnnnn42.tagtunesa.domain.PlayerColors
 import io.github.linnnnnn42.tagtunesa.domain.ThemeSeed
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
@@ -80,7 +81,17 @@ class PlayerViewModel(
         .flatMapLatest { id -> id?.let { container.tags.tagIdsOfSong(it) } ?: flowOf(emptySet()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
+    /** The play queue in play order, for the player's queue page. */
+    val queue: StateFlow<PlayQueue> =
+        combine(
+            player.state.map { Triple(it.queue, it.playOrder, it.currentIndex) }.distinctUntilChanged(),
+            songsById,
+        ) { (ids, order, current), byId -> PlayQueue.of(ids, order, current, byId) }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, PlayQueue())
+
     fun playQueue(songs: List<Song>, index: Int) = player.playQueue(songs, index)
+    fun playAt(index: Int) = player.playAt(index)
     fun togglePlayPause() = player.togglePlayPause()
     fun seekTo(positionMs: Long) = player.seekTo(positionMs)
     fun next() = player.next()

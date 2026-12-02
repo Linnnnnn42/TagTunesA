@@ -98,6 +98,10 @@
     <string name="player_hide_more">收起更多</string>
     <string name="player_page_main">播放</string>
     <string name="player_page_tags">标签</string>
+    <string name="player_page_queue">队列</string>
+    <string name="player_queue_title">播放队列 · %1$d/%2$d</string>
+    <string name="player_queue_now_playing">正在播放</string>
+    <string name="player_queue_paused">已暂停</string>
     <string name="player_cover">专辑封面</string>
 
     <string name="splash_loading">加载中…</string>

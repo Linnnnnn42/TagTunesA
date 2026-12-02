@@ -110,6 +110,10 @@
     <string name="player_hide_more">Hide more</string>
     <string name="player_page_main">Player</string>
     <string name="player_page_tags">Tags</string>
+    <string name="player_page_queue">Queue</string>
+    <string name="player_queue_title">Queue · %1$d/%2$d</string>
+    <string name="player_queue_now_playing">Now playing</string>
+    <string name="player_queue_paused">Paused</string>
 
     <!-- Startup -->
     <string name="splash_loading">Loading…</string>

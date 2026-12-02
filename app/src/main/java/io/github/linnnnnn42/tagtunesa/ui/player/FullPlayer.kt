@@ -109,6 +109,8 @@ import io.github.linnnnnn42.tagtunesa.data.TagResult
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
+import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
+import io.github.linnnnnn42.tagtunesa.domain.QueueEntry
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import io.github.linnnnnn42.tagtunesa.playback.RepeatMode
 import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
@@ -119,6 +121,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 import io.github.linnnnnn42.tagtunesa.ui.components.formatDuration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class FullPlayerActions(
@@ -134,12 +137,14 @@ class FullPlayerActions(
     val onCreateTag: (songId: Long, name: String, onResult: (TagResult) -> Unit) -> Unit,
     /** Opens the song in Lyrico; null when Lyrico is not installed (the entry is greyed out). */
     val onEditInLyrico: ((Song) -> Unit)? = null,
+    /** Plays the song at this index of the player's queue (see [QueueEntry.index]). */
+    val onPlayAt: (Int) -> Unit = {},
 )
 
 /**
  * Full-screen player sliding over the app. Drag it down (or press back) to close.
- * Tap the cover to switch to the scrolling lyrics view. Swipe left for the song's tags (see
- * [PlayerContent]); swipe up for more actions.
+ * Tap the cover to switch to the scrolling lyrics view. Swipe left for the song's tags, right
+ * for the play queue (see [PlayerContent]); swipe up for more actions.
  */
 @Composable
 fun FullPlayer(
@@ -152,6 +157,7 @@ fun FullPlayer(
     tagSections: List<TagChipSection>,
     attachedTagIds: Set<Long>,
     inheritedTagIds: Set<Long>,
+    queue: PlayQueue,
     actions: FullPlayerActions,
     /** The AI's suggestion for the song, or null to leave the AI out. */
     ai: PlayerAi? = null,
@@ -164,7 +170,7 @@ fun FullPlayer(
         val scope = rememberCoroutineScope()
         val canShowMore = song != null
         var showMore by rememberSaveable { mutableStateOf(false) }
-        // 0 = main page, 1 = tags page; follows the finger while swiping between them.
+        // -1 = queue page, 0 = main page, 1 = tags page; follows the finger while swiping.
         val page = remember { Animatable(0f) }
         // How far the current drag went upwards while the sheet was fully open.
         var upDrag by remember { mutableFloatStateOf(0f) }
@@ -212,7 +218,7 @@ fun FullPlayer(
                             offset.value > heightPx * 0.22f || velocity > 2200f -> actions.onDismiss()
                             else -> {
                                 // On the main page a swipe up opens "more"; a short pull down closes it.
-                                val onMain = page.value < 0.5f
+                                val onMain = abs(page.value) < 0.5f
                                 if (onMain && canShowMore && (upDrag > revealPx || velocity < -1200f)) {
                                     showMore = true
                                 } else if (showMore && (offset.value > revealPx || velocity > 1200f)) {
@@ -233,6 +239,7 @@ fun FullPlayer(
                 tagSections = tagSections,
                 attachedTagIds = attachedTagIds,
                 inheritedTagIds = inheritedTagIds,
+                queue = queue,
                 ai = ai,
                 page = page,
                 showMore = showMore && canShowMore,
