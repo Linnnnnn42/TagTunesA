@@ -6,8 +6,6 @@ import android.util.LruCache
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.palette.graphics.Palette
-import com.materialkolor.quantize.QuantizerCelebi
-import com.materialkolor.score.Score
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.CoverColorPicker
@@ -15,6 +13,7 @@ import io.github.linnnnnn42.tagtunesa.domain.CoverSwatches
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.domain.PlayerColors
+import io.github.linnnnnn42.tagtunesa.domain.ThemeSeed
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -140,8 +139,7 @@ class PlayerViewModel(
         val pixels = IntArray(SEED_SIZE * SEED_SIZE)
         small.getPixels(pixels, 0, SEED_SIZE, 0, 0, SEED_SIZE, SEED_SIZE)
         if (small !== bitmap) small.recycle()
-        val population = QuantizerCelebi.quantize(pixels, 128)
-        return Score.score(population, 1, null, true).firstOrNull()
+        return ThemeSeed.pick(pixels)
     }
 
     private companion object {
