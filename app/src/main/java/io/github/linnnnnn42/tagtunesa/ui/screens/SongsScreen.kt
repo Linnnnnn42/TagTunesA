@@ -59,6 +59,7 @@ import io.github.linnnnnn42.tagtunesa.domain.SearchField
 import io.github.linnnnnn42.tagtunesa.domain.SortOrder
 import io.github.linnnnnn42.tagtunesa.ui.SongsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
+import io.github.linnnnnn42.tagtunesa.ui.components.LocateRequest
 import io.github.linnnnnn42.tagtunesa.ui.components.PullDownPanel
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberPullDownPanelState
 import io.github.linnnnnn42.tagtunesa.ui.components.SongList
@@ -79,6 +80,8 @@ fun SongsScreen(
     onEditTags: (Song) -> Unit,
     onSortOrder: (SortOrder) -> Unit,
     onOpenSettings: () -> Unit,
+    locate: LocateRequest? = null,
+    onLocated: () -> Unit = {},
 ) {
     val results by viewModel.results.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -233,6 +236,8 @@ fun SongsScreen(
             onPlay = { index -> onPlay(results, index) },
             onEditTags = onEditTags,
             state = listState,
+            locate = locate,
+            onLocated = onLocated,
             contentPadding = PaddingValues(top = 8.dp, bottom = bottomInset + 16.dp),
             empty = {
                 EmptyState(

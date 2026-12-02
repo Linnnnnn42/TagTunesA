@@ -1,5 +1,14 @@
 package io.github.linnnnnn42.tagtunesa.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.drawBehind
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlin.math.abs
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -44,8 +53,17 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 
 /**
+ * A request to bring [songId] into view in a [SongList] and flash its row. [nonce] tells two
+ * requests for the same song apart.
+ */
+data class LocateRequest(val songId: Long, val nonce: Long = System.nanoTime())
+
+/**
  * Song list. Swipe a row left to reveal its "edit tags" button, or long-press it.
  * Only one row is open at a time and scrolling closes it.
+ *
+ * A [locate] request waits until its song is in [songs], scrolls the row to the middle of the
+ * list, flashes it and then calls [onLocated].
  */
 @Composable
 fun SongList(
@@ -59,10 +77,29 @@ fun SongList(
     contentPadding: PaddingValues = PaddingValues(),
     header: (@Composable () -> Unit)? = null,
     empty: @Composable () -> Unit = { EmptyState(stringResource(R.string.general_no_songs_found)) },
+    locate: LocateRequest? = null,
+    onLocated: () -> Unit = {},
 ) {
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(state.isScrollInProgress) {
         if (state.isScrollInProgress) openId = null
+    }
+
+    var flash by remember { mutableStateOf<LocateRequest?>(null) }
+    val firstSong = if (header != null) 1 else 0
+    LaunchedEffect(locate, songs) {
+        val request = locate ?: return@LaunchedEffect
+        val index = songs.indexOfFirst { it.id == request.songId }
+        if (index < 0) return@LaunchedEffect // not there yet (a search being cleared): wait
+        state.centerItem(firstSong + index)
+        flash = request
+        onLocated()
+    }
+    LaunchedEffect(flash) {
+        if (flash != null) {
+            delay(FLASH_MS)
+            flash = null
+        }
     }
 
     LazyColumn(modifier = modifier, state = state, contentPadding = contentPadding) {
@@ -75,6 +112,7 @@ fun SongList(
                 SongListItem(
                     song = song,
                     isCurrent = song.id == currentSongId,
+                    flash = flash?.takeIf { it.songId == song.id }?.nonce,
                     isPlaying = isPlaying,
                     revealed = openId == song.id,
                     onRevealedChange = { open -> openId = if (open) song.id else null },
@@ -104,6 +142,8 @@ fun SongListItem(
     song: Song,
     isCurrent: Boolean,
     isPlaying: Boolean,
+    /** Changes to a new value to flash the row; null when it isn't flashing. */
+    flash: Long? = null,
     revealed: Boolean,
     onRevealedChange: (Boolean) -> Unit,
     onClick: () -> Unit,
@@ -113,6 +153,18 @@ fun SongListItem(
     val haptics = LocalHapticFeedback.current
     val highlight = MaterialTheme.colorScheme.primary
     val editTagsLabel = stringResource(R.string.songs_edit_tags)
+    // Two soft pulses of the highlight, so the eye finds a located row.
+    val pulse = remember { Animatable(0f) }
+    LaunchedEffect(flash) {
+        if (flash == null) {
+            pulse.snapTo(0f)
+            return@LaunchedEffect
+        }
+        repeat(2) {
+            pulse.animateTo(1f, tween(FLASH_MS.toInt() / 4))
+            pulse.animateTo(0f, tween(FLASH_MS.toInt() / 4))
+        }
+    }
 
     SwipeRevealItem(
         revealed = revealed,
@@ -145,6 +197,7 @@ fun SongListItem(
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface)
                 .background(if (isCurrent) highlight.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface)
+                .drawBehind { if (pulse.value > 0f) drawRect(highlight.copy(alpha = 0.22f * pulse.value)) }
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = {
@@ -187,3 +240,25 @@ fun SongListItem(
         }
     }
 }
+
+private const val FLASH_MS = 1_200L
+
+/**
+ * Scrolls item [index] to the middle of the part of the list that isn't covered by its bottom
+ * padding. A long way off it jumps most of the way first, so the animation stays short.
+ */
+private suspend fun LazyListState.centerItem(index: Int) {
+    snapshotFlow { layoutInfo.viewportSize.height }.first { it > 0 }
+    if (layoutInfo.visibleItemsInfo.none { it.index == index }) {
+        val first = firstVisibleItemIndex
+        if (abs(first - index) > JUMP_ITEMS) {
+            scrollToItem((if (index > first) index - JUMP_ITEMS else index + JUMP_ITEMS).coerceAtLeast(0))
+        }
+        animateScrollToItem(index)
+    }
+    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return
+    val middle = (layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding) / 2f
+    animateScrollBy(item.offset + item.size / 2f - middle)
+}
+
+private const val JUMP_ITEMS = 12

@@ -35,6 +35,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.ui.PlayingViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
+import io.github.linnnnnn42.tagtunesa.ui.components.LocateRequest
 import io.github.linnnnnn42.tagtunesa.ui.components.PullDownPanel
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberPullDownPanelState
 import io.github.linnnnnn42.tagtunesa.ui.components.SongList
@@ -57,6 +58,8 @@ fun PlayingScreen(
     bottomInset: Dp,
     onPlay: (List<Song>, Int) -> Unit,
     onEditTags: (Song) -> Unit,
+    locate: LocateRequest? = null,
+    onLocated: () -> Unit = {},
 ) {
     val tags by viewModel.filterTags.collectAsStateWithLifecycle()
     val playlist by viewModel.playlist.collectAsStateWithLifecycle()
@@ -135,6 +138,8 @@ fun PlayingScreen(
             onPlay = { index -> onPlay(playlist, index) },
             onEditTags = onEditTags,
             state = listState,
+            locate = locate,
+            onLocated = onLocated,
             contentPadding = PaddingValues(top = 8.dp, bottom = bottomInset + 16.dp),
             empty = {
                 EmptyState(

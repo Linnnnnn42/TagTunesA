@@ -35,6 +35,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BrightnessAuto
@@ -69,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.playback.FlymeTicker
 import io.github.linnnnnn42.tagtunesa.data.AppSettings
+import io.github.linnnnnn42.tagtunesa.data.LocateFallback
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.data.ThemeMode
 import io.github.linnnnnn42.tagtunesa.data.library.ScanState
@@ -86,6 +89,7 @@ fun SettingsScreen(
     onLyricsWordByWord: (Boolean) -> Unit,
     onLyricsPronunciation: (Boolean) -> Unit,
     onStatusBarLyrics: (Boolean) -> Unit,
+    onLocateFallback: (LocateFallback) -> Unit,
     aiActions: AiSettingsActions,
 ) {
     val context = LocalContext.current
@@ -227,7 +231,8 @@ fun SettingsScreen(
                 )
             }
 
-            SettingsSection(stringResource(R.string.settings_mini_lyrics)) {
+            SettingsSection(stringResource(R.string.settings_mini_player)) {
+                GroupLabel(stringResource(R.string.settings_mini_player_lyrics))
                 Column(Modifier.selectableGroup()) {
                     listOf(
                         Triple(MiniLyricsMode.Original, R.string.mini_lyrics_original, Icons.Rounded.Lyrics),
@@ -252,6 +257,25 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
                 )
+                GroupLabel(stringResource(R.string.settings_locate_fallback))
+                Column(Modifier.selectableGroup()) {
+                    listOf(
+                        Triple(LocateFallback.Ask, R.string.locate_fallback_ask, R.string.locate_fallback_ask_desc),
+                        Triple(LocateFallback.Songs, R.string.locate_fallback_songs, null),
+                    ).forEach { (option, label, desc) ->
+                        SettingsRow(
+                            icon = if (option == LocateFallback.Ask) Icons.Rounded.ChatBubble else Icons.Rounded.LibraryMusic,
+                            title = stringResource(label),
+                            subtitle = desc?.let { stringResource(it) },
+                            modifier = Modifier.selectable(
+                                selected = settings.locateFallback == option,
+                                role = Role.RadioButton,
+                                onClick = { onLocateFallback(option) },
+                            ),
+                            trailing = { RadioButton(selected = settings.locateFallback == option, onClick = null) },
+                        )
+                    }
+                }
             }
 
             // Only Meizu's Flyme can show lyrics in the status bar.
@@ -358,4 +382,15 @@ internal fun SettingsRow(
             trailing()
         }
     }
+}
+
+/** A small heading for a group of options inside a section. */
+@Composable
+private fun GroupLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp),
+    )
 }

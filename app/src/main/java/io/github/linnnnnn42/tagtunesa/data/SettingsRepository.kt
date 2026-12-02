@@ -58,6 +58,15 @@ enum class ThemeMode { System, Light, Dark }
 /** Which part of a bilingual lyric line the floating player shows. */
 enum class MiniLyricsMode { Original, Translation, Both }
 
+/** What a long press on the floating player does when the song isn't in the Playing list. */
+enum class LocateFallback {
+    /** Say so, with a button to find it in the Songs tab. */
+    Ask,
+
+    /** Find it in the Songs tab right away. */
+    Songs,
+}
+
 /** DeepSeek models the AI tag helper can use. Only Flash can look at covers. */
 enum class AiModel(val id: String, val vision: Boolean) {
     Flash("deepseek-flash", vision = true),
@@ -149,6 +158,7 @@ data class AppSettings(
     val lyricsPronunciation: Boolean = true,
     /** Meizu Flyme: show the current lyric line in the status bar (on devices that support it). */
     val statusBarLyrics: Boolean = true,
+    val locateFallback: LocateFallback = LocateFallback.Ask,
 )
 
 /** Last playback queue, restored (paused) on the next launch. */
@@ -171,6 +181,7 @@ class SettingsRepository(private val context: Context) {
         val lyricsWordByWord = booleanPreferencesKey("lyrics_word_by_word")
         val lyricsPronunciation = booleanPreferencesKey("lyrics_pronunciation")
         val statusBarLyrics = booleanPreferencesKey("status_bar_lyrics")
+        val locateFallback = stringPreferencesKey("locate_fallback")
         val aiModel = stringPreferencesKey("ai_model")
         // The old single "ai_speed" is no longer read: each task has its own now.
         fun aiSpeed(task: AiTask) = stringPreferencesKey("ai_speed_${task.name.lowercase()}")
@@ -227,6 +238,9 @@ class SettingsRepository(private val context: Context) {
         lyricsWordByWord = this[Keys.lyricsWordByWord] ?: true,
         lyricsPronunciation = this[Keys.lyricsPronunciation] ?: true,
         statusBarLyrics = this[Keys.statusBarLyrics] ?: true,
+        locateFallback = this[Keys.locateFallback]
+            ?.let { name -> LocateFallback.entries.firstOrNull { it.name == name } }
+            ?: LocateFallback.Ask,
     )
 
     private fun Preferences.tagiStyle(): TagiStyle {
@@ -302,6 +316,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setStatusBarLyrics(value: Boolean) {
         context.dataStore.edit { it[Keys.statusBarLyrics] = value }
+    }
+
+    suspend fun setLocateFallback(value: LocateFallback) {
+        context.dataStore.edit { it[Keys.locateFallback] = value.name }
     }
 
 

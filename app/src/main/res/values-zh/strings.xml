@@ -81,6 +81,11 @@
     <string name="player_pause">暂停</string>
     <string name="player_previous">上一首</string>
     <string name="player_next">下一首</string>
+    <string name="player_open">打开播放器</string>
+    <string name="mini_player_locate">定位到正在播放的歌曲</string>
+    <string name="locate_not_in_playing">当前歌曲不在正在播放列表里</string>
+    <string name="locate_in_songs">在歌曲中定位</string>
+    <string name="locate_not_in_library">曲库里找不到当前歌曲</string>
     <string name="player_close">关闭播放器</string>
     <string name="player_shuffle">随机播放</string>
     <string name="player_repeat_off">不循环</string>
@@ -162,7 +167,12 @@
     <string name="settings_lyrics_word_by_word_desc">歌词带逐字时间时，当前行跟随演唱逐字点亮</string>
     <string name="settings_lyrics_pronunciation">显示注音</string>
     <string name="settings_lyrics_pronunciation_desc">自动识别罗马音、粤拼等注音，显示在歌词上方</string>
-    <string name="settings_mini_lyrics">悬浮播放器歌词</string>
+    <string name="settings_mini_player">悬浮播放器</string>
+    <string name="settings_mini_player_lyrics">歌词</string>
+    <string name="settings_locate_fallback">长按定位：歌曲不在正在播放列表里时</string>
+    <string name="locate_fallback_ask">提示我</string>
+    <string name="locate_fallback_ask_desc">提示里可以一键去歌曲页定位</string>
+    <string name="locate_fallback_songs">直接去歌曲页定位</string>
     <string name="mini_lyrics_original">原文</string>
     <string name="mini_lyrics_translation">译文</string>
     <string name="mini_lyrics_both">原文 + 译文</string>

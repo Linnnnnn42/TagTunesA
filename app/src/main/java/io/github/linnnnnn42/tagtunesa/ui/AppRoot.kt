@@ -31,6 +31,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import io.github.linnnnnn42.tagtunesa.ui.components.LocateRequest
+import io.github.linnnnnn42.tagtunesa.data.LocateFallback
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -204,6 +208,41 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
     }
 
     val scope = rememberCoroutineScope()
+
+    // Long press on the floating player: bring the playing song into view in a list.
+    var playingLocate by remember { mutableStateOf<LocateRequest?>(null) }
+    var songsLocate by remember { mutableStateOf<LocateRequest?>(null) }
+    fun locateInSongs(songId: Long) {
+        if (songs.none { it.id == songId }) {
+            scope.launch { snackbar.showSnackbar(resources.getString(R.string.locate_not_in_library)) }
+            return
+        }
+        // A search that hides the song is cleared: the long press asked for this very song.
+        if (songsVm.results.value.none { it.id == songId }) songsVm.setQuery("")
+        tab = Tab.Songs
+        songsLocate = LocateRequest(songId)
+    }
+    fun locatePlaying() {
+        val songId = playback.currentSongId ?: return
+        when {
+            // Already on the Songs tab: find it right there.
+            tab == Tab.Songs -> locateInSongs(songId)
+            playingVm.playlist.value.any { it.id == songId } -> {
+                tab = Tab.Playing
+                playingLocate = LocateRequest(songId)
+            }
+            settings.locateFallback == LocateFallback.Songs -> locateInSongs(songId)
+            else -> scope.launch {
+                val result = snackbar.showSnackbar(
+                    resources.getString(R.string.locate_not_in_playing),
+                    actionLabel = resources.getString(R.string.locate_in_songs),
+                    duration = SnackbarDuration.Short,
+                )
+                if (result == SnackbarResult.ActionPerformed) locateInSongs(songId)
+            }
+        }
+    }
+
     val lyrico = rememberLyricoEditor(
         onEdited = { songId ->
             libraryVm.refreshSong(songId) { song ->
@@ -258,6 +297,8 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                             bottomInset = MiniPlayerSpace,
                             onPlay = onPlay,
                             onEditTags = onEditTags,
+                            locate = playingLocate,
+                            onLocated = { playingLocate = null },
                         )
 
                         Tab.Tags -> TagsScreen(
@@ -288,6 +329,8 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                             onEditTags = onEditTags,
                             onSortOrder = libraryVm::setSortOrder,
                             onOpenSettings = { settingsOpen = true },
+                            locate = songsLocate,
+                            onLocated = { songsLocate = null },
                         )
                     }
                 }
@@ -305,6 +348,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                     lyricLine = miniLyricText(currentLyricLine(lyrics, playback.positionMs), settings.miniLyricsMode),
                     palette = palette,
                     onOpen = { playerOpen = true },
+                    onLocate = ::locatePlaying,
                     onPlayPause = playerVm::togglePlayPause,
                     onNext = playerVm::next,
                     modifier = Modifier
@@ -346,6 +390,7 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
                 onLyricsWordByWord = libraryVm::setLyricsWordByWord,
                 onLyricsPronunciation = libraryVm::setLyricsPronunciation,
                 onStatusBarLyrics = libraryVm::setStatusBarLyrics,
+                onLocateFallback = libraryVm::setLocateFallback,
                 aiActions = remember(aiVm) {
                     AiSettingsActions(
                         onApiKey = { aiVm.setApiKey(it) },

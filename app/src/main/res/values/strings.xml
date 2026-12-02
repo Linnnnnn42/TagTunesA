@@ -92,6 +92,11 @@
     <string name="player_pause">Pause</string>
     <string name="player_previous">Previous</string>
     <string name="player_next">Next</string>
+    <string name="player_open">Open the player</string>
+    <string name="mini_player_locate">Find the playing song</string>
+    <string name="locate_not_in_playing">The current song isn't in the Playing list</string>
+    <string name="locate_in_songs">Find in Songs</string>
+    <string name="locate_not_in_library">The current song isn't in the library</string>
     <string name="player_close">Close player</string>
     <string name="player_shuffle">Shuffle</string>
     <string name="player_repeat_off">Repeat off</string>
@@ -179,7 +184,12 @@
     <string name="settings_lyrics_word_by_word_desc">Sweep the current line along with the singing when the lyrics are timed word by word</string>
     <string name="settings_lyrics_pronunciation">Show pronunciation</string>
     <string name="settings_lyrics_pronunciation_desc">Romaji, Jyutping and the like, recognised automatically, shown above the lyrics</string>
-    <string name="settings_mini_lyrics">Floating player lyrics</string>
+    <string name="settings_mini_player">Floating player</string>
+    <string name="settings_mini_player_lyrics">Lyrics</string>
+    <string name="settings_locate_fallback">Long press to find the song, when it isn't in the Playing list</string>
+    <string name="locate_fallback_ask">Ask me</string>
+    <string name="locate_fallback_ask_desc">A button in the message finds it in Songs</string>
+    <string name="locate_fallback_songs">Find it in Songs right away</string>
     <string name="mini_lyrics_original">Original</string>
     <string name="mini_lyrics_translation">Translation</string>
     <string name="mini_lyrics_both">Original and translation</string>

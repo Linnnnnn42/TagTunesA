@@ -3,6 +3,7 @@ package io.github.linnnnnn42.tagtunesa.ui.player
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +28,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -40,8 +43,9 @@ import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 
 /**
  * The floating player above the tab bar: cover, title, the current lyric line, play/pause and
- * next. Tap it (or swipe it up) to open the full player. [lyricLine] is a single line, already
- * reduced to what the user chose to see (see [miniLyricText]).
+ * next. Tap it (or swipe it up) to open the full player; long-press it to find the song in the
+ * list ([onLocate]). [lyricLine] is a single line, already reduced to what the user chose to see
+ * (see [miniLyricText]).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -51,13 +55,14 @@ fun MiniPlayer(
     lyricLine: String,
     palette: PlayerPalette,
     onOpen: () -> Unit,
+    onLocate: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(22.dp)
+    val haptics = LocalHapticFeedback.current
     Surface(
-        onClick = onOpen,
         shape = shape,
         color = palette.background,
         contentColor = palette.title,
@@ -73,7 +78,20 @@ fun MiniPlayer(
                 )
             },
     ) {
-        Box {
+        // Clicks go on the content, which the surface clips to its shape, ripple included.
+        Box(
+            Modifier.combinedClickable(
+                onClickLabel = stringResource(R.string.player_open),
+                onClick = onOpen,
+                onLongClickLabel = stringResource(R.string.mini_player_locate),
+                onLongClick = {
+                    if (song != null) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLocate()
+                    }
+                },
+            ),
+        ) {
             Row(
                 modifier = Modifier
                     .height(68.dp)
