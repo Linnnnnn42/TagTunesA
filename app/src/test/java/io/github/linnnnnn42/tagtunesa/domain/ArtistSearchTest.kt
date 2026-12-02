@@ -2,7 +2,6 @@ package io.github.linnnnnn42.tagtunesa.domain
 
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ArtistSearchTest {
@@ -42,16 +41,25 @@ class ArtistSearchTest {
     }
 
     @Test
-    fun `a quoted query is exact`() {
-        assertEquals("陈奕迅", SongSearch.exactPhrase("\"陈奕迅\""))
-        assertEquals("陈奕迅", SongSearch.exactPhrase(" “陈奕迅” "))
-        assertEquals("陈奕迅", SongSearch.exactPhrase("「陈奕迅」"))
-        assertNull(SongSearch.exactPhrase("陈奕迅"))
-        assertNull(SongSearch.exactPhrase("\"陈奕迅"))
+    fun `a query is read as words and quoted phrases`() {
+        val exact = { text: String -> SongSearch.Term(text, exact = true) }
+        val word = { text: String -> SongSearch.Term(text) }
+        assertEquals(listOf(exact("陈奕迅")), SongSearch.terms("\"陈奕迅\""))
+        assertEquals(listOf(exact("陈奕迅")), SongSearch.terms(" “陈奕迅” "))
+        assertEquals(listOf(exact("陈奕迅")), SongSearch.terms("「陈奕迅」"))
+        assertEquals(listOf(word("一起"), word("海")), SongSearch.terms("一起　 海"))
+        assertEquals(listOf(exact("love you"), word("爱情")), SongSearch.terms("\"love you\"爱情"))
+        assertEquals(listOf(word("陈奕"), word("爱")), SongSearch.terms("\"陈奕 爱"))
+        assertEquals(emptyList<SongSearch.Term>(), SongSearch.terms(" \"\" "))
+    }
+
+    @Test
+    fun `a query is built from picked words, quoting phrases with spaces`() {
+        assertEquals("一起 看海 \"love you\"", SongSearch.queryOf(listOf("一起", " 看海", "love you", " ")))
     }
 
     private val songs = listOf(
-        Song(id = 1, uri = "", title = "爱情转移", artist = "陈奕迅"),
+        Song(id = 1, uri = "", title = "爱情转移", artist = "陈奕迅", lyricsSearchText = "我们一起去看海 把一个人的温暖转移到另一个人的胸膛"),
         Song(id = 2, uri = "", title = "Ye", artist = "Kanye West"),
         Song(id = 3, uri = "", title = "Love", artist = "Ye/Ty Dolla \$ign", lyricsSearchText = "I love you"),
         Song(id = 4, uri = "", title = "Lovely", artist = "Billie Eilish", lyricsSearchText = "lovely day"),
@@ -69,5 +77,15 @@ class ArtistSearchTest {
         assertEquals(listOf(3L, 4L), ids("love", SearchField.Lyrics))
         assertEquals(listOf(3L), ids("\"love\"", SearchField.Lyrics))
         assertEquals(songs.map { it.id }, ids("\"\"", SearchField.Title))
+    }
+
+    @Test
+    fun `every word has to be found, each in any field`() {
+        assertEquals(listOf(1L), ids("一起 海", SearchField.Lyrics))
+        assertEquals(emptyList<Long>(), ids("一起 天空", SearchField.Lyrics))
+        assertEquals(listOf(3L), ids("you love", SearchField.Lyrics))
+        assertEquals(listOf(3L), ids("\"love you\"", SearchField.Lyrics))
+        assertEquals(listOf(1L), ids("\"陈奕迅\" 温暖", SearchField.Artist, SearchField.Lyrics))
+        assertEquals(emptyList<Long>(), ids("\"陈奕迅\" 温暖", SearchField.Artist))
     }
 }

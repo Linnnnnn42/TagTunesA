@@ -13,35 +13,69 @@ object SongSearch {
     private const val OPENING_QUOTES = "\"“「『"
     private const val CLOSING_QUOTES = "\"”」』"
 
+    /** One part of a query: a word, or a phrase in quotes ([exact]). */
+    data class Term(val text: String, val exact: Boolean = false)
+
     /**
-     * Keeps songs where [query] is contained (case-insensitively) in any of the selected [fields].
-     * A blank query returns every song.
+     * Keeps songs that match every term of [query] (see [terms]), each in any of the selected
+     * [fields]. A blank query returns every song.
      *
-     * A query in quotes ("…", “…”, 「…」) asks for an exact match instead: the whole title, one of
-     * the artists (see [ArtistNames]) or the artist tag as a whole, or a whole word of the lyrics.
+     * A term is contained (case-insensitively) in the field; a term in quotes is an exact match
+     * instead: the whole title, one of the artists (see [ArtistNames]) or the artist tag as a
+     * whole, or a whole word of the lyrics.
      */
     fun filter(songs: List<Song>, query: String, fields: Set<SearchField>): List<Song> {
-        val trimmed = query.trim()
-        val exact = exactPhrase(trimmed)
-        val q = exact ?: trimmed
-        if (q.isEmpty()) return songs
+        val terms = terms(query)
+        if (terms.isEmpty()) return songs
         val effectiveFields = fields.ifEmpty { setOf(SearchField.Title) }
         return songs.filter { song ->
-            effectiveFields.any { field ->
-                if (exact != null) matchesExactly(song, field, q) else matches(song, field, q)
+            terms.all { term ->
+                effectiveFields.any { field ->
+                    if (term.exact) matchesExactly(song, field, term.text) else matches(song, field, term.text)
+                }
             }
         }
     }
 
-    /** The text inside the quotes when [query] is quoted as a whole, else null. */
-    fun exactPhrase(query: String): String? {
-        val q = query.trim()
-        if (q.length < 2 || q.first() !in OPENING_QUOTES || q.last() !in CLOSING_QUOTES) return null
-        return q.substring(1, q.length - 1).trim()
+    /**
+     * The terms of [query], the way search engines read one: words separated by spaces, and
+     * phrases in quotes ("…", “…”, 「…」, 『…』) that may hold spaces. A quote left open while
+     * typing doesn't count yet: its words are plain words.
+     */
+    fun terms(query: String): List<Term> {
+        val terms = mutableListOf<Term>()
+        var i = 0
+        while (i < query.length) {
+            val c = query[i]
+            when {
+                c.isWhitespace() -> i++
+                c in OPENING_QUOTES -> {
+                    val close = query.indexOfAny(CLOSING_QUOTES.toCharArray(), i + 1)
+                    if (close < 0) {
+                        i++ // an open quote: what follows is read as plain words
+                    } else {
+                        query.substring(i + 1, close).trim().takeIf { it.isNotEmpty() }?.let { terms += Term(it, exact = true) }
+                        i = close + 1
+                    }
+                }
+                else -> {
+                    var end = i
+                    while (end < query.length && !query[end].isWhitespace() && query[end] !in OPENING_QUOTES) end++
+                    terms += Term(query.substring(i, end))
+                    i = end
+                }
+            }
+        }
+        return terms
     }
 
-    /** [text] as an exact query, the way [filter] reads one. */
+    /** [text] as an exact term, the way [terms] reads one. */
     fun quoted(text: String): String = "\"$text\""
+
+    /** A query that finds all of [terms]: phrases with spaces in them are quoted. */
+    fun queryOf(terms: List<String>): String =
+        terms.map { it.trim() }.filter { it.isNotEmpty() }
+            .joinToString(" ") { if (it.any(Char::isWhitespace)) quoted(it) else it }
 
     private fun matches(song: Song, field: SearchField, q: String): Boolean = when (field) {
         SearchField.Title -> song.title.contains(q, ignoreCase = true)
