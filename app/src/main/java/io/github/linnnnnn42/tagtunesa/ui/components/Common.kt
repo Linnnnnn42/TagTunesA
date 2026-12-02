@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -105,7 +106,8 @@ fun CoverArt(
 /**
  * Large tab title with a big tilted, faded icon peeking from the right edge — the visual signature
  * of the original app's tab headers. Double-tapping it (status bar area included) calls
- * [onDoubleTap], which the tabs use to jump back to the top of their list.
+ * [onDoubleTap], which the tabs use to jump back to the top of their list. With [progress] a thin
+ * progress line runs along its bottom edge, like the floating player's.
  */
 @Composable
 fun TabHeader(
@@ -114,6 +116,7 @@ fun TabHeader(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onDoubleTap: (() -> Unit)? = null,
+    progress: (() -> Float)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val primary = MaterialTheme.colorScheme.primary
@@ -174,6 +177,18 @@ fun TabHeader(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             content = actions,
         )
+        if (progress != null) {
+            // Inset by the corner radius, so it runs along the straight part of the bottom edge.
+            PlainProgressBar(
+                progress = progress,
+                trackColor = primary.copy(alpha = 0.15f),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 28.dp)
+                    .fillMaxWidth()
+                    .height(2.dp),
+            )
+        }
     }
 }
 
@@ -191,8 +206,18 @@ suspend fun LazyListState.scrollToTop() {
  * the dot it draws at the end of the track.
  */
 @Composable
-fun PlainProgressBar(progress: () -> Float, modifier: Modifier = Modifier) {
-    LinearProgressIndicator(progress = progress, modifier = modifier, gapSize = 0.dp, drawStopIndicator = {})
+fun PlainProgressBar(
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+    trackColor: Color = ProgressIndicatorDefaults.linearTrackColor,
+) {
+    LinearProgressIndicator(
+        progress = progress,
+        modifier = modifier,
+        trackColor = trackColor,
+        gapSize = 0.dp,
+        drawStopIndicator = {},
+    )
 }
 
 /** Small animated equalizer shown next to the song that is playing. */

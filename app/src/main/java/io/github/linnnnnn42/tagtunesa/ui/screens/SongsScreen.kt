@@ -59,7 +59,6 @@ import io.github.linnnnnn42.tagtunesa.domain.SortOrder
 import io.github.linnnnnn42.tagtunesa.ui.SongsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
 import io.github.linnnnnn42.tagtunesa.ui.components.LocateRequest
-import io.github.linnnnnn42.tagtunesa.ui.components.PlainProgressBar
 import io.github.linnnnnn42.tagtunesa.ui.components.PullDownPanel
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberPullDownPanelState
 import io.github.linnnnnn42.tagtunesa.ui.components.SongList
@@ -113,6 +112,9 @@ fun SongsScreen(
                 pluralStringResource(R.plurals.songs_count, totalSongs, totalSongs)
             },
             onDoubleTap = { scope.launch { listState.scrollToTop() } },
+            progress = (scanState as? ScanState.Scanning)?.takeIf { it.total > 0 }?.let { scan ->
+                { scan.done.toFloat() / scan.total }
+            },
             actions = {
                 if (searching) {
                     IconButton(onClick = { viewModel.setQuery("") }) {
@@ -167,13 +169,6 @@ fun SongsScreen(
                 }
             },
         )
-
-        if (scanState is ScanState.Scanning && scanState.total > 0) {
-            PlainProgressBar(
-                progress = { scanState.done.toFloat() / scanState.total },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
-            )
-        }
 
         PullDownPanel(panel) {
             Column(Modifier.padding(12.dp)) {
