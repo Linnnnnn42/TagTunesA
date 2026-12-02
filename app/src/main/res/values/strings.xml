@@ -9,7 +9,7 @@
     <string name="alert_undo">Undo</string>
 
     <!-- Tabs -->
-    <string name="tab_playing">Playing</string>
+    <string name="tab_playing">Mix</string>
     <string name="tab_tags">Tags</string>
     <string name="tab_songs">Songs</string>
 
@@ -48,8 +48,8 @@
     <string name="tag_state_to_require">Require</string>
     <string name="playing_clear_filters">Reset all tag filters</string>
     <plurals name="playing_song_count">
-        <item quantity="one">%d song in this playlist</item>
-        <item quantity="other">%d songs in this playlist</item>
+        <item quantity="one">%d song in this mix</item>
+        <item quantity="other">%d songs in this mix</item>
     </plurals>
 
     <!-- Songs tab -->
@@ -94,7 +94,7 @@
     <string name="player_next">Next</string>
     <string name="player_open">Open the player</string>
     <string name="mini_player_locate">Find the playing song</string>
-    <string name="locate_not_in_playing">The current song isn\'t in the Playing list</string>
+    <string name="locate_not_in_playing">The current song isn\'t in the Mix</string>
     <string name="locate_in_songs">Find in Songs</string>
     <string name="locate_not_in_library">The current song isn\'t in the library</string>
     <string name="player_close">Close player</string>
@@ -211,7 +211,7 @@
     <string name="settings_lyrics_pronunciation_desc">Romaji, Jyutping and the like, recognised automatically, shown above the lyrics</string>
     <string name="settings_mini_player">Floating player</string>
     <string name="settings_mini_player_lyrics">Lyrics</string>
-    <string name="settings_locate_fallback">Long press to find the song, when it isn\'t in the Playing list</string>
+    <string name="settings_locate_fallback">Long press to find the song, when it isn\'t in the Mix</string>
     <string name="locate_fallback_ask">Ask me</string>
     <string name="locate_fallback_ask_desc">A button in the message finds it in Songs</string>
     <string name="locate_fallback_songs">Find it in Songs right away</string>

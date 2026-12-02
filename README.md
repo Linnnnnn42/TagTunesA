@@ -11,7 +11,7 @@ Other languages: [English](README.md), [中文](README-zh.md).
 - Play / pause, previous / next, seeking, shuffle and repeat (off / all / one)
 - Background playback through a Media3 `MediaSessionService`: media notification, lock screen,
   headset and Bluetooth controls, pauses when headphones are unplugged, handles audio focus
-- The queue is the list you started playing from (the tag playlist or the (filtered) song list)
+- The queue is the list you started playing from (the mix or the (filtered) song list)
 - The last queue and position are restored (paused) on the next launch
 - Unplayable files are skipped with a notice
 
@@ -42,14 +42,14 @@ Other languages: [English](README.md), [中文](README-zh.md).
   in the swipe menu picks parents and sub-tags or creates a sub-tag
 - **Group tags** (the *Group only* switch in the *Nest* sheet) only organize sub-tags, like
   *By language* above *Chinese* and *English*: they can't be put on songs, but can still be used
-  in the Playing filter, where they stand for all their sub-tags
+  in the Mix, where they stand for all their sub-tags
 - Each tag row cycles through the covers of random songs under it (up to three, one per album;
   drawn anew each time the app starts)
 - Attach tags to the playing song from the full player, or to any song by long-pressing it
   (or swiping it left) in a list. In both places *New tag* creates a tag and puts it on the song
   at once; in the full player its dialog takes the cover colors. Tags a song already has through
   a sub-tag are marked
-- **Playing tab**: build a playlist from tags. The tag filter hides above the playlist: pull the
+- **Mix tab**: mix a playlist from tags. The tag filter hides above the playlist: pull the
   list down (or tap the filter button) to show it, push it back up or scroll to hide it. Each tag
   cycles *neutral → include → require → exclude* (a long press requires an unused tag and resets any other): the playlist holds the songs carrying any
   included tag ("or"), every required tag ("and") and no excluded tag ("not"), counting sub-tags.
@@ -100,7 +100,7 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
 ### Interface
 - Floating mini player above the tab bar with the current synced lyric line and progress;
   tap or swipe it up for the full player, long-press it to find the playing song in the list
-  (the Playing list, or Songs when you're on that tab; a song missing from the Playing list is
+  (the Mix, or Songs when you're on that tab; a song missing from the Mix is
   found in Songs, or Settings can make it ask first). For bilingual lyrics it shows the original by
   default, or the translation or both (set in Settings)
 - Status bar lyrics on Meizu Flyme: the line being sung scrolls in the status bar while playing
