@@ -502,4 +502,8 @@
     <string name="lyrico_write_denied">Lyrico can only save once this file may be modified</string>
     <string name="lyrico_failed">Couldn\'t open Lyrico</string>
     <string name="lyrico_updated">Updated \"%1$s\"</string>
+    <string name="bigbang_hint">Tap words to search the lyrics for them</string>
+    <string name="bigbang_search">Search lyrics</string>
+    <string name="bigbang_copy">Copy</string>
+    <string name="bigbang_copied">Copied</string>
 </resources>

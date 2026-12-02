@@ -33,6 +33,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import io.github.linnnnnn42.tagtunesa.ui.theme.seededColorScheme
 import io.github.linnnnnn42.tagtunesa.ui.theme.colorScheme
+import io.github.linnnnnn42.tagtunesa.domain.SearchField
+import io.github.linnnnnn42.tagtunesa.domain.SongSearch
 import io.github.linnnnnn42.tagtunesa.domain.ThemeSeed
 import io.github.linnnnnn42.tagtunesa.ui.theme.animateColorScheme
 import io.github.linnnnnn42.tagtunesa.data.SongThemeStyle
@@ -93,6 +95,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import io.github.linnnnnn42.tagtunesa.ui.screens.PlayingScreen
+import io.github.linnnnnn42.tagtunesa.ui.screens.SearchRequest
 import io.github.linnnnnn42.tagtunesa.ui.screens.SongsScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.TagsScreen
 import kotlinx.coroutines.flow.Flow
@@ -264,10 +267,11 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
     // Long press on the floating player: bring the playing song into view in a list.
     var playingLocate by remember { mutableStateOf<LocateRequest?>(null) }
     var songsLocate by remember { mutableStateOf<LocateRequest?>(null) }
-    // A tap on an artist in the player: that artist's songs, in the Songs tab.
-    var artistSearch by remember { mutableStateOf<String?>(null) }
-    fun showArtist(name: String) {
-        artistSearch = songsVm.searchArtist(name)
+    // From the player (a tap on an artist, words picked from the lyrics): the songs found, in the Songs tab.
+    var searchRequest by remember { mutableStateOf<SearchRequest?>(null) }
+    fun searchSongs(query: String, field: SearchField) {
+        songsVm.search(query, field)
+        searchRequest = SearchRequest(query, field)
         playerOpen = false
         tab = Tab.Songs
     }
@@ -390,8 +394,8 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                             onOpenSettings = { settingsOpen = true },
                             locate = songsLocate,
                             onLocated = { songsLocate = null },
-                            artistSearch = artistSearch,
-                            onArtistSearchShown = { artistSearch = null },
+                            searchRequest = searchRequest,
+                            onSearchShown = { searchRequest = null },
                         )
                     }
                 }
@@ -510,7 +514,8 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                     onCreateTag = { songId, name, onResult -> tagsVm.addTag(name, songId = songId, onResult = onResult) },
                     onEditInLyrico = onEditInLyrico,
                     onPlayAt = playerVm::playAt,
-                    onArtist = ::showArtist,
+                    onArtist = { searchSongs(SongSearch.quoted(it), SearchField.Artist) },
+                    onSearchLyrics = { searchSongs(it, SearchField.Lyrics) },
                 )
             },
         )

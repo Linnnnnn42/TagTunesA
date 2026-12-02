@@ -24,9 +24,11 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -97,8 +99,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -141,6 +147,8 @@ class FullPlayerActions(
     val onPlayAt: (Int) -> Unit = {},
     /** Shows the songs of this artist (a tap on the artist's name). */
     val onArtist: (String) -> Unit = {},
+    /** Searches the songs' lyrics for this query (words picked from a lyric line). */
+    val onSearchLyrics: (String) -> Unit = {},
 )
 
 /**
@@ -329,9 +337,12 @@ internal fun LyricsPanel(
     palette: PlayerPalette,
     onSeek: (Long) -> Unit,
     onShowCover: () -> Unit,
+    /** A long press on a line: its text (and translations), to pick words from. */
+    onPickWords: (List<String>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tapToCover = Modifier.clickable(interactionSource = null, indication = null, onClick = onShowCover)
+    val haptics = LocalHapticFeedback.current
     // Lines fade out towards the top and bottom; only the middle is fully clear.
     val fadeEdges = Modifier
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -352,18 +363,39 @@ internal fun LyricsPanel(
             Text(stringResource(R.string.player_no_lyrics), color = palette.lyrics, fontWeight = FontWeight.Bold)
         }
 
-        is Lyrics.Plain -> Text(
-            text = lyrics.text,
-            color = palette.title,
-            fontSize = 17.sp,
-            lineHeight = 28.sp,
-            textAlign = TextAlign.Center,
-            modifier = modifier
-                .then(fadeEdges)
-                .then(tapToCover)
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 96.dp),
-        )
+        is Lyrics.Plain -> {
+            var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+            Text(
+                text = lyrics.text,
+                color = palette.title,
+                fontSize = 17.sp,
+                lineHeight = 28.sp,
+                textAlign = TextAlign.Center,
+                onTextLayout = { layout = it },
+                modifier = modifier
+                    .then(fadeEdges)
+                    .then(tapToCover)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 96.dp)
+                    .pointerInput(lyrics) {
+                        detectTapGestures(
+                            onTap = { onShowCover() },
+                            onLongPress = { at ->
+                                // The line of the text under the finger, not just the wrapped row.
+                                val offset = layout?.getOffsetForPosition(at) ?: return@detectTapGestures
+                                val text = lyrics.text
+                                val start = text.lastIndexOf('\n', offset - 1) + 1
+                                val end = text.indexOf('\n', offset).let { if (it < 0) text.length else it }
+                                val line = text.substring(start, end).trim()
+                                if (line.isNotEmpty()) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onPickWords(listOf(line))
+                                }
+                            },
+                        )
+                    },
+            )
+        }
 
         is Lyrics.Synced -> {
             val listState = rememberLazyListState()
@@ -414,9 +446,13 @@ internal fun LyricsPanel(
                         clock = clock,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(
+                            .combinedClickable(
                                 interactionSource = null,
                                 indication = if (browsing) ripple() else null,
+                                onLongClick = {
+                                    val texts = (listOf(line.text) + line.translations).filter { it.isNotBlank() }
+                                    if (texts.isNotEmpty()) onPickWords(texts)
+                                },
                             ) {
                                 if (browsing) {
                                     onSeek(line.timeMs)

@@ -275,6 +275,17 @@ internal fun PlayerContent(
         }
     }
 
+    // A long-pressed lyric line, split into words to search for.
+    var bigBangLines by remember { mutableStateOf<List<String>?>(null) }
+    bigBangLines?.let { lines ->
+        LyricsBigBangSheet(
+            lines = lines,
+            palette = palette,
+            onSearch = actions.onSearchLyrics,
+            onDismiss = { bigBangLines = null },
+        )
+    }
+
     val scope = rememberCoroutineScope()
     val anchors = remember { MorphAnchors() }
     // The page itself (-1 through 1), and how far it is from the main page (0 through 1): the
@@ -406,6 +417,7 @@ internal fun PlayerContent(
                                 palette = palette,
                                 onSeek = actions.onSeek,
                                 onShowCover = { showLyrics = false },
+                                onPickWords = { bigBangLines = it },
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .mainFade(position),

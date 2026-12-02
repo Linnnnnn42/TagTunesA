@@ -69,6 +69,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+/** A search for [query] in [field] (and the fields already searched), started outside the Songs tab. */
+data class SearchRequest(val query: String, val field: SearchField, val nonce: Long = System.nanoTime())
+
 @Composable
 fun SongsScreen(
     viewModel: SongsViewModel,
@@ -84,9 +87,9 @@ fun SongsScreen(
     onOpenSettings: () -> Unit,
     locate: LocateRequest? = null,
     onLocated: () -> Unit = {},
-    /** A search for an artist started elsewhere (its query): show the box and the songs from the top. */
-    artistSearch: String? = null,
-    onArtistSearchShown: () -> Unit = {},
+    /** A search started elsewhere (an artist, words of a lyric): show the box and the songs from the top. */
+    searchRequest: SearchRequest? = null,
+    onSearchShown: () -> Unit = {},
 ) {
     val results by viewModel.results.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -107,16 +110,16 @@ fun SongsScreen(
     LaunchedEffect(panelOpen) {
         if (!panelOpen) focusManager.clearFocus()
     }
-    LaunchedEffect(artistSearch) {
-        val query = artistSearch ?: return@LaunchedEffect
+    LaunchedEffect(searchRequest) {
+        val request = searchRequest ?: return@LaunchedEffect
         // Wait for this search's songs to reach the list, so the old list's position doesn't hold.
         combine(viewModel.search, viewModel.results) { search, shown ->
-            search.query == query && SearchField.Artist in search.fields && shown === search.songs
+            search.query == request.query && request.field in search.fields && shown === search.songs
         }.first { it }
         withFrameNanos {} // the panel needs to have been measured to open
         listState.scrollToItem(0)
         panel.open()
-        onArtistSearchShown()
+        onSearchShown()
     }
 
     Column(Modifier.fillMaxSize()) {

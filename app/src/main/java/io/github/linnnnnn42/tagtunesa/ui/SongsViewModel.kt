@@ -40,18 +40,13 @@ class SongsViewModel(private val container: AppContainer, songs: Flow<List<Song>
         _query.value = value
     }
 
-    /**
-     * Searches for exactly this artist, adding the artist field to the search when it's left out.
-     * Returns the query.
-     */
-    fun searchArtist(name: String): String {
-        val query = SongSearch.quoted(name)
+    /** Searches for [query], adding [field] to the fields searched when it's left out. */
+    fun search(query: String, field: SearchField) {
         _query.value = query
         val current = searchFields.value
-        if (SearchField.Artist !in current) {
-            viewModelScope.launch { container.settings.setSearchFields(current + SearchField.Artist) }
+        if (field !in current) {
+            viewModelScope.launch { container.settings.setSearchFields(current + field) }
         }
-        return query
     }
 
     /** Toggles a search field; at least one field always stays selected. */
