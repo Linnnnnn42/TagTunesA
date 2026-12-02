@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -118,6 +119,7 @@ import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import io.github.linnnnnn42.tagtunesa.playback.RepeatMode
 import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
+import io.github.linnnnnn42.tagtunesa.ui.components.ListScrollbar
 import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.PlayingBars
 import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
@@ -695,30 +697,42 @@ private fun QueueList(
 ) {
     // Created each time the page comes in, so it opens with the current song near the top.
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (queue.current - 2).coerceAtLeast(0))
-    LazyColumn(
-        state = listState,
-        modifier = modifier
-            // Songs fade out as they scroll up under the header, rather than being cut off.
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                drawRect(
-                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = 32.dp.toPx()),
-                    blendMode = BlendMode.DstIn,
+    Box(modifier) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                // Songs fade out as they scroll up under the header, rather than being cut off.
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = 32.dp.toPx()),
+                        blendMode = BlendMode.DstIn,
+                    )
+                },
+            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+        ) {
+            itemsIndexed(queue.entries, key = { _, entry -> entry.index }) { i, entry ->
+                QueueRow(
+                    song = entry.song,
+                    current = i == queue.current,
+                    played = queue.current >= 0 && i < queue.current,
+                    playing = playing,
+                    palette = palette,
+                    onClick = { onPlayAt(entry.index) },
                 )
-            },
-        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
-    ) {
-        itemsIndexed(queue.entries, key = { _, entry -> entry.index }) { i, entry ->
-            QueueRow(
-                song = entry.song,
-                current = i == queue.current,
-                played = queue.current >= 0 && i < queue.current,
-                playing = playing,
-                palette = palette,
-                onClick = { onPlayAt(entry.index) },
-            )
+            }
         }
+        // In the page's side margin, clear of the rows; below the faded top.
+        ListScrollbar(
+            state = listState,
+            color = palette.title.copy(alpha = 0.45f),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 14.dp)
+                .padding(top = 20.dp, bottom = 12.dp),
+        )
     }
 }
 
