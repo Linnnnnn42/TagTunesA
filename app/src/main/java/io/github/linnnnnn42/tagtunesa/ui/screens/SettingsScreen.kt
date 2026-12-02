@@ -240,8 +240,8 @@ fun SettingsScreen(
             SettingsSection(stringResource(R.string.settings_theme_color)) {
                 Column(Modifier.selectableGroup()) {
                     buildList {
-                        add(Triple(ThemeColorSource.Preset, R.string.theme_color_preset, Icons.Rounded.Palette))
                         add(Triple(ThemeColorSource.Song, R.string.theme_color_song, Icons.Rounded.Album))
+                        add(Triple(ThemeColorSource.Preset, R.string.theme_color_preset, Icons.Rounded.Palette))
                         // Wallpaper colors arrived with Android 12.
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             add(Triple(ThemeColorSource.Wallpaper, R.string.theme_color_wallpaper, Icons.Rounded.Wallpaper))
@@ -348,8 +348,8 @@ fun SettingsScreen(
                 GroupLabel(stringResource(R.string.settings_locate_fallback))
                 Column(Modifier.selectableGroup()) {
                     listOf(
-                        Triple(LocateFallback.Ask, R.string.locate_fallback_ask, R.string.locate_fallback_ask_desc),
                         Triple(LocateFallback.Songs, R.string.locate_fallback_songs, null),
+                        Triple(LocateFallback.Ask, R.string.locate_fallback_ask, R.string.locate_fallback_ask_desc),
                     ).forEach { (option, label, desc) ->
                         SettingsRow(
                             icon = if (option == LocateFallback.Ask) Icons.Rounded.ChatBubble else Icons.Rounded.LibraryMusic,

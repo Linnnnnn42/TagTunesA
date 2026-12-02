@@ -151,7 +151,30 @@ enum class TagiMotion {
 }
 
 /** How the AI helper's mascot looks: any shape with any motion. */
-data class TagiStyle(val shape: TagiShape = TagiShape.Pixel, val motion: TagiMotion = TagiMotion.Smooth)
+data class TagiStyle(val shape: TagiShape = TagiShape.Kaomoji, val motion: TagiMotion = TagiMotion.Smooth) {
+    companion object {
+        /**
+         * The style stored as [shape] and [motion] names. Before they were separate, a single
+         * [legacy] option held Smooth or Stepped (both pixel art) or Kaomoji: someone who chose
+         * one of those keeps it. With nothing stored at all, the defaults.
+         */
+        fun from(shape: String?, motion: String?, legacy: String?): TagiStyle {
+            val default = TagiStyle()
+            return TagiStyle(
+                shape = TagiShape.entries.firstOrNull { it.name == shape } ?: when (legacy) {
+                    null -> default.shape
+                    "Kaomoji" -> TagiShape.Kaomoji
+                    else -> TagiShape.Pixel
+                },
+                motion = TagiMotion.entries.firstOrNull { it.name == motion } ?: when (legacy) {
+                    "Stepped" -> TagiMotion.Stepped
+                    null -> default.motion
+                    else -> TagiMotion.Smooth
+                },
+            )
+        }
+    }
+}
 
 /** Song information that may be sent to the AI. */
 enum class AiField { Title, Artist, Album, Lyrics, Cover, Tags }
@@ -182,12 +205,12 @@ data class AiSettings(
 data class AppSettings(
     val onlyMusicDir: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.System,
-    val themeColorSource: ThemeColorSource = ThemeColorSource.Preset,
+    val themeColorSource: ThemeColorSource = ThemeColorSource.Song,
     val themePreset: ThemePreset = ThemePreset.Blue,
     val songThemeStyle: SongThemeStyle = SongThemeStyle.Cover,
     val sortOrder: SortOrder = SortOrder.Title,
     val searchFields: Set<SearchField> = setOf(SearchField.Title),
-    val miniLyricsMode: MiniLyricsMode = MiniLyricsMode.Both,
+    val miniLyricsMode: MiniLyricsMode = MiniLyricsMode.Original,
     val ai: AiSettings = AiSettings(),
     /** Full player: sweep the active line word by word when the lyrics are word-timed. */
     val lyricsWordByWord: Boolean = true,
@@ -197,7 +220,7 @@ data class AppSettings(
     val statusBarLyrics: Boolean = true,
     /** The notification's play controls use the app's rounded icons instead of Media3's square ones. */
     val roundedNotificationIcons: Boolean = true,
-    val locateFallback: LocateFallback = LocateFallback.Ask,
+    val locateFallback: LocateFallback = LocateFallback.Songs,
 )
 
 /** Last playback queue, restored (paused) on the next launch. */
@@ -265,7 +288,7 @@ class SettingsRepository(private val context: Context) {
             ?: ThemeMode.System,
         themeColorSource = this[Keys.themeColorSource]
             ?.let { name -> ThemeColorSource.entries.firstOrNull { it.name == name } }
-            ?: ThemeColorSource.Preset,
+            ?: ThemeColorSource.Song,
         themePreset = this[Keys.themePreset]
             ?.let { name -> ThemePreset.entries.firstOrNull { it.name == name } }
             ?: ThemePreset.Blue,
@@ -282,7 +305,7 @@ class SettingsRepository(private val context: Context) {
             ?: setOf(SearchField.Title),
         miniLyricsMode = this[Keys.miniLyricsMode]
             ?.let { name -> MiniLyricsMode.entries.firstOrNull { it.name == name } }
-            ?: MiniLyricsMode.Both,
+            ?: MiniLyricsMode.Original,
         ai = AiSettings(
             model = this[Keys.aiModel]
                 ?.let { name -> AiModel.entries.firstOrNull { it.name == name } }
@@ -302,17 +325,11 @@ class SettingsRepository(private val context: Context) {
         roundedNotificationIcons = this[Keys.roundedNotificationIcons] ?: true,
         locateFallback = this[Keys.locateFallback]
             ?.let { name -> LocateFallback.entries.firstOrNull { it.name == name } }
-            ?: LocateFallback.Ask,
+            ?: LocateFallback.Songs,
     )
 
-    private fun Preferences.tagiStyle(): TagiStyle {
-        val legacy = this[Keys.legacyTagiStyle]
-        val shape = this[Keys.tagiShape]?.let { name -> TagiShape.entries.firstOrNull { it.name == name } }
-            ?: if (legacy == "Kaomoji") TagiShape.Kaomoji else TagiShape.Pixel
-        val motion = this[Keys.tagiMotion]?.let { name -> TagiMotion.entries.firstOrNull { it.name == name } }
-            ?: if (legacy == "Stepped") TagiMotion.Stepped else TagiMotion.Smooth
-        return TagiStyle(shape, motion)
-    }
+    private fun Preferences.tagiStyle(): TagiStyle =
+        TagiStyle.from(this[Keys.tagiShape], this[Keys.tagiMotion], this[Keys.legacyTagiStyle])
 
     private fun Set<String>.toAiFields(): Set<AiField> =
         mapNotNullTo(HashSet()) { name -> AiField.entries.firstOrNull { it.name == name } }

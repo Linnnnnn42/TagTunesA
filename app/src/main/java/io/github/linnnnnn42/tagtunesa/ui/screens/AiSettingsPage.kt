@@ -265,8 +265,8 @@ private fun TagiStylePicker(selected: TagiStyle, onSelect: (TagiStyle) -> Unit) 
     SubHeader(stringResource(R.string.tagi_shape))
     StyleOptions(
         options = listOf(
-            selected.copy(shape = TagiShape.Pixel) to R.string.tagi_shape_pixel,
             selected.copy(shape = TagiShape.Kaomoji) to R.string.tagi_shape_kaomoji,
+            selected.copy(shape = TagiShape.Pixel) to R.string.tagi_shape_pixel,
         ),
         selected = selected,
         onSelect = onSelect,

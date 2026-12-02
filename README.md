@@ -84,8 +84,8 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   songs for a tag each get their own effort (fast / balanced / thorough; by default balanced,
   fast, thorough and fast). The AI settings have a page of their own
 - **Tagi**, the helper's mascot: a little tag with a face that thinks, cheers, dozes without an API
-  key and says what it is doing ("Crate-digging…"). Pick its look in Settings: pixel art or
-  kaomoji, moving smoothly or frame by frame like an old game
+  key and says what it is doing ("Crate-digging…"). Pick its look in Settings: kaomoji (the
+  default) or pixel art, moving smoothly (the default) or frame by frame like an old game
 - Settings choose the model (DeepSeek Flash can look at covers, V4 Pro is stronger but can't),
   the thinking effort per task (see above) and which song information is sent
   for each task (title, artist, album, lyrics, cover, current tags). Requests use DeepSeek's JSON
@@ -100,9 +100,9 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
 ### Interface
 - Floating mini player above the tab bar with the current synced lyric line and progress;
   tap or swipe it up for the full player, long-press it to find the playing song in the list
-  (the Playing list, or Songs when you're on that tab; a song missing from the Playing list can
-  be found in Songs). For bilingual lyrics it shows the original, the translation or both (set in
-  Settings)
+  (the Playing list, or Songs when you're on that tab; a song missing from the Playing list is
+  found in Songs, or Settings can make it ask first). For bilingual lyrics it shows the original by
+  default, or the translation or both (set in Settings)
 - Status bar lyrics on Meizu Flyme: the line being sung scrolls in the status bar while playing
   (switch in Settings, shown only on devices that support it)
 - Rounded previous / play / next in the media notification and on the lock screen, matching the
@@ -120,13 +120,14 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   Korean original is recognised as its pronunciation (romaji, Jyutping, pinyin) and shown above
   it; the others are translations
 - Animated splash screen showing scan progress on the first launch
-- Theme color for the whole app: a preset (eight colors), the playing song (by default
+- Theme color for the whole app: by default the playing song (by default
   Material's softer pick from the whole cover, or matching the player: its background when
   colored, else its text color; gliding from song to song;
-  a cover with only a faint hue gives a soft low-color theme, a black-and-white one a grey theme) or the wallpaper on Android 12+; the player
+  a cover with only a faint hue gives a soft low-color theme, a black-and-white one a grey theme; songs without a cover use a fallback color), or a preset
+  (eight colors), or the wallpaper on Android 12+; the player
   keeps its own cover colors
 - Settings page (gear on the Songs tab): library scope, rescan, theme (system / light / dark), theme color,
-  player lyrics (word-by-word highlight, pronunciation), mini player lyrics, notification, AI tag helper, app language, version
+  player lyrics (word-by-word highlight, pronunciation), mini player lyrics, notification, AI tag helper, app language, reset to defaults (keeps the library, tags and API key), version
 - English and Chinese, with the per-app language setting on Android 13+; light and dark theme
   (on Flyme, turn off the system's forced dark mode for third-party apps, otherwise the system
   color-inverts the app on top of its own dark theme)
