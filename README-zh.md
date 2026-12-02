@@ -98,7 +98,7 @@
   （罗马音、粤拼、拼音），显示在原文上方；其余为译文
 - 启动页居中显示 Logo，跟随系统深浅色；之后直接进入主界面，首次启动也不等扫描，歌曲边读边出现（歌曲页显示进度）
 - 整个 App 的主题色：默认跟随正在播放的歌曲（默认按 Material 算法取封面主色调的柔和配色，也可选与播放页一致的配色：只用播放页上出现的颜色，鲜艳的保留原色，播放页只有淡色或黑白时同样用淡色调或灰色；换歌时渐变；封面颜色很淡时用低饱和的淡色调，黑白封面用灰色配色；没有封面时用后备颜色），也可选预设颜色（8 种）或跟随系统壁纸（Android 12+）；播放页保持自己的封面取色。
-- 设置页（歌曲页右上角齿轮）：音乐库范围、重新扫描、主题（跟随系统 / 浅色 / 深色）、主题色、播放页歌词（逐字高亮、注音）、悬浮播放器（歌词、长按定位）、通知栏（圆角播放按钮、魅族状态栏歌词）、AI 标签助手、应用语言、恢复默认设置（曲库、标签和 API Key 保留）、版本
+- 设置页（歌曲页右上角齿轮）：音乐库范围、重新扫描、主题（跟随系统 / 浅色 / 深色）、主题色、播放页歌词（逐字高亮、注音）、悬浮播放器（歌词、长按定位）、通知栏（圆角播放按钮、魅族状态栏歌词）、AI 标签助手、应用语言、关于（版本、源代码、许可证、开源库；恢复默认设置，曲库、标签和 API Key 保留）
 - 中英文界面，支持 Android 13+ 的应用语言设置；支持浅色 / 深色主题
   （魅族 Flyme 上请关闭系统对第三方应用的强制深色，否则系统会在应用自带的深色主题之上再做一次反色）
 
@@ -135,11 +135,26 @@ app/src/main/java/io/github/linnnnnn42/tagtunesa/
 ./gradlew installDebug         # 安装到已连接的设备
 ```
 
-Release 包使用 debug 密钥签名以便直接安装；发布前请在 `app/build.gradle.kts` 中配置自己的 `signingConfig`。
+配置了正式签名时，Release 包用正式密钥签名。签名信息写在项目根目录的 `keystore.properties`
+（它和密钥库文件都已加入 `.gitignore`），或者用同名的环境变量提供：
+
+```properties
+SIGNING_STORE_FILE=/path/to/tagtunes-release.jks
+SIGNING_STORE_PASSWORD=...
+SIGNING_KEY_ALIAS=tagtunes
+SIGNING_KEY_PASSWORD=...
+```
+
+没有配置时会退回 debug 密钥，`assembleRelease` 仍然能打出可直接安装的包（Gradle 会给出警告）；
+正式发布的 APK 一律使用正式密钥签名。
 
 最低支持 Android 8.0（API 26）。
 
 ## 参与开发
+
+这是一个个人项目，暂时不接受贡献（Pull Request）。欢迎在遵守 [GPL-3.0](#许可证) 的前提下 fork。
+
+### 开发约定
 
 提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/v1.0.0/) 规范
 （`<type>(<scope>): <description>`，例如 `feat(tags): add tag filter`）。克隆后执行一次下面的命令启用检查钩子：
@@ -150,6 +165,40 @@ git config core.hooksPath .githooks
 
 图标：没有特殊理由时统一使用实心的 Material 图标（`Icons.Rounded.*`；需要随从右到左布局翻转的图标用
 `Icons.AutoMirrored.Rounded.*`）。
+
+### 发版
+
+版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)，根据上次发版以来的提交决定：
+
+| 提交 | 版本号 |
+|---|---|
+| 不兼容的改动（`!` 或 `BREAKING CHANGE:`）：数据或设置无法迁移、提高最低 Android 版本、移除功能 | 主版本，1.4.2 → 2.0.0 |
+| `feat` | 次版本，1.4.2 → 1.5.0 |
+| 只有 `fix` / `perf` | 修订号，1.4.2 → 1.4.3 |
+
+`docs`、`refactor`、`chore` 等提交单独存在时不发版。
+
+发版步骤：
+
+1. 修改 `app/build.gradle.kts` 中的 `appVersion`；`versionCode` 由它算出
+   （主版本 × 10000 + 次版本 × 100 + 修订号，1.2.3 即 10203）。
+2. 在 [CHANGELOG.md](CHANGELOG.md) 中加上这个版本的一节，写明日期。
+3. 以 `chore(release): 1.2.3` 提交，打标签 `v1.2.3`，一起推送：
+   `git push origin main v1.2.3`。
+
+推送标签会触发[发版工作流](.github/workflows/release.yml)：检查标签与 `appVersion` 一致，运行单元测试，
+用正式密钥打包，然后发布 GitHub Release「TagTunes 1.2.3」，附上 `TagTunes-1.2.3.apk`，并以更新日志中
+这个版本的一节作为说明。仓库需要配置这些 Secrets：
+
+| Secret | 内容 |
+|---|---|
+| `SIGNING_KEYSTORE_BASE64` | 密钥库文件的 base64 编码 |
+| `SIGNING_STORE_PASSWORD` | 密钥库密码 |
+| `SIGNING_KEY_ALIAS` | 密钥别名 |
+| `SIGNING_KEY_PASSWORD` | 密钥密码 |
+
+请把密钥库和密码妥善备份：Android 只允许用同一个密钥签名的 APK 升级应用，密钥丢失后，用户只能卸载
+（标签随之丢失）再安装新密钥签名的版本。
 
 ## 致谢
 

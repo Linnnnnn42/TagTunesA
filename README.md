@@ -139,7 +139,7 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   (eight colors), or the wallpaper on Android 12+; the player
   keeps its own cover colors
 - Settings page (gear on the Songs tab): library scope, rescan, theme (system / light / dark), theme color,
-  player lyrics (word-by-word highlight, pronunciation), mini player lyrics, notification, AI tag helper, app language, reset to defaults (keeps the library, tags and API key), version
+  player lyrics (word-by-word highlight, pronunciation), mini player lyrics, notification, AI tag helper, app language, about (version, source code, license, open source libraries; reset to defaults, which keeps the library, tags and API key)
 - English and Chinese, with the per-app language setting on Android 13+; light and dark theme
   (on Flyme, turn off the system's forced dark mode for third-party apps, otherwise the system
   color-inverts the app on top of its own dark theme)
@@ -179,12 +179,28 @@ Requirements: Android Studio (or JDK 17+ and the Android SDK with platform 36).
 ./gradlew installDebug         # install on a connected device
 ```
 
-The release build is signed with the debug key so it can be installed directly;
-configure your own `signingConfig` in `app/build.gradle.kts` before publishing.
+Release builds are signed with the release key when it is set up: a `keystore.properties` file at
+the project root (it and any keystore are git-ignored), or environment variables of the same
+names:
+
+```properties
+SIGNING_STORE_FILE=/path/to/tagtunes-release.jks
+SIGNING_STORE_PASSWORD=...
+SIGNING_KEY_ALIAS=tagtunes
+SIGNING_KEY_PASSWORD=...
+```
+
+Without it they fall back to the debug key, so `assembleRelease` still gives an installable APK
+(Gradle warns about it); published APKs are always signed with the release key.
 
 Minimum Android version: 8.0 (API 26).
 
 ## Contributing
+
+TagTunes is a personal project and doesn't take contributions (pull requests) for now. You are
+welcome to fork it under the terms of the [GPL-3.0](#license).
+
+### Development conventions
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
 (`<type>(<scope>): <description>`, e.g. `feat(tags): add tag filter`). Enable the
@@ -196,6 +212,43 @@ git config core.hooksPath .githooks
 
 Icons: use the filled Material icons (`Icons.Rounded.*`, or `Icons.AutoMirrored.Rounded.*` for
 icons that flip in right-to-left layouts) unless there is a specific reason for another style.
+
+### Releases
+
+Versions follow [Semantic Versioning](https://semver.org/), read off the commits since the last
+release:
+
+| Commits | Version |
+|---|---|
+| A breaking change (`!` or `BREAKING CHANGE:`): data or settings that can't be carried over, a higher minimum Android version, a feature taken away | Major, 1.4.2 → 2.0.0 |
+| `feat` | Minor, 1.4.2 → 1.5.0 |
+| Only `fix` / `perf` | Patch, 1.4.2 → 1.4.3 |
+
+`docs`, `refactor`, `chore` and the like don't make a release on their own.
+
+To release:
+
+1. Set `appVersion` in `app/build.gradle.kts`; `versionCode` follows from it
+   (major × 10000 + minor × 100 + patch, so 1.2.3 is 10203).
+2. Add the version's section to [CHANGELOG.md](CHANGELOG.md), with the date.
+3. Commit as `chore(release): 1.2.3`, tag it `v1.2.3` and push both:
+   `git push origin main v1.2.3`.
+
+Pushing the tag runs the [release workflow](.github/workflows/release.yml): it checks that the tag
+matches `appVersion`, runs the unit tests, builds the APK signed with the release key and
+publishes a GitHub release `TagTunes 1.2.3` with `TagTunes-1.2.3.apk` and the changelog section as
+its notes. It needs these repository secrets:
+
+| Secret | Value |
+|---|---|
+| `SIGNING_KEYSTORE_BASE64` | The keystore file, base64-encoded |
+| `SIGNING_STORE_PASSWORD` | The keystore's password |
+| `SIGNING_KEY_ALIAS` | The key's alias |
+| `SIGNING_KEY_PASSWORD` | The key's password |
+
+Keep the keystore and its passwords backed up somewhere safe: Android only updates an app with an
+APK signed by the same key, so a lost key means users have to uninstall (losing their tags) to
+move to a new one.
 
 ## Acknowledgements
 
