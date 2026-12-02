@@ -122,7 +122,7 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   player. Among lines sharing a timestamp, a Latin-script line under a Chinese / Japanese /
   Korean original is recognised as its pronunciation (romaji, Jyutping, pinyin) and shown above
   it; the others are translations
-- Splash screen with the logo, light or dark with the system; on the first launch it shows the scan's progress
+- Splash screen with the logo, light or dark with the system; the library shows right after, even on the first launch, filling up as the first scan reads the songs (the Songs tab shows its progress)
 - Theme color for the whole app: by default the playing song (by default
   Material's softer pick from the whole cover, or matching the player: only colors the player shows, its
   background when colored, else its title color, kept vivid, or soft or grey when the player is; gliding from song to song;

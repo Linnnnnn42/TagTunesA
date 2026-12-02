@@ -44,9 +44,6 @@ enum class StartupState {
     /** Waiting for the permission check. */
     Checking,
     NeedsPermission,
-
-    /** First scan in progress, nothing to show yet. */
-    Loading,
     Ready,
 }
 
@@ -114,15 +111,12 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         if (started) return
         started = true
         viewModelScope.launch {
-            if (library.hasCachedSongs()) {
-                // Show the cached library immediately and refresh it in the background.
-                markReady()
-                runScan(reportChanges = true)
-            } else {
-                _startup.value = StartupState.Loading
-                runScan(reportChanges = false)
-                markReady()
-            }
+            // Show the library at once and scan in the background: the cached library gets
+            // refreshed; on the first launch an empty one fills up as the songs are read (the
+            // Songs tab shows the progress). Only later scans report what changed.
+            val firstScan = !library.hasCachedSongs()
+            markReady()
+            runScan(reportChanges = !firstScan)
             watchMediaStore()
         }
     }

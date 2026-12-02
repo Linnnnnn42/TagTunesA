@@ -85,6 +85,9 @@ import io.github.linnnnnn42.tagtunesa.ui.screens.StartupSplash
 import io.github.linnnnnn42.tagtunesa.ui.screens.PermissionScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.SettingsScreen
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.tween
+import kotlinx.coroutines.delay
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -112,7 +115,6 @@ fun AppRoot(container: AppContainer, openPlayerRequests: Flow<Unit>) {
     val context = LocalContext.current
     val libraryVm: LibraryViewModel = viewModel { LibraryViewModel(container) }
     val startup by libraryVm.startup.collectAsStateWithLifecycle()
-    val scanState by libraryVm.scanState.collectAsStateWithLifecycle()
 
     fun hasPermission() =
         ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
@@ -135,9 +137,22 @@ fun AppRoot(container: AppContainer, openPlayerRequests: Flow<Unit>) {
             StartupState.NeedsPermission -> PermissionScreen(onRequest = { permissionLauncher.launch(audioPermission) })
             else -> Unit
         }
-        // Until the library can be shown: at once with songs read before, after the first scan
-        // otherwise.
-        if (startup == StartupState.Checking || startup == StartupState.Loading) StartupSplash(scanState)
+        // Over the app for at least a second, while the main screen behind it settles, then a quick
+        // fade. Once per launch: not again when the activity is recreated.
+        var splashTimeUp by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            if (!splashTimeUp) {
+                delay(1_000)
+                splashTimeUp = true
+            }
+        }
+        AnimatedVisibility(
+            visible = startup == StartupState.Checking || !splashTimeUp,
+            enter = EnterTransition.None,
+            exit = fadeOut(tween(250)),
+        ) {
+            StartupSplash()
+        }
     }
 }
 
