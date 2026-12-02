@@ -31,4 +31,17 @@ class ThemeSeedTest {
         assertEquals(orange, ThemeSeed.fromPlayer(PlayerColors(title = grey, lyrics = orange)))
         assertNull(ThemeSeed.fromPlayer(PlayerColors(title = grey, lyrics = 0xFFFFFFFF.toInt())))
     }
+
+    @Test
+    fun `a colorful background leads, a black one leaves it to the text`() {
+        // Measured from the player: pink background with dark olive text...
+        val pink = 0xFFE0C0D0.toInt()
+        val olive = 0xFF606040.toInt()
+        assertEquals(pink, ThemeSeed.fromPlayer(PlayerColors(background = pink, title = olive, lyrics = olive)))
+        // ...and a faintly purple black with gold text.
+        val gold = 0xFFF8D070.toInt()
+        assertEquals(gold, ThemeSeed.fromPlayer(PlayerColors(background = 0xFF181018.toInt(), title = gold, lyrics = orange)))
+        // White or grey backgrounds leave it to the text too.
+        assertEquals(olive, ThemeSeed.fromPlayer(PlayerColors(background = 0xFFF4F4F4.toInt(), title = olive)))
+    }
 }

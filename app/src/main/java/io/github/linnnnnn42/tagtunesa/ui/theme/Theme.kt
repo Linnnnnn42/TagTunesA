@@ -125,7 +125,10 @@ fun seededColorScheme(seed: Int, dark: Boolean): ColorScheme {
  * the player's text on its dark background (gold on black stays gold on black).
  */
 fun songColorScheme(seed: Int, dark: Boolean): ColorScheme {
-    val scheme = SchemeFidelity(Hct.fromInt(seed), dark, 0.0)
+    // A pale seed (a pastel pink background) keeps its hue and lightness but gets about the
+    // chroma tonal spot would give it; a vivid one (gold) stays as it is.
+    val source = Hct.fromInt(seed).let { if (it.chroma < SONG_MIN_CHROMA) Hct.from(it.hue, SONG_MIN_CHROMA, it.tone) else it }
+    val scheme = SchemeFidelity(source, dark, 0.0)
     val colors = scheme.toColorScheme(dark)
     if (!dark) return colors
     val primary = Color(scheme.primaryPalette.tone(80))
@@ -217,3 +220,6 @@ fun animateColorScheme(target: ColorScheme): ColorScheme {
 }
 
 private const val SCHEME_FADE_MS = 600
+
+/** The least chroma a song's seed is given (tonal spot uses 36 for its primary). */
+private const val SONG_MIN_CHROMA = 32.0

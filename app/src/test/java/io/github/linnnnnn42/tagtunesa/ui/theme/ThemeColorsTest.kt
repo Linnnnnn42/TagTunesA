@@ -54,4 +54,13 @@ class ThemeColorsTest {
         assertTrue(dark.background.luminance() < 0.02f)
         assertTrue(Hct.fromInt(dark.primary.toArgb()).chroma > Hct.fromInt(seededColorScheme(gold, true).primary.toArgb()).chroma)
     }
+
+    @Test
+    fun `a pastel seed gets color enough, keeping its hue`() {
+        val pink = 0xFFE0C0D0.toInt()
+        val scheme = songColorScheme(pink, dark = false)
+        val primary = Hct.fromInt(scheme.primary.toArgb())
+        assertTrue("chroma ${primary.chroma}", primary.chroma > 25)
+        assertTrue(abs(primary.hue - Hct.fromInt(pink).hue) < 15)
+    }
 }
