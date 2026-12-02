@@ -1,8 +1,29 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
 }
+
+// The app's version, following Semantic Versioning (https://semver.org/). The release workflow
+// checks that the pushed tag (v1.2.3) matches it.
+val appVersion = "1.0.0"
+
+/** 1.2.3 -> 10203: grows with every release, as Android needs, while minor and patch stay below 100. */
+fun versionCodeOf(version: String): Int {
+    val (major, minor, patch) = version.substringBefore('-').split('.').map(String::toInt)
+    require(minor < 100 && patch < 100) { "versionCode needs minor and patch below 100: $version" }
+    return major * 10_000 + minor * 100 + patch
+}
+
+// Release signing comes from keystore.properties at the project root (never committed) or, in CI,
+// from environment variables of the same names. Without them, release builds use the debug key.
+val signingProperties = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+}
+fun signingValue(name: String): String? = signingProperties.getProperty(name) ?: System.getenv(name)
+val releaseStoreFile = signingValue("SIGNING_STORE_FILE")
 
 android {
     namespace = "io.github.linnnnnn42.tagtunesa"
@@ -16,8 +37,19 @@ android {
         applicationId = "io.github.linnnnnn42.tagtunesa"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = versionCodeOf(appVersion)
+        versionName = appVersion
+    }
+
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = signingValue("SIGNING_STORE_PASSWORD")
+                keyAlias = signingValue("SIGNING_KEY_ALIAS")
+                keyPassword = signingValue("SIGNING_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -28,9 +60,14 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // Signed with the debug key so `assembleRelease` yields an installable APK out of the box.
-            // Swap in your own signing config before publishing.
-            signingConfig = signingConfigs.getByName("debug")
+            // The release key when it's set up (see above); otherwise the debug key, so that
+            // `assembleRelease` still gives an installable APK. Published APKs must use the release key.
+            signingConfig = if (releaseStoreFile != null) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn("No release signing set up: the release APK is signed with the debug key")
+                signingConfigs.getByName("debug")
+            }
         }
     }
     compileOptions {
