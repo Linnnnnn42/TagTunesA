@@ -218,7 +218,7 @@ fun TagsScreen(
             subtitle = if (selecting) {
                 pluralStringResource(R.plurals.tags_selected_count, selectedIds.size, selectedIds.size)
             } else {
-                null
+                pluralStringResource(R.plurals.tags_count, tags.size, tags.size)
             },
             actions = {
                 val primary = MaterialTheme.colorScheme.primary

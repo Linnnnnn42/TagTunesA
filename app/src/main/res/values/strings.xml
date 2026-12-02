@@ -129,6 +129,10 @@
     <string name="tags_select_done">Exit selection</string>
     <string name="tags_select_all">Select all</string>
     <string name="tags_deselect_all">Deselect all</string>
+    <plurals name="tags_count">
+        <item quantity="one">%d tag</item>
+        <item quantity="other">%d tags</item>
+    </plurals>
     <plurals name="tags_selected_count">
         <item quantity="one">%d selected</item>
         <item quantity="other">%d selected</item>
