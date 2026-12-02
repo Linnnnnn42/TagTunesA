@@ -1,6 +1,6 @@
 # Publishes a release when a version tag (v1.2.3) is pushed: checks the tag against appVersion,
 # runs the unit tests, builds the APK signed with the release key and creates a GitHub release
-# with the APK and the version's section of CHANGELOG.md as its notes. See "Releases" in README.md.
+# with the APK and the version's sections of CHANGELOG.md and CHANGELOG-zh.md as its notes. See "Releases" in README.md.
 name: Release
 
 on:
@@ -50,18 +50,24 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: ./gradlew :app:testDebugUnitTest :app:assembleRelease
 
-      - name: Release notes from the changelog
+      - name: Release notes from the changelogs
         run: |
-          # The lines under "## [VERSION]" up to the next version's heading.
-          awk -v heading="## [$VERSION]" '
-            index($0, heading) == 1 { on = 1; next }
-            on && /^## \[/ { exit }
-            on { print }
-          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
-          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
-            echo "::error::CHANGELOG.md has no section for $VERSION"
-            exit 1
-          fi
+          # The lines of changelog $1 under "## [VERSION]" up to the next version's heading, into $2.
+          section() {
+            awk -v heading="## [$VERSION]" '
+              index($0, heading) == 1 { on = 1; next }
+              on && /^## \[/ { exit }
+              on { print }
+            ' "$1" > "$2"
+            if ! grep -q '[^[:space:]]' "$2"; then
+              echo "::error::$1 has no section for $VERSION"
+              exit 1
+            fi
+          }
+          section CHANGELOG.md "$RUNNER_TEMP/en.md"
+          section CHANGELOG-zh.md "$RUNNER_TEMP/zh.md"
+          # English, then Chinese.
+          { cat "$RUNNER_TEMP/en.md"; printf '\n---\n\n'; cat "$RUNNER_TEMP/zh.md"; } > "$RUNNER_TEMP/notes.md"
 
       - name: Publish the release
         env:

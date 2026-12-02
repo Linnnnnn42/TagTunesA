@@ -230,13 +230,14 @@ To release:
 
 1. Set `appVersion` in `app/build.gradle.kts`; `versionCode` follows from it
    (major × 10000 + minor × 100 + patch, so 1.2.3 is 10203).
-2. Add the version's section to [CHANGELOG.md](CHANGELOG.md), with the date.
+2. Add the version's section, with the date, to [CHANGELOG.md](CHANGELOG.md) and its Chinese
+   counterpart [CHANGELOG-zh.md](CHANGELOG-zh.md); the release notes are both, English first.
 3. Commit as `chore(release): 1.2.3`, tag it `v1.2.3` and push both:
    `git push origin main v1.2.3`.
 
 Pushing the tag runs the [release workflow](.github/workflows/release.yml): it checks that the tag
 matches `appVersion`, runs the unit tests, builds the APK signed with the release key and
-publishes a GitHub release `TagTunes 1.2.3` with `TagTunes-1.2.3.apk` and the changelog section as
+publishes a GitHub release `TagTunes 1.2.3` with `TagTunes-1.2.3.apk` and both changelogs' sections as
 its notes. It needs these repository secrets:
 
 | Secret | Value |

@@ -182,12 +182,13 @@ git config core.hooksPath .githooks
 
 1. 修改 `app/build.gradle.kts` 中的 `appVersion`；`versionCode` 由它算出
    （主版本 × 10000 + 次版本 × 100 + 修订号，1.2.3 即 10203）。
-2. 在 [CHANGELOG.md](CHANGELOG.md) 中加上这个版本的一节，写明日期。
+2. 在 [CHANGELOG.md](CHANGELOG.md) 和中文版 [CHANGELOG-zh.md](CHANGELOG-zh.md) 中各加上这个版本的一节，写明日期；
+   Release 说明由两者拼成，英文在前。
 3. 以 `chore(release): 1.2.3` 提交，打标签 `v1.2.3`，一起推送：
    `git push origin main v1.2.3`。
 
 推送标签会触发[发版工作流](.github/workflows/release.yml)：检查标签与 `appVersion` 一致，运行单元测试，
-用正式密钥打包，然后发布 GitHub Release「TagTunes 1.2.3」，附上 `TagTunes-1.2.3.apk`，并以更新日志中
+用正式密钥打包，然后发布 GitHub Release「TagTunes 1.2.3」，附上 `TagTunes-1.2.3.apk`，并以中英文更新日志中
 这个版本的一节作为说明。仓库需要配置这些 Secrets：
 
 | Secret | 内容 |
