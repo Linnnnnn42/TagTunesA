@@ -74,6 +74,18 @@ class LibraryFoldersTest {
     }
 
     @Test
+    fun `without songs in any Music folder, every volume by default, and every song`() {
+        val tree = LibraryFolders.tree(listOf("$internal/Download/a.mp3", "$card/Songs/b.mp3"))
+        assertEquals(setOf(internal, card), LibraryFolders.defaults(tree))
+
+        data class S(val name: String, val inMusic: Boolean)
+        val none = listOf(S("a", false), S("b", false))
+        assertEquals(none, LibraryFolders.defaultSongs(none) { it.inMusic })
+        val some = none + S("c", true)
+        assertEquals(listOf(S("c", true)), LibraryFolders.defaultSongs(some) { it.inMusic })
+    }
+
+    @Test
     fun `by default the Music folder of every volume`() {
         assertEquals(setOf("$internal/Music", "$card/Music"), LibraryFolders.defaults(LibraryFolders.tree(paths)))
     }

@@ -64,9 +64,12 @@ class LibraryRepository(
         val folders = s.libraryFolders
         when {
             s.libraryScope == LibraryScope.All -> songs
-            // Not chosen yet: the Music folder, as found while scanning.
-            folders == null -> songs.filter { it.inMusicDir }
+            // Not chosen yet: the Music folder, as found while scanning, or everything without one.
+            folders == null -> LibraryFolders.defaultSongs(songs) { it.inMusicDir }
+            // The chosen folders, unless none of them holds a song any more: then the defaults,
+            // as the folder page shows.
             else -> songs.filter { LibraryFolders.contains(folders, it.path) }
+                .ifEmpty { LibraryFolders.defaultSongs(songs) { it.inMusicDir } }
         }
     }
 

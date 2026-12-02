@@ -87,12 +87,21 @@ object LibraryFolders {
     }
 
     /**
-     * The folders chosen by default: the shared `Music` folder of every volume that has one, which
-     * is what the library showed before folders could be chosen.
+     * The folders chosen by default: the shared `Music` folder of every volume that has songs in
+     * one, which is what the library showed before folders could be chosen. With songs in no Music
+     * folder at all, every volume, so that the library isn't empty. Matches [defaultSongs].
      */
     fun defaults(tree: List<FolderNode>): Set<String> =
         tree.filter { it.depth == 1 && it.path.substringAfterLast('/').equals("Music", ignoreCase = true) }
             .mapTo(HashSet()) { it.path }
+            .ifEmpty { tree.filter { it.isVolume }.mapTo(HashSet()) { it.path } }
+
+    /**
+     * The songs shown before any folder is chosen ([defaults]): those in a Music folder
+     * ([inMusicDir], as found while scanning), or all of them when none is.
+     */
+    fun <T> defaultSongs(songs: List<T>, inMusicDir: (T) -> Boolean): List<T> =
+        songs.filter(inMusicDir).ifEmpty { songs }
 
     /** How a folder's checkbox shows [chosen]. */
     enum class Check { On, Inherited, Partial, Off }
