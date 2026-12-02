@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to TagTunes are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
+[Semantic Versioning](https://semver.org/). The section of a version is also its release notes on
+GitHub.
+
+## [1.0.0] - 2026-12-02
+
+The first public release.
+
+### Added
+- Local music library from MediaStore: chosen folders or all music, incremental rescans, tags read
+  with jaudiotagger (title, artists, album, cover, lyrics, sidecar `.lrc` files).
+- Tags: nested tags with several parents, group tags, songs tagged from the song list, the player
+  or in bulk; the Mix tab filters songs by tags.
+- Playback with Media3: background playback, media notification, lock screen and headset
+  controls, shuffle and repeat, the queue restored on the next launch.
+- Full player: cover colors, synced lyrics (word by word, translations and pronunciations), the
+  song's tags on one side and the play queue on the other.
+- Search by title, artist and lyrics: words separated by spaces must all be found, phrases in
+  quotes are exact. Tap an artist in the player to search for their songs; long-press a lyric
+  line to pick words from it ("big bang") and search all lyrics for them.
+- AI tag helper (DeepSeek, with your own API key) that suggests tags for songs and for the whole
+  library.
+- Listening statistics; a theme color following the playing song's cover, a preset or the
+  wallpaper; light and dark mode; English and Chinese.
