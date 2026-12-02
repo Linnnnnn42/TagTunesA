@@ -745,6 +745,7 @@ private fun QueueRow(
                 text = song.title,
                 color = content,
                 fontSize = 15.sp,
+                lineHeight = 20.sp,
                 fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -759,6 +760,7 @@ private fun QueueRow(
                     text = song.artist ?: stringResource(R.string.player_empty_artist),
                     color = content.copy(alpha = content.alpha * 0.6f),
                     fontSize = 12.sp,
+                    lineHeight = 16.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
