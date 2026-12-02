@@ -50,7 +50,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -116,6 +115,7 @@ import io.github.linnnnnn42.tagtunesa.playback.RepeatMode
 import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
+import io.github.linnnnnn42.tagtunesa.ui.components.PlayingBars
 import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 import kotlinx.coroutines.launch
@@ -691,33 +691,20 @@ private fun QueueList(
 ) {
     // Created each time the page comes in, so it opens with the current song near the top.
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (queue.current - 2).coerceAtLeast(0))
-    Column(modifier) {
-        Text(
-            text = stringResource(R.string.player_queue_title, queue.current + 1, queue.entries.size),
-            style = MaterialTheme.typography.labelLarge,
-            color = palette.title.copy(alpha = 0.7f),
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp, bottom = 8.dp),
-        )
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = 24.dp),
-        ) {
-            itemsIndexed(queue.entries, key = { _, entry -> entry.index }) { i, entry ->
-                QueueRow(
-                    song = entry.song,
-                    current = i == queue.current,
-                    played = queue.current >= 0 && i < queue.current,
-                    playing = playing,
-                    palette = palette,
-                    onClick = { onPlayAt(entry.index) },
-                )
-            }
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+    ) {
+        itemsIndexed(queue.entries, key = { _, entry -> entry.index }) { i, entry ->
+            QueueRow(
+                song = entry.song,
+                current = i == queue.current,
+                played = queue.current >= 0 && i < queue.current,
+                playing = playing,
+                palette = palette,
+                onClick = { onPlayAt(entry.index) },
+            )
         }
     }
 }
@@ -762,22 +749,20 @@ private fun QueueRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = song.artist ?: stringResource(R.string.player_empty_artist),
-                color = content.copy(alpha = content.alpha * 0.6f),
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (current) {
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                if (playing) Icons.Rounded.GraphicEq else Icons.Rounded.Pause,
-                contentDescription = stringResource(if (playing) R.string.player_queue_now_playing else R.string.player_queue_paused),
-                tint = palette.title,
-                modifier = Modifier.size(20.dp),
-            )
+            // The playing song gets the bars the song lists show, in front of its artist.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (current) {
+                    PlayingBars(playing = playing, color = palette.title)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    text = song.artist ?: stringResource(R.string.player_empty_artist),
+                    color = content.copy(alpha = content.alpha * 0.6f),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
