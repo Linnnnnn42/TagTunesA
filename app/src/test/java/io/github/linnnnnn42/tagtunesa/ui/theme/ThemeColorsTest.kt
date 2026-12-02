@@ -73,6 +73,11 @@ class ThemeColorsTest {
             val primary = Hct.fromInt(tint.primary.toArgb())
             assertTrue("chroma ${primary.chroma}", primary.chroma in 4.0..20.0)
             assertTrue(abs(primary.hue - Hct.fromInt(paper).hue) < 20)
+            // Backgrounds tinted as much as a vivid song's (tonal spot), not nearly white.
+            val surface = Hct.fromInt(tint.surfaceContainer.toArgb())
+            val vividSurface = Hct.fromInt(SongTheme.Vivid(0xFFDC745F.toInt(), faithful = false).colorScheme(dark).surfaceContainer.toArgb())
+            assertTrue("dark=$dark surface ${surface.chroma} vs ${vividSurface.chroma}", abs(surface.chroma - vividSurface.chroma) < 1.5)
+            assertTrue(abs(surface.hue - Hct.fromInt(paper).hue) < 20)
             val grey = SongTheme.Grey.colorScheme(dark)
             // Plain greys: red, green and blue (nearly) equal.
             listOf(grey.primary, grey.surface, grey.secondaryContainer).forEach {

@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.materialkolor.hct.Hct
+import com.materialkolor.palettes.TonalPalette
 import com.materialkolor.scheme.DynamicScheme
 import com.materialkolor.scheme.SchemeFidelity
 import com.materialkolor.scheme.SchemeMonochrome
@@ -141,12 +142,37 @@ fun songColorScheme(seed: Int, dark: Boolean): ColorScheme {
 /** The color scheme for a song's theme: vivid, a faint tint, or grey. */
 fun SongTheme.colorScheme(dark: Boolean): ColorScheme = when (this) {
     is SongTheme.Vivid -> if (faithful) songColorScheme(seed, dark) else seededColorScheme(seed, dark)
-    // Material's neutral scheme: low chroma throughout, so paper beige stays paper beige.
-    is SongTheme.Tint -> SchemeNeutral(Hct.fromInt(seed), dark, 0.0).toColorScheme(dark)
+    is SongTheme.Tint -> tintScheme(Hct.fromInt(seed), dark).toColorScheme(dark)
     SongTheme.Grey -> SchemeMonochrome(Hct.fromInt(GREY), dark, 0.0).toColorScheme(dark)
 }
 
 private const val GREY = 0xFF808080.toInt()
+
+/**
+ * Material's neutral scheme for a faint tint, so paper beige stays paper beige in the accents,
+ * but with the backgrounds and cards tinted as much as tonal spot tints them: the neutral scheme
+ * alone leaves them nearly white, much paler than a song with a vivid color.
+ */
+private fun tintScheme(source: Hct, dark: Boolean): DynamicScheme {
+    val neutral = SchemeNeutral(source, dark, 0.0)
+    return DynamicScheme(
+        sourceColorHct = source,
+        variant = neutral.variant,
+        isDark = dark,
+        contrastLevel = 0.0,
+        primaryPalette = neutral.primaryPalette,
+        secondaryPalette = neutral.secondaryPalette,
+        tertiaryPalette = neutral.tertiaryPalette,
+        neutralPalette = TonalPalette.fromHueAndChroma(source.hue, TINT_SURFACE_CHROMA),
+        neutralVariantPalette = TonalPalette.fromHueAndChroma(source.hue, TINT_SURFACE_CHROMA + 2.0),
+        platform = neutral.platform,
+        specVersion = neutral.specVersion,
+        errorPalette = neutral.errorPalette,
+    )
+}
+
+/** Tonal spot's chroma for backgrounds and cards (and 2 more for their variants). */
+private const val TINT_SURFACE_CHROMA = 6.0
 
 private fun DynamicScheme.toColorScheme(dark: Boolean): ColorScheme {
     val s = this
