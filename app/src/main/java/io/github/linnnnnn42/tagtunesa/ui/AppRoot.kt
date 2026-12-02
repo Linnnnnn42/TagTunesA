@@ -264,6 +264,13 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
     // Long press on the floating player: bring the playing song into view in a list.
     var playingLocate by remember { mutableStateOf<LocateRequest?>(null) }
     var songsLocate by remember { mutableStateOf<LocateRequest?>(null) }
+    // A tap on an artist in the player: that artist's songs, in the Songs tab.
+    var artistSearch by remember { mutableStateOf<String?>(null) }
+    fun showArtist(name: String) {
+        artistSearch = songsVm.searchArtist(name)
+        playerOpen = false
+        tab = Tab.Songs
+    }
     fun locateInSongs(songId: Long) {
         if (songs.none { it.id == songId }) {
             scope.launch { snackbar.showSnackbar(resources.getString(R.string.locate_not_in_library)) }
@@ -383,6 +390,8 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                             onOpenSettings = { settingsOpen = true },
                             locate = songsLocate,
                             onLocated = { songsLocate = null },
+                            artistSearch = artistSearch,
+                            onArtistSearchShown = { artistSearch = null },
                         )
                     }
                 }
@@ -501,6 +510,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                     onCreateTag = { songId, name, onResult -> tagsVm.addTag(name, songId = songId, onResult = onResult) },
                     onEditInLyrico = onEditInLyrico,
                     onPlayAt = playerVm::playAt,
+                    onArtist = ::showArtist,
                 )
             },
         )

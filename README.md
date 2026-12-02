@@ -27,7 +27,10 @@ Other languages: [English](README.md), [中文](README-zh.md).
   `LYRICS` / `UNSYNCEDLYRICS`, MP4 `©lyr`), plus a sidecar `.lrc` file when readable
 - Search by title, artist and/or lyrics; sort by title, artist, date added or duration. The
   search box hides above the song list: pull the list down at its top (or tap the search
-  button) to reveal it; the search keeps filtering while it is tucked away
+  button) to reveal it; the search keeps filtering while it is tucked away. A query in quotes
+  (`"…"`, `“…”`, `「…」`) is exact: the whole title, one whole artist, or a whole word of the lyrics
+- Tap the artist in the full player to search for that artist's songs; with several artists
+  (separated by `/`, `、`, `;`, `feat.` and the like), the one tapped
 - With [Lyrico](https://github.com/Replica0110/Lyrico) installed, edit a song's tags, lyrics and
   cover in it from the song sheet, or from the full player's "more" panel ([external edit](https://replica0110.github.io/Lyrico/guide/external-edit.html)). The system
   first asks to allow modifying the file; once Lyrico saved, the song is read again

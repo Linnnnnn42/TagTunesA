@@ -64,6 +64,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -104,6 +105,10 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -113,6 +118,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
@@ -120,6 +126,7 @@ import io.github.linnnnnn42.tagtunesa.playback.RepeatMode
 import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 import io.github.linnnnnn42.tagtunesa.ui.components.ListScrollbar
+import io.github.linnnnnn42.tagtunesa.ui.components.MarqueeLine
 import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.PlayingBars
 import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
@@ -349,17 +356,33 @@ internal fun PlayerContent(
                         .anchor(anchors) { anchors.mainTitle = it }
                         .graphicsLayer { alpha = 0f },
                 )
-                Text(
-                    text = song?.artist ?: stringResource(R.string.player_empty_artist),
-                    color = palette.title.copy(alpha = 0.6f),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
+                // Each artist in the line is a link to the songs of that artist.
+                val artistLine = song?.artist ?: stringResource(R.string.player_empty_artist)
+                val artistText = remember(song, artistLine, onMain, palette.title, actions) {
+                    buildAnnotatedString {
+                        append(artistLine)
+                        if (song?.artist == null || !onMain) return@buildAnnotatedString
+                        val pressed = TextLinkStyles(pressedStyle = SpanStyle(color = palette.title))
+                        for ((name, range) in ArtistNames.ranges(artistLine, ArtistNames.of(song))) {
+                            addLink(
+                                LinkAnnotation.Clickable(name, pressed) { actions.onArtist(name) },
+                                range.first,
+                                range.last + 1,
+                            )
+                        }
+                    }
+                }
+                MarqueeLine(
+                    text = artistText,
+                    style = LocalTextStyle.current.copy(
+                        color = palette.title.copy(alpha = 0.6f),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
                     modifier = Modifier
                         .padding(top = 2.dp, bottom = 16.dp)
-                        .mainFade(position)
-                        .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
+                        .fillMaxWidth()
+                        .mainFade(position),
                 )
 
                 // Cover (drawn on top, see below) or lyrics.

@@ -15,7 +15,7 @@ object ArtistNames {
 
     /** "AC/DC" and the like: a slash between two words of at most two capital letters. */
     private val tightSlash = Regex("""(?<![A-Za-z])([A-Z]{1,2})/([A-Z]{1,2})(?![A-Za-z])""")
-    private const val KEPT_SLASH = 'E000'
+    private const val KEPT_SLASH = ''
 
     /** The artists [text] names, in order, without repeats (case ignored). */
     fun split(text: String?): List<String> {

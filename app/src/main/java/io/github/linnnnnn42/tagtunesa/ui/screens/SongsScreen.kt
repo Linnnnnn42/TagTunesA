@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -64,6 +65,8 @@ import io.github.linnnnnn42.tagtunesa.ui.components.rememberPullDownPanelState
 import io.github.linnnnnn42.tagtunesa.ui.components.SongList
 import io.github.linnnnnn42.tagtunesa.ui.components.TabHeader
 import io.github.linnnnnn42.tagtunesa.ui.components.scrollToTop
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
@@ -81,6 +84,9 @@ fun SongsScreen(
     onOpenSettings: () -> Unit,
     locate: LocateRequest? = null,
     onLocated: () -> Unit = {},
+    /** A search for an artist started elsewhere (its query): show the box and the songs from the top. */
+    artistSearch: String? = null,
+    onArtistSearchShown: () -> Unit = {},
 ) {
     val results by viewModel.results.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -100,6 +106,17 @@ fun SongsScreen(
     // Tucking the panel away hides the keyboard; the query keeps filtering the list.
     LaunchedEffect(panelOpen) {
         if (!panelOpen) focusManager.clearFocus()
+    }
+    LaunchedEffect(artistSearch) {
+        val query = artistSearch ?: return@LaunchedEffect
+        // Wait for this search's songs to reach the list, so the old list's position doesn't hold.
+        combine(viewModel.search, viewModel.results) { search, shown ->
+            search.query == query && SearchField.Artist in search.fields && shown === search.songs
+        }.first { it }
+        withFrameNanos {} // the panel needs to have been measured to open
+        listState.scrollToItem(0)
+        panel.open()
+        onArtistSearchShown()
     }
 
     Column(Modifier.fillMaxSize()) {

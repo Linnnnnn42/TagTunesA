@@ -139,6 +139,8 @@ class FullPlayerActions(
     val onEditInLyrico: ((Song) -> Unit)? = null,
     /** Plays the song at this index of the player's queue (see [QueueEntry.index]). */
     val onPlayAt: (Int) -> Unit = {},
+    /** Shows the songs of this artist (a tap on the artist's name). */
+    val onArtist: (String) -> Unit = {},
 )
 
 /**

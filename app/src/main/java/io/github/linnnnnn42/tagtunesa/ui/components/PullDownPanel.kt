@@ -64,6 +64,8 @@ class PullDownPanelState internal constructor(private val scope: CoroutineScope)
 
     fun toggle() = animateTo(open = reveal < fullHeight / 2f)
 
+    fun open() = animateTo(open = true)
+
     fun close() = animateTo(open = false)
 
     /** Moves the panel edge by [dy] px and returns how much of it was used. */
