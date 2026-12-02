@@ -16,7 +16,9 @@ Other languages: [English](README.md), [中文](README-zh.md).
 - Unplayable files are skipped with a notice
 
 ### Music library
-- Scans the device's music through MediaStore, defaulting to the shared `Music/` folder
+- Scans the device's music through MediaStore. The library scope is either chosen folders (by
+  default the shared `Music/` folder; tick them in a folder tree per storage volume, subfolders
+  included, with each folder's song count) or all music; tags stay when the scope changes
   (the scope can be widened to all music in Settings without losing any tags)
 - Incremental updates: only new / modified files are parsed again, deleted files are removed;
   the library also refreshes automatically when files change on the device
