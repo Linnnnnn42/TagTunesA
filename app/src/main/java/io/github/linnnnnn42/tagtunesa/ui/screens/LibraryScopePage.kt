@@ -178,7 +178,8 @@ private fun FolderRow(
         modifier = Modifier
             .fillMaxWidth()
             .triStateToggleable(state = state, enabled = enabled, role = Role.Checkbox, onClick = onToggle)
-            .padding(start = 8.dp + 20.dp * node.depth, end = 8.dp, top = 2.dp, bottom = 2.dp),
+            // Indents stop deepening after a few levels, so deep folders keep room for their names.
+            .padding(start = 8.dp + 16.dp * node.depth.coerceAtMost(MAX_INDENT), end = 8.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (node.hasChildren) {
@@ -203,14 +204,19 @@ private fun FolderRow(
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // A joined path keeps both ends: the last folder is the one most easily recognized.
+            Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             Text(
-                pluralStringResource(R.plurals.songs_count, node.songCount, node.songCount),
+                pluralStringResource(R.plurals.library_folder_songs, node.songCount, node.songCount),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
             )
         }
         // The row carries the toggle; an inherited folder shows checked but can't change.
         TriStateCheckbox(state = state, onClick = null, enabled = enabled || check == Check.On)
     }
 }
+
+/** Deeper folders are indented no further than this many levels. */
+private const val MAX_INDENT = 4

@@ -186,6 +186,10 @@
     <string name="library_folders">Folders</string>
     <string name="library_folders_empty">No songs scanned yet</string>
     <string name="library_folder_separator">, </string>
+    <plurals name="library_folder_songs">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
     <string name="library_storage_internal">Internal storage</string>
     <string name="library_storage_card">SD card %1$s</string>
     <string name="library_scope_note">Tags stay when the scope changes. Only files the system counts as music are included.</string>

@@ -40,12 +40,14 @@ object LibraryFolders {
      */
     fun tree(paths: List<String>): List<FolderNode> {
         val counts = HashMap<String, Int>()
+        val direct = HashMap<String, Int>()
         val children = HashMap<String, MutableSet<String>>()
         val volumes = HashSet<String>()
         for (path in paths) {
             val volume = volumeOf(path) ?: continue
             volumes += volume
             var folder = path.substringBeforeLast('/')
+            direct[folder] = (direct[folder] ?: 0) + 1
             while (true) {
                 counts[folder] = (counts[folder] ?: 0) + 1
                 if (folder == volume) break
@@ -54,10 +56,25 @@ object LibraryFolders {
                 folder = parent
             }
         }
+        fun childrenOf(path: String) =
+            children[path].orEmpty().sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.substringAfterLast('/') })
+
         val result = ArrayList<FolderNode>(counts.size)
         fun add(path: String, depth: Int, parent: String?) {
-            val kids = children[path].orEmpty().sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.substringAfterLast('/') })
-            result += FolderNode(path, path.substringAfterLast('/'), depth, counts.getValue(path), parent, kids.isNotEmpty())
+            // A folder with no songs of its own and a single subfolder is only a way through: it
+            // shares a row with that subfolder ("Labs/lab01/out"), so deep paths don't pile up
+            // indents. The row stands for the top folder, which holds the same songs.
+            val names = mutableListOf(path.substringAfterLast('/'))
+            var bottom = path
+            if (depth > 0) {
+                while ((direct[bottom] ?: 0) == 0) {
+                    val only = children[bottom]?.singleOrNull() ?: break
+                    names += only.substringAfterLast('/')
+                    bottom = only
+                }
+            }
+            val kids = childrenOf(bottom)
+            result += FolderNode(path, names.joinToString("/"), depth, counts.getValue(path), parent, kids.isNotEmpty())
             kids.forEach { add(it, depth + 1, path) }
         }
         volumes.sortedWith(compareBy<String> { !isInternal(it) }.thenBy { it }).forEach { add(it, 0, null) }
@@ -69,7 +86,8 @@ object LibraryFolders {
      * is what the library showed before folders could be chosen.
      */
     fun defaults(tree: List<FolderNode>): Set<String> =
-        tree.filter { it.depth == 1 && it.name.equals("Music", ignoreCase = true) }.mapTo(HashSet()) { it.path }
+        tree.filter { it.depth == 1 && it.path.substringAfterLast('/').equals("Music", ignoreCase = true) }
+            .mapTo(HashSet()) { it.path }
 
     /** How a folder's checkbox shows [chosen]. */
     enum class Check { On, Inherited, Partial, Off }

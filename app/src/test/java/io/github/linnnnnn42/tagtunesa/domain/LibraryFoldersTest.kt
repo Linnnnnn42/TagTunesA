@@ -43,6 +43,37 @@ class LibraryFoldersTest {
     }
 
     @Test
+    fun `a folder that is only a way through shares a row with its single subfolder`() {
+        val tree = LibraryFolders.tree(
+            listOf(
+                "$internal/Labs/lab01/Dia/out/x/a.mp3",
+                "$internal/Labs/lab01/Dia/out/y/b.mp3",
+                "$internal/Labs/lab01/Dia/out/y/c.mp3",
+                "$internal/Music/华语/d.mp3",
+                "$internal/Music/e.mp3",
+            ),
+        )
+        assertEquals(
+            listOf(
+                Triple(internal, "0", 0),
+                Triple("$internal/Labs", "Labs/lab01/Dia/out", 1),
+                Triple("$internal/Labs/lab01/Dia/out/x", "x", 2),
+                Triple("$internal/Labs/lab01/Dia/out/y", "y", 2),
+                // Music has songs of its own, so it keeps its own row.
+                Triple("$internal/Music", "Music", 1),
+                Triple("$internal/Music/华语", "华语", 2),
+            ),
+            tree.map { Triple(it.path, it.name, it.depth) },
+        )
+        assertEquals(3, tree[1].songCount)
+        assertEquals("$internal/Labs", tree[2].parent)
+        // A Music folder that is only a way through is still chosen by default.
+        val onlyWayThrough = LibraryFolders.tree(listOf("$internal/Music/华语/d.mp3"))
+        assertEquals("Music/华语", onlyWayThrough[1].name)
+        assertEquals(setOf("$internal/Music"), LibraryFolders.defaults(onlyWayThrough))
+    }
+
+    @Test
     fun `by default the Music folder of every volume`() {
         assertEquals(setOf("$internal/Music", "$card/Music"), LibraryFolders.defaults(LibraryFolders.tree(paths)))
     }
