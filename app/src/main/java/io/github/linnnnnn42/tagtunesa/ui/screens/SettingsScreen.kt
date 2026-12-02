@@ -64,7 +64,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -73,6 +73,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import io.github.linnnnnn42.tagtunesa.ui.components.PlainProgressBar
 import io.github.linnnnnn42.tagtunesa.ui.theme.seededColorScheme
 import io.github.linnnnnn42.tagtunesa.data.ThemePreset
 import io.github.linnnnnn42.tagtunesa.data.SongThemeStyle
@@ -220,7 +221,7 @@ fun SettingsScreen(
                     modifier = Modifier.clickable(enabled = scanning == null, onClick = onRescan),
                 )
                 if (scanning != null && scanning.total > 0) {
-                    LinearProgressIndicator(
+                    PlainProgressBar(
                         progress = { scanning.done.toFloat() / scanning.total },
                         modifier = Modifier
                             .fillMaxWidth()

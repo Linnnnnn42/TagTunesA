@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -183,6 +184,15 @@ fun TabHeader(
 suspend fun LazyListState.scrollToTop() {
     if (firstVisibleItemIndex > 20) scrollToItem(20)
     animateScrollToItem(0)
+}
+
+/**
+ * A plain progress bar: the filled part on its track, without Material's gap between the two or
+ * the dot it draws at the end of the track.
+ */
+@Composable
+fun PlainProgressBar(progress: () -> Float, modifier: Modifier = Modifier) {
+    LinearProgressIndicator(progress = progress, modifier = modifier, gapSize = 0.dp, drawStopIndicator = {})
 }
 
 /** Small animated equalizer shown next to the song that is playing. */

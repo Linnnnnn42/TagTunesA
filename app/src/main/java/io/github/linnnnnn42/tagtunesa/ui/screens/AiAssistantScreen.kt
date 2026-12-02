@@ -46,7 +46,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -92,6 +91,7 @@ import io.github.linnnnnn42.tagtunesa.ui.AiEvent
 import io.github.linnnnnn42.tagtunesa.ui.AiEditState
 import io.github.linnnnnn42.tagtunesa.ui.AiSongRun
 import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
+import io.github.linnnnnn42.tagtunesa.ui.components.PlainProgressBar
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
@@ -565,7 +565,7 @@ private fun LazyListScope.progressItems(run: AiSongRun, onRetry: () -> Unit, onS
                         TextButton(onClick = onStop) { Text(stringResource(R.string.ai_stop)) }
                     }
                 }
-                LinearProgressIndicator(
+                PlainProgressBar(
                     progress = { if (run.total == 0) 0f else run.done.toFloat() / run.total },
                     modifier = Modifier
                         .fillMaxWidth()
