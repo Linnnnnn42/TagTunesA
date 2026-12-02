@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EditNote
@@ -96,10 +97,15 @@ import androidx.compose.ui.unit.dp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.playback.FlymeTicker
 import io.github.linnnnnn42.tagtunesa.data.AppSettings
+import io.github.linnnnnn42.tagtunesa.data.LibraryScope
+import io.github.linnnnnn42.tagtunesa.domain.FolderNode
 import io.github.linnnnnn42.tagtunesa.data.LocateFallback
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.data.ThemeMode
 import io.github.linnnnnn42.tagtunesa.data.library.ScanState
+
+/** The pages of the settings: the main one and those opened from it. */
+private enum class SettingsPage { Main, Library, Ai }
 
 @Composable
 fun SettingsScreen(
@@ -107,7 +113,9 @@ fun SettingsScreen(
     songCount: Int,
     scanState: ScanState,
     onBack: () -> Unit,
-    onOnlyMusicDir: (Boolean) -> Unit,
+    folderTree: List<FolderNode>,
+    onLibraryScope: (LibraryScope) -> Unit,
+    onLibraryFolders: (Set<String>) -> Unit,
     onRescan: () -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
     onThemeColorSource: (ThemeColorSource) -> Unit,
@@ -124,9 +132,9 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var confirmReset by rememberSaveable { mutableStateOf(false) }
-    // The AI helper's settings are a page of their own, opened from the main one.
-    var aiOpen by rememberSaveable { mutableStateOf(false) }
-    val back = { if (aiOpen) aiOpen = false else onBack() }
+    // The library scope and the AI helper's settings are pages of their own, opened from the main one.
+    var page by rememberSaveable { mutableStateOf(SettingsPage.Main) }
+    val back = { if (page != SettingsPage.Main) page = SettingsPage.Main else onBack() }
     BackHandler(onBack = back)
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
@@ -146,22 +154,28 @@ fun SettingsScreen(
             }
             Spacer(Modifier.width(4.dp))
             Text(
-                stringResource(if (aiOpen) R.string.settings_ai else R.string.settings),
+                stringResource(
+                    when (page) {
+                        SettingsPage.Main -> R.string.settings
+                        SettingsPage.Library -> R.string.library_scope
+                        SettingsPage.Ai -> R.string.settings_ai
+                    },
+                ),
                 style = MaterialTheme.typography.titleLarge,
             )
         }
 
         AnimatedContent(
-            targetState = aiOpen,
+            targetState = page,
             transitionSpec = {
                 // Deeper pages come in from the right, like the tags page of the player.
-                val forward = targetState
+                val forward = targetState != SettingsPage.Main
                 (slideInHorizontally { if (forward) it / 4 else -it / 4 } + fadeIn()) togetherWith
                     (slideOutHorizontally { if (forward) -it / 4 else it / 4 } + fadeOut())
             },
             label = "settings page",
-        ) { open ->
-        if (open) {
+        ) { shown ->
+        if (shown != SettingsPage.Main) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -170,7 +184,10 @@ fun SettingsScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                AiSettingsPage(settings.ai, aiActions)
+                when (shown) {
+                    SettingsPage.Library -> LibraryScopePage(settings, folderTree, onLibraryScope, onLibraryFolders)
+                    else -> AiSettingsPage(settings.ai, aiActions)
+                }
                 Spacer(Modifier.padding(bottom = 16.dp))
             }
             return@AnimatedContent
@@ -186,14 +203,10 @@ fun SettingsScreen(
             SettingsSection(stringResource(R.string.settings_library)) {
                 SettingsRow(
                     icon = Icons.Rounded.Folder,
-                    title = stringResource(R.string.songs_only_music_dir),
-                    subtitle = stringResource(R.string.settings_only_music_dir_desc),
-                    modifier = Modifier.toggleable(
-                        value = settings.onlyMusicDir,
-                        role = Role.Switch,
-                        onValueChange = onOnlyMusicDir,
-                    ),
-                    trailing = { Switch(checked = settings.onlyMusicDir, onCheckedChange = null) },
+                    title = stringResource(R.string.library_scope_entry),
+                    subtitle = libraryScopeSummary(settings, folderTree),
+                    modifier = Modifier.clickable { page = SettingsPage.Library },
+                    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
                 )
                 val scanning = scanState as? ScanState.Scanning
                 SettingsRow(
@@ -394,7 +407,7 @@ fun SettingsScreen(
                 }
             }
 
-            AiSettingsEntry(settings.ai, onOpen = { aiOpen = true })
+            AiSettingsEntry(settings.ai, onOpen = { page = SettingsPage.Ai })
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 SettingsSection(stringResource(R.string.settings_language)) {

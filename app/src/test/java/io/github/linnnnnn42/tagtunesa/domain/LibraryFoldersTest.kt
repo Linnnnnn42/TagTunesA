@@ -1,0 +1,79 @@
+package io.github.linnnnnn42.tagtunesa.domain
+
+import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders.Check
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LibraryFoldersTest {
+    private val internal = "/storage/emulated/0"
+    private val card = "/storage/1234-ABCD"
+    private val paths = listOf(
+        "$internal/Music/华语/a.mp3",
+        "$internal/Music/华语/b.flac",
+        "$internal/Music/c.mp3",
+        "$internal/Download/d.mp3",
+        "$card/Music/e.mp3",
+        "/data/odd/f.mp3",
+    )
+
+    @Test
+    fun `the volume is the storage root, internal or not`() {
+        assertEquals(internal, LibraryFolders.volumeOf("$internal/Music/a.mp3"))
+        assertEquals(card, LibraryFolders.volumeOf("$card/a.mp3"))
+        assertNull(LibraryFolders.volumeOf("/data/odd/f.mp3"))
+        assertTrue(LibraryFolders.isInternal(internal))
+        assertFalse(LibraryFolders.isInternal(card))
+    }
+
+    @Test
+    fun `the tree counts songs per folder, internal storage first, folders by name`() {
+        val tree = LibraryFolders.tree(paths)
+        assertEquals(
+            listOf(
+                internal to 4, "$internal/Download" to 1, "$internal/Music" to 3, "$internal/Music/华语" to 2,
+                card to 1, "$card/Music" to 1,
+            ),
+            tree.map { it.path to it.songCount },
+        )
+        assertEquals(listOf(0, 1, 1, 2, 0, 1), tree.map { it.depth })
+        assertEquals("$internal/Music", tree.single { it.name == "华语" }.parent)
+    }
+
+    @Test
+    fun `by default the Music folder of every volume`() {
+        assertEquals(setOf("$internal/Music", "$card/Music"), LibraryFolders.defaults(LibraryFolders.tree(paths)))
+    }
+
+    @Test
+    fun `a folder includes its subfolders, not a sibling sharing its name's start`() {
+        val chosen = setOf("$internal/Music")
+        assertTrue(LibraryFolders.contains(chosen, "$internal/Music/华语/a.mp3"))
+        assertFalse(LibraryFolders.contains(chosen, "$internal/Musicals/a.mp3"))
+        assertFalse(LibraryFolders.contains(chosen, "$card/Music/e.mp3"))
+    }
+
+    @Test
+    fun `checkboxes show chosen, inherited and partly chosen folders`() {
+        val chosen = setOf("$internal/Music/华语")
+        assertEquals(Check.On, LibraryFolders.check(chosen, "$internal/Music/华语"))
+        assertEquals(Check.Partial, LibraryFolders.check(chosen, "$internal/Music"))
+        assertEquals(Check.Partial, LibraryFolders.check(chosen, internal))
+        assertEquals(Check.Off, LibraryFolders.check(chosen, "$internal/Download"))
+        assertEquals(Check.Inherited, LibraryFolders.check(setOf(internal), "$internal/Music"))
+    }
+
+    @Test
+    fun `choosing a folder replaces the ones below it, and the last one can't be dropped`() {
+        val sub = "$internal/Music/华语"
+        val download = "$internal/Download"
+        assertEquals(setOf("$internal/Music"), LibraryFolders.toggle(setOf(sub), "$internal/Music"))
+        assertEquals(setOf(sub, download), LibraryFolders.toggle(setOf(sub), download))
+        assertEquals(setOf(download), LibraryFolders.toggle(setOf(sub, download), sub))
+        assertEquals(setOf(sub), LibraryFolders.toggle(setOf(sub), sub))
+        assertFalse(LibraryFolders.canToggle(setOf(sub), sub))
+        assertFalse(LibraryFolders.canToggle(setOf(internal), "$internal/Music"))
+    }
+}

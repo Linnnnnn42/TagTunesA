@@ -55,6 +55,15 @@ private val Context.secretsStore by preferencesDataStore(
 
 enum class ThemeMode { System, Light, Dark }
 
+/** Which songs the library shows. */
+enum class LibraryScope {
+    /** Only those in the chosen folders (by default, the Music folder). */
+    Folders,
+
+    /** Every audio file the system counts as music. */
+    All,
+}
+
 /** Where the app's colors come from. */
 enum class ThemeColorSource {
     /** One of the [ThemePreset]s. */
@@ -203,7 +212,12 @@ data class AiSettings(
 }
 
 data class AppSettings(
-    val onlyMusicDir: Boolean = true,
+    val libraryScope: LibraryScope = LibraryScope.Folders,
+    /**
+     * The folders (absolute paths) of [LibraryScope.Folders]; null until the user picks some,
+     * meaning the Music folder of every storage volume.
+     */
+    val libraryFolders: Set<String>? = null,
     val themeMode: ThemeMode = ThemeMode.System,
     val themeColorSource: ThemeColorSource = ThemeColorSource.Song,
     val themePreset: ThemePreset = ThemePreset.Blue,
@@ -234,7 +248,10 @@ data class SavedSession(
 
 class SettingsRepository(private val context: Context) {
     private object Keys {
+        /** Before folders could be chosen: true showed only the Music folder. */
         val onlyMusicDir = booleanPreferencesKey("only_music_dir")
+        val libraryScope = stringPreferencesKey("library_scope")
+        val libraryFolders = stringSetPreferencesKey("library_folders")
         val themeMode = stringPreferencesKey("theme_mode")
         val themeColorSource = stringPreferencesKey("theme_color_source")
         val themePreset = stringPreferencesKey("theme_preset")
@@ -267,7 +284,7 @@ class SettingsRepository(private val context: Context) {
 
         /** What "reset to defaults" clears: the options on the settings pages. */
         val resettable: List<Preferences.Key<*>> = listOf(
-            onlyMusicDir, themeMode, themeColorSource, themePreset, songThemeStyle,
+            onlyMusicDir, libraryScope, libraryFolders, themeMode, themeColorSource, themePreset, songThemeStyle,
             miniLyricsMode, lyricsWordByWord, lyricsPronunciation, statusBarLyrics,
             roundedNotificationIcons, locateFallback,
             aiModel, aiSongFields, aiLibraryFields, legacyTagiStyle, tagiShape, tagiMotion,
@@ -282,7 +299,11 @@ class SettingsRepository(private val context: Context) {
     suspend fun current(): AppSettings = settings.first()
 
     private fun Preferences.toSettings() = AppSettings(
-        onlyMusicDir = this[Keys.onlyMusicDir] ?: true,
+        libraryScope = this[Keys.libraryScope]
+            ?.let { name -> LibraryScope.entries.firstOrNull { it.name == name } }
+            // Before folders could be chosen, a switch limited the library to the Music folder.
+            ?: if (this[Keys.onlyMusicDir] == false) LibraryScope.All else LibraryScope.Folders,
+        libraryFolders = this[Keys.libraryFolders],
         themeMode = this[Keys.themeMode]
             ?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
             ?: ThemeMode.System,
@@ -379,8 +400,15 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { prefs -> Keys.resettable.forEach { prefs.remove(it) } }
     }
 
-    suspend fun setOnlyMusicDir(value: Boolean) {
-        context.dataStore.edit { it[Keys.onlyMusicDir] = value }
+    suspend fun setLibraryScope(scope: LibraryScope) {
+        context.dataStore.edit {
+            it[Keys.libraryScope] = scope.name
+            it.remove(Keys.onlyMusicDir)
+        }
+    }
+
+    suspend fun setLibraryFolders(folders: Set<String>) {
+        context.dataStore.edit { it[Keys.libraryFolders] = folders }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {

@@ -59,7 +59,6 @@
         <item quantity="other">%d songs</item>
     </plurals>
     <string name="songs_rescan">Rescan library</string>
-    <string name="songs_only_music_dir">Only scan the Music folder</string>
     <string name="songs_sort_by">Sort by</string>
     <string name="sort_title">Title</string>
     <string name="sort_artist">Artist</string>
@@ -178,7 +177,18 @@
     <string name="settings">Settings</string>
     <string name="settings_back">Back</string>
     <string name="settings_library">Music library</string>
-    <string name="settings_only_music_dir_desc">When off, all music on the device is shown. Tags are kept either way.</string>
+    <string name="library_scope_entry">Library scope…</string>
+    <string name="library_scope">Library scope</string>
+    <string name="library_scope_folders">Chosen folders</string>
+    <string name="library_scope_folders_desc">The folders you tick, with their subfolders</string>
+    <string name="library_scope_all">All music</string>
+    <string name="library_scope_all_desc">Every file the system counts as music</string>
+    <string name="library_folders">Folders</string>
+    <string name="library_folders_empty">No songs scanned yet</string>
+    <string name="library_folder_separator">, </string>
+    <string name="library_storage_internal">Internal storage</string>
+    <string name="library_storage_card">SD card %1$s</string>
+    <string name="library_scope_note">Tags stay when the scope changes. Only files the system counts as music are included.</string>
     <string name="settings_theme_color">Theme color</string>
     <string name="theme_color_preset">Preset color</string>
     <string name="theme_color_song">Follow the playing song</string>

@@ -4,9 +4,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
+import io.github.linnnnnn42.tagtunesa.data.LibraryScope
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
 import io.github.linnnnnn42.tagtunesa.domain.LyricsText
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -58,8 +61,17 @@ class LibraryRepository(
 
     /** Songs visible with the current library scope setting, unsorted. */
     val songs: Flow<List<Song>> = combine(db.songDao().observeAll(), settings.settings) { songs, s ->
-        if (s.onlyMusicDir) songs.filter { it.inMusicDir } else songs
+        val folders = s.libraryFolders
+        when {
+            s.libraryScope == LibraryScope.All -> songs
+            // Not chosen yet: the Music folder, as found while scanning.
+            folders == null -> songs.filter { it.inMusicDir }
+            else -> songs.filter { LibraryFolders.contains(folders, it.path) }
+        }
     }
+
+    /** Every scanned song's file path, whatever the library scope: what the folders are picked from. */
+    val allPaths: Flow<List<String>> = db.songDao().observeAll().map { songs -> songs.map { it.path } }
 
     /** Emits when MediaStore reports changes to the audio collection. */
     fun mediaStoreChanges(): Flow<Unit> = source.changes()

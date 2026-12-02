@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.AppSettings
+import io.github.linnnnnn42.tagtunesa.data.LibraryScope
 import io.github.linnnnnn42.tagtunesa.data.LocateFallback
 import io.github.linnnnnn42.tagtunesa.data.ThemeColorSource
 import io.github.linnnnnn42.tagtunesa.data.SongThemeStyle
@@ -14,14 +15,18 @@ import io.github.linnnnnn42.tagtunesa.data.ThemeMode
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.library.ScanResult
 import io.github.linnnnnn42.tagtunesa.data.library.ScanState
+import io.github.linnnnnn42.tagtunesa.domain.FolderNode
+import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
 import io.github.linnnnnn42.tagtunesa.domain.SongSearch
 import io.github.linnnnnn42.tagtunesa.domain.SortOrder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -73,6 +78,12 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
             combine(library.songs, stats) { songs, stats -> SongSearch.sort(songs, order, stats) }
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Every folder holding scanned songs, for choosing the library's folders. */
+    val folderTree: StateFlow<List<FolderNode>> = library.allPaths
+        .map { LibraryFolders.tree(it) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val songsById: StateFlow<Map<Long, Song>> = songs
         .map { list -> list.associateBy { it.id } }
@@ -189,8 +200,12 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
     }
 
 
-    fun setOnlyMusicDir(value: Boolean) {
-        viewModelScope.launch { settingsRepo.setOnlyMusicDir(value) }
+    fun setLibraryScope(scope: LibraryScope) {
+        viewModelScope.launch { settingsRepo.setLibraryScope(scope) }
+    }
+
+    fun setLibraryFolders(folders: Set<String>) {
+        viewModelScope.launch { settingsRepo.setLibraryFolders(folders) }
     }
 
     private suspend fun runScan(reportChanges: Boolean, always: Boolean = false) {

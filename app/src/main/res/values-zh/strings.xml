@@ -51,7 +51,6 @@
         <item quantity="other">%d 首歌曲</item>
     </plurals>
     <string name="songs_rescan">重新扫描音乐库</string>
-    <string name="songs_only_music_dir">仅扫描 Music 文件夹</string>
     <string name="songs_sort_by">排序方式</string>
     <string name="sort_title">标题</string>
     <string name="sort_artist">作者</string>
@@ -160,7 +159,18 @@
     <string name="settings">设置</string>
     <string name="settings_back">返回</string>
     <string name="settings_library">音乐库</string>
-    <string name="settings_only_music_dir_desc">关闭后显示设备上的所有音乐，标签不会丢失</string>
+    <string name="library_scope_entry">音乐库范围…</string>
+    <string name="library_scope">音乐库范围</string>
+    <string name="library_scope_folders">指定文件夹</string>
+    <string name="library_scope_folders_desc">勾选的文件夹及其子文件夹</string>
+    <string name="library_scope_all">全部音乐</string>
+    <string name="library_scope_all_desc">系统识别为音乐的所有文件</string>
+    <string name="library_folders">文件夹</string>
+    <string name="library_folders_empty">还没有扫描到歌曲</string>
+    <string name="library_folder_separator">、</string>
+    <string name="library_storage_internal">内部存储</string>
+    <string name="library_storage_card">存储卡 %1$s</string>
+    <string name="library_scope_note">切换范围不会丢失标签。只包括系统识别为音乐的文件。</string>
     <string name="settings_theme_color">主题色</string>
     <string name="theme_color_preset">预设颜色</string>
     <string name="theme_color_song">跟随正在播放的歌曲</string>

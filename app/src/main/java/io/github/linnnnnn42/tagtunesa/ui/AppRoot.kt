@@ -424,7 +424,10 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                 songCount = songs.size,
                 scanState = scanState,
                 onBack = { settingsOpen = false },
-                onOnlyMusicDir = libraryVm::setOnlyMusicDir,
+                // Collected only while the settings are open: the tree goes through every song.
+                folderTree = libraryVm.folderTree.collectAsStateWithLifecycle().value,
+                onLibraryScope = libraryVm::setLibraryScope,
+                onLibraryFolders = libraryVm::setLibraryFolders,
                 onRescan = libraryVm::rescan,
                 onThemeMode = libraryVm::setThemeMode,
                 onThemeColorSource = libraryVm::setThemeColorSource,
