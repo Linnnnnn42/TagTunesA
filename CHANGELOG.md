@@ -5,6 +5,13 @@ All notable changes to TagTunes are listed here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The section of a version is also its release notes on
 GitHub.
 
+## [Unreleased]
+
+### Added
+- Presets as a list: all of them under their letters, each with its covers, song count and tags.
+  Switch between cards and the list from the Presets tab's header or in the settings.
+- Pinned presets: pin one from its page's menu and it comes first, under a pin in the A to Z bar.
+
 ## [1.1.0] - 2026-12-03
 
 Presets: tag combinations saved as playlists that fill themselves.

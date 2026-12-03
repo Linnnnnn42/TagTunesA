@@ -40,15 +40,17 @@ object PresetRules {
 }
 
 /**
- * The "A to Z" bar beside the presets: a `#` for names that don't start with a letter (digits,
- * symbols, kana...), then A to Z, which Chinese names join by the pinyin of their first character.
+ * The "A to Z" bar beside the presets: a star for the pinned ones, a `#` for names that don't
+ * start with a letter (digits, symbols, kana...), then A to Z, which Chinese names join by the
+ * pinyin of their first character.
  */
 object PresetIndex {
+    const val PINNED = "☆"
     const val OTHER = "#"
-    val LETTERS: List<String> = listOf(OTHER) + ('A'..'Z').map { it.toString() }
+    val LETTERS: List<String> = listOf(PINNED, OTHER) + ('A'..'Z').map { it.toString() }
 
-    /** Position of [letter] in [LETTERS]; anything that isn't A to Z goes under [OTHER]. */
-    fun rank(letter: String): Int = LETTERS.indexOf(letter).takeIf { it > 0 } ?: 0
+    /** Position of [letter] in [LETTERS]; anything else goes under [OTHER]. */
+    fun rank(letter: String): Int = LETTERS.indexOf(letter).takeIf { it >= 0 } ?: LETTERS.indexOf(OTHER)
 
     /**
      * The page to show for [letter], given the letters of the presets in page order: the first

@@ -515,4 +515,15 @@
     <string name="presets_view">查看</string>
     <string name="playing_save_preset">保存为预设</string>
     <string name="playing_preset_subtitle">%1$s · %2$s</string>
+    <string name="presets_show_list">列表显示</string>
+    <string name="presets_show_cards">卡片显示</string>
+    <string name="presets_pinned">置顶</string>
+    <string name="presets_pin">置顶</string>
+    <string name="presets_unpin">取消置顶</string>
+    <string name="settings_presets">预设</string>
+    <string name="settings_preset_view">显示方式</string>
+    <string name="preset_view_cards">卡片</string>
+    <string name="preset_view_cards_desc">一次一个，封面叠放展示</string>
+    <string name="preset_view_list">列表</string>
+    <string name="preset_view_list_desc">全部列出，按字母分组</string>
 </resources>

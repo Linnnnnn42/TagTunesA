@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.FilterAltOff
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -72,6 +73,7 @@ class PresetDetailActions(
     val onCycle: (FilterTag) -> Unit,
     val onLongPress: (FilterTag) -> Unit,
     val onClearRule: () -> Unit,
+    val onPinned: (Boolean) -> Unit,
     val onRename: (name: String, onResult: (PresetResult) -> Unit) -> Unit,
     val onDelete: () -> Unit,
 )
@@ -149,6 +151,14 @@ fun PresetDetailScreen(
                         Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.presets_more))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (preset.pinned) R.string.presets_unpin else R.string.presets_pin)) },
+                            leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
+                            onClick = {
+                                menuOpen = false
+                                actions.onPinned(!preset.pinned)
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.presets_rename)) },
                             leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = null) },

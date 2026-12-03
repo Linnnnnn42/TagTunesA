@@ -411,7 +411,9 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                     when (tab) {
                         Tab.Presets -> PresetsScreen(
                             viewModel = presetsVm,
+                            view = settings.presetView,
                             bottomInset = MiniPlayerSpace,
+                            onView = libraryVm::setPresetView,
                             onOpen = ::openPreset,
                             onPlay = { songs -> if (songs.isNotEmpty()) onPlay(songs, 0) },
                         )
@@ -487,6 +489,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                                     onCycle = { presetsVm.cycle(preset.id, it) },
                                     onLongPress = { presetsVm.longPress(preset.id, it) },
                                     onClearRule = { presetsVm.clearRule(preset.id) },
+                                    onPinned = { presetsVm.setPinned(preset.id, it) },
                                     onRename = { name, onResult -> presetsVm.rename(preset.id, name, onResult) },
                                     onDelete = {
                                         openPresetId = null
@@ -562,6 +565,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                 onRoundedNotificationIcons = libraryVm::setRoundedNotificationIcons,
                 onResetSettings = libraryVm::resetSettings,
                 onLocateFallback = libraryVm::setLocateFallback,
+                onPresetView = libraryVm::setPresetView,
                 aiActions = remember(aiVm) {
                     AiSettingsActions(
                         onApiKey = { aiVm.setApiKey(it) },

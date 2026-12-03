@@ -11,7 +11,7 @@ import androidx.room.RoomDatabase
         Song::class, Tag::class, SongTag::class, TagParent::class, PlayRecord::class, AiSuggestionCache::class,
         Preset::class, PresetTag::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
     autoMigrations = [
         // 2: tag_parent (nested tags)
@@ -26,6 +26,8 @@ import androidx.room.RoomDatabase
         AutoMigration(from = 5, to = 6),
         // 7: presets.coverSongId (the cover on top of a preset's stack)
         AutoMigration(from = 6, to = 7),
+        // 8: presets.pinned
+        AutoMigration(from = 7, to = 8),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {

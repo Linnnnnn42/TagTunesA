@@ -15,9 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,7 +59,8 @@ private val MaxLetterHeight = 20.dp
  * A column of letters along the edge to jump through a sorted list. Pressing it bends the
  * letters near the finger out to the left in an arc, with a bubble showing the letter under the
  * finger; sliding along it jumps on each letter, with a tick. Letters without entries
- * ([available]) are dimmed but still go to the next entry.
+ * ([available]) are dimmed but still go to the next entry. Entries of [icons] are drawn as
+ * that icon instead of their text, like a star for favorites.
  *
  * The finger's position is read while drawing only, so sliding recomposes once per letter.
  */
@@ -70,6 +72,7 @@ fun AlphabetIndexBar(
     description: String,
     actionLabel: (String) -> String,
     modifier: Modifier = Modifier,
+    icons: Map<String, ImageVector> = emptyMap(),
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -139,21 +142,16 @@ fun AlphabetIndexBar(
             letters.forEachIndexed { index, letter ->
                 val enabled = letter in available
                 val isSelected = letter == selected
-                Text(
-                    text = letter,
-                    textAlign = TextAlign.Center,
-                    fontSize = (letterHeight.value * 0.62f).sp,
-                    lineHeight = (letterHeight.value * 0.62f).sp,
-                    fontWeight = if (isSelected) FontWeight.Black else FontWeight.Bold,
-                    color = when {
-                        isSelected -> MaterialTheme.colorScheme.primary
-                        enabled -> MaterialTheme.colorScheme.onSurfaceVariant
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                    },
+                val color = when {
+                    isSelected -> MaterialTheme.colorScheme.primary
+                    enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .height(letterHeight)
                         .fillMaxWidth()
-                        .wrapContentHeight(Alignment.CenterVertically)
                         .graphicsLayer {
                             val center = (index + 0.5f) * letterPx
                             val distance = (center - touchY) / spread
@@ -163,7 +161,21 @@ fun AlphabetIndexBar(
                             scaleX = scale
                             scaleY = scale
                         },
-                )
+                ) {
+                    val icon = icons[letter]
+                    if (icon != null) {
+                        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(letterHeight * 0.7f))
+                    } else {
+                        Text(
+                            text = letter,
+                            textAlign = TextAlign.Center,
+                            fontSize = (letterHeight.value * 0.62f).sp,
+                            lineHeight = (letterHeight.value * 0.62f).sp,
+                            fontWeight = if (isSelected) FontWeight.Black else FontWeight.Bold,
+                            color = color,
+                        )
+                    }
+                }
             }
         }
 
@@ -189,12 +201,17 @@ fun AlphabetIndexBar(
                     }
                     .background(MaterialTheme.colorScheme.primary, CircleShape),
             ) {
-                Text(
-                    text = letter,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+                val icon = icons[letter]
+                if (icon != null) {
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(30.dp))
+                } else {
+                    Text(
+                        text = letter,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
     }

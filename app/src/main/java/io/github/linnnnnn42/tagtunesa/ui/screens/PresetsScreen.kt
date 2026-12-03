@@ -37,6 +37,14 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.ViewCarousel
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import io.github.linnnnnn42.tagtunesa.data.PresetView
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -234,42 +242,69 @@ class PresetCarouselState {
 }
 
 /**
- * The Presets tab: one preset at a time, its covers piled up in the middle, with its name, song
- * count and rule below. Swiping up or down, or the A to Z bar, moves to another preset: the covers
- * scatter upward and the next ones fly in from below (the other way round going back). A tap on
- * the covers draws others.
+ * The Presets tab, in either [view]. As cards: one preset at a time, its covers piled up in the
+ * middle, with its name, song count and rule below; swiping up or down, or the A to Z bar, moves
+ * to another preset, the covers scattering upward as the next ones fly in from below (the other
+ * way round going back), and a tap on the covers puts another on top. As a list: all of them under
+ * their letters. Both keep the same preset in view when switching.
  */
 @Composable
 fun PresetsScreen(
     viewModel: PresetsViewModel,
+    view: PresetView,
     bottomInset: Dp,
+    onView: (PresetView) -> Unit,
     onOpen: (id: Long, editRule: Boolean) -> Unit,
     onPlay: (List<Song>) -> Unit,
 ) {
     val presets by viewModel.presets.collectAsStateWithLifecycle()
     val focus by viewModel.focus.collectAsStateWithLifecycle()
     val carousel = remember { PresetCarouselState() }
+    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var shownId by rememberSaveable { mutableStateOf<Long?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
     val shownPage by remember { derivedStateOf { carousel.shownPage } }
+    val rows = remember(presets) { PresetRows.of(presets) }
 
-    // Keep the same preset in view as the list changes (one renamed moves, others come and go).
-    LaunchedEffect(presets, focus) {
-        if (presets.isEmpty()) return@LaunchedEffect
-        val index = presets.indexOfFirst { it.id == (focus ?: shownId) }
-        when {
-            index >= 0 && index != carousel.shownPage -> carousel.snapTo(index)
-            index < 0 || carousel.page > presets.lastIndex || carousel.target > presets.lastIndex ->
-                carousel.snapTo(carousel.shownPage.coerceIn(0, presets.lastIndex))
+    if (view == PresetView.Cards) {
+        // Keep the same preset in view as the list changes (one renamed moves, others come and go).
+        LaunchedEffect(presets, focus) {
+            if (presets.isEmpty()) return@LaunchedEffect
+            val index = presets.indexOfFirst { it.id == (focus ?: shownId) }
+            when {
+                index >= 0 && index != carousel.shownPage -> carousel.snapTo(index)
+                index < 0 || carousel.page > presets.lastIndex || carousel.target > presets.lastIndex ->
+                    carousel.snapTo(carousel.shownPage.coerceIn(0, presets.lastIndex))
+            }
+            if (focus != null) viewModel.focused()
         }
-        if (focus != null) viewModel.focused()
-    }
-    LaunchedEffect(shownPage, presets) {
-        presets.getOrNull(shownPage)?.let { shownId = it.id }
+        LaunchedEffect(shownPage, presets) {
+            presets.getOrNull(shownPage)?.let { shownId = it.id }
+        }
+    } else {
+        val currentRows by rememberUpdatedState(rows)
+        // Coming to the list: start at the preset the cards showed, then follow the scrolling.
+        LaunchedEffect(Unit) {
+            currentRows.rowOf(shownId)?.let { listState.scrollToItem(it) }
+            snapshotFlow { listState.firstVisibleItemIndex }.collect { first ->
+                currentRows.presetAtOrAfter(first)?.let { shownId = it }
+            }
+        }
+        LaunchedEffect(focus, rows) {
+            val id = focus ?: return@LaunchedEffect
+            val row = rows.rowOf(id) ?: return@LaunchedEffect
+            listState.animateScrollToItem(row)
+            viewModel.focused()
+        }
     }
 
     fun goTo(index: Int) {
+        if (view == PresetView.List) {
+            val preset = presets.getOrNull(index) ?: return
+            rows.headerOf(preset.letter)?.let { scope.launch { listState.scrollToItem(it) } }
+            return
+        }
         // Letters without presets of their own lead to the same one: don't start over.
         if (index != carousel.target) carousel.launch(scope) { animateTo(index) }
     }
@@ -279,8 +314,23 @@ fun PresetsScreen(
             title = stringResource(R.string.tab_presets),
             icon = Icons.Rounded.Layers,
             subtitle = pluralStringResource(R.plurals.presets_count, presets.size, presets.size),
-            onDoubleTap = { if (presets.isNotEmpty()) goTo(0) },
+            onDoubleTap = {
+                if (view == PresetView.List) scope.launch { listState.animateScrollToItem(0) }
+                else if (presets.isNotEmpty()) goTo(0)
+            },
             actions = {
+                if (presets.isNotEmpty()) {
+                    val other = if (view == PresetView.Cards) PresetView.List else PresetView.Cards
+                    IconButton(onClick = { onView(other) }) {
+                        Icon(
+                            if (other == PresetView.List) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.ViewCarousel,
+                            contentDescription = stringResource(
+                                if (other == PresetView.List) R.string.presets_show_list else R.string.presets_show_cards,
+                            ),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
                 IconButton(onClick = { creating = true }) {
                     Icon(
                         Icons.Rounded.Add,
@@ -294,71 +344,41 @@ fun PresetsScreen(
         if (presets.isEmpty()) {
             PresetsEmpty(onCreate = { creating = true }, modifier = Modifier.weight(1f).padding(bottom = bottomInset))
         } else {
-            val nextLabel = stringResource(R.string.presets_next)
-            val previousLabel = stringResource(R.string.presets_previous)
-            BoxWithConstraints(
+            val count = presets.size
+            val showIndex = count >= INDEX_MIN_PRESETS
+            Box(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .clipToBounds(),
             ) {
-                val coverSize = minOf(maxWidth * 0.58f, maxHeight * 0.36f, 260.dp)
-                val flyDistance = maxHeight * 0.8f
-                val count = presets.size
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .semantics {
-                            customActions = listOfNotNull(
-                                CustomAccessibilityAction(nextLabel) { goTo(shownPage + 1); true }
-                                    .takeIf { shownPage < count - 1 },
-                                CustomAccessibilityAction(previousLabel) { goTo(shownPage - 1); true }
-                                    .takeIf { shownPage > 0 },
-                            )
-                        }
-                        .pointerInput(count) {
-                            val height = size.height.toFloat().coerceAtLeast(1f)
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                var overSlop = 0f
-                                val drag = awaitVerticalTouchSlopOrCancellation(down.id) { change, over ->
-                                    change.consume()
-                                    overSlop = over
-                                } ?: return@awaitEachGesture
-                                carousel.stop()
-                                val tracker = VelocityTracker()
-                                tracker.addPointerInputChange(drag)
-                                // Moving the finger up brings the next preset.
-                                carousel.dragBy(-overSlop / height, count)
-                                verticalDrag(drag.id) { change ->
-                                    tracker.addPointerInputChange(change)
-                                    carousel.dragBy(-change.positionChange().y / height, count)
-                                    change.consume()
-                                }
-                                val velocity = -tracker.calculateVelocity().y / height
-                                carousel.launch(scope) { fling(velocity) }
-                            }
-                        },
-                ) {
-                    listOf(carousel.page, carousel.target).distinct().forEach { index ->
-                        val preset = presets.getOrNull(index) ?: return@forEach
-                        key(preset.id) {
-                            PresetPage(
-                                preset = preset,
-                                coverSeed = viewModel.coverSeed,
-                                offset = { carousel.offsetOf(index) },
-                                coverSize = coverSize,
-                                flyDistance = flyDistance,
-                                bottomInset = bottomInset,
-                                onOpen = { onOpen(preset.id, false) },
-                                onPlay = { onPlay(preset.songs) },
-                                onCover = { viewModel.setCover(preset.id, it) },
-                            )
-                        }
-                    }
+                if (view == PresetView.Cards) {
+                    PresetCards(
+                        presets = presets,
+                        carousel = carousel,
+                        coverSeed = viewModel.coverSeed,
+                        bottomInset = bottomInset,
+                        onGoTo = ::goTo,
+                        onOpen = { onOpen(it, false) },
+                        onPlay = onPlay,
+                        onCover = viewModel::setCover,
+                    )
+                } else {
+                    PresetList(
+                        rows = rows,
+                        state = listState,
+                        coverSeed = viewModel.coverSeed,
+                        contentPadding = PaddingValues(
+                            top = 4.dp,
+                            bottom = bottomInset + 16.dp,
+                            end = if (showIndex) 24.dp else 0.dp,
+                        ),
+                        onOpen = { onOpen(it, false) },
+                        onPlay = onPlay,
+                    )
                 }
 
-                if (count >= INDEX_MIN_PRESETS) {
+                if (showIndex) {
                     val letters = remember(presets) { presets.map { it.letter } }
                     val resources = LocalResources.current
                     AlphabetIndexBar(
@@ -366,7 +386,11 @@ fun PresetsScreen(
                         available = remember(letters) { letters.toSet() },
                         onLetter = { letter -> PresetIndex.pageFor(letter, letters)?.let(::goTo) },
                         description = stringResource(R.string.presets_index),
-                        actionLabel = { resources.getString(R.string.presets_index_jump, it) },
+                        actionLabel = { letter ->
+                            if (letter == PresetIndex.PINNED) resources.getString(R.string.presets_pinned)
+                            else resources.getString(R.string.presets_index_jump, letter)
+                        },
+                        icons = mapOf(PresetIndex.PINNED to Icons.Rounded.PushPin),
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .fillMaxHeight()
@@ -390,6 +414,81 @@ fun PresetsScreen(
             },
             onDismiss = { creating = false },
         )
+    }
+}
+
+/** The presets one at a time, moved through by swiping (see [PresetCarouselState]). */
+@Composable
+private fun PresetCards(
+    presets: List<PresetCard>,
+    carousel: PresetCarouselState,
+    coverSeed: Long,
+    bottomInset: Dp,
+    onGoTo: (Int) -> Unit,
+    onOpen: (Long) -> Unit,
+    onPlay: (List<Song>) -> Unit,
+    onCover: (presetId: Long, songId: Long) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val shownPage by remember { derivedStateOf { carousel.shownPage } }
+    val nextLabel = stringResource(R.string.presets_next)
+    val previousLabel = stringResource(R.string.presets_previous)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val coverSize = minOf(maxWidth * 0.58f, maxHeight * 0.36f, 260.dp)
+        val flyDistance = maxHeight * 0.8f
+        val count = presets.size
+        Box(
+            Modifier
+                .fillMaxSize()
+                .semantics {
+                    customActions = listOfNotNull(
+                        CustomAccessibilityAction(nextLabel) { onGoTo(shownPage + 1); true }
+                            .takeIf { shownPage < count - 1 },
+                        CustomAccessibilityAction(previousLabel) { onGoTo(shownPage - 1); true }
+                            .takeIf { shownPage > 0 },
+                    )
+                }
+                .pointerInput(count) {
+                    val height = size.height.toFloat().coerceAtLeast(1f)
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var overSlop = 0f
+                        val drag = awaitVerticalTouchSlopOrCancellation(down.id) { change, over ->
+                            change.consume()
+                            overSlop = over
+                        } ?: return@awaitEachGesture
+                        carousel.stop()
+                        val tracker = VelocityTracker()
+                        tracker.addPointerInputChange(drag)
+                        // Moving the finger up brings the next preset.
+                        carousel.dragBy(-overSlop / height, count)
+                        verticalDrag(drag.id) { change ->
+                            tracker.addPointerInputChange(change)
+                            carousel.dragBy(-change.positionChange().y / height, count)
+                            change.consume()
+                        }
+                        val velocity = -tracker.calculateVelocity().y / height
+                        carousel.launch(scope) { fling(velocity) }
+                    }
+                },
+        ) {
+            listOf(carousel.page, carousel.target).distinct().forEach { index ->
+                val preset = presets.getOrNull(index) ?: return@forEach
+                key(preset.id) {
+                    PresetPage(
+                        preset = preset,
+                        coverSeed = coverSeed,
+                        offset = { carousel.offsetOf(index) },
+                        coverSize = coverSize,
+                        flyDistance = flyDistance,
+                        bottomInset = bottomInset,
+                        onOpen = { onOpen(preset.id) },
+                        onPlay = { onPlay(preset.songs) },
+                        onCover = { onCover(preset.id, it) },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -471,22 +570,34 @@ private fun PresetPage(
                 translationY = -out * 56.dp.toPx()
             },
         ) {
-            Text(
-                text = preset.name,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .semantics { heading() }
-                    .clickable(
-                        interactionSource = null,
-                        indication = null,
-                        onClickLabel = stringResource(R.string.presets_open),
-                        onClick = onOpen,
-                    ),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (preset.pinned) {
+                    Icon(
+                        Icons.Rounded.PushPin,
+                        contentDescription = stringResource(R.string.presets_pinned),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    text = preset.name,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .semantics { heading() }
+                        .clickable(
+                            interactionSource = null,
+                            indication = null,
+                            onClickLabel = stringResource(R.string.presets_open),
+                            onClick = onOpen,
+                        ),
+                )
+            }
             Spacer(Modifier.height(4.dp))
             Text(
                 text = pluralStringResource(R.plurals.tags_song_count, preset.songs.size, preset.songs.size),

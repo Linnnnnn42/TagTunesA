@@ -213,6 +213,8 @@ data class Preset(
      * Not a foreign key: when the song is gone or no longer in the preset, a drawn one shows.
      */
     val coverSongId: Long? = null,
+    /** Pinned presets come first, under a star in the A to Z bar. */
+    @ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
 )
 
 /**

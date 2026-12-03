@@ -47,6 +47,18 @@ class PresetsTest {
     }
 
     @Test
+    fun `pinned presets come before everything, and the star leads to them`() {
+        assertTrue(PresetIndex.rank(PresetIndex.PINNED) < PresetIndex.rank(PresetIndex.OTHER))
+        assertTrue(PresetIndex.rank(PresetIndex.OTHER) < PresetIndex.rank("A"))
+        assertEquals(PresetIndex.rank(PresetIndex.OTHER), PresetIndex.rank("ア"))
+        val pages = listOf(PresetIndex.PINNED, PresetIndex.PINNED, "#", "B")
+        assertEquals(0, PresetIndex.pageFor(PresetIndex.PINNED, pages))
+        assertEquals(2, PresetIndex.pageFor("#", pages))
+        // Without pinned presets the star goes to the first one.
+        assertEquals(0, PresetIndex.pageFor(PresetIndex.PINNED, listOf("A", "C")))
+    }
+
+    @Test
     fun `covers rest stacked and fly off within the cone, mirrored on the way in`() {
         val seed = 42L
         for (count in 1..5) {

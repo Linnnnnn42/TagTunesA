@@ -101,6 +101,15 @@ enum class ThemePreset(val seed: Long) {
 /** Which part of a bilingual lyric line the floating player shows. */
 enum class MiniLyricsMode { Original, Translation, Both }
 
+/** How the Presets tab shows the presets. */
+enum class PresetView {
+    /** One at a time, its covers piled up in the middle. */
+    Cards,
+
+    /** All of them in a list, under their letters. */
+    List,
+}
+
 /** What a long press on the floating player does when the song isn't in the Playing list. */
 enum class LocateFallback {
     /** Say so, with a button to find it in the Songs tab. */
@@ -235,6 +244,7 @@ data class AppSettings(
     /** The notification's play controls use the app's rounded icons instead of Media3's square ones. */
     val roundedNotificationIcons: Boolean = true,
     val locateFallback: LocateFallback = LocateFallback.Songs,
+    val presetView: PresetView = PresetView.Cards,
 )
 
 /** Last playback queue, restored (paused) on the next launch. */
@@ -265,6 +275,7 @@ class SettingsRepository(private val context: Context) {
         val statusBarLyrics = booleanPreferencesKey("status_bar_lyrics")
         val roundedNotificationIcons = booleanPreferencesKey("rounded_notification_icons")
         val locateFallback = stringPreferencesKey("locate_fallback")
+        val presetView = stringPreferencesKey("preset_view")
         val aiModel = stringPreferencesKey("ai_model")
         // The old single "ai_speed" is no longer read: each task has its own now.
         fun aiSpeed(task: AiTask) = stringPreferencesKey("ai_speed_${task.name.lowercase()}")
@@ -286,7 +297,7 @@ class SettingsRepository(private val context: Context) {
         val resettable: List<Preferences.Key<*>> = listOf(
             onlyMusicDir, libraryScope, libraryFolders, themeMode, themeColorSource, themePreset, songThemeStyle,
             miniLyricsMode, lyricsWordByWord, lyricsPronunciation, statusBarLyrics,
-            roundedNotificationIcons, locateFallback,
+            roundedNotificationIcons, locateFallback, presetView,
             aiModel, aiSongFields, aiLibraryFields, legacyTagiStyle, tagiShape, tagiMotion,
             aiAutoSuggest, aiAutoUntaggedOnly,
         ) + AiTask.entries.map { aiSpeed(it) }
@@ -347,6 +358,9 @@ class SettingsRepository(private val context: Context) {
         locateFallback = this[Keys.locateFallback]
             ?.let { name -> LocateFallback.entries.firstOrNull { it.name == name } }
             ?: LocateFallback.Songs,
+        presetView = this[Keys.presetView]
+            ?.let { name -> PresetView.entries.firstOrNull { it.name == name } }
+            ?: PresetView.Cards,
     )
 
     private fun Preferences.tagiStyle(): TagiStyle =
@@ -448,6 +462,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setRoundedNotificationIcons(value: Boolean) {
         context.dataStore.edit { it[Keys.roundedNotificationIcons] = value }
+    }
+
+    suspend fun setPresetView(value: PresetView) {
+        context.dataStore.edit { it[Keys.presetView] = value.name }
     }
 
     suspend fun setLocateFallback(value: LocateFallback) {

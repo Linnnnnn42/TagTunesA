@@ -557,4 +557,15 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="presets_view">Open</string>
     <string name="playing_save_preset">Save as preset</string>
     <string name="playing_preset_subtitle">%1$s · %2$s</string>
+    <string name="presets_show_list">Show as a list</string>
+    <string name="presets_show_cards">Show as cards</string>
+    <string name="presets_pinned">Pinned</string>
+    <string name="presets_pin">Pin to top</string>
+    <string name="presets_unpin">Unpin</string>
+    <string name="settings_presets">Presets</string>
+    <string name="settings_preset_view">Show presets as</string>
+    <string name="preset_view_cards">Cards</string>
+    <string name="preset_view_cards_desc">One at a time, its covers piled up</string>
+    <string name="preset_view_list">List</string>
+    <string name="preset_view_list_desc">All of them, under their letters</string>
 </resources>

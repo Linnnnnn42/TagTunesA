@@ -195,6 +195,9 @@ interface PresetDao {
     @Query("UPDATE presets SET coverSongId = :songId WHERE id = :id")
     suspend fun setCover(id: Long, songId: Long?)
 
+    @Query("UPDATE presets SET pinned = :pinned WHERE id = :id")
+    suspend fun setPinned(id: Long, pinned: Boolean)
+
     @Query("SELECT * FROM preset_tag WHERE presetId = :presetId")
     suspend fun getTagsOfPreset(presetId: Long): List<PresetTag>
 

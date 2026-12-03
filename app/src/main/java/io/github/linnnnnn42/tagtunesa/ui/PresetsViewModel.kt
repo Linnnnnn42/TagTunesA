@@ -42,6 +42,7 @@ data class PresetCard(
     val songs: List<Song>,
     /** The song whose cover goes on top of its stack, when one was picked. */
     val coverSongId: Long?,
+    val pinned: Boolean,
 )
 
 sealed interface PresetEvent {
@@ -69,7 +70,7 @@ class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewM
                 PresetCard(
                     id = preset.id,
                     name = preset.name,
-                    letter = PresetAlphabet.letterOf(preset.name),
+                    letter = if (preset.pinned) PresetIndex.PINNED else PresetAlphabet.letterOf(preset.name),
                     rule = preset.rule,
                     ruleTags = treeOrder.mapNotNull { id ->
                         val state = preset.rule[id] ?: return@mapNotNull null
@@ -78,6 +79,7 @@ class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewM
                     },
                     songs = TagFilter.apply(songList, { it.id }, byTag, preset.rule, graph),
                     coverSongId = preset.coverSongId,
+                    pinned = preset.pinned,
                 )
             }.sortedWith(PresetAlphabet.order)
         }.flowOn(Dispatchers.Default)
@@ -131,6 +133,14 @@ class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewM
     /** Puts the cover of [songId] on top of the preset's stack from now on. */
     fun setCover(presetId: Long, songId: Long) {
         viewModelScope.launch { repo.setCover(presetId, songId) }
+    }
+
+    /** Pins a preset to the top of the list or unpins it; it stays in view as it moves. */
+    fun setPinned(presetId: Long, pinned: Boolean) {
+        viewModelScope.launch {
+            repo.setPinned(presetId, pinned)
+            _focus.value = presetId
+        }
     }
 
     fun clearRule(presetId: Long) {

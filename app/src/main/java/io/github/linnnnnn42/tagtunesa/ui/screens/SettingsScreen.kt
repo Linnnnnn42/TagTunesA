@@ -99,6 +99,9 @@ import io.github.linnnnnn42.tagtunesa.data.AppSettings
 import io.github.linnnnnn42.tagtunesa.data.LibraryScope
 import io.github.linnnnnn42.tagtunesa.domain.FolderNode
 import io.github.linnnnnn42.tagtunesa.data.LocateFallback
+import io.github.linnnnnn42.tagtunesa.data.PresetView
+import androidx.compose.material.icons.rounded.ViewCarousel
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.data.ThemeMode
 import io.github.linnnnnn42.tagtunesa.data.library.ScanState
@@ -126,6 +129,7 @@ fun SettingsScreen(
     onStatusBarLyrics: (Boolean) -> Unit,
     onRoundedNotificationIcons: (Boolean) -> Unit,
     onLocateFallback: (LocateFallback) -> Unit,
+    onPresetView: (PresetView) -> Unit,
     onResetSettings: () -> Unit,
     aiActions: AiSettingsActions,
 ) {
@@ -301,6 +305,28 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                        )
+                    }
+                }
+            }
+
+            SettingsSection(stringResource(R.string.settings_presets)) {
+                GroupLabel(stringResource(R.string.settings_preset_view))
+                Column(Modifier.selectableGroup()) {
+                    listOf(
+                        Triple(PresetView.Cards, R.string.preset_view_cards, R.string.preset_view_cards_desc),
+                        Triple(PresetView.List, R.string.preset_view_list, R.string.preset_view_list_desc),
+                    ).forEach { (option, label, desc) ->
+                        SettingsRow(
+                            icon = if (option == PresetView.Cards) Icons.Rounded.ViewCarousel else Icons.AutoMirrored.Rounded.ViewList,
+                            title = stringResource(label),
+                            subtitle = stringResource(desc),
+                            modifier = Modifier.selectable(
+                                selected = settings.presetView == option,
+                                role = Role.RadioButton,
+                                onClick = { onPresetView(option) },
+                            ),
+                            trailing = { RadioButton(selected = settings.presetView == option, onClick = null) },
                         )
                     }
                 }
