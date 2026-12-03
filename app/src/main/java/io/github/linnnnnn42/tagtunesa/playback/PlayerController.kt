@@ -195,6 +195,16 @@ class PlayerController(
         c.play()
     }
 
+    /**
+     * Plays all of [songs]: from the first one, or from a random one while shuffle is on, so that
+     * playing the same songs again doesn't always start with the same song.
+     */
+    fun playAll(songs: List<Song>) {
+        val c = controller ?: return
+        if (songs.isEmpty()) return
+        playQueue(songs, if (c.shuffleModeEnabled) songs.indices.random() else 0)
+    }
+
     /** Keeps the queue in sync with edited metadata (e.g. after a rescan) without interrupting playback. */
     fun refreshMetadata(songsById: Map<Long, Song>) {
         val c = controller ?: return

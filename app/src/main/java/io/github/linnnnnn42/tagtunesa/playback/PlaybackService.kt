@@ -47,6 +47,17 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true) // pause when headphones are unplugged
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+        // Shuffled queues start with the song playback starts from, so none of them is skipped.
+        // Turning shuffle on reshuffles the queue the same way, after the song that is playing.
+        val shuffleOrder = StartFirstShuffleOrder()
+        player.setShuffleOrder(shuffleOrder)
+        player.addListener(object : Player.Listener {
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                if (shuffleModeEnabled && player.mediaItemCount > 0) {
+                    player.setShuffleOrder(shuffleOrder.startingAt(player.mediaItemCount, player.currentMediaItemIndex))
+                }
+            }
+        })
 
         val openApp = PendingIntent.getActivity(
             this,

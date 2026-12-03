@@ -415,7 +415,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                             bottomInset = MiniPlayerSpace,
                             onView = libraryVm::setPresetView,
                             onOpen = ::openPreset,
-                            onPlay = { songs -> if (songs.isNotEmpty()) onPlay(songs, 0) },
+                            onPlay = playerVm::playAll,
                         )
 
                         Tab.Playing -> PlayingScreen(
@@ -485,6 +485,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                                 PresetDetailActions(
                                     onBack = { openPresetId = null },
                                     onPlay = { list, index -> if (list.isNotEmpty()) playerVm.playQueue(list, index) },
+                                    onPlayAll = playerVm::playAll,
                                     onEditTags = { editingSong = it },
                                     onCycle = { presetsVm.cycle(preset.id, it) },
                                     onLongPress = { presetsVm.longPress(preset.id, it) },

@@ -91,6 +91,7 @@ class PlayerViewModel(
             .stateIn(viewModelScope, SharingStarted.Eagerly, PlayQueue())
 
     fun playQueue(songs: List<Song>, index: Int) = player.playQueue(songs, index)
+    fun playAll(songs: List<Song>) = player.playAll(songs)
     fun playAt(index: Int) = player.playAt(index)
     fun togglePlayPause() = player.togglePlayPause()
     fun seekTo(positionMs: Long) = player.seekTo(positionMs)

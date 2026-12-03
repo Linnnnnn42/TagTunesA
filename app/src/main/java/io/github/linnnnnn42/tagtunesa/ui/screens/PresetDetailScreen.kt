@@ -69,6 +69,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.rememberPullDownPanelState
 class PresetDetailActions(
     val onBack: () -> Unit,
     val onPlay: (List<Song>, Int) -> Unit,
+    val onPlayAll: (List<Song>) -> Unit,
     val onEditTags: (Song) -> Unit,
     val onCycle: (FilterTag) -> Unit,
     val onLongPress: (FilterTag) -> Unit,
@@ -237,7 +238,7 @@ fun PresetDetailScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp),
                     ) {
-                        Button(onClick = { actions.onPlay(preset.songs, 0) }) {
+                        Button(onClick = { actions.onPlayAll(preset.songs) }) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.presets_play))
