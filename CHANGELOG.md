@@ -5,14 +5,21 @@ All notable changes to TagTunes are listed here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The section of a version is also its release notes on
 GitHub.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-03
+
+Presets: tag combinations saved as playlists that fill themselves.
 
 ### Added
 - Presets: saved tag combinations that work like playlists filling themselves, in a new first tab.
   One preset at a time, its covers piled up in the middle; swiping or the A to Z bar (Chinese
   names by pinyin) scatters them upward as the next preset's covers fly in. A tap on the covers
-  draws others. Each preset has a page with its songs, where its tags are edited.
+  puts another one on top, which stays as the preset's cover. Each preset has a page with its
+  songs, where its tags are edited.
 - The Mix tab saves its filter as a preset, and shows the name of the preset it matches.
+
+### Changed
+- The app opens on the Presets tab, and Back on another tab returns to it.
+- The theme's eight preset colors are now called fixed colors, apart from presets.
 
 ## [1.0.0] - 2026-12-02
 
