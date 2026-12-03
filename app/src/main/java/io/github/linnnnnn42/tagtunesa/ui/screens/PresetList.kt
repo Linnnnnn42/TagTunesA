@@ -35,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -186,6 +187,9 @@ private fun SwipeToPin(
     )
     val foreground =
         if (armed) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val springBack = remember { spring<Float>(stiffness = Spring.StiffnessMediumLow) }
+    // Whatever stopped the spring back, a row whose preset was just (un)pinned goes home.
+    LaunchedEffect(pinned) { if (offset.value != 0f) offset.animateTo(0f, springBack) }
 
     Box(
         modifier
@@ -241,10 +245,13 @@ private fun SwipeToPin(
                         dragged[0] = offset.value
                     },
                     onDragStopped = {
-                        if (armed) onToggle()
+                        val toggle = armed
                         armed = false
                         dragged[0] = 0f
-                        offset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+                        // In the row's own scope: toggling changes this modifier, which would
+                        // cancel the drag's coroutine and leave the row halfway.
+                        scope.launch { offset.animateTo(0f, springBack) }
+                        if (toggle) onToggle()
                     },
                 ),
         ) {
