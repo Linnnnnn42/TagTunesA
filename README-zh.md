@@ -174,6 +174,10 @@ git config core.hooksPath .githooks
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
+修改数据库时：提高 `AppDatabase` 的版本号，加上对应的升级（Room 能自动推断的用 `AutoMigration`），并提交 Room
+导出到 `app/schemas` 的新结构文件。[MigrationTest](app/src/test/java/io/github/linnnnnn42/tagtunesa/data/db/MigrationTest.kt)
+会把以往每个版本的数据库连同数据升级上来；缺少升级或者升级丢了数据，测试都会失败。数据库丢失意味着用户给歌曲打的标签全部丢失。
+
 依赖和 GitHub Actions 的更新由 [Dependabot](.github/dependabot.yml) 每周以 Pull Request 提出，次版本和修订号的更新
 合并成一个，提交信息同样遵循 Conventional Commits（`build(deps): …`、`ci(deps): …`）。用「Rebase and merge」合并，
 保持 `main` 的历史是一条直线。

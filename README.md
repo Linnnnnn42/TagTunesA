@@ -222,6 +222,12 @@ and the reason. To run the same locally:
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
+Database changes: raise the version in `AppDatabase`, add its migration (an `AutoMigration` where
+Room can work it out) and commit the new schema Room exports to `app/schemas`.
+[MigrationTest](app/src/test/java/io/github/linnnnnn42/tagtunesa/data/db/MigrationTest.kt) upgrades
+databases of every earlier version with their data, and fails when a migration is missing or loses
+data, since a lost database loses the tags people gave their songs.
+
 [Dependabot](.github/dependabot.yml) proposes newer dependencies and GitHub Actions weekly as pull
 requests, minor and patch updates together in one, with Conventional Commits messages
 (`build(deps): …`, `ci(deps): …`). Merge them with "Rebase and merge" to keep `main`'s history

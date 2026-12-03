@@ -1,0 +1,124 @@
+package io.github.linnnnnn42.tagtunesa.data.db
+
+import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
+import androidx.room.useReaderConnection
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.sqlite.execSQL
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Upgrades of the database keep the user's data: the tags they gave their songs can't be scanned
+ * again. Runs every migration against the schemas exported to app/schemas, so a new database
+ * version without a migration (or with a broken one) fails here instead of on the users' phones.
+ *
+ * Uses Room's driver API: its older SupportSQLite API compares database paths by their last `/`,
+ * which fails on Windows.
+ */
+@RunWith(AndroidJUnit4::class)
+class MigrationTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+
+    /** The newest exported schema, which is the database's current version. */
+    private val latest: Int = instrumentation.context.assets
+        .list(AppDatabase::class.java.canonicalName!!).orEmpty()
+        .mapNotNull { it.removeSuffix(".json").toIntOrNull() }
+        .max()
+
+    private fun helper(name: String) = MigrationTestHelper(
+        instrumentation = instrumentation,
+        file = context.getDatabasePath(name),
+        driver = AndroidSQLiteDriver(),
+        databaseClass = AppDatabase::class,
+    )
+
+    @Test
+    fun everyVersionUpgradesToTheNext() {
+        assertTrue("expected exported schemas from version 1 up", latest >= 2)
+        for (version in 1 until latest) {
+            val helper = helper("step-$version")
+            helper.createDatabase(version).close()
+            helper.runMigrationsAndValidate(version + 1).close()
+        }
+    }
+
+    @Test
+    fun songsAndTagsFromTheFirstVersionSurvive() {
+        val helper = helper("from-1")
+        helper.createDatabase(1).use { db ->
+            db.insertSong(1, "Song A")
+            db.insertSong(2, "Song B")
+            db.execSQL("INSERT INTO tags (id, name, filterState, createdAt) VALUES (1, 'Calm', 0, 100), (2, 'Rain', 1, 200)")
+            db.execSQL("INSERT INTO song_tag (songId, tagId) VALUES (1, 1), (1, 2), (2, 2)")
+        }
+
+        helper.runMigrationsAndValidate(latest).use { db ->
+            assertEquals(listOf("1:Song A", "2:Song B"), db.rows("SELECT id || ':' || title FROM songs ORDER BY id"))
+            // Tags gained isGroup (version 4), which old tags start without.
+            assertEquals(
+                listOf("1:Calm:0:0", "2:Rain:1:0"),
+                db.rows("SELECT id || ':' || name || ':' || filterState || ':' || isGroup FROM tags ORDER BY id"),
+            )
+            assertEquals(
+                listOf("1-1", "1-2", "2-2"),
+                db.rows("SELECT songId || '-' || tagId FROM song_tag ORDER BY songId, tagId"),
+            )
+        }
+        assertRoomOpens("from-1")
+    }
+
+    @Test
+    fun presetsFromTheirFirstVersionSurvive() {
+        val helper = helper("from-6")
+        helper.createDatabase(6).use { db ->
+            db.insertSong(1, "Song A")
+            db.execSQL("INSERT INTO tags (id, name, filterState, createdAt, isGroup) VALUES (1, 'Calm', 0, 100, 0)")
+            db.execSQL("INSERT INTO presets (id, name, createdAt) VALUES (1, 'Evening', 300)")
+            db.execSQL("INSERT INTO preset_tag (presetId, tagId, state) VALUES (1, 1, 1)")
+        }
+
+        helper.runMigrationsAndValidate(latest).use { db ->
+            // Presets gained a cover (version 7) and pinning (version 8): none and unpinned.
+            assertEquals(
+                listOf("1:Evening:null:0"),
+                db.rows("SELECT id || ':' || name || ':' || ifnull(coverSongId, 'null') || ':' || pinned FROM presets"),
+            )
+            assertEquals(listOf("1-1-1"), db.rows("SELECT presetId || '-' || tagId || '-' || state FROM preset_tag"))
+        }
+        assertRoomOpens("from-6")
+    }
+
+    /** The app's own database class accepts the upgraded file, its schema identity included. */
+    private fun assertRoomOpens(name: String) {
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, context.getDatabasePath(name).path)
+            .setDriver(AndroidSQLiteDriver())
+            .build()
+        try {
+            val songs = runBlocking {
+                db.useReaderConnection { connection ->
+                    connection.usePrepared("SELECT count(*) FROM songs") { it.step(); it.getLong(0) }
+                }
+            }
+            assertTrue(songs > 0)
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun SQLiteConnection.insertSong(id: Long, title: String) = execSQL(
+        "INSERT INTO songs (id, uri, path, filename, inMusicDir, title, durationMs, dateModified, dateAdded, size) " +
+            "VALUES ($id, 'content://media/$id', '/music/$id.mp3', '$id.mp3', 1, '$title', 180000, 1, 1, 1000)",
+    )
+
+    private fun SQLiteConnection.rows(sql: String): List<String> = prepare(sql).use { statement ->
+        buildList { while (statement.step()) add(statement.getText(0)) }
+    }
+}

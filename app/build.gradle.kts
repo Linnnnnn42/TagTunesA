@@ -77,6 +77,13 @@ android {
     buildFeatures {
         compose = true
     }
+    // The exported database schemas, for the migration tests (MigrationTest). Robolectric only sees
+    // the debug build's assets (a test source set's assets aren't merged), so they go there, and in
+    // the debug APK; release builds don't have them.
+    sourceSets.getByName("debug").assets.directories.add("$projectDir/schemas")
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
     lint {
         // CI runs lint on every push, and any warning fails it: fix it, or ignore it where it's
         // wrong with tools:ignore / @Suppress and a reason.
@@ -128,5 +135,9 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.json)
+    testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.junit)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
