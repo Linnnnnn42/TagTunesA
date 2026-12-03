@@ -1,0 +1,107 @@
+package io.github.linnnnnn42.tagtunesa.data
+
+import androidx.room.withTransaction
+import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
+import io.github.linnnnnn42.tagtunesa.data.db.Preset
+import io.github.linnnnnn42.tagtunesa.data.db.PresetTag
+import io.github.linnnnnn42.tagtunesa.domain.PresetRules
+import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import io.github.linnnnnn42.tagtunesa.domain.TagNameError
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+
+/** A preset with its rule: tag id -> state, never neutral. */
+data class PresetWithRule(
+    val id: Long,
+    val name: String,
+    val createdAt: Long,
+    val rule: Map<Long, TagFilterState>,
+)
+
+/** A deleted preset, to undo the deletion. */
+class DeletedPreset internal constructor(internal val preset: Preset, internal val rule: List<PresetTag>) {
+    val name: String get() = preset.name
+}
+
+/** Result of creating a preset: its id, or why the name was refused. */
+sealed interface PresetResult {
+    data class Created(val id: Long) : PresetResult
+    data class Invalid(val error: TagNameError) : PresetResult
+    data class Failed(val cause: Throwable) : PresetResult
+}
+
+class PresetRepository(private val db: AppDatabase) {
+    private val dao = db.presetDao()
+
+    val presets: Flow<List<PresetWithRule>> =
+        combine(dao.observePresets(), dao.observePresetTags()) { presets, rules ->
+            val byPreset = rules.groupBy { it.presetId }
+            presets.map { preset ->
+                PresetWithRule(
+                    id = preset.id,
+                    name = preset.name,
+                    createdAt = preset.createdAt,
+                    rule = byPreset[preset.id].orEmpty()
+                        .associate { it.tagId to TagFilterState.fromCode(it.state) }
+                        .filterValues { it != TagFilterState.Neutral },
+                )
+            }
+        }
+
+    /** Creates a preset with [rule] (neutral states are left out). */
+    suspend fun create(name: String, rule: Map<Long, TagFilterState>): PresetResult = guard {
+        db.withTransaction {
+            PresetRules.validateName(name, dao.getAllNames())?.let { return@withTransaction PresetResult.Invalid(it) }
+            val id = dao.insertPreset(Preset(name = name.trim()))
+            PresetRules.ruleOf(rule).forEach { (tagId, state) -> dao.restorePresetTag(id, tagId, state.code) }
+            PresetResult.Created(id)
+        }
+    }
+
+    suspend fun rename(id: Long, name: String): PresetResult = guard {
+        db.withTransaction {
+            val preset = dao.getPreset(id) ?: return@withTransaction PresetResult.Created(id)
+            PresetRules.validateName(name, dao.getAllNames(), renamingFrom = preset.name)
+                ?.let { return@withTransaction PresetResult.Invalid(it) }
+            dao.renamePreset(id, name.trim())
+            PresetResult.Created(id)
+        }
+    }
+
+    /** Sets the state of one tag in a preset's rule; neutral takes it out. */
+    suspend fun setTagState(presetId: Long, tagId: Long, state: TagFilterState) {
+        if (state == TagFilterState.Neutral) dao.deletePresetTag(presetId, tagId)
+        else dao.upsertPresetTag(PresetTag(presetId, tagId, state.code))
+    }
+
+    /** Clears a preset's rule. */
+    suspend fun clearRule(presetId: Long) = db.withTransaction {
+        dao.getTagsOfPreset(presetId).forEach { dao.deletePresetTag(presetId, it.tagId) }
+    }
+
+    suspend fun delete(id: Long): DeletedPreset? = db.withTransaction {
+        val preset = dao.getPreset(id) ?: return@withTransaction null
+        val rule = dao.getTagsOfPreset(id)
+        dao.deletePreset(id)
+        DeletedPreset(preset, rule)
+    }
+
+    /**
+     * Undoes [delete]; tags deleted meanwhile are left out of the rule. Returns false when the
+     * name was taken by a new preset meanwhile.
+     */
+    suspend fun restore(deleted: DeletedPreset): Boolean = db.withTransaction {
+        if (PresetRules.validateName(deleted.preset.name, dao.getAllNames()) != null) return@withTransaction false
+        dao.insertPreset(deleted.preset)
+        deleted.rule.forEach { dao.restorePresetTag(it.presetId, it.tagId, it.state) }
+        true
+    }
+
+    private inline fun guard(block: () -> PresetResult): PresetResult =
+        try {
+            block()
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            PresetResult.Failed(t)
+        }
+}

@@ -168,3 +168,61 @@ interface AiSuggestionDao {
     @Upsert
     suspend fun upsert(entry: AiSuggestionCache)
 }
+
+@Dao
+interface PresetDao {
+    @Query("SELECT * FROM presets")
+    fun observePresets(): Flow<List<Preset>>
+
+    @Query("SELECT * FROM preset_tag")
+    fun observePresetTags(): Flow<List<PresetTag>>
+
+    @Query("SELECT name FROM presets")
+    suspend fun getAllNames(): List<String>
+
+    @Query("SELECT * FROM presets WHERE id = :id")
+    suspend fun getPreset(id: Long): Preset?
+
+    @Insert
+    suspend fun insertPreset(preset: Preset): Long
+
+    @Query("UPDATE presets SET name = :name WHERE id = :id")
+    suspend fun renamePreset(id: Long, name: String)
+
+    @Query("DELETE FROM presets WHERE id = :id")
+    suspend fun deletePreset(id: Long)
+
+    @Query("SELECT * FROM preset_tag WHERE presetId = :presetId")
+    suspend fun getTagsOfPreset(presetId: Long): List<PresetTag>
+
+    @Query("SELECT * FROM preset_tag WHERE tagId IN (:tagIds)")
+    suspend fun getPresetTagsOfTags(tagIds: List<Long>): List<PresetTag>
+
+    @Query("SELECT * FROM preset_tag")
+    suspend fun getAllPresetTags(): List<PresetTag>
+
+    @Upsert
+    suspend fun upsertPresetTag(presetTag: PresetTag)
+
+    @Query("DELETE FROM preset_tag WHERE presetId = :presetId AND tagId = :tagId")
+    suspend fun deletePresetTag(presetId: Long, tagId: Long)
+
+    /** Puts rules back, skipping the ones whose preset or tag is gone meanwhile. */
+    @Query(
+        """
+        INSERT OR IGNORE INTO preset_tag (presetId, tagId, state)
+        SELECT :presetId, :tagId, :state
+        WHERE EXISTS (SELECT 1 FROM presets WHERE id = :presetId) AND EXISTS (SELECT 1 FROM tags WHERE id = :tagId)
+        """,
+    )
+    suspend fun restorePresetTag(presetId: Long, tagId: Long, state: Int)
+
+    /** Gives [toTagId] the states [fromTagId] has in the presets, where it has none of its own. */
+    @Query(
+        """
+        INSERT OR IGNORE INTO preset_tag (presetId, tagId, state)
+        SELECT presetId, :toTagId, state FROM preset_tag WHERE tagId = :fromTagId
+        """,
+    )
+    suspend fun copyPresetTags(fromTagId: Long, toTagId: Long)
+}

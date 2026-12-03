@@ -194,3 +194,47 @@ data class AiSuggestionCache(
     val libraryKey: String,
     val createdAt: Long,
 )
+
+/**
+ * A saved tag combination, shown like a playlist: its songs are whatever the rule in
+ * [PresetTag] picks out of the library at the moment, so tagging a song updates every preset.
+ */
+@Entity(
+    tableName = "presets",
+    indices = [Index(value = ["name"], unique = true)],
+)
+data class Preset(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Unique, case-insensitive. */
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/**
+ * The state of one tag in a preset's rule (see `TagFilterState.code`, never neutral). Removed with
+ * the preset or the tag; `TagRepository` keeps it through undo and moves it along when tags merge.
+ */
+@Entity(
+    tableName = "preset_tag",
+    primaryKeys = ["presetId", "tagId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = Preset::class,
+            parentColumns = ["id"],
+            childColumns = ["presetId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = Tag::class,
+            parentColumns = ["id"],
+            childColumns = ["tagId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("tagId")],
+)
+data class PresetTag(
+    val presetId: Long,
+    val tagId: Long,
+    val state: Int,
+)

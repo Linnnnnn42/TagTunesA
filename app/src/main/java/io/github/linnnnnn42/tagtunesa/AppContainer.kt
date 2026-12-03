@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa
 
 import android.app.Application
 import io.github.linnnnnn42.tagtunesa.data.PlayStatsRepository
+import io.github.linnnnnn42.tagtunesa.data.PresetRepository
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
 import io.github.linnnnnn42.tagtunesa.data.TagRepository
 import io.github.linnnnnn42.tagtunesa.data.ai.AiAutoSuggester
@@ -20,6 +21,7 @@ class AppContainer(app: Application) {
     val settings = SettingsRepository(app)
     val library = LibraryRepository(app, database, settings)
     val tags = TagRepository(database)
+    val presets = PresetRepository(database)
     val playStats = PlayStatsRepository(database)
     val player = PlayerController(app, settings, appScope)
     val ai = AiTagHelper()

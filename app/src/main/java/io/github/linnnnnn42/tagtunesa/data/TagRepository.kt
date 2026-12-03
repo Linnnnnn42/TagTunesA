@@ -2,12 +2,14 @@ package io.github.linnnnnn42.tagtunesa.data
 
 import androidx.room.withTransaction
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
+import io.github.linnnnnn42.tagtunesa.data.db.PresetTag
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.AiTagRef
 import io.github.linnnnnn42.tagtunesa.domain.LibraryStep
+import io.github.linnnnnn42.tagtunesa.domain.PresetRules
 import io.github.linnnnnn42.tagtunesa.domain.TagEdge
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
@@ -23,6 +25,7 @@ class TagLibrarySnapshot internal constructor(
     internal val tags: List<Tag>,
     internal val links: List<SongTag>,
     internal val edges: List<TagParent>,
+    internal val presetTags: List<PresetTag>,
 )
 
 data class DeletedTag(
@@ -30,6 +33,8 @@ data class DeletedTag(
     val songIds: List<Long>,
     val parentIds: List<Long> = emptyList(),
     val childIds: List<Long> = emptyList(),
+    /** The tag's states in the presets' rules. */
+    val presetTags: List<PresetTag> = emptyList(),
 )
 
 sealed interface TagResult {
@@ -42,6 +47,7 @@ enum class LinkResult { Ok, WouldCycle, Failed }
 
 class TagRepository(private val db: AppDatabase) {
     private val dao = db.tagDao()
+    private val presetDao = db.presetDao()
 
     val tags: Flow<List<TagWithCount>> = dao.observeTagsWithCount()
 
@@ -119,6 +125,7 @@ class TagRepository(private val db: AppDatabase) {
                 songIds = dao.getSongIdsOfTag(id),
                 parentIds = dao.getParentIds(id),
                 childIds = dao.getChildIds(id),
+                presetTags = presetDao.getPresetTagsOfTags(listOf(id)),
             )
         }
         deleted.forEach { dao.deleteTag(it.tag.id) }
@@ -151,6 +158,7 @@ class TagRepository(private val db: AppDatabase) {
                     graph = loadGraph()
                 }
             }
+            deleted.presetTags.forEach { presetDao.restorePresetTag(it.presetId, it.tagId, it.state) }
         }
     }
 
@@ -190,7 +198,7 @@ class TagRepository(private val db: AppDatabase) {
      * gone) are skipped, and so are links that would close a cycle.
      */
     suspend fun applyLibraryEdits(steps: List<LibraryStep>): TagLibrarySnapshot = db.withTransaction {
-        val snapshot = TagLibrarySnapshot(dao.getAllTags(), dao.getAllLinks(), dao.getTagEdges())
+        val snapshot = TagLibrarySnapshot(dao.getAllTags(), dao.getAllLinks(), dao.getTagEdges(), presetDao.getAllPresetTags())
         val created = HashMap<String, Long>()
         fun idOf(ref: AiTagRef): Long? = when (ref) {
             is AiTagRef.Existing -> ref.id
@@ -235,6 +243,8 @@ class TagRepository(private val db: AppDatabase) {
                         if (sourceId == into || dao.getTag(sourceId) == null) continue
                         if (!intoIsGroup) dao.getSongIdsOfTag(sourceId).chunked(500).forEach { dao.linkExistingSongs(into, it) }
                         val children = dao.getChildIds(sourceId)
+                        // Presets that used the merged tag use the one it went into instead.
+                        presetDao.copyPresetTags(sourceId, into)
                         dao.deleteTag(sourceId)
                         children.filter { it != into }.forEach { link(into, it) }
                     }
@@ -251,6 +261,8 @@ class TagRepository(private val db: AppDatabase) {
                     if (dao.getTag(id)?.isGroup != false) continue
                     val carrying = dao.getSongIdsOfTag(id).toSet()
                     val home = if (step.keepAsGroup) listOf(id) else loadGraph().parents(id)
+                    val presetTags = if (step.keepAsGroup) emptyList() else presetDao.getPresetTagsOfTags(listOf(id))
+                    val partIds = ArrayList<Long>()
                     // Make it a group first, so the new parts can go under it.
                     if (step.keepAsGroup) {
                         dao.deleteLinksOfTag(id)
@@ -264,6 +276,12 @@ class TagRepository(private val db: AppDatabase) {
                         } ?: continue
                         if (dao.getTag(partId)?.isGroup != false) continue
                         part.songs.filter { it in carrying }.chunked(500).forEach { dao.linkExistingSongs(partId, it) }
+                        partIds += partId
+                    }
+                    // A tag kept as a group still stands for its parts' songs; a removed one hands
+                    // its place in the presets to the parts (see PresetRules.splitInto).
+                    PresetRules.splitInto(presetTags, partIds).forEach {
+                        presetDao.restorePresetTag(it.presetId, it.tagId, it.state)
                     }
                     if (!step.keepAsGroup) dao.deleteTag(id)
                 }
@@ -281,6 +299,8 @@ class TagRepository(private val db: AppDatabase) {
         snapshot.links.groupBy({ it.tagId }, { it.songId }).forEach { (tagId, songIds) ->
             songIds.chunked(500).forEach { dao.linkExistingSongs(tagId, it) }
         }
+        // Deleting the tags emptied the presets' rules; presets deleted meanwhile are skipped.
+        snapshot.presetTags.forEach { presetDao.restorePresetTag(it.presetId, it.tagId, it.state) }
     }
 
     /**

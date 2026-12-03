@@ -7,8 +7,11 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [Song::class, Tag::class, SongTag::class, TagParent::class, PlayRecord::class, AiSuggestionCache::class],
-    version = 5,
+    entities = [
+        Song::class, Tag::class, SongTag::class, TagParent::class, PlayRecord::class, AiSuggestionCache::class,
+        Preset::class, PresetTag::class,
+    ],
+    version = 6,
     exportSchema = true,
     autoMigrations = [
         // 2: tag_parent (nested tags)
@@ -19,6 +22,8 @@ import androidx.room.RoomDatabase
         AutoMigration(from = 3, to = 4),
         // 5: ai_suggestion (tags suggested while a song played)
         AutoMigration(from = 4, to = 5),
+        // 6: presets and preset_tag (saved tag combinations)
+        AutoMigration(from = 5, to = 6),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -26,6 +31,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun tagDao(): TagDao
     abstract fun playDao(): PlayDao
     abstract fun aiSuggestionDao(): AiSuggestionDao
+    abstract fun presetDao(): PresetDao
 
     companion object {
         fun build(context: Context): AppDatabase =
