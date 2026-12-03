@@ -5,6 +5,15 @@ All notable changes to TagTunes are listed here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The section of a version is also its release notes on
 GitHub.
 
+## [1.2.1] - 2026-12-03
+
+Shuffle fixes.
+
+### Fixed
+- While shuffling, playing a preset starts from a random song rather than always its first one.
+- A shuffled queue starts with the song played, and turning shuffle on keeps the playing song
+  first, so no song of the queue is skipped.
+
 ## [1.2.0] - 2026-12-03
 
 Presets as a list, and pinned presets.
