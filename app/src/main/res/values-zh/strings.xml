@@ -520,6 +520,8 @@
     <string name="presets_pinned">置顶</string>
     <string name="presets_pin">置顶</string>
     <string name="presets_unpin">取消置顶</string>
+    <string name="presets_clear_rule_message">清空「%1$s」的全部标签？预设会保留，之后可以重新选择标签。</string>
+    <string name="presets_clear_rule_confirm">清空</string>
     <string name="settings_presets">预设</string>
     <string name="settings_preset_view">显示方式</string>
     <string name="preset_view_cards">卡片</string>

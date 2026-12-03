@@ -135,11 +135,14 @@ class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewM
         viewModelScope.launch { repo.setCover(presetId, songId) }
     }
 
-    /** Pins a preset to the top of the list or unpins it; it stays in view as it moves. */
-    fun setPinned(presetId: Long, pinned: Boolean) {
+    /**
+     * Pins a preset to the top of the list or unpins it. With [follow] the list scrolls after it
+     * as it moves; a swipe in the list leaves the list where it is, to pin several in a row.
+     */
+    fun setPinned(presetId: Long, pinned: Boolean, follow: Boolean = true) {
         viewModelScope.launch {
             repo.setPinned(presetId, pinned)
-            _focus.value = presetId
+            if (follow) _focus.value = presetId
         }
     }
 

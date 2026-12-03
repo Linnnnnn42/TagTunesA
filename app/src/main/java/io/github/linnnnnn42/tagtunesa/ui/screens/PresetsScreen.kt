@@ -1,5 +1,12 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -10,6 +17,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
@@ -55,6 +63,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -134,6 +143,31 @@ class PresetCarouselState {
     var progress by mutableFloatStateOf(0f)
         private set
     private var job: Job? = null
+
+    /** The presets [page] counts in, to follow the one shown when they change; not state. */
+    private var pagesOf: List<PresetCard>? = null
+
+    /**
+     * Called while composing with the presets as they are now: when their order changed (one was
+     * pinned, say), the preset shown stays shown, without a frame of whatever took its place.
+     */
+    fun follow(presets: List<PresetCard>) {
+        val before = pagesOf
+        if (presets === before) return
+        pagesOf = presets
+        if (before == null || target != page) return
+        val id = before.getOrNull(page)?.id ?: return
+        val index = presets.indexOfFirst { it.id == id }
+        if (index >= 0 && index != page) {
+            page = index
+            target = index
+        }
+    }
+
+    /** Forgets the presets [page] was counted in, as it means nothing while the list is shown. */
+    fun forget() {
+        pagesOf = null
+    }
 
     /** The preset mostly in view. */
     val shownPage: Int get() = if (progress >= 0.5f) target else page
@@ -264,8 +298,15 @@ fun PresetsScreen(
     val scope = rememberCoroutineScope()
     var shownId by rememberSaveable { mutableStateOf<Long?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
+    // Before anything reads the carousel, so this pass already shows the right preset.
+    if (view == PresetView.Cards) carousel.follow(presets)
     val shownPage by remember { derivedStateOf { carousel.shownPage } }
     val rows = remember(presets) { PresetRows.of(presets) }
+    // Read by callbacks that outlive a composition (the A to Z bar keeps its first one around
+    // while only the view changes), so they act on the view shown now.
+    val currentView by rememberUpdatedState(view)
+    val currentPresets by rememberUpdatedState(presets)
+    val currentRows by rememberUpdatedState(rows)
 
     if (view == PresetView.Cards) {
         // Keep the same preset in view as the list changes (one renamed moves, others come and go).
@@ -283,7 +324,6 @@ fun PresetsScreen(
             presets.getOrNull(shownPage)?.let { shownId = it.id }
         }
     } else {
-        val currentRows by rememberUpdatedState(rows)
         // Coming to the list: start at the preset the cards showed, then follow the scrolling.
         LaunchedEffect(Unit) {
             currentRows.rowOf(shownId)?.let { listState.scrollToItem(it) }
@@ -300,9 +340,9 @@ fun PresetsScreen(
     }
 
     fun goTo(index: Int) {
-        if (view == PresetView.List) {
-            val preset = presets.getOrNull(index) ?: return
-            rows.headerOf(preset.letter)?.let { scope.launch { listState.scrollToItem(it) } }
+        if (currentView == PresetView.List) {
+            val preset = currentPresets.getOrNull(index) ?: return
+            currentRows.headerOf(preset.letter)?.let { scope.launch { listState.scrollToItem(it) } }
             return
         }
         // Letters without presets of their own lead to the same one: don't start over.
@@ -362,6 +402,7 @@ fun PresetsScreen(
                         onOpen = { onOpen(it, false) },
                         onPlay = onPlay,
                         onCover = viewModel::setCover,
+                        onPinned = { id, pinned -> viewModel.setPinned(id, pinned) },
                     )
                 } else {
                     PresetList(
@@ -375,6 +416,7 @@ fun PresetsScreen(
                         ),
                         onOpen = { onOpen(it, false) },
                         onPlay = onPlay,
+                        onPinned = { id, pinned -> viewModel.setPinned(id, pinned, follow = false) },
                     )
                 }
 
@@ -384,7 +426,7 @@ fun PresetsScreen(
                     AlphabetIndexBar(
                         letters = PresetIndex.LETTERS,
                         available = remember(letters) { letters.toSet() },
-                        onLetter = { letter -> PresetIndex.pageFor(letter, letters)?.let(::goTo) },
+                        onLetter = { letter -> PresetIndex.pageFor(letter, currentPresets.map { it.letter })?.let(::goTo) },
                         description = stringResource(R.string.presets_index),
                         actionLabel = { letter ->
                             if (letter == PresetIndex.PINNED) resources.getString(R.string.presets_pinned)
@@ -428,9 +470,17 @@ private fun PresetCards(
     onOpen: (Long) -> Unit,
     onPlay: (List<Song>) -> Unit,
     onCover: (presetId: Long, songId: Long) -> Unit,
+    onPinned: (presetId: Long, pinned: Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val shownPage by remember { derivedStateOf { carousel.shownPage } }
+    // A swipe's fling runs in this scope: leaving for the list mid-move would leave it halfway.
+    DisposableEffect(carousel) {
+        onDispose {
+            carousel.snapTo(carousel.shownPage)
+            carousel.forget()
+        }
+    }
     val nextLabel = stringResource(R.string.presets_next)
     val previousLabel = stringResource(R.string.presets_previous)
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -485,6 +535,7 @@ private fun PresetCards(
                         onOpen = { onOpen(preset.id) },
                         onPlay = { onPlay(preset.songs) },
                         onCover = { onCover(preset.id, it) },
+                        onPinned = { onPinned(preset.id, !preset.pinned) },
                     )
                 }
             }
@@ -504,6 +555,7 @@ private fun PresetPage(
     onOpen: () -> Unit,
     onPlay: () -> Unit,
     onCover: (songId: Long) -> Unit,
+    onPinned: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -534,10 +586,13 @@ private fun PresetPage(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(coverSize * 1.15f)
-                .clickable(
+                .combinedClickable(
                     interactionSource = null,
                     indication = null,
                     onClickLabel = stringResource(R.string.presets_shuffle_covers),
+                    // A long press pins the preset, or unpins it (with the usual long press tick).
+                    onLongClickLabel = stringResource(if (preset.pinned) R.string.presets_unpin else R.string.presets_pin),
+                    onLongClick = onPinned,
                 ) {
                     haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     scope.launch {
@@ -571,14 +626,21 @@ private fun PresetPage(
             },
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (preset.pinned) {
-                    Icon(
-                        Icons.Rounded.PushPin,
-                        contentDescription = stringResource(R.string.presets_pinned),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
+                // Pops in when the preset is pinned right here, by a long press on the covers.
+                AnimatedVisibility(
+                    visible = preset.pinned,
+                    enter = expandHorizontally() + scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn(),
+                    exit = shrinkHorizontally() + scaleOut() + fadeOut(),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.PushPin,
+                            contentDescription = stringResource(R.string.presets_pinned),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
                 }
                 Text(
                     text = preset.name,

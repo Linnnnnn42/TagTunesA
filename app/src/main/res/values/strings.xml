@@ -562,6 +562,8 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="presets_pinned">Pinned</string>
     <string name="presets_pin">Pin to top</string>
     <string name="presets_unpin">Unpin</string>
+    <string name="presets_clear_rule_message">Clear all tags of \"%1$s\"? The preset stays, and you can pick its tags again.</string>
+    <string name="presets_clear_rule_confirm">Clear</string>
     <string name="settings_presets">Presets</string>
     <string name="settings_preset_view">Show presets as</string>
     <string name="preset_view_cards">Cards</string>

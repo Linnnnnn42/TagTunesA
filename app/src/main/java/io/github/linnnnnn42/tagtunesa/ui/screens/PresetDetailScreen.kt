@@ -100,6 +100,7 @@ fun PresetDetailScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
+    var clearing by rememberSaveable { mutableStateOf(false) }
     // A new preset opens with its tags to pick.
     LaunchedEffect(preset.id, editRule) { if (editRule) panel.open() }
     val ruleTags = remember(tags, preset.rule) {
@@ -173,7 +174,7 @@ fun PresetDetailScreen(
                                 leadingIcon = { Icon(Icons.Rounded.FilterAltOff, contentDescription = null) },
                                 onClick = {
                                     menuOpen = false
-                                    actions.onClearRule()
+                                    clearing = true
                                 },
                             )
                         }
@@ -263,6 +264,21 @@ fun PresetDetailScreen(
             initial = preset.name,
             onConfirm = actions.onRename,
             onDismiss = { renaming = false },
+        )
+    }
+    if (clearing) {
+        AlertDialog(
+            onDismissRequest = { clearing = false },
+            icon = { Icon(Icons.Rounded.FilterAltOff, contentDescription = null) },
+            title = { Text(stringResource(R.string.presets_clear_rule)) },
+            text = { Text(stringResource(R.string.presets_clear_rule_message, preset.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    clearing = false
+                    actions.onClearRule()
+                }) { Text(stringResource(R.string.presets_clear_rule_confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { clearing = false }) { Text(stringResource(R.string.alert_cancel)) } },
         )
     }
     if (deleting) {

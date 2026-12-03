@@ -10,7 +10,11 @@ GitHub.
 ### Added
 - Presets as a list: all of them under their letters, each with its covers, song count and tags.
   Switch between cards and the list from the Presets tab's header or in the settings.
-- Pinned presets: pin one from its page's menu and it comes first, under a pin in the A to Z bar.
+- Pinned presets: pin one from its page's menu, with a long press on its covers, or by swiping its
+  row in the list to the right. Pinned presets come first, under a pin in the A to Z bar.
+
+### Changed
+- Clearing a preset's tags asks first.
 
 ## [1.1.0] - 2026-12-03
 
