@@ -5,7 +5,9 @@ TagTunes 的重要变更都记录在这里，与英文版 [CHANGELOG.md](CHANGEL
 [语义化版本](https://semver.org/lang/zh-CN/spec/v2.0.0.html)。每个版本的这一节会和英文版一起作为
 GitHub Release 的说明。
 
-## [Unreleased]
+## [1.2.0] - 2026-12-03
+
+预设：列表视图和置顶。
 
 ### 新增
 - 预设列表视图：全部预设按字母分组列出，每行有封面、歌曲数和标签。在预设页标题栏或设置里切换卡片和列表。

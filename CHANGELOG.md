@@ -5,7 +5,9 @@ All notable changes to TagTunes are listed here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The section of a version is also its release notes on
 GitHub.
 
-## [Unreleased]
+## [1.2.0] - 2026-12-03
+
+Presets as a list, and pinned presets.
 
 ### Added
 - Presets as a list: all of them under their letters, each with its covers, song count and tags.
