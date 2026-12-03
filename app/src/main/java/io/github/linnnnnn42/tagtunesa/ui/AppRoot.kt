@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material3.Icon
@@ -95,12 +96,17 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import io.github.linnnnnn42.tagtunesa.ui.screens.PlayingScreen
+import io.github.linnnnnn42.tagtunesa.ui.screens.PresetDetailActions
+import io.github.linnnnnn42.tagtunesa.ui.screens.PresetDetailScreen
+import io.github.linnnnnn42.tagtunesa.ui.screens.PresetsScreen
+import io.github.linnnnnn42.tagtunesa.data.PresetResult
 import io.github.linnnnnn42.tagtunesa.ui.screens.SearchRequest
 import io.github.linnnnnn42.tagtunesa.ui.screens.SongsScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.TagsScreen
 import kotlinx.coroutines.flow.Flow
 
 private enum class Tab(val label: Int, val icon: ImageVector) {
+    Presets(R.string.tab_presets, Icons.Rounded.Layers),
     Playing(R.string.tab_playing, Icons.AutoMirrored.Rounded.QueueMusic),
     Tags(R.string.tab_tags, Icons.Rounded.Sell),
     Songs(R.string.tab_songs, Icons.Rounded.LibraryMusic),
@@ -200,6 +206,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
     val songsVm: SongsViewModel = viewModel { SongsViewModel(container, libraryVm.songs) }
     val playerVm: PlayerViewModel = viewModel { PlayerViewModel(container, libraryVm.songsById) }
     val aiVm: AiViewModel = viewModel { AiViewModel(container, libraryVm.songs) }
+    val presetsVm: PresetsViewModel = viewModel { PresetsViewModel(container, libraryVm.songs) }
 
     val songs by libraryVm.songs.collectAsStateWithLifecycle()
     val settings by libraryVm.settings.collectAsStateWithLifecycle()
@@ -216,8 +223,15 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
     val currentTagIds by playerVm.currentTagIds.collectAsStateWithLifecycle()
     val playQueue by playerVm.queue.collectAsStateWithLifecycle()
     val playingSuggestion by aiVm.playingSuggestion.collectAsStateWithLifecycle()
+    val presets by presetsVm.presets.collectAsStateWithLifecycle()
+    val mixTags by playingVm.filterTags.collectAsStateWithLifecycle()
+    // The preset the Mix tab's filter is, if any.
+    val mixPreset = remember(mixTags, presets) { presetsVm.matching(mixTags.associate { it.id to it.state }) }
 
-    var tab by rememberSaveable { mutableStateOf(Tab.Playing) }
+    var tab by rememberSaveable { mutableStateOf(Tab.Presets) }
+    // The preset whose page is open over the Presets tab; [openPresetEdit] opens its tags too.
+    var openPresetId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var openPresetEdit by rememberSaveable { mutableStateOf(false) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var aiOpen by rememberSaveable { mutableStateOf(false) }
@@ -231,8 +245,8 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
     val palette = animatedPlayerPalette(coverColors, MaterialTheme.colorScheme.surfaceContainerHighest)
 
     LaunchedEffect(Unit) { openPlayerRequests.collect { playerOpen = true } }
-    // Back on a secondary tab returns to the Playing tab before leaving the app.
-    BackHandler(enabled = tab != Tab.Playing && !playerOpen && !settingsOpen && !aiOpen) { tab = Tab.Playing }
+    // Back on a secondary tab returns to the first one, the Presets, before leaving the app.
+    BackHandler(enabled = tab != Tab.Presets && !playerOpen && !settingsOpen && !aiOpen) { tab = Tab.Presets }
 
     // Status bar icons: follow the cover color while the full player is open, the theme otherwise.
     val view = LocalView.current
@@ -254,6 +268,23 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                 LibraryEvent.LoadFailed -> resources.getString(R.string.library_load_failed)
             }
             snackbar.showSnackbar(message)
+        }
+    }
+    LaunchedEffect(Unit) {
+        presetsVm.events.collect { event ->
+            when (event) {
+                is PresetEvent.Deleted -> {
+                    val result = snackbar.showSnackbar(
+                        resources.getString(R.string.presets_deleted, event.deleted.name),
+                        actionLabel = resources.getString(R.string.alert_undo),
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) presetsVm.restore(event.deleted)
+                }
+
+                is PresetEvent.RestoreFailed ->
+                    snackbar.showSnackbar(resources.getString(R.string.presets_restore_failed, event.name))
+            }
         }
     }
     LaunchedEffect(Unit) {
@@ -325,6 +356,31 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
 
     val onPlay: (List<Song>, Int) -> Unit = { list, index -> playerVm.playQueue(list, index) }
     val onEditTags: (Song) -> Unit = { editingSong = it }
+    fun openPreset(id: Long, editRule: Boolean) {
+        openPresetId = id
+        openPresetEdit = editRule
+        tab = Tab.Presets
+    }
+    // Saves the Mix tab's filter as a preset, with a way to go and see it.
+    fun saveMixAsPreset(name: String, onResult: (PresetResult) -> Unit) {
+        presetsVm.create(name, mixTags.associate { it.id to it.state }) { result ->
+            onResult(result)
+            if (result is PresetResult.Created) {
+                scope.launch {
+                    val action = snackbar.showSnackbar(
+                        resources.getString(R.string.presets_saved, name.trim()),
+                        actionLabel = resources.getString(R.string.presets_view),
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (action == SnackbarResult.ActionPerformed) openPreset(result.id, editRule = false)
+                }
+            }
+        }
+    }
+    // Kept through the page's exit animation, after its preset is gone from the list.
+    val openPresetCard = presets.firstOrNull { it.id == openPresetId }
+    var lastPresetCard by remember { mutableStateOf<PresetCard?>(null) }
+    SideEffect { if (openPresetCard != null) lastPresetCard = openPresetCard }
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -353,6 +409,13 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
             ) {
                 tabStates.SaveableStateProvider(tab) {
                     when (tab) {
+                        Tab.Presets -> PresetsScreen(
+                            viewModel = presetsVm,
+                            bottomInset = MiniPlayerSpace,
+                            onOpen = ::openPreset,
+                            onPlay = { songs -> if (songs.isNotEmpty()) onPlay(songs, 0) },
+                        )
+
                         Tab.Playing -> PlayingScreen(
                             viewModel = playingVm,
                             currentSongId = playback.currentSongId,
@@ -362,6 +425,8 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                             onEditTags = onEditTags,
                             locate = playingLocate,
                             onLocated = { playingLocate = null },
+                            presetName = mixPreset?.name,
+                            onSavePreset = ::saveMixAsPreset,
                         )
 
                         Tab.Tags -> TagsScreen(
@@ -396,6 +461,39 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                             onLocated = { songsLocate = null },
                             searchRequest = searchRequest,
                             onSearchShown = { searchRequest = null },
+                        )
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = tab == Tab.Presets && openPresetId != null && openPresetCard != null,
+                    enter = slideInHorizontally { it } + fadeIn(),
+                    exit = slideOutHorizontally { it } + fadeOut(),
+                ) {
+                    val preset = openPresetCard ?: lastPresetCard
+                    if (preset != null) {
+                        PresetDetailScreen(
+                            preset = preset,
+                            tags = mixTags,
+                            currentSongId = playback.currentSongId,
+                            isPlaying = playback.isPlaying,
+                            bottomInset = MiniPlayerSpace,
+                            editRule = openPresetEdit,
+                            actions = remember(preset.id) {
+                                PresetDetailActions(
+                                    onBack = { openPresetId = null },
+                                    onPlay = { list, index -> if (list.isNotEmpty()) playerVm.playQueue(list, index) },
+                                    onEditTags = { editingSong = it },
+                                    onCycle = { presetsVm.cycle(preset.id, it) },
+                                    onLongPress = { presetsVm.longPress(preset.id, it) },
+                                    onClearRule = { presetsVm.clearRule(preset.id) },
+                                    onRename = { name, onResult -> presetsVm.rename(preset.id, name, onResult) },
+                                    onDelete = {
+                                        openPresetId = null
+                                        presetsVm.delete(preset.id)
+                                    },
+                                )
+                            },
                         )
                     }
                 }

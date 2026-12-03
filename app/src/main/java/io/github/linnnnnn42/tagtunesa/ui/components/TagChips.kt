@@ -1,6 +1,10 @@
 package io.github.linnnnnn42.tagtunesa.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -83,12 +87,7 @@ fun TriStateTagChip(
 ) {
     val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
-    val (container, content, icon) = when (state) {
-        TagFilterState.Neutral -> Triple(colors.surfaceContainerLow, colors.onSurface, Icons.Rounded.Add)
-        TagFilterState.Include -> Triple(colors.primary, colors.onPrimary, Icons.Rounded.Check)
-        TagFilterState.Require -> Triple(colors.secondary, colors.onSecondary, Icons.Rounded.FilterAlt)
-        TagFilterState.Exclude -> Triple(colors.errorContainer, colors.onErrorContainer, Icons.Rounded.Remove)
-    }
+    val (container, content, icon) = tagStateStyle(state)
     val border = when {
         isGroup -> BorderStroke(1.5.dp, colors.tertiary)
         state == TagFilterState.Neutral -> BorderStroke(1.dp, colors.outlineVariant)
@@ -148,6 +147,55 @@ fun TriStateTagChip(
                 )
             }
         }
+    }
+}
+
+/** Container color, content color and icon of a tag in a filter state. */
+@Composable
+private fun tagStateStyle(state: TagFilterState): Triple<Color, Color, ImageVector> {
+    val colors = MaterialTheme.colorScheme
+    return when (state) {
+        TagFilterState.Neutral -> Triple(colors.surfaceContainerLow, colors.onSurface, Icons.Rounded.Add)
+        TagFilterState.Include -> Triple(colors.primary, colors.onPrimary, Icons.Rounded.Check)
+        TagFilterState.Require -> Triple(colors.secondary, colors.onSecondary, Icons.Rounded.FilterAlt)
+        TagFilterState.Exclude -> Triple(colors.errorContainer, colors.onErrorContainer, Icons.Rounded.Remove)
+    }
+}
+
+/**
+ * A small read-only tag of a preset's rule, styled like [TriStateTagChip] in the same state, so
+ * the rule reads at a glance: included, required, excluded.
+ */
+@Composable
+fun TagRuleChip(name: String, state: TagFilterState, isGroup: Boolean, modifier: Modifier = Modifier) {
+    val (container, content, icon) = tagStateStyle(state)
+    val spokenName = if (isGroup) stringResource(R.string.tag_group_name, name) else name
+    val description = when (state) {
+        TagFilterState.Neutral -> stringResource(R.string.tag_state_neutral, spokenName)
+        TagFilterState.Include -> stringResource(R.string.tag_state_include, spokenName)
+        TagFilterState.Require -> stringResource(R.string.tag_state_require, spokenName)
+        TagFilterState.Exclude -> stringResource(R.string.tag_state_exclude, spokenName)
+    }
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(container)
+            .let { if (isGroup) it.border(1.dp, MaterialTheme.colorScheme.tertiary, RoundedCornerShape(50)) else it }
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .padding(start = 7.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(13.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelMedium,
+            color = content,
+            fontWeight = FontWeight.Bold,
+            textDecoration = if (state == TagFilterState.Exclude) TextDecoration.LineThrough else null,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.FilterAltOff
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Sell
@@ -20,6 +21,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import io.github.linnnnnn42.tagtunesa.data.PresetResult
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +65,9 @@ fun PlayingScreen(
     onEditTags: (Song) -> Unit,
     locate: LocateRequest? = null,
     onLocated: () -> Unit = {},
+    /** The preset whose rule is exactly the current filter, if any. */
+    presetName: String? = null,
+    onSavePreset: ((name: String, onResult: (PresetResult) -> Unit) -> Unit)? = null,
 ) {
     val tags by viewModel.filterTags.collectAsStateWithLifecycle()
     val playlist by viewModel.playlist.collectAsStateWithLifecycle()
@@ -70,14 +78,26 @@ fun PlayingScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val panel = rememberPullDownPanelState()
+    var savingPreset by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         TabHeader(
             title = stringResource(R.string.tab_playing),
             icon = Icons.AutoMirrored.Rounded.QueueMusic,
-            subtitle = pluralStringResource(R.plurals.playing_song_count, playlist.size, playlist.size),
+            subtitle = pluralStringResource(R.plurals.playing_song_count, playlist.size, playlist.size).let { count ->
+                if (presetName != null) stringResource(R.string.playing_preset_subtitle, presetName, count) else count
+            },
             onDoubleTap = { scope.launch { listState.scrollToTop() } },
             actions = {
+                if (anyActive && presetName == null && onSavePreset != null) {
+                    IconButton(onClick = { savingPreset = true }) {
+                        Icon(
+                            Icons.Rounded.BookmarkAdd,
+                            contentDescription = stringResource(R.string.playing_save_preset),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
                 if (anyActive) {
                     IconButton(onClick = viewModel::resetFilters) {
                         Icon(
@@ -152,6 +172,16 @@ fun PlayingScreen(
             modifier = Modifier
                 .weight(1f)
                 .nestedScroll(panel.listConnection),
+        )
+    }
+
+    if (savingPreset && onSavePreset != null) {
+        PresetNameDialog(
+            title = stringResource(R.string.playing_save_preset),
+            confirmLabel = stringResource(R.string.alert_save),
+            initial = "",
+            onConfirm = onSavePreset,
+            onDismiss = { savingPreset = false },
         )
     }
 }

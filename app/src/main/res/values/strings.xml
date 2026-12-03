@@ -518,4 +518,43 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="about_license_full_text">Full text</string>
     <string name="about_libraries">Open source libraries</string>
     <string name="about_libraries_desc">What TagTunes is built on, and their licenses</string>
+    <!-- Presets -->
+    <string name="tab_presets">Presets</string>
+    <plurals name="presets_count">
+        <item quantity="one">%d preset</item>
+        <item quantity="other">%d presets</item>
+    </plurals>
+    <string name="presets_new">New preset</string>
+    <string name="presets_create">Create</string>
+    <string name="presets_name_placeholder">Night drive</string>
+    <string name="presets_rename_title">Rename preset</string>
+    <string name="presets_rename">Rename</string>
+    <string name="presets_error_empty">Enter a name</string>
+    <string name="presets_error_exists">There\'s already a preset with that name</string>
+    <string name="presets_error_too_long">The name must be shorter than %1$d characters</string>
+    <string name="presets_error_failed">Couldn\'t save the preset</string>
+    <string name="presets_empty_title">Save the mixes you like</string>
+    <string name="presets_empty_body">A preset is a playlist that fills itself: pick its tags once, and every song you tag that way later joins in.</string>
+    <string name="presets_play">Play</string>
+    <string name="presets_open">Songs</string>
+    <string name="presets_rule_empty">No tags picked yet</string>
+    <string name="presets_rule_more">+%1$d</string>
+    <string name="presets_shuffle_covers">Shuffle the covers</string>
+    <string name="presets_next">Next preset</string>
+    <string name="presets_previous">Previous preset</string>
+    <string name="presets_index">A to Z</string>
+    <string name="presets_index_jump">Jump to %1$s</string>
+    <string name="presets_edit_rule">Edit tags</string>
+    <string name="presets_hide_rule">Hide tags</string>
+    <string name="presets_more">More options</string>
+    <string name="presets_clear_rule">Clear tags</string>
+    <string name="presets_delete">Delete preset</string>
+    <string name="presets_delete_message">Delete the preset \"%1$s\"? Its songs and tags stay.</string>
+    <string name="presets_deleted">Deleted the preset \"%1$s\"</string>
+    <string name="presets_restore_failed">There\'s already a preset called \"%1$s\"</string>
+    <string name="presets_hint">Pull down to pick its tags. Tap a tag to cycle how it combines; long press to switch between require and reset.</string>
+    <string name="presets_saved">Saved as the preset \"%1$s\"</string>
+    <string name="presets_view">Open</string>
+    <string name="playing_save_preset">Save as preset</string>
+    <string name="playing_preset_subtitle">%1$s · %2$s</string>
 </resources>

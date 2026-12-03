@@ -20,6 +20,7 @@ data class PresetWithRule(
 
 /** A deleted preset, to undo the deletion. */
 class DeletedPreset internal constructor(internal val preset: Preset, internal val rule: List<PresetTag>) {
+    val id: Long get() = preset.id
     val name: String get() = preset.name
 }
 
