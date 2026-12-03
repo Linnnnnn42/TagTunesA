@@ -1,0 +1,33 @@
+# Weekly pull requests for newer dependencies (gradle/libs.versions.toml and the Gradle plugins)
+# and GitHub Actions. Minor and patch updates come together in one pull request per ecosystem;
+# major updates come one by one, as they may need changes.
+#
+# Commit messages follow Conventional Commits like ours, which CI checks:
+#   build(deps): bump the gradle group with 4 updates
+#   ci(deps): bump actions/checkout from 5 to 6
+# Merge them with "Rebase and merge" to keep main's history linear.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      gradle:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]

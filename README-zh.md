@@ -166,6 +166,18 @@ git config core.hooksPath .githooks
 图标：没有特殊理由时统一使用实心的 Material 图标（`Icons.Rounded.*`；需要随从右到左布局翻转的图标用
 `Icons.AutoMirrored.Rounded.*`）。
 
+每次推送到 `main` 和每个 Pull Request 都会运行 [CI](.github/workflows/ci.yml)：检查提交信息（与钩子相同的规则），
+运行单元测试和 Android lint，构建 APK。lint 的任何警告都会让 CI 失败：要么修掉，要么在误报处用
+`tools:ignore` / `@Suppress` 忽略并写明原因。本地可以先跑一遍：
+
+```shell
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
+
+依赖和 GitHub Actions 的更新由 [Dependabot](.github/dependabot.yml) 每周以 Pull Request 提出，次版本和修订号的更新
+合并成一个，提交信息同样遵循 Conventional Commits（`build(deps): …`、`ci(deps): …`）。用「Rebase and merge」合并，
+保持 `main` 的历史是一条直线。
+
 ### 发版
 
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/spec/v2.0.0.html)，根据上次发版以来的提交决定：

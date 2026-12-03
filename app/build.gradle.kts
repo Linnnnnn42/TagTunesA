@@ -77,6 +77,14 @@ android {
     buildFeatures {
         compose = true
     }
+    lint {
+        // CI runs lint on every push, and any warning fails it: fix it, or ignore it where it's
+        // wrong with tools:ignore / @Suppress and a reason.
+        warningsAsErrors = true
+        // Newer dependencies come as Dependabot pull requests (.github/dependabot.yml), and the
+        // target SDK is raised by hand after testing on it.
+        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
+    }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"

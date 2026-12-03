@@ -213,6 +213,20 @@ git config core.hooksPath .githooks
 Icons: use the filled Material icons (`Icons.Rounded.*`, or `Icons.AutoMirrored.Rounded.*` for
 icons that flip in right-to-left layouts) unless there is a specific reason for another style.
 
+[CI](.github/workflows/ci.yml) runs on every push to `main` and every pull request: it checks the
+commit messages (the hook's rules), runs the unit tests and Android lint, and builds the APK. Any
+lint warning fails it: fix it, or where lint is wrong, ignore it with `tools:ignore` / `@Suppress`
+and the reason. To run the same locally:
+
+```shell
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
+
+[Dependabot](.github/dependabot.yml) proposes newer dependencies and GitHub Actions weekly as pull
+requests, minor and patch updates together in one, with Conventional Commits messages
+(`build(deps): …`, `ci(deps): …`). Merge them with "Rebase and merge" to keep `main`'s history
+linear.
+
 ### Releases
 
 Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html), read off the commits since the last
