@@ -208,6 +208,11 @@ data class Preset(
     /** Unique, case-insensitive. */
     @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String,
     val createdAt: Long = System.currentTimeMillis(),
+    /**
+     * The song whose cover lies on top of the preset's stack, picked by shuffling the covers.
+     * Not a foreign key: when the song is gone or no longer in the preset, a drawn one shows.
+     */
+    val coverSongId: Long? = null,
 )
 
 /**

@@ -539,7 +539,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="presets_open">Songs</string>
     <string name="presets_rule_empty">No tags picked yet</string>
     <string name="presets_rule_more">+%1$d</string>
-    <string name="presets_shuffle_covers">Shuffle the covers</string>
+    <string name="presets_shuffle_covers">Change the cover</string>
     <string name="presets_next">Next preset</string>
     <string name="presets_previous">Previous preset</string>
     <string name="presets_index">A to Z</string>

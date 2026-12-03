@@ -352,6 +352,7 @@ fun PresetsScreen(
                                 bottomInset = bottomInset,
                                 onOpen = { onOpen(preset.id, false) },
                                 onPlay = { onPlay(preset.songs) },
+                                onCover = { viewModel.setCover(preset.id, it) },
                             )
                         }
                     }
@@ -403,18 +404,23 @@ private fun PresetPage(
     bottomInset: Dp,
     onOpen: () -> Unit,
     onPlay: () -> Unit,
+    onCover: (songId: Long) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     // Read while drawing; only crossing the middle recomposes, to put the arriving page on top.
     val inFront by remember { derivedStateOf { abs(offset()) < 0.5f } }
+    // Draws so far in this run: the covers under the top one change with each.
     var shuffles by rememberSaveable(preset.id) { mutableIntStateOf(0) }
+    // The top cover just picked, until the saved preset comes back with it.
+    var pickedTop by remember(preset.id) { mutableStateOf<Long?>(null) }
+    val top = pickedTop ?: preset.coverSongId
     // The covers' own little scatter when tapped: out to 1, then the new ones in from -1.
     val swap = remember { Animatable(0f) }
-    val covers = remember(preset.songs, shuffles) {
-        val byId = preset.songs.associateBy { it.id }
-        TagCovers.pick(byId.keys, byId, coverSeed + shuffles, preset.id, limit = COVERS_PER_STACK)
+    val stack = remember(preset.songs, top, shuffles) {
+        TagCovers.stack(preset.songs, top, coverSeed + shuffles, preset.id, COVERS_PER_STACK)
     }
+    val covers = remember(stack) { stack.mapNotNull { it.coverPath } }
     val stackSeed = coverSeed xor (preset.id * -0x61c8864680b583ebL) xor shuffles.toLong()
 
     Column(
@@ -437,6 +443,11 @@ private fun PresetPage(
                     haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     scope.launch {
                         swap.animateTo(1f, tween(300, easing = FastOutLinearInEasing))
+                        // Another cover goes on top, and stays there: the preset's cover.
+                        TagCovers.nextTop(preset.songs, stack.firstOrNull(), coverSeed + shuffles + 1, preset.id)?.let {
+                            pickedTop = it.id
+                            onCover(it.id)
+                        }
                         shuffles++
                         swap.snapTo(-1f)
                         swap.animateTo(0f, tween(520, easing = LinearOutSlowInEasing))

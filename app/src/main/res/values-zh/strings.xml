@@ -497,7 +497,7 @@
     <string name="presets_open">歌曲</string>
     <string name="presets_rule_empty">还没有选标签</string>
     <string name="presets_rule_more">+%1$d</string>
-    <string name="presets_shuffle_covers">换一组封面</string>
+    <string name="presets_shuffle_covers">换个封面</string>
     <string name="presets_next">下一个预设</string>
     <string name="presets_previous">上一个预设</string>
     <string name="presets_index">字母索引</string>

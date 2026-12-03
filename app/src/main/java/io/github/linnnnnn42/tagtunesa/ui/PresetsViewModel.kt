@@ -40,6 +40,8 @@ data class PresetCard(
     val ruleTags: List<FilterTag>,
     /** The songs it picks out of the library, in library order. */
     val songs: List<Song>,
+    /** The song whose cover goes on top of its stack, when one was picked. */
+    val coverSongId: Long?,
 )
 
 sealed interface PresetEvent {
@@ -75,6 +77,7 @@ class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewM
                         FilterTag(id, tag.name, state, tag.isGroup)
                     },
                     songs = TagFilter.apply(songList, { it.id }, byTag, preset.rule, graph),
+                    coverSongId = preset.coverSongId,
                 )
             }.sortedWith(PresetAlphabet.order)
         }.flowOn(Dispatchers.Default)
@@ -123,6 +126,11 @@ class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewM
     fun longPress(presetId: Long, tag: FilterTag) {
         val next = if (tag.state == TagFilterState.Neutral) TagFilterState.Require else TagFilterState.Neutral
         viewModelScope.launch { repo.setTagState(presetId, tag.id, next) }
+    }
+
+    /** Puts the cover of [songId] on top of the preset's stack from now on. */
+    fun setCover(presetId: Long, songId: Long) {
+        viewModelScope.launch { repo.setCover(presetId, songId) }
     }
 
     fun clearRule(presetId: Long) {

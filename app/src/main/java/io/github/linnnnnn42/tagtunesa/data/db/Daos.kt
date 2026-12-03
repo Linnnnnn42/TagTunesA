@@ -192,6 +192,9 @@ interface PresetDao {
     @Query("DELETE FROM presets WHERE id = :id")
     suspend fun deletePreset(id: Long)
 
+    @Query("UPDATE presets SET coverSongId = :songId WHERE id = :id")
+    suspend fun setCover(id: Long, songId: Long?)
+
     @Query("SELECT * FROM preset_tag WHERE presetId = :presetId")
     suspend fun getTagsOfPreset(presetId: Long): List<PresetTag>
 

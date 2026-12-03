@@ -16,6 +16,8 @@ data class PresetWithRule(
     val name: String,
     val createdAt: Long,
     val rule: Map<Long, TagFilterState>,
+    /** The song whose cover goes on top of its stack, see `Preset.coverSongId`. */
+    val coverSongId: Long?,
 )
 
 /** A deleted preset, to undo the deletion. */
@@ -42,6 +44,7 @@ class PresetRepository(private val db: AppDatabase) {
                     id = preset.id,
                     name = preset.name,
                     createdAt = preset.createdAt,
+                    coverSongId = preset.coverSongId,
                     rule = byPreset[preset.id].orEmpty()
                         .associate { it.tagId to TagFilterState.fromCode(it.state) }
                         .filterValues { it != TagFilterState.Neutral },
@@ -74,6 +77,8 @@ class PresetRepository(private val db: AppDatabase) {
         if (state == TagFilterState.Neutral) dao.deletePresetTag(presetId, tagId)
         else dao.upsertPresetTag(PresetTag(presetId, tagId, state.code))
     }
+
+    suspend fun setCover(presetId: Long, songId: Long?) = dao.setCover(presetId, songId)
 
     /** Clears a preset's rule. */
     suspend fun clearRule(presetId: Long) = db.withTransaction {

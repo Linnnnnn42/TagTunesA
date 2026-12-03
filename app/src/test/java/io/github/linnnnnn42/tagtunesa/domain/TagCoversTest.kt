@@ -33,4 +33,28 @@ class TagCoversTest {
         assertTrue(picked.single() in setOf("c1", "c5"))
         assertEquals(1, TagCovers.pick(songs.keys, songs, seed = 0, salt = 0, limit = 1).size)
     }
+
+    @Test
+    fun `a preset's chosen cover stays on top, with others from other albums below`() {
+        val list = songs.values.toList() + song(61, album = 5)
+        val stack = TagCovers.stack(list, topSongId = 5, seed = 3, salt = 9, limit = 4)
+        assertEquals(4, stack.size)
+        assertEquals(5L, stack.first().id)
+        assertTrue(stack.drop(1).none { it.albumId == 5L })
+        // The chosen song left the preset (or lost its cover): a drawn one takes the top.
+        assertEquals(
+            TagCovers.pickSongs(songs.keys, songs, seed = 3, salt = 9, limit = 4),
+            TagCovers.stack(songs.values.toList(), topSongId = 999, seed = 3, salt = 9, limit = 4),
+        )
+    }
+
+    @Test
+    fun `the next cover on top comes from another album when there is one`() {
+        val current = songs.getValue(1)
+        val sameAlbum = listOf(current, song(2, album = 1))
+        assertEquals(2L, TagCovers.nextTop(sameAlbum, current, seed = 0, salt = 0)?.id)
+        val next = TagCovers.nextTop(songs.values.toList(), current, seed = 0, salt = 0)
+        assertNotEquals(current.albumId, next?.albumId)
+        assertEquals(null, TagCovers.nextTop(listOf(current), current, seed = 0, salt = 0))
+    }
 }
