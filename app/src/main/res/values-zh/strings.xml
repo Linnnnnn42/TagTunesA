@@ -178,7 +178,7 @@
     <string name="library_storage_card">存储卡 %1$s</string>
     <string name="library_scope_note">切换范围不会丢失标签。只包括系统识别为音乐的文件。</string>
     <string name="settings_theme_color">主题色</string>
-    <string name="theme_color_preset">预设颜色</string>
+    <string name="theme_color_preset">固定颜色</string>
     <string name="theme_color_song">跟随正在播放的歌曲</string>
     <string name="theme_color_wallpaper">跟随系统壁纸</string>
     <string name="song_theme_style">取色方式</string>

@@ -197,7 +197,7 @@
     <string name="library_storage_card">SD card %1$s</string>
     <string name="library_scope_note">Tags stay when the scope changes. Only files the system counts as music are included.</string>
     <string name="settings_theme_color">Theme color</string>
-    <string name="theme_color_preset">Preset color</string>
+    <string name="theme_color_preset">Fixed color</string>
     <string name="theme_color_song">Follow the playing song</string>
     <string name="theme_color_wallpaper">Follow the wallpaper</string>
     <string name="song_theme_style">How to pick the color</string>
