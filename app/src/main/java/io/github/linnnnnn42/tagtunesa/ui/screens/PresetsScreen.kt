@@ -38,8 +38,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
@@ -53,15 +51,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import io.github.linnnnnn42.tagtunesa.data.PresetView
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -79,8 +74,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -96,7 +89,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -112,6 +104,7 @@ import io.github.linnnnnn42.tagtunesa.domain.TagNameError
 import io.github.linnnnnn42.tagtunesa.ui.PresetCard
 import io.github.linnnnnn42.tagtunesa.ui.PresetsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.AlphabetIndexBar
+import io.github.linnnnnn42.tagtunesa.ui.components.NameDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.ScatterCoverStack
 import io.github.linnnnnn42.tagtunesa.ui.components.TabHeader
 import io.github.linnnnnn42.tagtunesa.ui.components.TagRuleChip
@@ -771,50 +764,30 @@ fun PresetNameDialog(
     onDismiss: () -> Unit,
 ) {
     val resources = LocalResources.current
-    var name by rememberSaveable { mutableStateOf(initial) }
     var error by remember { mutableStateOf<String?>(null) }
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
-
-    val submit = {
-        onConfirm(name) { result ->
-            if (result is PresetResult.Created) onDismiss()
-            error = when (result) {
-                is PresetResult.Created -> null
-                is PresetResult.Invalid -> when (val e = result.error) {
-                    TagNameError.Empty -> resources.getString(R.string.presets_error_empty)
-                    TagNameError.AlreadyExists -> resources.getString(R.string.presets_error_exists)
-                    is TagNameError.TooLong -> resources.getString(R.string.presets_error_too_long, e.limit)
-                    TagNameError.ContainsEmoji -> resources.getString(R.string.presets_error_failed)
+    NameDialog(
+        icon = Icons.Rounded.Layers,
+        title = title,
+        confirmLabel = confirmLabel,
+        initial = initial,
+        placeholder = stringResource(R.string.presets_name_placeholder),
+        error = error,
+        onClearError = { error = null },
+        onConfirm = { name ->
+            onConfirm(name) { result ->
+                if (result is PresetResult.Created) onDismiss()
+                error = when (result) {
+                    is PresetResult.Created -> null
+                    is PresetResult.Invalid -> when (val e = result.error) {
+                        TagNameError.Empty -> resources.getString(R.string.presets_error_empty)
+                        TagNameError.AlreadyExists -> resources.getString(R.string.presets_error_exists)
+                        is TagNameError.TooLong -> resources.getString(R.string.presets_error_too_long, e.limit)
+                        TagNameError.ContainsEmoji -> resources.getString(R.string.presets_error_failed)
+                    }
+                    is PresetResult.Failed -> resources.getString(R.string.presets_error_failed)
                 }
-                is PresetResult.Failed -> resources.getString(R.string.presets_error_failed)
             }
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.Layers, contentDescription = null) },
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = {
-                    name = it
-                    error = null
-                },
-                placeholder = { Text(stringResource(R.string.presets_name_placeholder)) },
-                singleLine = true,
-                isError = error != null,
-                supportingText = error?.let { { Text(it) } },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester),
-            )
         },
-        confirmButton = { TextButton(onClick = submit) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.alert_cancel)) } },
+        onDismiss = onDismiss,
     )
 }

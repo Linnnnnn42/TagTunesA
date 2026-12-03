@@ -47,7 +47,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Sell
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,11 +62,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -80,8 +79,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -102,8 +99,10 @@ import io.github.linnnnnn42.tagtunesa.domain.TagTreeRow
 import io.github.linnnnnn42.tagtunesa.ui.TagEvent
 import io.github.linnnnnn42.tagtunesa.ui.TagsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
+import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverStack
 import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
+import io.github.linnnnnn42.tagtunesa.ui.components.NameDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.errorMessage
 import io.github.linnnnnn42.tagtunesa.ui.components.message
@@ -369,76 +368,47 @@ fun TagsScreen(
         }
         val keepsChildren = targets.any { target -> graph.children(target.id).any { it !in ids } }
         val separator = stringResource(R.string.list_separator)
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            icon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
-            title = {
-                Text(
-                    if (targets.size == 1) {
-                        stringResource(R.string.tags_delete_title)
-                    } else {
-                        pluralStringResource(R.plurals.tags_delete_many_title, targets.size, targets.size)
-                    },
-                )
+        ConfirmDialog(
+            icon = Icons.Rounded.Delete,
+            title = if (targets.size == 1) {
+                stringResource(R.string.tags_delete_title)
+            } else {
+                pluralStringResource(R.plurals.tags_delete_many_title, targets.size, targets.size)
             },
-            text = {
-                Text(
-                    (if (targets.size == 1) {
-                        stringResource(R.string.tags_delete_message, targets.single().name)
-                    } else {
-                        stringResource(R.string.tags_delete_many_message, targets.joinToString(separator) { it.name })
-                    }) + if (keepsChildren) "\n" + stringResource(R.string.tags_delete_keeps_children) else "",
-                )
+            text = (if (targets.size == 1) {
+                stringResource(R.string.tags_delete_message, targets.single().name)
+            } else {
+                stringResource(R.string.tags_delete_many_message, targets.joinToString(separator) { it.name })
+            }) + if (keepsChildren) "\n" + stringResource(R.string.tags_delete_keeps_children) else "",
+            confirmLabel = stringResource(R.string.alert_delete),
+            onConfirm = {
+                viewModel.deleteTags(targets.map { it.id })
+                openKey = null
+                if (selecting) exitSelection()
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteTags(targets.map { it.id })
-                    deleting = null
-                    openKey = null
-                    if (selecting) exitSelection()
-                }) {
-                    Text(stringResource(R.string.alert_delete), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.alert_cancel)) }
-            },
+            onDismiss = { deleting = null },
+            destructive = true,
         )
     }
 
     renaming?.let { tag ->
-        var value by remember(tag.id) { mutableStateOf(tag.name) }
-        val focusRequester = remember { FocusRequester() }
-        LaunchedEffect(tag.id) { focusRequester.requestFocus() }
-        val submit = {
-            viewModel.renameTag(tag.id, value) {
-                renaming = null
-                renameError = null
-            }
-        }
-        AlertDialog(
-            onDismissRequest = { renaming = null },
-            title = { Text(stringResource(R.string.tags_rename_title)) },
-            text = {
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = {
-                        value = it
+        key(tag.id) {
+            NameDialog(
+                icon = Icons.Rounded.Edit,
+                title = stringResource(R.string.tags_rename_title),
+                confirmLabel = stringResource(R.string.alert_save),
+                initial = tag.name,
+                error = renameError,
+                onClearError = { renameError = null },
+                onConfirm = { name ->
+                    viewModel.renameTag(tag.id, name) {
+                        renaming = null
                         renameError = null
-                    },
-                    singleLine = true,
-                    isError = renameError != null,
-                    supportingText = renameError?.let { { Text(it) } },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
-                    modifier = Modifier.focusRequester(focusRequester),
-                )
-            },
-            confirmButton = { TextButton(onClick = submit) { Text(stringResource(R.string.alert_save)) } },
-            dismissButton = {
-                TextButton(onClick = { renaming = null }) { Text(stringResource(R.string.alert_cancel)) }
-            },
-        )
+                    }
+                },
+                onDismiss = { renaming = null },
+            )
+        }
     }
 
     nestingId?.let { id ->
@@ -478,22 +448,15 @@ fun TagsScreen(
     }
 
     confirmGroup?.let { tag ->
-        AlertDialog(
-            onDismissRequest = { confirmGroup = null },
-            icon = { Icon(Icons.Rounded.Category, contentDescription = null) },
-            title = { Text(stringResource(R.string.tags_group_confirm_title)) },
-            text = {
-                Text(pluralStringResource(R.plurals.tags_group_confirm_message, tag.songCount, tag.name, tag.songCount))
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.setGroup(tag.id, true)
-                    confirmGroup = null
-                }) { Text(stringResource(R.string.tags_group_confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmGroup = null }) { Text(stringResource(R.string.alert_cancel)) }
-            },
+        // Destructive: the tag comes off its songs.
+        ConfirmDialog(
+            icon = Icons.Rounded.Category,
+            title = stringResource(R.string.tags_group_confirm_title),
+            text = pluralStringResource(R.plurals.tags_group_confirm_message, tag.songCount, tag.name, tag.songCount),
+            confirmLabel = stringResource(R.string.tags_group_confirm),
+            onConfirm = { viewModel.setGroup(tag.id, true) },
+            onDismiss = { confirmGroup = null },
+            destructive = true,
         )
     }
 }

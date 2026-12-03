@@ -59,9 +59,7 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -71,6 +69,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.PlainProgressBar
 import io.github.linnnnnn42.tagtunesa.ui.theme.seededColorScheme
 import io.github.linnnnnn42.tagtunesa.data.ThemePreset
@@ -454,20 +453,14 @@ fun SettingsScreen(
 
             AboutSection(onReset = { confirmReset = true })
             if (confirmReset) {
-                AlertDialog(
-                    onDismissRequest = { confirmReset = false },
-                    icon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null) },
-                    title = { Text(stringResource(R.string.settings_reset_confirm_title)) },
-                    text = { Text(stringResource(R.string.settings_reset_confirm_text)) },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            confirmReset = false
-                            onResetSettings()
-                        }) { Text(stringResource(R.string.settings_reset_confirm)) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.alert_cancel)) }
-                    },
+                ConfirmDialog(
+                    icon = Icons.Rounded.RestartAlt,
+                    title = stringResource(R.string.settings_reset_confirm_title),
+                    text = stringResource(R.string.settings_reset_confirm_text),
+                    confirmLabel = stringResource(R.string.settings_reset_confirm),
+                    onConfirm = onResetSettings,
+                    onDismiss = { confirmReset = false },
+                    destructive = true,
                 )
             }
             Spacer(Modifier.padding(bottom = 16.dp))

@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.FilterAltOff
 import androidx.compose.material.icons.rounded.FilterList
@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Sell
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -35,7 +34,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +57,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.ui.FilterTag
 import io.github.linnnnnn42.tagtunesa.ui.PresetCard
+import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
 import io.github.linnnnnn42.tagtunesa.ui.components.PullDownPanel
 import io.github.linnnnnn42.tagtunesa.ui.components.SongList
@@ -181,7 +180,7 @@ fun PresetDetailScreen(
                         }
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.presets_delete)) },
-                            leadingIcon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
                             onClick = {
                                 menuOpen = false
                                 deleting = true
@@ -268,33 +267,25 @@ fun PresetDetailScreen(
         )
     }
     if (clearing) {
-        AlertDialog(
-            onDismissRequest = { clearing = false },
-            icon = { Icon(Icons.Rounded.FilterAltOff, contentDescription = null) },
-            title = { Text(stringResource(R.string.presets_clear_rule)) },
-            text = { Text(stringResource(R.string.presets_clear_rule_message, preset.name)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    clearing = false
-                    actions.onClearRule()
-                }) { Text(stringResource(R.string.presets_clear_rule_confirm)) }
-            },
-            dismissButton = { TextButton(onClick = { clearing = false }) { Text(stringResource(R.string.alert_cancel)) } },
+        // The preset stays and its tags can be picked again, so this isn't destructive.
+        ConfirmDialog(
+            icon = Icons.Rounded.FilterAltOff,
+            title = stringResource(R.string.presets_clear_rule),
+            text = stringResource(R.string.presets_clear_rule_message, preset.name),
+            confirmLabel = stringResource(R.string.presets_clear_rule_confirm),
+            onConfirm = actions.onClearRule,
+            onDismiss = { clearing = false },
         )
     }
     if (deleting) {
-        AlertDialog(
-            onDismissRequest = { deleting = false },
-            icon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null) },
-            title = { Text(stringResource(R.string.presets_delete)) },
-            text = { Text(stringResource(R.string.presets_delete_message, preset.name)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    deleting = false
-                    actions.onDelete()
-                }) { Text(stringResource(R.string.alert_delete)) }
-            },
-            dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.alert_cancel)) } },
+        ConfirmDialog(
+            icon = Icons.Rounded.Delete,
+            title = stringResource(R.string.presets_delete),
+            text = stringResource(R.string.presets_delete_message, preset.name),
+            confirmLabel = stringResource(R.string.alert_delete),
+            onConfirm = actions.onDelete,
+            onDismiss = { deleting = false },
+            destructive = true,
         )
     }
 }
