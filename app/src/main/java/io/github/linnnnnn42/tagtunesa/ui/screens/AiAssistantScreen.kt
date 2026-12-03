@@ -64,6 +64,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -121,7 +122,7 @@ fun AiAssistantScreen(
     val resources = LocalResources.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    var tab by rememberSaveable { mutableStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     var scope by rememberSaveable { mutableStateOf(if (initialSong != null) AiSongScope.Single else AiSongScope.Untagged) }
     var offerTagAll by rememberSaveable { mutableStateOf(false) }
     var sweepTag by rememberSaveable { mutableStateOf(initialTag) }

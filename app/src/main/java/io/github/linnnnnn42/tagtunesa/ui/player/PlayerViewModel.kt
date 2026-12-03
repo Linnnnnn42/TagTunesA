@@ -3,6 +3,8 @@ package io.github.linnnnnn42.tagtunesa.ui.player
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.core.graphics.get
+import androidx.core.graphics.scale
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.palette.graphics.Palette
@@ -130,8 +132,8 @@ class PlayerViewModel(
         val bitmap = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
             ?: return null
         val palette = Palette.from(bitmap).maximumColorCount(24).generate()
-        val average = Bitmap.createScaledBitmap(bitmap, 1, 1, true).let { pixel ->
-            pixel.getPixel(0, 0).also { if (pixel !== bitmap) pixel.recycle() }
+        val average = bitmap.scale(1, 1).let { pixel ->
+            pixel[0, 0].also { if (pixel !== bitmap) pixel.recycle() }
         }
         val seeds = coverSeedsOf(bitmap)
         bitmap.recycle()
@@ -154,7 +156,7 @@ class PlayerViewModel(
      * left out. Null when nothing qualifies.
      */
     private fun coverSeedsOf(bitmap: Bitmap): CoverSeeds {
-        val small = Bitmap.createScaledBitmap(bitmap, SEED_SIZE, SEED_SIZE, true)
+        val small = bitmap.scale(SEED_SIZE, SEED_SIZE)
         val pixels = IntArray(SEED_SIZE * SEED_SIZE)
         small.getPixels(pixels, 0, SEED_SIZE, 0, 0, SEED_SIZE, SEED_SIZE)
         if (small !== bitmap) small.recycle()

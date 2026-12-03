@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- The adaptive launcher icon has to stay in mipmap-anydpi-v26: in mipmap-anydpi, as lint
+         suggests with minSdk 26, the build loses it ("resource mipmap/ic_launcher not found"). -->
+    <issue id="ObsoleteSdkInt">
+        <ignore path="src/main/res/mipmap-anydpi-v26" />
+    </issue>
+</lint>

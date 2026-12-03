@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 
@@ -113,7 +114,7 @@ fun rememberLyricoEditor(onEdited: (songId: Long) -> Unit, onError: (LyricoError
     }
 
     val writeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        val uri = pendingUri?.let(Uri::parse)
+        val uri = pendingUri?.toUri()
         when {
             uri == null -> Unit
             result.resultCode == Activity.RESULT_OK -> launch(uri, write = true)
@@ -126,7 +127,7 @@ fun rememberLyricoEditor(onEdited: (songId: Long) -> Unit, onError: (LyricoError
     }
 
     return LyricoEditor(available = pkg != null) { song ->
-        val uri = Uri.parse(song.uri)
+        val uri = song.uri.toUri()
         pendingId = song.id
         pendingUri = song.uri
         val canWrite = context.checkCallingOrSelfUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) ==

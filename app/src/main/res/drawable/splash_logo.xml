@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The logo for the splash screens, on their white background. The system splash shows only the
-     middle two thirds of the canvas, as a circle; the logo stays within it. -->
+     middle two thirds of the canvas, as a circle; the logo stays within it.
+     It is 288dp, the size the splash screen API asks for, above lint's 200dp (VectorRaster). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="VectorRaster"
     android:width="288dp"
     android:height="288dp"
     android:viewportWidth="108"

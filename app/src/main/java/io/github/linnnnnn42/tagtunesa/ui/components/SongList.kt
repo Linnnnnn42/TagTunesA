@@ -142,13 +142,13 @@ fun SongListItem(
     song: Song,
     isCurrent: Boolean,
     isPlaying: Boolean,
-    /** Changes to a new value to flash the row; null when it isn't flashing. */
-    flash: Long? = null,
     revealed: Boolean,
     onRevealedChange: (Boolean) -> Unit,
     onClick: () -> Unit,
     onEditTags: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Changes to a new value to flash the row; null when it isn't flashing. */
+    flash: Long? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val highlight = MaterialTheme.colorScheme.primary

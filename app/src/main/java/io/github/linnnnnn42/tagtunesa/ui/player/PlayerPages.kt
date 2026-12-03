@@ -835,6 +835,8 @@ private fun QueueRow(
     }
 }
 
+// playAnchor goes on the play button rather than the row, so it isn't the composable's `modifier`.
+@Suppress("ModifierParameter")
 @Composable
 private fun Controls(
     playback: PlaybackState,

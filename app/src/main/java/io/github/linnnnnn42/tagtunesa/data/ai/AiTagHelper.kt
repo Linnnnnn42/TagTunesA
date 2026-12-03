@@ -3,6 +3,7 @@ package io.github.linnnnnn42.tagtunesa.data.ai
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.core.graphics.scale
 import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.AiSettings
 import io.github.linnnnnn42.tagtunesa.data.AiTask
@@ -116,11 +117,9 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
                 ?: return@runCatching null
             val scale = COVER_SIZE.toFloat() / max(decoded.width, decoded.height)
             val bitmap = if (scale < 1f) {
-                Bitmap.createScaledBitmap(
-                    decoded,
+                decoded.scale(
                     (decoded.width * scale).roundToInt().coerceAtLeast(1),
                     (decoded.height * scale).roundToInt().coerceAtLeast(1),
-                    true,
                 )
             } else {
                 decoded
