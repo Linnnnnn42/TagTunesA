@@ -126,6 +126,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 import io.github.linnnnnn42.tagtunesa.ui.components.formatDuration
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -231,7 +232,9 @@ fun FullPlayer(
                     orientation = Orientation.Vertical,
                     state = rememberDraggableState { delta ->
                         if (delta < 0 && offset.value <= 0f) upDrag -= delta
-                        scope.launch { offset.snapTo((offset.value + delta).coerceAtLeast(0f)) }
+                        // Undispatched: the move lands at once, so a move still queued when the finger lifts
+                        // can't cancel the settling animation and leave it stuck halfway.
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo((offset.value + delta).coerceAtLeast(0f)) }
                     },
                     onDragStarted = { upDrag = 0f },
                     onDragStopped = { velocity ->

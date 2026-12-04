@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -135,7 +136,9 @@ fun SwipeRevealItem(
                     orientation = Orientation.Horizontal,
                     enabled = swipeEnabled,
                     state = rememberDraggableState { delta ->
-                        scope.launch {
+                        // Undispatched: the move lands at once, so a move still queued when the finger lifts
+                        // can't cancel the settling animation and leave it stuck halfway.
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
                             offset.snapTo((offset.value + delta).coerceIn(-actionsWidth.toFloat(), 0f))
                         }
                     },

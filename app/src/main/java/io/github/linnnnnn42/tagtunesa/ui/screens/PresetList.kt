@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import io.github.linnnnnn42.tagtunesa.R
@@ -231,7 +232,9 @@ private fun SwipeToPin(
                         dragged[0] = (dragged[0] + delta).coerceAtLeast(0f)
                         val raw = dragged[0]
                         val shown = if (raw <= threshold) raw else threshold + (raw - threshold) * 0.3f
-                        scope.launch { offset.snapTo(shown) }
+                        // Undispatched: the move lands at once, so a move still queued when the finger lifts
+                        // can't cancel the settling animation and leave it stuck halfway.
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(shown) }
                         val nowArmed = raw >= threshold
                         if (nowArmed != armed) {
                             armed = nowArmed

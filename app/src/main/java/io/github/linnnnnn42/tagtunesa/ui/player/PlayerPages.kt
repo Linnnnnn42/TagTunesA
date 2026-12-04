@@ -75,6 +75,7 @@ import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -215,7 +216,9 @@ internal fun PlayerContent(
                     state = rememberDraggableState { delta ->
                         val low = if (dragStart > 0f) 0f else -1f
                         val high = if (dragStart < 0f) 0f else 1f
-                        scope.launch { page.snapTo((page.value - delta / widthPx).coerceIn(low, high)) }
+                        // Undispatched: the move lands at once, so a move still queued when the finger lifts
+                        // can't cancel the settling animation and leave it stuck halfway.
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) { page.snapTo((page.value - delta / widthPx).coerceIn(low, high)) }
                     },
                     onDragStarted = { dragStart = page.value.roundToInt().toFloat() },
                     onDragStopped = { velocity ->
