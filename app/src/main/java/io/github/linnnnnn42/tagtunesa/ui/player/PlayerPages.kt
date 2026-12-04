@@ -14,7 +14,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -22,52 +21,37 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -79,22 +63,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -102,7 +73,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.LinkAnnotation
@@ -111,7 +81,6 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -122,13 +91,10 @@ import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
-import io.github.linnnnnn42.tagtunesa.playback.RepeatMode
 import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
-import io.github.linnnnnn42.tagtunesa.ui.components.ListScrollbar
 import io.github.linnnnnn42.tagtunesa.ui.components.MarqueeLine
 import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
-import io.github.linnnnnn42.tagtunesa.ui.components.PlayingBars
 import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 import kotlinx.coroutines.launch
@@ -140,100 +106,6 @@ import kotlin.math.roundToInt
 private val TopBarHeight = 32.dp
 private const val MAIN_TITLE_SP = 22f
 private const val HEADER_TITLE_SP = 15f
-
-/**
- * Where the moving parts of the player sit on each page, relative to the player. Measured from
- * invisible stand-ins laid out on both pages; the real cover, title and play button are drawn
- * on top and glide between the two as the pages are swiped.
- */
-@Stable
-private class MorphAnchors {
-    var root: LayoutCoordinates? = null
-    var mainCover by mutableStateOf<Rect?>(null)
-    var mainTitle by mutableStateOf<Rect?>(null)
-    var mainPlay by mutableStateOf<Rect?>(null)
-    var tagsCover by mutableStateOf<Rect?>(null)
-    var tagsTitle by mutableStateOf<Rect?>(null)
-    var tagsPlay by mutableStateOf<Rect?>(null)
-}
-
-/** Reports this element's bounds within the player to [store]. */
-private fun Modifier.anchor(anchors: MorphAnchors, store: (Rect) -> Unit): Modifier =
-    onGloballyPositioned { coordinates ->
-        val root = anchors.root ?: return@onGloballyPositioned
-        if (root.isAttached && coordinates.isAttached) store(root.localBoundingBoxOf(coordinates, clipBounds = false))
-    }
-
-/**
- * Lays the element out over the whole player at the bounds between [from] (progress 0) and
- * [to] (progress 1). Reads the progress only while placing, so a swipe never recomposes.
- * When [scaleContent] is set the content keeps its [from] size and is scaled down instead of
- * relaid out (for text, which should shrink, not rewrap).
- */
-private fun Modifier.morph(
-    from: () -> Rect?,
-    to: () -> Rect?,
-    progress: () -> Float,
-    scaleContent: Boolean = false,
-): Modifier = layout { measurable, constraints ->
-    val b = to()
-    val a = from() ?: b
-    if (a == null || b == null) {
-        val placeable = measurable.measure(Constraints.fixed(0, 0))
-        return@layout layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, 0) }
-    }
-    val p = progress()
-    val r = lerp(a, b, p)
-    if (scaleContent && a.height > 0f) {
-        val scale = lerp(1f, b.height / a.height, p)
-        val placeable = measurable.measure(
-            Constraints.fixed((r.width / scale).roundToInt().coerceAtLeast(1), a.height.roundToInt().coerceAtLeast(1)),
-        )
-        layout(constraints.maxWidth, constraints.maxHeight) {
-            placeable.placeWithLayer(0, 0) {
-                transformOrigin = TransformOrigin(0f, 0f)
-                scaleX = scale
-                scaleY = scale
-                translationX = r.left
-                translationY = r.top
-            }
-        }
-    } else {
-        val placeable = measurable.measure(
-            Constraints.fixed(r.width.roundToInt().coerceAtLeast(1), r.height.roundToInt().coerceAtLeast(1)),
-        )
-        layout(constraints.maxWidth, constraints.maxHeight) {
-            placeable.placeWithLayer(0, 0) {
-                translationX = r.left
-                translationY = r.top
-            }
-        }
-    }
-}
-
-/**
- * Fades out as a side page comes in, sliding the other way: left as the tags page comes in from
- * the right, right as the queue comes in from the left. [position] is the page, -1 through 1.
- */
-private fun Modifier.mainFade(position: () -> Float): Modifier = graphicsLayer {
-    val p = position()
-    alpha = (1f - abs(p) * 1.6f).coerceIn(0f, 1f)
-    translationX = -p * 48.dp.toPx()
-}
-
-/** Comes in from the right as the tags page comes in. */
-private fun Modifier.tagsFade(position: () -> Float): Modifier = graphicsLayer {
-    val p = position().coerceAtLeast(0f)
-    alpha = ((p - 0.3f) / 0.7f).coerceIn(0f, 1f)
-    translationX = (1f - p) * 64.dp.toPx()
-}
-
-/** Comes in from the left as the queue page comes in. */
-private fun Modifier.queueFade(position: () -> Float): Modifier = graphicsLayer {
-    val p = (-position()).coerceAtLeast(0f)
-    alpha = ((p - 0.3f) / 0.7f).coerceIn(0f, 1f)
-    translationX = -(1f - p) * 64.dp.toPx()
-}
 
 /**
  * The full player's three pages: the main page (cover or lyrics, controls) in the middle, the
@@ -717,267 +589,6 @@ private fun PageDots(palette: PlayerPalette, position: () -> Float, current: Int
                     }
                     .background(palette.title, CircleShape),
             )
-        }
-    }
-}
-
-/**
- * The play queue in play order (shuffled while shuffle is on), opened on the current song.
- * Songs already played are dimmed. Tap a song to play it.
- */
-@Composable
-private fun QueueList(
-    queue: PlayQueue,
-    playing: Boolean,
-    palette: PlayerPalette,
-    onPlayAt: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    // Created each time the page comes in, so it opens with the current song near the top.
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (queue.current - 2).coerceAtLeast(0))
-    Box(modifier) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                // Songs fade out as they scroll up under the header, rather than being cut off.
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = 32.dp.toPx()),
-                        blendMode = BlendMode.DstIn,
-                    )
-                },
-            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
-        ) {
-            itemsIndexed(queue.entries, key = { _, entry -> entry.index }) { i, entry ->
-                QueueRow(
-                    song = entry.song,
-                    current = i == queue.current,
-                    played = queue.current >= 0 && i < queue.current,
-                    playing = playing,
-                    palette = palette,
-                    onClick = { onPlayAt(entry.index) },
-                )
-            }
-        }
-        // In the page's side margin, clear of the rows; below the faded top.
-        ListScrollbar(
-            state = listState,
-            color = palette.title.copy(alpha = 0.45f),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 14.dp)
-                .padding(top = 20.dp, bottom = 12.dp),
-        )
-    }
-}
-
-@Composable
-private fun QueueRow(
-    song: Song,
-    current: Boolean,
-    played: Boolean,
-    playing: Boolean,
-    palette: PlayerPalette,
-    onClick: () -> Unit,
-) {
-    val content = palette.title.copy(alpha = if (played) 0.5f else 1f)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (current) palette.title.copy(alpha = 0.1f) else Color.Transparent)
-            .clickable(onClick = onClick)
-            .semantics(mergeDescendants = true) { selected = current }
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CoverArt(
-            path = song.coverPath,
-            corner = 8.dp,
-            placeholderTint = palette.title.copy(alpha = 0.4f),
-            placeholderBackground = palette.title.copy(alpha = 0.1f),
-            decorative = true,
-            modifier = Modifier
-                .size(44.dp)
-                .graphicsLayer { alpha = if (played) 0.5f else 1f },
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = song.title,
-                color = content,
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
-                fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // The playing song gets the bars the song lists show, in front of its artist.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (current) {
-                    // As tall as the artist's letters, not the song lists' larger bars.
-                    PlayingBars(playing = playing, color = palette.title, modifier = Modifier.size(11.dp))
-                    Spacer(Modifier.width(5.dp))
-                }
-                Text(
-                    text = song.artist ?: stringResource(R.string.player_empty_artist),
-                    color = content.copy(alpha = content.alpha * 0.6f),
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-// playAnchor goes on the play button rather than the row, so it isn't the composable's `modifier`.
-@Suppress("ModifierParameter")
-@Composable
-private fun Controls(
-    playback: PlaybackState,
-    palette: PlayerPalette,
-    enabled: Boolean,
-    actions: FullPlayerActions,
-    position: () -> Float,
-    playAnchor: Modifier,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val fade = Modifier.mainFade(position)
-        IconButton(onClick = actions.onToggleShuffle, enabled = enabled, modifier = fade) {
-            Icon(
-                Icons.Rounded.Shuffle,
-                contentDescription = stringResource(R.string.player_shuffle),
-                tint = palette.title.copy(alpha = if (playback.shuffle) 1f else 0.4f),
-            )
-        }
-        IconButton(onClick = actions.onPrevious, enabled = enabled, modifier = fade.size(56.dp)) {
-            Icon(
-                Icons.Rounded.SkipPrevious,
-                contentDescription = stringResource(R.string.player_previous),
-                tint = palette.title,
-                modifier = Modifier.size(40.dp),
-            )
-        }
-        // Stand-in for the play button, which is drawn on top.
-        Box(Modifier.size(72.dp).then(playAnchor))
-        IconButton(
-            onClick = actions.onNext,
-            enabled = enabled && playback.hasNext,
-            modifier = fade.size(56.dp),
-        ) {
-            Icon(
-                Icons.Rounded.SkipNext,
-                contentDescription = stringResource(R.string.player_next),
-                tint = palette.title.copy(alpha = if (playback.hasNext) 1f else 0.35f),
-                modifier = Modifier.size(40.dp),
-            )
-        }
-        IconButton(onClick = actions.onCycleRepeat, enabled = enabled, modifier = fade) {
-            val (icon, label) = when (playback.repeatMode) {
-                RepeatMode.Off -> Icons.Rounded.Repeat to R.string.player_repeat_off
-                RepeatMode.All -> Icons.Rounded.Repeat to R.string.player_repeat_all
-                RepeatMode.One -> Icons.Rounded.RepeatOne to R.string.player_repeat_one
-            }
-            Icon(
-                icon,
-                contentDescription = stringResource(label),
-                tint = palette.title.copy(alpha = if (playback.repeatMode == RepeatMode.Off) 0.4f else 1f),
-            )
-        }
-    }
-}
-
-/**
- * A flat chevron drawn like the drag handle at the top: points up while the "more" panel is
- * folded away and bends down once it is shown.
- */
-@Composable
-private fun MoreChevron(open: Boolean, palette: PlayerPalette, enabled: Boolean, onClick: () -> Unit) {
-    val label = stringResource(if (open) R.string.player_hide_more else R.string.player_show_more)
-    val bend by animateFloatAsState(if (open) 1f else -1f, label = "moreChevron")
-    val color = palette.title.copy(alpha = 0.35f)
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier
-            .size(width = 64.dp, height = 32.dp)
-            .semantics { contentDescription = label },
-    ) {
-        Canvas(Modifier.size(width = 36.dp, height = 12.dp)) {
-            val stroke = 4.dp.toPx()
-            val rise = 3.dp.toPx() * bend
-            val midY = size.height / 2
-            val half = stroke / 2
-            val path = Path().apply {
-                moveTo(half, midY - rise)
-                lineTo(size.width / 2, midY + rise)
-                lineTo(size.width - half, midY - rise)
-            }
-            drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
-    }
-}
-
-/** Extra actions for the playing song. */
-@Composable
-private fun MorePanel(song: Song, palette: PlayerPalette, onEditInLyrico: ((Song) -> Unit)?, enabled: Boolean) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        MoreItem(
-            icon = Icons.Rounded.EditNote,
-            title = stringResource(R.string.lyrico_edit),
-            // Not installed: shown greyed out, so the feature can be found.
-            subtitle = if (onEditInLyrico == null) stringResource(R.string.lyrico_not_installed) else null,
-            enabled = enabled && onEditInLyrico != null,
-            palette = palette,
-        ) { onEditInLyrico?.invoke(song) }
-    }
-}
-
-@Composable
-private fun MoreItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String?,
-    enabled: Boolean,
-    palette: PlayerPalette,
-    onClick: () -> Unit,
-) {
-    val content = palette.title.copy(alpha = if (enabled) 1f else 0.4f)
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(16.dp),
-        color = palette.title.copy(alpha = 0.08f),
-        contentColor = content,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp),
-    ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = content)
-            Spacer(Modifier.width(16.dp))
-            Column {
-                Text(title, style = MaterialTheme.typography.bodyLarge, color = content)
-                if (subtitle != null) {
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = content.copy(alpha = content.alpha * 0.8f))
-                }
-            }
         }
     }
 }
