@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,8 +66,12 @@ internal fun MainPage(
     /** Sideways: the cover or lyrics on the left, the rest on the right. */
     landscape: Boolean,
     onMain: Boolean,
+    /** The lyrics in the cover's place. */
     showLyrics: Boolean,
-    onShowLyricsChange: (Boolean) -> Unit,
+    /** Sideways only: the lyrics in the controls' place, beside the cover. */
+    lyricsBeside: Boolean,
+    onShowCover: () -> Unit,
+    onShowLyricsBeside: () -> Unit,
     onPickWords: (BigBangLyrics) -> Unit,
     showMore: Boolean,
     onShowMoreChange: (Boolean) -> Unit,
@@ -88,7 +93,7 @@ internal fun MainPage(
                 anchors = anchors,
                 position = position,
                 showLyrics = showLyrics,
-                onShowLyricsChange = onShowLyricsChange,
+                onShowCover = onShowCover,
                 onPickWords = onPickWords,
                 onSeek = actions.onSeek,
                 modifier = Modifier
@@ -97,31 +102,65 @@ internal fun MainPage(
                     .padding(top = TopBarHeight, bottom = 16.dp),
             )
             Spacer(Modifier.width(32.dp))
-            // Below the page dots, centered in the height left: the screen is short sideways, so
-            // the "more" panel takes the current lyric line's place.
-            Column(
+            // A tap on the current lyric line opens the lyrics here, in the controls' place.
+            AnimatedContent(
+                targetState = lyricsBeside,
+                transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(200)) },
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
-                    .padding(top = TopBarHeight),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                TitleAndArtist(song, palette, anchors, position, onMain, actions, artistGap = 8.dp)
-                CurrentLyricLine(visible = !showLyrics && !showMore, lyrics, playback, palette, position, height = 48.dp)
-                Box(Modifier.mainFade(position)) {
-                    SeekBar(playback, palette, enabled = hasSong && onMain, onSeek = actions.onSeek)
+                    .fillMaxHeight(),
+                label = "controlsOrLyrics",
+            ) { beside ->
+                if (beside) {
+                    LyricsPanel(
+                        lyrics = lyrics,
+                        style = lyricsStyle,
+                        positionMs = playback.positionMs,
+                        playing = playback.isPlaying,
+                        palette = palette,
+                        onSeek = actions.onSeek,
+                        onShowCover = onShowCover,
+                        onPickWords = onPickWords,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = TopBarHeight)
+                            .mainFade(position),
+                    )
+                    return@AnimatedContent
                 }
-                Controls(
-                    playback = playback,
-                    palette = palette,
-                    enabled = onMain,
-                    actions = actions,
-                    position = position,
-                    playAnchor = Modifier.anchor(anchors) { anchors.mainPlay = it },
-                    verticalPadding = 4.dp,
-                )
-                More(song, palette, position, onMain, showMore, onShowMoreChange, actions)
+                // Below the page dots, centered in the height left: the screen is short sideways,
+                // so the "more" panel takes the current lyric line's place.
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = TopBarHeight),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    TitleAndArtist(song, palette, anchors, position, onMain, actions, artistGap = 8.dp)
+                    CurrentLyricLine(
+                        visible = !showLyrics && !showMore,
+                        lyrics = lyrics,
+                        playback = playback,
+                        palette = palette,
+                        position = position,
+                        height = 48.dp,
+                        onClick = onShowLyricsBeside.takeIf { onMain },
+                    )
+                    Box(Modifier.mainFade(position)) {
+                        SeekBar(playback, palette, enabled = hasSong && onMain, onSeek = actions.onSeek)
+                    }
+                    Controls(
+                        playback = playback,
+                        palette = palette,
+                        enabled = onMain,
+                        actions = actions,
+                        position = position,
+                        playAnchor = Modifier.anchor(anchors) { anchors.mainPlay = it },
+                        verticalPadding = 4.dp,
+                    )
+                    More(song, palette, position, onMain, showMore, onShowMoreChange, actions)
+                }
             }
         }
         return
@@ -144,7 +183,7 @@ internal fun MainPage(
             anchors = anchors,
             position = position,
             showLyrics = showLyrics,
-            onShowLyricsChange = onShowLyricsChange,
+            onShowCover = onShowCover,
             onPickWords = onPickWords,
             onSeek = actions.onSeek,
             modifier = Modifier
@@ -231,7 +270,7 @@ private fun CoverOrLyrics(
     anchors: MorphAnchors,
     position: () -> Float,
     showLyrics: Boolean,
-    onShowLyricsChange: (Boolean) -> Unit,
+    onShowCover: () -> Unit,
     onPickWords: (BigBangLyrics) -> Unit,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -250,7 +289,7 @@ private fun CoverOrLyrics(
                     playing = playback.isPlaying,
                     palette = palette,
                     onSeek = onSeek,
-                    onShowCover = { onShowLyricsChange(false) },
+                    onShowCover = onShowCover,
                     onPickWords = onPickWords,
                     modifier = Modifier
                         .fillMaxSize()
@@ -279,6 +318,8 @@ private fun CurrentLyricLine(
     palette: PlayerPalette,
     position: () -> Float,
     height: Dp,
+    /** A tap on the line, when it does something. */
+    onClick: (() -> Unit)? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -289,7 +330,19 @@ private fun CurrentLyricLine(
             Modifier
                 .height(height)
                 .fillMaxWidth()
-                .mainFade(position),
+                .mainFade(position)
+                .then(
+                    if (onClick != null) {
+                        Modifier.clickable(
+                            interactionSource = null,
+                            indication = null,
+                            onClickLabel = stringResource(R.string.player_show_lyrics),
+                            onClick = onClick,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Text(

@@ -1,5 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.ui.player
 
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -35,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -50,6 +52,7 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -108,7 +111,20 @@ internal fun PlayerContent(
     onShowMoreChange: (Boolean) -> Unit,
     actions: FullPlayerActions,
 ) {
-    var showLyrics by rememberSaveable { mutableStateOf(false) }
+    // Sideways the main page has two lyrics views: in the cover's place (beside the controls) or in
+    // the controls' place (beside the cover). Upright both show in the cover's place, and turning
+    // sideways again brings back the one that was open.
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var lyricsInCover by rememberSaveable { mutableStateOf(false) }
+    var lyricsInControls by rememberSaveable { mutableStateOf(false) }
+    val showLyrics = lyricsInCover || (lyricsInControls && !landscape)
+    val lyricsBeside = lyricsInControls && landscape
+    fun showCover() {
+        lyricsInCover = false
+        lyricsInControls = false
+    }
+    // The "more" panel lives with the controls: it folds away while the lyrics take their place.
+    LaunchedEffect(lyricsBeside, showMore) { if (lyricsBeside && showMore) onShowMoreChange(false) }
     var creatingTag by rememberSaveable { mutableStateOf(false) }
     if (creatingTag && song != null) {
         // Colored like the player, so creating a tag doesn't break the mood.
@@ -152,9 +168,17 @@ internal fun PlayerContent(
     // The page a drag started on: one drag moves at most one page from it, never past the main page.
     var dragStart by remember { mutableFloatStateOf(0f) }
     val coverShown by animateFloatAsState(if (showLyrics) 0f else 1f, tween(250), label = "coverShown")
+    // The title and play button, drawn on top, give way to the lyrics beside the cover.
+    val controlsShown by animateFloatAsState(if (lyricsBeside) 0f else 1f, tween(250), label = "controlsShown")
 
     val closeLabel = stringResource(R.string.player_close)
-    val lyricsLabel = stringResource(if (showLyrics) R.string.player_show_cover else R.string.player_show_lyrics)
+    val lyricsLabel = stringResource(
+        when {
+            showLyrics -> R.string.player_show_cover
+            lyricsBeside -> R.string.player_show_controls
+            else -> R.string.player_show_lyrics
+        },
+    )
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -163,14 +187,20 @@ internal fun PlayerContent(
             .semantics {
                 customActions = buildList {
                     add(CustomAccessibilityAction(closeLabel) { actions.onDismiss(); true })
-                    if (onMain) add(CustomAccessibilityAction(lyricsLabel) { showLyrics = !showLyrics; true })
+                    if (onMain) {
+                        add(
+                            CustomAccessibilityAction(lyricsLabel) {
+                                if (showLyrics || lyricsBeside) showCover() else lyricsInCover = true
+                                true
+                            },
+                        )
+                    }
                 }
             },
     ) {
         val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
         // The cover's largest size: the width upright, the height sideways.
         val coverPx = with(LocalDensity.current) { minOf(maxWidth, maxHeight).toPx() }
-        val landscape = maxWidth > maxHeight
         Box(
             Modifier
                 .fillMaxSize()
@@ -206,7 +236,9 @@ internal fun PlayerContent(
                 landscape = landscape,
                 onMain = onMain,
                 showLyrics = showLyrics,
-                onShowLyricsChange = { showLyrics = it },
+                lyricsBeside = lyricsBeside,
+                onShowCover = ::showCover,
+                onShowLyricsBeside = { lyricsInControls = true },
                 onPickWords = { bigBang = it },
                 showMore = showMore,
                 onShowMoreChange = onShowMoreChange,
@@ -253,18 +285,23 @@ internal fun PlayerContent(
                         }
                         .then(
                             if (!showLyrics && onMain) {
+                                // Beside the lyrics, a tap on the cover brings the controls back.
                                 Modifier.clickable(
                                     interactionSource = null,
                                     indication = null,
-                                    onClickLabel = stringResource(R.string.player_show_lyrics),
-                                ) { showLyrics = true }
+                                    onClickLabel = stringResource(
+                                        if (lyricsBeside) R.string.player_show_controls else R.string.player_show_lyrics,
+                                    ),
+                                ) { if (lyricsBeside) showCover() else lyricsInCover = true }
                             } else {
                                 Modifier
                             },
                         ),
                 )
                 Box(
-                    Modifier.morph({ anchors.mainTitle }, { anchors.tagsTitle }, progress, scaleContent = true),
+                    Modifier
+                        .morph({ anchors.mainTitle }, { anchors.tagsTitle }, progress, scaleContent = true)
+                        .graphicsLayer { alpha = lerp(controlsShown, 1f, progress()) },
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     Text(
@@ -279,11 +316,13 @@ internal fun PlayerContent(
                 }
                 Surface(
                     onClick = actions.onPlayPause,
-                    enabled = hasSong,
+                    enabled = hasSong && !(lyricsBeside && onMain),
                     shape = CircleShape,
                     color = palette.title,
                     contentColor = palette.onTitle,
-                    modifier = Modifier.morph({ anchors.mainPlay }, { anchors.tagsPlay }, progress),
+                    modifier = Modifier
+                        .morph({ anchors.mainPlay }, { anchors.tagsPlay }, progress)
+                        .graphicsLayer { alpha = lerp(controlsShown, 1f, progress()) },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(

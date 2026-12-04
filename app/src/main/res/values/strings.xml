@@ -103,6 +103,7 @@
     <string name="player_repeat_one">Repeat one</string>
     <string name="player_show_lyrics">Show lyrics</string>
     <string name="player_show_cover">Show cover</string>
+    <string name="player_show_controls">Show controls</string>
     <string name="player_no_lyrics">No lyrics</string>
     <string name="player_skip_unplayable">Couldn\'t play \"%1$s\", skipped</string>
     <string name="player_cover">Album cover</string>

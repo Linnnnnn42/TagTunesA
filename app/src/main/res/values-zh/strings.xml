@@ -92,6 +92,7 @@
     <string name="player_repeat_one">单曲循环</string>
     <string name="player_show_lyrics">显示歌词</string>
     <string name="player_show_cover">显示封面</string>
+    <string name="player_show_controls">显示控制栏</string>
     <string name="player_no_lyrics">暂无歌词</string>
     <string name="player_skip_unplayable">无法播放 \"%1$s\"，已跳过</string>
     <string name="player_show_more">更多</string>
