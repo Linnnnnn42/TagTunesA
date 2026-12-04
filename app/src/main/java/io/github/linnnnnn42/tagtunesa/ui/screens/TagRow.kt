@@ -1,0 +1,335 @@
+package io.github.linnnnnn42.tagtunesa.ui.screens
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
+import io.github.linnnnnn42.tagtunesa.domain.TagTreeRow
+import io.github.linnnnnn42.tagtunesa.ui.components.CoverStack
+import io.github.linnnnnn42.tagtunesa.ui.components.SwipeRevealItem
+
+/** Horizontal step between a tag and its sub-tags. */
+private val IndentStep = 28.dp
+private val RowStartPadding = 12.dp
+private val IconSize = 32.dp
+private val CardCorner = 20.dp
+
+/**
+ * One row of a tag tree card. Each root tag and its sub-tags form one rounded card, like a folder
+ * tree in a file manager; rows are separate list items, so the card is drawn piecewise.
+ */
+@Composable
+internal fun TagRow(
+    tag: TagWithCount,
+    row: TagTreeRow,
+    firstInCard: Boolean,
+    lastInCard: Boolean,
+    totalSongs: Int,
+    childCount: Int,
+    covers: List<String>,
+    coverPhaseMs: Long,
+    coversPaused: () -> Boolean,
+    collapsed: Boolean,
+    onToggleCollapsed: () -> Unit,
+    selecting: Boolean,
+    selected: Boolean,
+    onToggleSelected: () -> Unit,
+    onStartSelection: () -> Unit,
+    revealed: Boolean,
+    onRevealedChange: (Boolean) -> Unit,
+    onNest: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onFindSongs: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val findLabel = stringResource(R.string.ai_sweep_action)
+    val nestLabel = stringResource(R.string.tags_hierarchy)
+    val renameLabel = stringResource(R.string.tags_rename)
+    val deleteLabel = stringResource(R.string.alert_delete)
+    val cardColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val shape = RoundedCornerShape(
+        topStart = if (firstInCard) CardCorner else 0.dp,
+        topEnd = if (firstInCard) CardCorner else 0.dp,
+        bottomStart = if (lastInCard) CardCorner else 0.dp,
+        bottomEnd = if (lastInCard) CardCorner else 0.dp,
+    )
+    SwipeRevealItem(
+        revealed = revealed,
+        onRevealedChange = onRevealedChange,
+        swipeEnabled = !selecting,
+        overlay = true,
+        overlayBackground = cardColor,
+        accessibilityActions = listOfNotNull(
+            onFindSongs?.let { find -> CustomAccessibilityAction(findLabel) { find(); true } },
+            CustomAccessibilityAction(nestLabel) { onNest(); true },
+            CustomAccessibilityAction(renameLabel) { onRename(); true },
+            CustomAccessibilityAction(deleteLabel) { onDelete(); true },
+        ),
+        actions = {
+            if (onFindSongs != null) {
+                IconButton(onClick = onFindSongs) {
+                    Icon(
+                        Icons.Rounded.AutoAwesome,
+                        contentDescription = findLabel,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            IconButton(onClick = onNest) {
+                Icon(
+                    Icons.Rounded.AccountTree,
+                    contentDescription = nestLabel,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onRename) {
+                Icon(
+                    Icons.Rounded.Edit,
+                    contentDescription = renameLabel,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.padding(end = 4.dp)) {
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription = deleteLabel,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+        },
+        modifier = modifier
+            .padding(start = 12.dp, end = 12.dp, top = if (firstInCard) 10.dp else 0.dp)
+            .clip(shape)
+            .background(cardColor),
+    ) {
+        TagRowContent(
+            tag = tag,
+            row = row,
+            totalSongs = totalSongs,
+            childCount = childCount,
+            covers = covers,
+            coverPhaseMs = coverPhaseMs,
+            coversPaused = coversPaused,
+            collapsed = collapsed,
+            onToggleCollapsed = onToggleCollapsed,
+            selecting = selecting,
+            selected = selected,
+            onToggleSelected = onToggleSelected,
+            onLongClick = onStartSelection,
+            actionsShown = revealed,
+            lastInCard = lastInCard,
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TagRowContent(
+    tag: TagWithCount,
+    row: TagTreeRow,
+    totalSongs: Int,
+    childCount: Int,
+    covers: List<String>,
+    coverPhaseMs: Long,
+    coversPaused: () -> Boolean,
+    collapsed: Boolean,
+    onToggleCollapsed: () -> Unit,
+    selecting: Boolean,
+    selected: Boolean,
+    onToggleSelected: () -> Unit,
+    onLongClick: () -> Unit,
+    actionsShown: Boolean,
+    lastInCard: Boolean,
+) {
+    // The layout never changes when the buttons come and go: they slide over the row, fading out
+    // what they cover, so the name doesn't re-wrap (and flicker) on the way. Only the covers fade:
+    // out at once, and back in once the buttons are gone.
+    val coverAlpha by animateFloatAsState(
+        if (actionsShown) 0f else 1f,
+        animationSpec = if (actionsShown) tween(durationMillis = 180) else tween(durationMillis = 220, delayMillis = 320),
+        label = "coverAlpha",
+    )
+    val isRoot = row.depth == 0
+    val expandedFolder = row.hasChildren && !collapsed
+    val lineColor = MaterialTheme.colorScheme.outlineVariant
+    val toggleLabel = if (row.hasChildren) {
+        stringResource(if (collapsed) R.string.tags_expand else R.string.tags_collapse, tag.name)
+    } else {
+        null
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            // The selection highlight covers the whole row, card padding included.
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            // Card padding stays outside the area the tree lines are drawn in, so that the icon
+            // sits exactly in the middle of it and lines of neighbouring rows meet.
+            .padding(top = if (isRoot) 4.dp else 0.dp, bottom = if (lastInCard) 4.dp else 0.dp)
+            .drawTreeLines(row, expandedFolder, lineColor)
+            .then(
+                if (selecting) {
+                    Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onToggleSelected() })
+                } else {
+                    Modifier.combinedClickable(
+                        onClickLabel = toggleLabel,
+                        onClick = { if (row.hasChildren) onToggleCollapsed() },
+                        onLongClick = onLongClick,
+                    )
+                },
+            )
+            .padding(start = RowStartPadding + IndentStep * row.depth, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val colors = MaterialTheme.colorScheme
+        val (iconBackground, iconTint) = when {
+            tag.isGroup -> colors.tertiaryContainer to colors.onTertiaryContainer
+            isRoot -> colors.primaryContainer to colors.onPrimaryContainer
+            else -> colors.secondaryContainer to colors.onSecondaryContainer
+        }
+        Box(
+            modifier = Modifier
+                .size(IconSize)
+                .background(iconBackground, RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                when {
+                    row.hasChildren && collapsed -> Icons.Rounded.Folder
+                    row.hasChildren -> Icons.Rounded.FolderOpen
+                    tag.isGroup -> Icons.Rounded.Category
+                    else -> Icons.Rounded.Sell
+                },
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    tag.name,
+                    style = if (isRoot) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (tag.isGroup) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        stringResource(R.string.tags_group_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onTertiaryContainer,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .background(colors.tertiaryContainer, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                }
+            }
+            val details = listOfNotNull(
+                pluralStringResource(R.plurals.tags_song_count, totalSongs, totalSongs),
+                pluralStringResource(R.plurals.tags_child_count, childCount, childCount).takeIf { childCount > 0 },
+            )
+            Text(
+                details.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        // The action buttons slide in over this area when the row is revealed.
+        if (selecting) {
+            Spacer(Modifier.width(12.dp))
+            Checkbox(checked = selected, onCheckedChange = null)
+        } else if (covers.isNotEmpty()) {
+            Spacer(Modifier.width(12.dp))
+            CoverStack(
+                covers,
+                phaseMs = coverPhaseMs,
+                paused = coversPaused,
+                // Read while drawing only, so the fade doesn't recompose the row.
+                modifier = Modifier.graphicsLayer { alpha = coverAlpha },
+            )
+        }
+    }
+}
+
+/**
+ * Draws file-manager style connector lines: a vertical line under every ancestor that has more
+ * children below this row, an elbow into this row's icon, and a line down from the icon of an
+ * expanded folder to its first child.
+ */
+private fun Modifier.drawTreeLines(row: TagTreeRow, expandedFolder: Boolean, color: Color): Modifier =
+    drawBehind {
+        val stroke = 1.5.dp.toPx()
+        val start = RowStartPadding.toPx()
+        val step = IndentStep.toPx()
+        val half = IconSize.toPx() / 2
+        val centerY = size.height / 2
+        fun columnX(level: Int) = start + level * step + half
+
+        for (level in 0 until row.depth) {
+            val x = columnX(level)
+            val childIsLast = row.lastFlags[level]
+            if (level < row.depth - 1) {
+                // Pass-through line for an ancestor with more children further down.
+                if (!childIsLast) drawLine(color, Offset(x, 0f), Offset(x, size.height), stroke)
+            } else {
+                // Elbow into this row: a tee, or a corner for the last child.
+                drawLine(color, Offset(x, 0f), Offset(x, if (childIsLast) centerY else size.height), stroke)
+                drawLine(color, Offset(x, centerY), Offset(columnX(level + 1) - half, centerY), stroke)
+            }
+        }
+        if (expandedFolder) {
+            val x = columnX(row.depth)
+            drawLine(color, Offset(x, centerY + half), Offset(x, size.height), stroke)
+        }
+    }
