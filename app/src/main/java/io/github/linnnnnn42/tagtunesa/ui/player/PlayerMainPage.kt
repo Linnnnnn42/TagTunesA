@@ -1,0 +1,272 @@
+package io.github.linnnnnn42.tagtunesa.ui.player
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
+import io.github.linnnnnn42.tagtunesa.domain.Lyrics
+import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
+import io.github.linnnnnn42.tagtunesa.ui.components.MarqueeLine
+
+/**
+ * The player's main page: title and artist, the cover (drawn on top by [PlayerContent], which
+ * moves it between the pages) or the lyrics, the current lyric line, the seek bar and the
+ * controls, and the "more" panel folded away below them.
+ */
+@Composable
+internal fun MainPage(
+    song: Song?,
+    playback: PlaybackState,
+    lyrics: Lyrics,
+    lyricsStyle: LyricsStyle,
+    palette: PlayerPalette,
+    anchors: MorphAnchors,
+    /** The pager's position, see [PlayerContent]. */
+    position: () -> Float,
+    onMain: Boolean,
+    showLyrics: Boolean,
+    onShowLyricsChange: (Boolean) -> Unit,
+    onPickWords: (BigBangLyrics) -> Unit,
+    showMore: Boolean,
+    onShowMoreChange: (Boolean) -> Unit,
+    actions: FullPlayerActions,
+) {
+    val hasSong = song != null
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(TopBarHeight))
+        TitleAndArtist(song, palette, anchors, position, onMain, actions)
+        CoverOrLyrics(
+            playback = playback,
+            lyrics = lyrics,
+            lyricsStyle = lyricsStyle,
+            palette = palette,
+            anchors = anchors,
+            position = position,
+            showLyrics = showLyrics,
+            onShowLyricsChange = onShowLyricsChange,
+            onPickWords = onPickWords,
+            onSeek = actions.onSeek,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        )
+        // Current lyric line (cover mode only; the lyrics view shows it already).
+        CurrentLyricLine(visible = !showLyrics, lyrics, playback, palette, position, height = 64.dp)
+        Box(Modifier.mainFade(position)) {
+            SeekBar(playback, palette, enabled = hasSong && onMain, onSeek = actions.onSeek)
+        }
+        Controls(
+            playback = playback,
+            palette = palette,
+            enabled = onMain,
+            actions = actions,
+            position = position,
+            playAnchor = Modifier.anchor(anchors) { anchors.mainPlay = it },
+        )
+        More(song, palette, position, onMain, showMore, onShowMoreChange, actions)
+    }
+}
+
+/** The song's title (a stand-in: the real one is drawn on top) and its artists, each a link. */
+@Composable
+private fun TitleAndArtist(
+    song: Song?,
+    palette: PlayerPalette,
+    anchors: MorphAnchors,
+    position: () -> Float,
+    onMain: Boolean,
+    actions: FullPlayerActions,
+) {
+    // Stand-in for the title, which is drawn on top.
+    Text(
+        text = song?.title ?: stringResource(R.string.player_empty_title),
+        fontSize = MAIN_TITLE_SP.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        modifier = Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .anchor(anchors) { anchors.mainTitle = it }
+            .graphicsLayer { alpha = 0f },
+    )
+    // Each artist in the line is a link to the songs of that artist.
+    val artistLine = song?.artist ?: stringResource(R.string.player_empty_artist)
+    val artistText = remember(song, artistLine, onMain, palette.title, actions) {
+        buildAnnotatedString {
+            append(artistLine)
+            if (song?.artist == null || !onMain) return@buildAnnotatedString
+            val pressed = TextLinkStyles(pressedStyle = SpanStyle(color = palette.title))
+            for ((name, range) in ArtistNames.ranges(artistLine, ArtistNames.of(song))) {
+                addLink(
+                    LinkAnnotation.Clickable(name, pressed) { actions.onArtist(name) },
+                    range.first,
+                    range.last + 1,
+                )
+            }
+        }
+    }
+    MarqueeLine(
+        text = artistText,
+        style = LocalTextStyle.current.copy(
+            color = palette.title.copy(alpha = 0.6f),
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+        ),
+        modifier = Modifier
+            .padding(top = 2.dp, bottom = 16.dp)
+            .fillMaxWidth()
+            .mainFade(position),
+    )
+}
+
+/** The cover's place (it's drawn on top, see [PlayerContent]) or the scrolling lyrics. */
+@Composable
+private fun CoverOrLyrics(
+    playback: PlaybackState,
+    lyrics: Lyrics,
+    lyricsStyle: LyricsStyle,
+    palette: PlayerPalette,
+    anchors: MorphAnchors,
+    position: () -> Float,
+    showLyrics: Boolean,
+    onShowLyricsChange: (Boolean) -> Unit,
+    onPickWords: (BigBangLyrics) -> Unit,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        AnimatedContent(
+            targetState = showLyrics,
+            transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(200)) },
+            label = "coverOrLyrics",
+        ) { lyricsMode ->
+            if (lyricsMode) {
+                LyricsPanel(
+                    lyrics = lyrics,
+                    style = lyricsStyle,
+                    positionMs = playback.positionMs,
+                    playing = playback.isPlaying,
+                    palette = palette,
+                    onSeek = onSeek,
+                    onShowCover = { onShowLyricsChange(false) },
+                    onPickWords = onPickWords,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .mainFade(position),
+                )
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                            .anchor(anchors) { anchors.mainCover = it },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The lyric line being sung, under the cover. */
+@Composable
+private fun CurrentLyricLine(
+    visible: Boolean,
+    lyrics: Lyrics,
+    playback: PlaybackState,
+    palette: PlayerPalette,
+    position: () -> Float,
+    height: Dp,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+    ) {
+        Box(
+            Modifier
+                .height(height)
+                .fillMaxWidth()
+                .mainFade(position),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = currentLyricLine(lyrics, playback.positionMs),
+                color = palette.lyrics,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                lineHeight = 19.sp,
+            )
+        }
+    }
+}
+
+/** The "more" panel, folded away under its chevron until swiped up or tapped. */
+@Composable
+private fun More(
+    song: Song?,
+    palette: PlayerPalette,
+    position: () -> Float,
+    onMain: Boolean,
+    showMore: Boolean,
+    onShowMoreChange: (Boolean) -> Unit,
+    actions: FullPlayerActions,
+) {
+    if (song == null) {
+        Spacer(Modifier.height(12.dp))
+        return
+    }
+    Column(Modifier.mainFade(position), horizontalAlignment = Alignment.CenterHorizontally) {
+        MoreChevron(showMore, palette, enabled = onMain) { onShowMoreChange(!showMore) }
+        AnimatedVisibility(
+            visible = showMore,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            MorePanel(song, palette, actions.onEditInLyrico, enabled = onMain)
+        }
+    }
+}

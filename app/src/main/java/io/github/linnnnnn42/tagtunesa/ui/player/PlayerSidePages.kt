@@ -1,0 +1,193 @@
+package io.github.linnnnnn42.tagtunesa.ui.player
+
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.Lyrics
+import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
+import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
+import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
+import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
+import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
+
+/**
+ * The player's side pages, the play queue and the song's tags, under a shared header like the
+ * floating player's: the cover, title and play button land in it (see [PlayerContent]).
+ */
+@Composable
+internal fun SidePages(
+    song: Song?,
+    playback: PlaybackState,
+    lyrics: Lyrics,
+    palette: PlayerPalette,
+    anchors: MorphAnchors,
+    /** The pager's position and how far it is from the main page, see [PlayerContent]. */
+    position: () -> Float,
+    progress: () -> Float,
+    queueShown: Boolean,
+    tagsShown: Boolean,
+    queue: PlayQueue,
+    ai: PlayerAi?,
+    tagSections: List<TagChipSection>,
+    attachedTagIds: Set<Long>,
+    inheritedTagIds: Set<Long>,
+    onNewTag: () -> Unit,
+    actions: FullPlayerActions,
+) {
+    val hasSong = song != null
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp),
+    ) {
+        Spacer(Modifier.height(TopBarHeight))
+        // Header like the floating player's; the cover, title and play button land here.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(68.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(52.dp).anchor(anchors) { anchors.tagsCover = it })
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = song?.title ?: stringResource(R.string.player_empty_title),
+                    fontSize = HEADER_TITLE_SP.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .padding(top = 3.dp)
+                        .fillMaxWidth()
+                        .anchor(anchors) { anchors.tagsTitle = it }
+                        .graphicsLayer { alpha = 0f },
+                )
+                Text(
+                    text = currentLyricLine(lyrics, playback.positionMs),
+                    color = palette.lyrics,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .graphicsLayer { alpha = ((progress() - 0.5f) * 2f).coerceIn(0f, 1f) }
+                        .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.size(44.dp).anchor(anchors) { anchors.tagsPlay = it })
+        }
+
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (queueShown && hasSong) {
+                QueueList(
+                    queue = queue,
+                    playing = playback.isPlaying,
+                    palette = palette,
+                    onPlayAt = actions.onPlayAt,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .queueFade(position),
+                )
+            }
+            if (tagsShown && hasSong) {
+                TagsPage(ai, tagSections, attachedTagIds, inheritedTagIds, palette, position, onNewTag, actions)
+            }
+        }
+    }
+}
+
+/** The song's tags to attach or detach, with the AI's suggestion on top. */
+@Composable
+private fun TagsPage(
+    ai: PlayerAi?,
+    tagSections: List<TagChipSection>,
+    attachedTagIds: Set<Long>,
+    inheritedTagIds: Set<Long>,
+    palette: PlayerPalette,
+    position: () -> Float,
+    onNewTag: () -> Unit,
+    actions: FullPlayerActions,
+) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .tagsFade(position)
+            .verticalScroll(rememberScrollState())
+            .padding(top = 12.dp, bottom = 24.dp),
+    ) {
+        if (ai != null) {
+            val tagNames = remember(tagSections) {
+                tagSections.flatMap { it.tags }.associate { it.id to it.name }
+            }
+            PlayerAiSuggestions(ai, attachedTagIds, tagNames, palette, Modifier.padding(bottom = 8.dp))
+        }
+        SectionedTagChips(
+            sections = tagSections,
+            modifier = Modifier.fillMaxWidth(),
+            titleColor = palette.title.copy(alpha = 0.7f),
+            centered = true,
+            leading = {
+                AssistChip(
+                    onClick = onNewTag,
+                    label = { Text(stringResource(R.string.tags_new_title)) },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
+                    },
+                    shape = RoundedCornerShape(50),
+                    colors = AssistChipDefaults.assistChipColors(
+                        labelColor = palette.title,
+                        leadingIconContentColor = palette.title,
+                    ),
+                    border = AssistChipDefaults.assistChipBorder(
+                        enabled = true,
+                        borderColor = palette.title.copy(alpha = 0.45f),
+                    ),
+                )
+            },
+        ) { tag ->
+            AttachTagChip(
+                name = tag.name,
+                attached = tag.id in attachedTagIds,
+                inherited = tag.id in inheritedTagIds,
+                onClick = { actions.onToggleTag(tag.id) },
+                accent = palette.title,
+                onAccent = palette.onTitle,
+                idleContent = palette.title,
+            )
+        }
+    }
+}

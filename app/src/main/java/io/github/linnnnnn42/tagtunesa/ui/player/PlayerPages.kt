@@ -1,19 +1,12 @@
 package io.github.linnnnnn42.tagtunesa.ui.player
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -23,33 +16,23 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -75,10 +58,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
@@ -87,15 +66,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
-import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
-import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
-import io.github.linnnnnn42.tagtunesa.ui.components.MarqueeLine
 import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
-import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -103,9 +78,9 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-private val TopBarHeight = 32.dp
-private const val MAIN_TITLE_SP = 22f
-private const val HEADER_TITLE_SP = 15f
+internal val TopBarHeight = 32.dp
+internal const val MAIN_TITLE_SP = 22f
+internal const val HEADER_TITLE_SP = 15f
 
 /**
  * The full player's three pages: the main page (cover or lyrics, controls) in the middle, the
@@ -217,261 +192,40 @@ internal fun PlayerContent(
                     },
                 ),
         ) {
-            // ---- Main page ---------------------------------------------------------------
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Spacer(Modifier.height(TopBarHeight))
-                // Stand-in for the title, which is drawn on top.
-                Text(
-                    text = song?.title ?: stringResource(R.string.player_empty_title),
-                    fontSize = MAIN_TITLE_SP.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .fillMaxWidth()
-                        .anchor(anchors) { anchors.mainTitle = it }
-                        .graphicsLayer { alpha = 0f },
-                )
-                // Each artist in the line is a link to the songs of that artist.
-                val artistLine = song?.artist ?: stringResource(R.string.player_empty_artist)
-                val artistText = remember(song, artistLine, onMain, palette.title, actions) {
-                    buildAnnotatedString {
-                        append(artistLine)
-                        if (song?.artist == null || !onMain) return@buildAnnotatedString
-                        val pressed = TextLinkStyles(pressedStyle = SpanStyle(color = palette.title))
-                        for ((name, range) in ArtistNames.ranges(artistLine, ArtistNames.of(song))) {
-                            addLink(
-                                LinkAnnotation.Clickable(name, pressed) { actions.onArtist(name) },
-                                range.first,
-                                range.last + 1,
-                            )
-                        }
-                    }
-                }
-                MarqueeLine(
-                    text = artistText,
-                    style = LocalTextStyle.current.copy(
-                        color = palette.title.copy(alpha = 0.6f),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    modifier = Modifier
-                        .padding(top = 2.dp, bottom = 16.dp)
-                        .fillMaxWidth()
-                        .mainFade(position),
-                )
-
-                // Cover (drawn on top, see below) or lyrics.
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AnimatedContent(
-                        targetState = showLyrics,
-                        transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(200)) },
-                        label = "coverOrLyrics",
-                    ) { lyricsMode ->
-                        if (lyricsMode) {
-                            LyricsPanel(
-                                lyrics = lyrics,
-                                style = lyricsStyle,
-                                positionMs = playback.positionMs,
-                                playing = playback.isPlaying,
-                                palette = palette,
-                                onSeek = actions.onSeek,
-                                onShowCover = { showLyrics = false },
-                                onPickWords = { bigBang = it },
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .mainFade(position),
-                            )
-                        } else {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(1f, matchHeightConstraintsFirst = true)
-                                        .anchor(anchors) { anchors.mainCover = it },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Current lyric line (cover mode only; the lyrics view shows it already).
-                AnimatedVisibility(
-                    visible = !showLyrics,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
-                ) {
-                    Box(
-                        Modifier
-                            .height(64.dp)
-                            .fillMaxWidth()
-                            .mainFade(position),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = currentLyricLine(lyrics, playback.positionMs),
-                            color = palette.lyrics,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            lineHeight = 19.sp,
-                        )
-                    }
-                }
-
-                Box(Modifier.mainFade(position)) {
-                    SeekBar(playback, palette, enabled = hasSong && onMain, onSeek = actions.onSeek)
-                }
-
-                Controls(
-                    playback = playback,
-                    palette = palette,
-                    enabled = onMain,
-                    actions = actions,
-                    position = position,
-                    playAnchor = Modifier.anchor(anchors) { anchors.mainPlay = it },
-                )
-
-                // The "more" panel, folded away until swiped up.
-                if (hasSong) {
-                    Column(Modifier.mainFade(position), horizontalAlignment = Alignment.CenterHorizontally) {
-                        MoreChevron(showMore, palette, enabled = onMain) { onShowMoreChange(!showMore) }
-                        AnimatedVisibility(
-                            visible = showMore,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
-                            MorePanel(song, palette, actions.onEditInLyrico, enabled = onMain)
-                        }
-                    }
-                } else {
-                    Spacer(Modifier.height(12.dp))
-                }
-            }
-
-            // ---- Side pages: tags and queue, under a shared header --------------------------
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp),
-            ) {
-                Spacer(Modifier.height(TopBarHeight))
-                // Header like the floating player's; the cover, title and play button land here.
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(68.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(52.dp).anchor(anchors) { anchors.tagsCover = it })
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = song?.title ?: stringResource(R.string.player_empty_title),
-                            fontSize = HEADER_TITLE_SP.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .padding(top = 3.dp)
-                                .fillMaxWidth()
-                                .anchor(anchors) { anchors.tagsTitle = it }
-                                .graphicsLayer { alpha = 0f },
-                        )
-                        Text(
-                            text = currentLyricLine(lyrics, playback.positionMs),
-                            color = palette.lyrics,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .graphicsLayer { alpha = ((progress() - 0.5f) * 2f).coerceIn(0f, 1f) }
-                                .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Box(Modifier.size(44.dp).anchor(anchors) { anchors.tagsPlay = it })
-                }
-
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (queueShown && hasSong) {
-                        QueueList(
-                            queue = queue,
-                            playing = playback.isPlaying,
-                            palette = palette,
-                            onPlayAt = actions.onPlayAt,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .queueFade(position),
-                        )
-                    }
-                    if (tagsShown && hasSong) {
-                        Column(
-                            Modifier
-                                .fillMaxSize()
-                                .tagsFade(position)
-                                .verticalScroll(rememberScrollState())
-                                .padding(top = 12.dp, bottom = 24.dp),
-                        ) {
-                            if (ai != null) {
-                                val tagNames = remember(tagSections) {
-                                    tagSections.flatMap { it.tags }.associate { it.id to it.name }
-                                }
-                                PlayerAiSuggestions(ai, attachedTagIds, tagNames, palette, Modifier.padding(bottom = 8.dp))
-                            }
-                            SectionedTagChips(
-                                sections = tagSections,
-                                modifier = Modifier.fillMaxWidth(),
-                                titleColor = palette.title.copy(alpha = 0.7f),
-                                centered = true,
-                                leading = {
-                                    AssistChip(
-                                        onClick = { creatingTag = true },
-                                        label = { Text(stringResource(R.string.tags_new_title)) },
-                                        leadingIcon = {
-                                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
-                                        },
-                                        shape = RoundedCornerShape(50),
-                                        colors = AssistChipDefaults.assistChipColors(
-                                            labelColor = palette.title,
-                                            leadingIconContentColor = palette.title,
-                                        ),
-                                        border = AssistChipDefaults.assistChipBorder(
-                                            enabled = true,
-                                            borderColor = palette.title.copy(alpha = 0.45f),
-                                        ),
-                                    )
-                                },
-                            ) { tag ->
-                                AttachTagChip(
-                                    name = tag.name,
-                                    attached = tag.id in attachedTagIds,
-                                    inherited = tag.id in inheritedTagIds,
-                                    onClick = { actions.onToggleTag(tag.id) },
-                                    accent = palette.title,
-                                    onAccent = palette.onTitle,
-                                    idleContent = palette.title,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            MainPage(
+                song = song,
+                playback = playback,
+                lyrics = lyrics,
+                lyricsStyle = lyricsStyle,
+                palette = palette,
+                anchors = anchors,
+                position = position,
+                onMain = onMain,
+                showLyrics = showLyrics,
+                onShowLyricsChange = { showLyrics = it },
+                onPickWords = { bigBang = it },
+                showMore = showMore,
+                onShowMoreChange = onShowMoreChange,
+                actions = actions,
+            )
+            SidePages(
+                song = song,
+                playback = playback,
+                lyrics = lyrics,
+                palette = palette,
+                anchors = anchors,
+                position = position,
+                progress = progress,
+                queueShown = queueShown,
+                tagsShown = tagsShown,
+                queue = queue,
+                ai = ai,
+                tagSections = tagSections,
+                attachedTagIds = attachedTagIds,
+                inheritedTagIds = inheritedTagIds,
+                onNewTag = { creatingTag = true },
+                actions = actions,
+            )
 
             // ---- The parts that travel between the pages ---------------------------------
             Box(Modifier.fillMaxSize()) {
