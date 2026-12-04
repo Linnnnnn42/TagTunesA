@@ -29,6 +29,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +50,23 @@ import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 
 private val SidePageMaxWidth = 640.dp
+
+/** The height over which a side page's content fades out as it scrolls up under the header. */
+internal val HeaderFadeHeight = 24.dp
+
+/**
+ * Content scrolling up under the header fades out rather than being cut off. At rest nothing is
+ * faded: the content starts [HeaderFadeHeight] down.
+ */
+internal fun Modifier.headerFade(): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = HeaderFadeHeight.toPx()),
+            blendMode = BlendMode.DstIn,
+        )
+    }
 
 /**
  * The player's side pages, the play queue and the song's tags, under a shared header like the
@@ -154,8 +176,9 @@ private fun TagsPage(
         Modifier
             .fillMaxSize()
             .tagsFade(position)
+            .headerFade()
             .verticalScroll(rememberScrollState())
-            .padding(top = 12.dp, bottom = 24.dp),
+            .padding(top = HeaderFadeHeight, bottom = 24.dp),
     ) {
         if (ai != null) {
             val tagNames = remember(tagSections) {

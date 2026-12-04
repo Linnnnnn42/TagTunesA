@@ -22,11 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -61,16 +57,8 @@ internal fun QueueList(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                // Songs fade out as they scroll up under the header, rather than being cut off.
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = 32.dp.toPx()),
-                        blendMode = BlendMode.DstIn,
-                    )
-                },
-            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+                .headerFade(),
+            contentPadding = PaddingValues(top = HeaderFadeHeight, bottom = 24.dp),
         ) {
             itemsIndexed(queue.entries, key = { _, entry -> entry.index }) { i, entry ->
                 QueueRow(
@@ -90,7 +78,7 @@ internal fun QueueList(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .offset(x = 14.dp)
-                .padding(top = 20.dp, bottom = 12.dp),
+                .padding(top = HeaderFadeHeight, bottom = 12.dp),
         )
     }
 }

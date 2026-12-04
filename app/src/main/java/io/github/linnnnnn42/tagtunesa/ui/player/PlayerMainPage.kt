@@ -159,7 +159,9 @@ internal fun MainPage(
                         playAnchor = Modifier.anchor(anchors) { anchors.mainPlay = it },
                         verticalPadding = 4.dp,
                     )
-                    More(song, palette, position, onMain, showMore, onShowMoreChange, actions)
+                    // Sideways the chevron only comes with the open panel, to fold it away again;
+                    // a swipe up still opens it.
+                    More(song, palette, position, onMain, showMore, onShowMoreChange, actions, foldedChevron = false)
                 }
             }
         }
@@ -358,7 +360,10 @@ private fun CurrentLyricLine(
     }
 }
 
-/** The "more" panel, folded away under its chevron until swiped up or tapped. */
+/**
+ * The "more" panel, folded away under its chevron until swiped up or tapped. Without a
+ * [foldedChevron] the chevron shows only while the panel is open.
+ */
 @Composable
 private fun More(
     song: Song?,
@@ -368,13 +373,20 @@ private fun More(
     showMore: Boolean,
     onShowMoreChange: (Boolean) -> Unit,
     actions: FullPlayerActions,
+    foldedChevron: Boolean = true,
 ) {
     if (song == null) {
         Spacer(Modifier.height(12.dp))
         return
     }
     Column(Modifier.mainFade(position), horizontalAlignment = Alignment.CenterHorizontally) {
-        MoreChevron(showMore, palette, enabled = onMain) { onShowMoreChange(!showMore) }
+        AnimatedVisibility(
+            visible = foldedChevron || showMore,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            MoreChevron(showMore, palette, enabled = onMain) { onShowMoreChange(!showMore) }
+        }
         AnimatedVisibility(
             visible = showMore,
             enter = expandVertically() + fadeIn(),

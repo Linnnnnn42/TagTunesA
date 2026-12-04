@@ -172,6 +172,7 @@ internal fun PlayerContent(
     val controlsShown by animateFloatAsState(if (lyricsBeside) 0f else 1f, tween(250), label = "controlsShown")
 
     val closeLabel = stringResource(R.string.player_close)
+    val moreLabel = stringResource(R.string.player_show_more)
     val lyricsLabel = stringResource(
         when {
             showLyrics -> R.string.player_show_cover
@@ -194,6 +195,10 @@ internal fun PlayerContent(
                                 true
                             },
                         )
+                    }
+                    // Sideways the folded "more" panel has no chevron to tap.
+                    if (onMain && landscape && hasSong && !showMore && !lyricsBeside) {
+                        add(CustomAccessibilityAction(moreLabel) { onShowMoreChange(true); true })
                     }
                 }
             },
