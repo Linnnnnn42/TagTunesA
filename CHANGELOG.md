@@ -5,6 +5,14 @@ All notable changes to TagTunes are listed here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The section of a version is also its release notes on
 GitHub.
 
+## [1.3.1] - 2026-12-04
+
+Swipe fixes.
+
+### Fixed
+- Letting go of the full player halfway through a swipe sometimes left it stuck there instead of
+  springing back or closing; the same for swiping between its pages, and for swiping rows aside.
+
 ## [1.3.0] - 2026-12-04
 
 The player sideways.
