@@ -28,7 +28,7 @@ val releaseStoreFile = signingValue("SIGNING_STORE_FILE")
 android {
     namespace = "io.github.linnnnnn42.tagtunesa"
     compileSdk {
-        version = release(36) {
+        version = release(37) {
             minorApiLevel = 1
         }
     }
