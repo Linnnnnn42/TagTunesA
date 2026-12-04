@@ -130,7 +130,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-class FullPlayerActions(
+data class FullPlayerActions(
     val onDismiss: () -> Unit,
     val onPlayPause: () -> Unit,
     val onPrevious: () -> Unit,
@@ -154,7 +154,8 @@ class FullPlayerActions(
 /**
  * Full-screen player sliding over the app. Drag it down (or press back) to close.
  * Tap the cover to switch to the scrolling lyrics view. Swipe left for the song's tags, right
- * for the play queue (see [PlayerContent]); swipe up for more actions.
+ * for the play queue (see [PlayerContent]); swipe up for more actions. The player turns sideways
+ * with the phone (see [rememberPlayerOrientation]).
  */
 @Composable
 fun FullPlayer(
@@ -172,6 +173,16 @@ fun FullPlayer(
     /** The AI's suggestion for the song, or null to leave the AI out. */
     ai: PlayerAi? = null,
 ) {
+    val upright = rememberPlayerOrientation(open = visible)
+    // What leaves the player (closing it, showing songs found from it) waits for the screen to
+    // turn upright first, so the app under it never shows sideways.
+    val playerActions = remember(actions, upright) {
+        actions.copy(
+            onDismiss = { upright.then(actions.onDismiss) },
+            onArtist = { name -> upright.then { actions.onArtist(name) } },
+            onSearchLyrics = { query -> upright.then { actions.onSearchLyrics(query) } },
+        )
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
         // Never let the sheet travel above the top edge: that would uncover the screen underneath
@@ -199,7 +210,7 @@ fun FullPlayer(
                 animationSpec = if (visible) spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f) else tween(260),
             )
         }
-        BackHandler(enabled = visible) { actions.onDismiss() }
+        BackHandler(enabled = visible) { playerActions.onDismiss() }
 
         if (!visible && offset.value >= heightPx - 1f) return@BoxWithConstraints
 
@@ -225,7 +236,13 @@ fun FullPlayer(
                     onDragStarted = { upDrag = 0f },
                     onDragStopped = { velocity ->
                         when {
-                            offset.value > heightPx * 0.22f || velocity > 2200f -> actions.onDismiss()
+                            offset.value > heightPx * 0.22f || velocity > 2200f -> {
+                                playerActions.onDismiss()
+                                // Sideways the player stays until the screen has turned upright.
+                                if (upright.pending != null) {
+                                    offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f))
+                                }
+                            }
                             else -> {
                                 // On the main page a swipe up opens "more"; a short pull down closes it.
                                 val onMain = abs(page.value) < 0.5f
@@ -254,7 +271,7 @@ fun FullPlayer(
                 page = page,
                 showMore = showMore && canShowMore,
                 onShowMoreChange = { showMore = it },
-                actions = actions,
+                actions = playerActions,
             )
         }
     }

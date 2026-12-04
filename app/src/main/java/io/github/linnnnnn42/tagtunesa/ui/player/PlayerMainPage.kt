@@ -8,16 +8,21 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +62,8 @@ internal fun MainPage(
     anchors: MorphAnchors,
     /** The pager's position, see [PlayerContent]. */
     position: () -> Float,
+    /** Sideways: the cover or lyrics on the left, the rest on the right. */
+    landscape: Boolean,
     onMain: Boolean,
     showLyrics: Boolean,
     onShowLyricsChange: (Boolean) -> Unit,
@@ -66,6 +73,59 @@ internal fun MainPage(
     actions: FullPlayerActions,
 ) {
     val hasSong = song != null
+    if (landscape) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp),
+        ) {
+            CoverOrLyrics(
+                playback = playback,
+                lyrics = lyrics,
+                lyricsStyle = lyricsStyle,
+                palette = palette,
+                anchors = anchors,
+                position = position,
+                showLyrics = showLyrics,
+                onShowLyricsChange = onShowLyricsChange,
+                onPickWords = onPickWords,
+                onSeek = actions.onSeek,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(top = TopBarHeight, bottom = 16.dp),
+            )
+            Spacer(Modifier.width(32.dp))
+            // Below the page dots, centered in the height left: the screen is short sideways, so
+            // the "more" panel takes the current lyric line's place.
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(top = TopBarHeight),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                TitleAndArtist(song, palette, anchors, position, onMain, actions, artistGap = 8.dp)
+                CurrentLyricLine(visible = !showLyrics && !showMore, lyrics, playback, palette, position, height = 48.dp)
+                Box(Modifier.mainFade(position)) {
+                    SeekBar(playback, palette, enabled = hasSong && onMain, onSeek = actions.onSeek)
+                }
+                Controls(
+                    playback = playback,
+                    palette = palette,
+                    enabled = onMain,
+                    actions = actions,
+                    position = position,
+                    playAnchor = Modifier.anchor(anchors) { anchors.mainPlay = it },
+                    verticalPadding = 4.dp,
+                )
+                More(song, palette, position, onMain, showMore, onShowMoreChange, actions)
+            }
+        }
+        return
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -117,6 +177,7 @@ private fun TitleAndArtist(
     position: () -> Float,
     onMain: Boolean,
     actions: FullPlayerActions,
+    artistGap: Dp = 16.dp,
 ) {
     // Stand-in for the title, which is drawn on top.
     Text(
@@ -154,7 +215,7 @@ private fun TitleAndArtist(
             fontWeight = FontWeight.Bold,
         ),
         modifier = Modifier
-            .padding(top = 2.dp, bottom = 16.dp)
+            .padding(top = 2.dp, bottom = artistGap)
             .fillMaxWidth()
             .mainFade(position),
     )

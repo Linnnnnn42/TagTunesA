@@ -168,6 +168,9 @@ internal fun PlayerContent(
             },
     ) {
         val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
+        // The cover's largest size: the width upright, the height sideways.
+        val coverPx = with(LocalDensity.current) { minOf(maxWidth, maxHeight).toPx() }
+        val landscape = maxWidth > maxHeight
         Box(
             Modifier
                 .fillMaxSize()
@@ -200,6 +203,7 @@ internal fun PlayerContent(
                 palette = palette,
                 anchors = anchors,
                 position = position,
+                landscape = landscape,
                 onMain = onMain,
                 showLyrics = showLyrics,
                 onShowLyricsChange = { showLyrics = it },
@@ -216,6 +220,7 @@ internal fun PlayerContent(
                 anchors = anchors,
                 position = position,
                 progress = progress,
+                landscape = landscape,
                 queueShown = queueShown,
                 tagsShown = tagsShown,
                 queue = queue,
@@ -234,9 +239,9 @@ internal fun PlayerContent(
                     corner = 0.dp,
                     placeholderTint = palette.title.copy(alpha = 0.4f),
                     placeholderBackground = palette.title.copy(alpha = 0.1f),
-                    // Always at the main page's size (never wider than the player), even when the
+                    // Always at the main page's size (never beyond the player's shorter side), even when the
                     // song changes while the cover is small in a side page's header.
-                    loadSizePx = widthPx.roundToInt(),
+                    loadSizePx = coverPx.roundToInt(),
                     modifier = Modifier
                         .morph({ anchors.mainCover }, { anchors.tagsCover }, progress)
                         .graphicsLayer {

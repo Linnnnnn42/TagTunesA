@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +44,8 @@ import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
 import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 
+private val SidePageMaxWidth = 640.dp
+
 /**
  * The player's side pages, the play queue and the song's tags, under a shared header like the
  * floating player's: the cover, title and play button land in it (see [PlayerContent]).
@@ -55,6 +60,8 @@ internal fun SidePages(
     /** The pager's position and how far it is from the main page, see [PlayerContent]. */
     position: () -> Float,
     progress: () -> Float,
+    /** Sideways the pages keep to a readable width in the middle, clear of the camera cutout. */
+    landscape: Boolean,
     queueShown: Boolean,
     tagsShown: Boolean,
     queue: PlayQueue,
@@ -69,8 +76,9 @@ internal fun SidePages(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .then(if (landscape) Modifier.safeDrawingPadding() else Modifier.statusBarsPadding().navigationBarsPadding())
+            .wrapContentWidth()
+            .widthIn(max = SidePageMaxWidth)
             .padding(horizontal = 24.dp),
     ) {
         Spacer(Modifier.height(TopBarHeight))
