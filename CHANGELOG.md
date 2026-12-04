@@ -5,6 +5,20 @@ All notable changes to TagTunes are listed here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The section of a version is also its release notes on
 GitHub.
 
+## [1.3.0] - 2026-12-04
+
+The player sideways.
+
+### Added
+- The full player turns sideways with the phone (the rest of the app stays upright), full screen:
+  the cover on the left, the controls on the right. A tap on the cover shows the lyrics in its
+  place; a tap on the current lyric line shows them in the controls' place, beside the cover. Closing
+  the player turns the screen upright first.
+
+### Changed
+- The player's tags page fades out under the header as it scrolls, like the queue, and the first
+  song of the queue is no longer faded.
+
 ## [1.2.1] - 2026-12-03
 
 Shuffle fixes.
