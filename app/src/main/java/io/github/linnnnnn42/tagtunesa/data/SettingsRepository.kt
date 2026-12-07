@@ -12,12 +12,22 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
 import io.github.linnnnnn42.tagtunesa.domain.SortOrder
+import io.github.linnnnnn42.tagtunesa.domain.ZenBell
+import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
+import io.github.linnnnnn42.tagtunesa.domain.ZenDurations
+import io.github.linnnnnn42.tagtunesa.domain.ZenRounds
+import io.github.linnnnnn42.tagtunesa.domain.ZenStage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
+
+private const val ZEN_FOCUS = "focus"
+private const val ZEN_REST = "rest"
+private const val ZEN_START = "start"
+private const val ZEN_END = "end"
 
 private object SecretKeys {
     val aiApiKey = stringPreferencesKey("ai_api_key")
@@ -305,6 +315,17 @@ class SettingsRepository(private val context: Context) {
         val repeatMode = intPreferencesKey("session_repeat_mode")
         val shuffle = booleanPreferencesKey("session_shuffle")
 
+        // Zen mode's setup (not a settings-page option, so not reset with them).
+        fun zenMinutes(stage: String) = intPreferencesKey("zen_${stage}_minutes")
+        fun zenMusic(stage: String) = booleanPreferencesKey("zen_${stage}_music")
+        fun zenPreset(stage: String) = longPreferencesKey("zen_${stage}_preset")
+        fun zenBellOn(bell: String) = booleanPreferencesKey("zen_${bell}_bell_on")
+        fun zenBellUri(bell: String) = stringPreferencesKey("zen_${bell}_bell_uri")
+        fun zenBellName(bell: String) = stringPreferencesKey("zen_${bell}_bell_name")
+
+        /** The number of rounds; 0 for no limit. */
+        val zenRounds = intPreferencesKey("zen_rounds")
+
         /** What "reset to defaults" clears: the options on the settings pages. */
         val resettable: List<Preferences.Key<*>> = listOf(
             onlyMusicDir, libraryScope, libraryFolders, themeMode, themeColorSource, themePreset, songThemeStyle,
@@ -505,6 +526,57 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setSearchFields(fields: Set<SearchField>) {
         context.dataStore.edit { it[Keys.searchFields] = fields.map { f -> f.name }.toSet() }
+    }
+
+    /** Zen mode's setup, as last left. */
+    val zenConfig: Flow<ZenConfig> = context.dataStore.data.map { it.toZenConfig() }
+
+    private fun Preferences.toZenConfig(): ZenConfig {
+        val defaults = ZenConfig()
+        fun stage(name: String, default: ZenStage) = ZenStage(
+            minutes = ZenDurations.clamp(this[Keys.zenMinutes(name)] ?: default.minutes),
+            music = this[Keys.zenMusic(name)] ?: default.music,
+            presetId = this[Keys.zenPreset(name)],
+        )
+        fun bell(name: String) = ZenBell(
+            enabled = this[Keys.zenBellOn(name)] ?: true,
+            soundUri = this[Keys.zenBellUri(name)],
+            soundName = this[Keys.zenBellName(name)],
+        )
+        return ZenConfig(
+            focus = stage(ZEN_FOCUS, defaults.focus),
+            rest = stage(ZEN_REST, defaults.rest),
+            startBell = bell(ZEN_START),
+            endBell = bell(ZEN_END),
+            rounds = when (val rounds = this[Keys.zenRounds]) {
+                null -> defaults.rounds
+                0 -> null
+                else -> rounds.coerceIn(ZenRounds.MIN, ZenRounds.MAX)
+            },
+        )
+    }
+
+    suspend fun setZenConfig(config: ZenConfig) {
+        context.dataStore.edit { prefs ->
+            fun stage(name: String, stage: ZenStage) {
+                prefs[Keys.zenMinutes(name)] = ZenDurations.clamp(stage.minutes)
+                prefs[Keys.zenMusic(name)] = stage.music
+                if (stage.presetId != null) prefs[Keys.zenPreset(name)] = stage.presetId
+                else prefs.remove(Keys.zenPreset(name))
+            }
+            fun bell(name: String, bell: ZenBell) {
+                prefs[Keys.zenBellOn(name)] = bell.enabled
+                if (bell.soundUri != null) prefs[Keys.zenBellUri(name)] = bell.soundUri
+                else prefs.remove(Keys.zenBellUri(name))
+                if (bell.soundName != null) prefs[Keys.zenBellName(name)] = bell.soundName
+                else prefs.remove(Keys.zenBellName(name))
+            }
+            stage(ZEN_FOCUS, config.focus)
+            stage(ZEN_REST, config.rest)
+            bell(ZEN_START, config.startBell)
+            bell(ZEN_END, config.endBell)
+            prefs[Keys.zenRounds] = config.rounds ?: 0
+        }
     }
 
     suspend fun saveSession(session: SavedSession) {
