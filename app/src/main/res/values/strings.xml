@@ -65,6 +65,7 @@
     <string name="sort_date_added">Recently added</string>
     <string name="sort_duration">Duration</string>
     <string name="sort_play_count">Times played</string>
+    <string name="sort_shuffle">Shuffle</string>
     <string name="songs_edit_tags">Edit tags</string>
     <string name="songs_edit_tags_empty">No tags yet. Create some in the Tags tab first.</string>
     <string name="library_updated" tools:ignore="PluralsCandidate">Library updated: %1$d added, %2$d changed, %3$d removed</string>

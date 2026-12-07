@@ -287,6 +287,7 @@ private fun SortMenu(
             SortOrder.DateAdded to R.string.sort_date_added,
             SortOrder.Duration to R.string.sort_duration,
             SortOrder.PlayCount to R.string.sort_play_count,
+            SortOrder.Shuffle to R.string.sort_shuffle,
         ).forEach { (order, label) ->
             DropdownMenuItem(
                 text = { Text(stringResource(label)) },
