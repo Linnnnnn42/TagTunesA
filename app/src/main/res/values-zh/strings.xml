@@ -489,7 +489,7 @@
     <string name="ai_task_library">整理标签库</string>
     <string name="ai_task_library_desc">一次决定整个标签结构，包括 AI 自查</string>
     <string name="ai_task_sweep">按标签找歌</string>
-    <string name="ai_task_sweep_desc">为一个标签遍历整个曲库</string>
+    <string name="ai_task_sweep_desc">为勾选的标签遍历整个曲库</string>
     <string name="ai_task_mix">推荐组合</string>
     <string name="ai_task_mix_desc">一次给出 3 个组合</string>
     <string name="settings_ai_entry">%1$s · 已设置 API Key</string>
