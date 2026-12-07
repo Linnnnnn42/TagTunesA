@@ -18,12 +18,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -221,11 +221,16 @@ internal fun KaraokeLine(
         }
     }
     val rowShift = animateFloatAsState(layout?.getLineTop(firstRow) ?: 0f, label = "karaokeRow")
-    val overflows = layout?.let { if (oneLine) it.size.width > viewportPx else it.lineCount > maxLines } == true
 
     Box(
         modifier
-            .then(if (overflows) Modifier.clipToBounds() else Modifier)
+            // Clipped only when it doesn't fit, which is known by the time it is drawn, even on a
+            // new line's first frame: glyphs may reach a little past a text that fits.
+            .drawWithContent {
+                val l = layout
+                val overflows = l == null || if (oneLine) l.size.width > viewportPx else l.lineCount > maxLines
+                if (overflows) clipRect { this@drawWithContent.drawContent() } else drawContent()
+            }
             .layout { measurable, constraints ->
                 if (oneLine) {
                     val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
