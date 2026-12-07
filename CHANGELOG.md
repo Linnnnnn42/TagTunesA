@@ -25,6 +25,11 @@ GitHub.
   scrolling lyrics; a line too long for its space scrolls along with the singing instead of round
   and round. The floating player sweeps the original only: with "Original and translation" the
   translation shows lit, and the line moves on to it once the original has been sung.
+- Tagi suggests mixes: the sparkle button at the top of Mix asks for three combinations of your own
+  tags, for what you'd like to hear (a rainy day, running…) or just from your library. Each shows its
+  name, tags, why it fits and how many songs it gives; listen to it right away (the combination it
+  replaces can be brought back) or save it as a preset. "Other ones" asks for three more. Only your
+  tags, their song counts and some titles and artists are sent to the AI.
 
 ### Changed
 - Swiping a tag aside now shows only rename and delete; Tagi's song finding and nesting moved to the
