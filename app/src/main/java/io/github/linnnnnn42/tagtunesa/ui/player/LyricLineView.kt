@@ -51,7 +51,7 @@ data class LyricsStyle(
     /** Show the pronunciation line above the original. */
     val pronunciation: Boolean = true,
     /** Sweep the single current line (under the cover, in the side pages' header) the same way. */
-    val lineWordByWord: Boolean = false,
+    val lineWordByWord: Boolean = true,
 )
 
 /**

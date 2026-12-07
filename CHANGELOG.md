@@ -18,7 +18,7 @@ GitHub.
   songs or take it off. Only songs in the library scope are changed. Removing leaves songs that have the tag through a sub-tag as they are. It can be undone.
 - "View this tag's songs" in the tag's panel opens Mix with that tag alone; the combination it
   replaced can be brought back.
-- Word-by-word highlight for the single lyric lines, each with its own switch, off by default:
+- Word-by-word highlight for the single lyric lines, each with its own switch, on by default:
   "Word-by-word highlight on the single line" in the player lyrics settings, for the line under the
   cover and the one atop the queue and tags pages, and "Word-by-word highlight" in the floating
   player settings. For lyrics timed word by word, the line lights up as it is sung, like the

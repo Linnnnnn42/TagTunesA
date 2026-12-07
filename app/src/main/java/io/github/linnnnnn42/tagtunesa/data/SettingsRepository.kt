@@ -235,7 +235,7 @@ data class AppSettings(
     val searchFields: Set<SearchField> = setOf(SearchField.Title),
     val miniLyricsMode: MiniLyricsMode = MiniLyricsMode.Original,
     /** Floating player: sweep the original of its lyric line word by word when it is word-timed. */
-    val miniLyricsWordByWord: Boolean = false,
+    val miniLyricsWordByWord: Boolean = true,
     val ai: AiSettings = AiSettings(),
     /** Full player: sweep the active line word by word when the lyrics are word-timed. */
     val lyricsWordByWord: Boolean = true,
@@ -243,7 +243,7 @@ data class AppSettings(
      * Full player: the same for the single lyric line under the cover and in the side pages'
      * header, apart from [lyricsWordByWord], which is for the scrolling lyrics.
      */
-    val lineLyricsWordByWord: Boolean = false,
+    val lineLyricsWordByWord: Boolean = true,
     /** Full player: show pronunciations (romaji, Jyutping, ...) above the lyrics. */
     val lyricsPronunciation: Boolean = true,
     /** Meizu Flyme: show the current lyric line in the status bar (on devices that support it). */
@@ -347,7 +347,7 @@ class SettingsRepository(private val context: Context) {
         miniLyricsMode = this[Keys.miniLyricsMode]
             ?.let { name -> MiniLyricsMode.entries.firstOrNull { it.name == name } }
             ?: MiniLyricsMode.Original,
-        miniLyricsWordByWord = this[Keys.miniLyricsWordByWord] ?: false,
+        miniLyricsWordByWord = this[Keys.miniLyricsWordByWord] ?: true,
         ai = AiSettings(
             model = this[Keys.aiModel]
                 ?.let { name -> AiModel.entries.firstOrNull { it.name == name } }
@@ -362,7 +362,7 @@ class SettingsRepository(private val context: Context) {
             autoSuggestUntaggedOnly = this[Keys.aiAutoUntaggedOnly] ?: true,
         ),
         lyricsWordByWord = this[Keys.lyricsWordByWord] ?: true,
-        lineLyricsWordByWord = this[Keys.lineLyricsWordByWord] ?: false,
+        lineLyricsWordByWord = this[Keys.lineLyricsWordByWord] ?: true,
         lyricsPronunciation = this[Keys.lyricsPronunciation] ?: true,
         statusBarLyrics = this[Keys.statusBarLyrics] ?: true,
         roundedNotificationIcons = this[Keys.roundedNotificationIcons] ?: true,

@@ -15,11 +15,10 @@ class LyricsSettingsTest {
     private val repo = SettingsRepository(InstrumentationRegistry.getInstrumentation().targetContext)
 
     @Test
-    fun lineSwitchesAreOffByDefault() {
+    fun lineSwitchesAreOnByDefault() {
         val defaults = AppSettings()
-        assertFalse(defaults.lineLyricsWordByWord)
-        assertFalse(defaults.miniLyricsWordByWord)
-        // The scrolling lyrics keep sweeping by default.
+        assertTrue(defaults.lineLyricsWordByWord)
+        assertTrue(defaults.miniLyricsWordByWord)
         assertTrue(defaults.lyricsWordByWord)
     }
 
@@ -29,31 +28,31 @@ class LyricsSettingsTest {
         repo.resetToDefaults()
         assertEquals(AppSettings().copy(ai = repo.current().ai), repo.current())
 
-        repo.setLineLyricsWordByWord(true)
-        repo.current().let {
-            assertTrue(it.lineLyricsWordByWord)
-            assertFalse(it.miniLyricsWordByWord)
-            assertTrue(it.lyricsWordByWord)
-        }
-
-        repo.setMiniLyricsWordByWord(true)
-        repo.setLyricsWordByWord(false)
-        repo.current().let {
-            assertTrue(it.lineLyricsWordByWord)
-            assertTrue(it.miniLyricsWordByWord)
-            assertFalse(it.lyricsWordByWord)
-        }
-
         repo.setLineLyricsWordByWord(false)
         repo.current().let {
             assertFalse(it.lineLyricsWordByWord)
             assertTrue(it.miniLyricsWordByWord)
+            assertTrue(it.lyricsWordByWord)
+        }
+
+        repo.setMiniLyricsWordByWord(false)
+        repo.setLyricsWordByWord(false)
+        repo.current().let {
+            assertFalse(it.lineLyricsWordByWord)
+            assertFalse(it.miniLyricsWordByWord)
+            assertFalse(it.lyricsWordByWord)
+        }
+
+        repo.setLineLyricsWordByWord(true)
+        repo.current().let {
+            assertTrue(it.lineLyricsWordByWord)
+            assertFalse(it.miniLyricsWordByWord)
         }
 
         repo.resetToDefaults()
         repo.current().let {
-            assertFalse(it.lineLyricsWordByWord)
-            assertFalse(it.miniLyricsWordByWord)
+            assertTrue(it.lineLyricsWordByWord)
+            assertTrue(it.miniLyricsWordByWord)
             assertTrue(it.lyricsWordByWord)
         }
     }
