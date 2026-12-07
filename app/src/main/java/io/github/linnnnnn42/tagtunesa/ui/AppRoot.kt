@@ -98,6 +98,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import io.github.linnnnnn42.tagtunesa.ui.screens.MixSuggestActions
+import io.github.linnnnnn42.tagtunesa.ui.screens.MixSuggestSheet
 import io.github.linnnnnn42.tagtunesa.ui.screens.PlayingScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.PresetDetailActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.PresetDetailScreen
@@ -210,6 +212,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
     val playerVm: PlayerViewModel = viewModel { PlayerViewModel(container, libraryVm.songsById) }
     val aiVm: AiViewModel = viewModel { AiViewModel(container, libraryVm.songs) }
     val presetsVm: PresetsViewModel = viewModel { PresetsViewModel(container, libraryVm.songs) }
+    val mixSuggestVm: MixSuggestViewModel = viewModel { MixSuggestViewModel(container, libraryVm.songs) }
 
     val songs by libraryVm.songs.collectAsStateWithLifecycle()
     val settings by libraryVm.settings.collectAsStateWithLifecycle()
@@ -400,15 +403,14 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
             }
         }
     }
-    // From a tag's panel: the Mix tab with this tag alone; the combination it replaced can come back.
-    fun viewTagInMix(tagId: Long) {
-        val name = tags.firstOrNull { it.id == tagId }?.name ?: return
+    // Sets the Mix tab's filter to [states]; the combination it replaced can come back.
+    fun replaceMix(states: Map<Long, TagFilterState>, message: String) {
         tab = Tab.Playing
-        playingVm.solo(tagId) { previous ->
-            if (previous.isEmpty() || previous == mapOf(tagId to TagFilterState.Include)) return@solo
+        playingVm.apply(states) { previous ->
+            if (previous.isEmpty() || previous == states) return@apply
             scope.launch {
                 val result = snackbar.showSnackbar(
-                    resources.getString(R.string.tag_view_songs_replaced, name),
+                    message,
                     actionLabel = resources.getString(R.string.alert_undo),
                     duration = SnackbarDuration.Long,
                     withDismissAction = true,
@@ -416,6 +418,20 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                 if (result == SnackbarResult.ActionPerformed) playingVm.restoreFilters(previous)
             }
         }
+    }
+    // From a tag's panel: the Mix tab with this tag alone.
+    fun viewTagInMix(tagId: Long) {
+        val name = tags.firstOrNull { it.id == tagId }?.name ?: return
+        replaceMix(mapOf(tagId to TagFilterState.Include), resources.getString(R.string.tag_view_songs_replaced, name))
+    }
+    val mixSuggestActions = remember(presetsVm, presets) {
+        MixSuggestActions(
+            onListen = { name, rule -> replaceMix(rule, resources.getString(R.string.mix_suggest_replaced, name)) },
+            // The sheet shows the combination as saved; a snackbar would be hidden behind it.
+            onSave = { name, rule, onResult -> presetsVm.create(name, rule, onResult) },
+            savedAs = { rule -> presetsVm.matching(rule)?.name },
+            onOpenSettings = { settingsOpen = true },
+        )
     }
     // Kept through the page's exit animation, after its preset is gone from the list.
     val openPresetCard = presets.firstOrNull { it.id == openPresetId }
@@ -469,6 +485,9 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                             onLocated = { playingLocate = null },
                             presetName = mixPreset?.name,
                             onSavePreset = ::saveMixAsPreset,
+                            suggestSheet = { onDismiss ->
+                                MixSuggestSheet(mixSuggestVm, hasTags = tags.isNotEmpty(), mixSuggestActions, onDismiss)
+                            },
                         )
 
                         Tab.Tags -> TagsScreen(

@@ -628,4 +628,23 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="preset_view_cards_desc">One at a time, its covers piled up</string>
     <string name="preset_view_list">List</string>
     <string name="preset_view_list_desc">All of them, under their letters</string>
+
+    <!-- Tagi suggests combinations on the Mix tab -->
+    <string name="mix_suggest_title">Suggest mixes</string>
+    <string name="mix_suggest_subtitle">Tagi combines your own tags into mixes to listen to</string>
+    <string name="mix_suggest_placeholder">What would you like? E.g. a rainy day (optional)</string>
+    <string name="mix_suggest_clear">Clear</string>
+    <string name="mix_suggest_ask">Suggest</string>
+    <string name="mix_suggest_more">Other ones</string>
+    <string name="mix_suggest_running">Tagi is thinking…</string>
+    <string name="mix_suggest_no_tags">Add some tags first: Tagi only combines your own tags.</string>
+    <string name="mix_suggest_none">None of Tagi\'s ideas worked out this time (unknown tags or no songs). Try other ones.</string>
+    <plurals name="mix_suggest_fewer">
+        <item quantity="one">Only %d of Tagi\'s ideas worked out this time.</item>
+        <item quantity="other">Only %d of Tagi\'s ideas worked out this time.</item>
+    </plurals>
+    <string name="mix_suggest_listen">Listen now</string>
+    <string name="mix_suggest_save">Save as preset</string>
+    <string name="mix_suggest_saved">Preset \"%1$s\"</string>
+    <string name="mix_suggest_replaced">Mix now plays \"%1$s\"</string>
 </resources>

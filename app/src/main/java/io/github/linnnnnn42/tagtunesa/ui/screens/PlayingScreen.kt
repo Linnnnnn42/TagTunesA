@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.FilterAltOff
 import androidx.compose.material.icons.rounded.FilterList
@@ -68,6 +69,8 @@ fun PlayingScreen(
     /** The preset whose rule is exactly the current filter, if any. */
     presetName: String? = null,
     onSavePreset: ((name: String, onResult: (PresetResult) -> Unit) -> Unit)? = null,
+    /** Tagi's suggested combinations, shown over the tab; closed through its argument. */
+    suggestSheet: (@Composable (onDismiss: () -> Unit) -> Unit)? = null,
 ) {
     val tags by viewModel.filterTags.collectAsStateWithLifecycle()
     val playlist by viewModel.playlist.collectAsStateWithLifecycle()
@@ -79,6 +82,7 @@ fun PlayingScreen(
     val scope = rememberCoroutineScope()
     val panel = rememberPullDownPanelState()
     var savingPreset by rememberSaveable { mutableStateOf(false) }
+    var suggesting by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         TabHeader(
@@ -89,6 +93,15 @@ fun PlayingScreen(
             },
             onDoubleTap = { scope.launch { listState.scrollToTop() } },
             actions = {
+                if (suggestSheet != null) {
+                    IconButton(onClick = { suggesting = true }) {
+                        Icon(
+                            Icons.Rounded.AutoAwesome,
+                            contentDescription = stringResource(R.string.mix_suggest_title),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
                 if (anyActive && presetName == null && onSavePreset != null) {
                     IconButton(onClick = { savingPreset = true }) {
                         Icon(
@@ -174,6 +187,8 @@ fun PlayingScreen(
                 .nestedScroll(panel.listConnection),
         )
     }
+
+    if (suggesting && suggestSheet != null) suggestSheet { suggesting = false }
 
     if (savingPreset && onSavePreset != null) {
         PresetNameDialog(

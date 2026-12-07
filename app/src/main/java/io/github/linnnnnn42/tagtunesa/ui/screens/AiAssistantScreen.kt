@@ -213,7 +213,7 @@ fun AiAssistantScreen(
 }
 
 @Composable
-private fun NoKeyCard(onOpenSettings: () -> Unit) {
+internal fun NoKeyCard(onOpenSettings: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.secondaryContainer,
