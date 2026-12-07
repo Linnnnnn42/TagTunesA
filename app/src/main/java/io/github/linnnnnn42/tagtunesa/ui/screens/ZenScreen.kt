@@ -1,0 +1,361 @@
+package io.github.linnnnnn42.tagtunesa.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.ZenBell
+import io.github.linnnnnn42.tagtunesa.domain.ZenBellKind
+import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
+import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
+import io.github.linnnnnn42.tagtunesa.domain.zenClock
+import io.github.linnnnnn42.tagtunesa.playback.ZenBellPlayer
+import io.github.linnnnnn42.tagtunesa.playback.ZenService
+import io.github.linnnnnn42.tagtunesa.playback.ZenState
+import io.github.linnnnnn42.tagtunesa.ui.PresetCard
+import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
+import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+class ZenActions(
+    val onBack: () -> Unit,
+    val onUpdate: ((ZenConfig) -> ZenConfig) -> Unit,
+    val onStart: () -> Unit,
+    val onPause: () -> Unit,
+    val onResume: () -> Unit,
+    val onSkip: () -> Unit,
+    val onEnd: () -> Unit,
+)
+
+/**
+ * Zen mode's page: the setup until a session starts, then the session, calm and plain. Leaving
+ * the page leaves the session running; the page shows it again when opened.
+ */
+@Composable
+fun ZenScreen(
+    config: ZenConfig?,
+    state: ZenState?,
+    presets: List<PresetCard>,
+    song: Song?,
+    actions: ZenActions,
+) {
+    BackHandler(onBack = actions.onBack)
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = actions.onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.settings_back))
+                }
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.zen_title), style = MaterialTheme.typography.titleLarge)
+            }
+            AnimatedContent(
+                targetState = state != null,
+                transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(300)) },
+                modifier = Modifier.weight(1f),
+                label = "zen page",
+            ) { running ->
+                if (running) {
+                    // Through the fade out after the session ends, the last state stays on.
+                    var last by remember { mutableStateOf(state) }
+                    if (state != null) last = state
+                    last?.let { ZenRunning(it, song, actions) }
+                } else {
+                    ZenSetupPage(config, presets, actions)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZenSetupPage(config: ZenConfig?, presets: List<PresetCard>, actions: ZenActions) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val preview = remember { ZenBellPreview(ZenBellPlayer(context), scope) }
+    // The session's notification needs the permission on Android 13+; it starts either way.
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        actions.onStart()
+    }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+            if (config != null) {
+                ZenSetup(
+                    config = config,
+                    presets = presets,
+                    preview = preview,
+                    onUpdate = actions.onUpdate,
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 4.dp, bottom = 16.dp),
+                )
+            }
+        }
+        Button(
+            onClick = {
+                preview.stop()
+                val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                if (needsPermission) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else actions.onStart()
+            },
+            enabled = config != null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .height(56.dp),
+        ) {
+            Icon(Icons.Rounded.SelfImprovement, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.zen_start), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** A running session: its phase and round, the time left in a ring, Tagi sitting calmly, the song. */
+@Composable
+private fun ZenRunning(state: ZenState, song: Song?, actions: ZenActions) {
+    val context = LocalContext.current
+    val remaining = rememberZenRemaining(state)
+    var confirmEnd by rememberSaveable { mutableStateOf(false) }
+    val busy = state.changing || state.ending
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.weight(0.6f))
+        Text(
+            ZenService.statusLine(context, state),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(28.dp))
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(260.dp)) {
+            val color = if (state.phase.kind == ZenPhaseKind.Focus) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.tertiary
+            val track = MaterialTheme.colorScheme.surfaceContainerHighest
+            val fraction = if (state.phaseMs > 0) remaining.toFloat() / state.phaseMs else 0f
+            val shown by animateFloatAsState(fraction, tween(250, easing = LinearEasing), label = "zen ring")
+            Canvas(Modifier.fillMaxSize()) {
+                val stroke = 10.dp.toPx()
+                val inset = stroke / 2
+                val arcSize = Size(size.width - stroke, size.height - stroke)
+                drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                drawArc(
+                    color, -90f, 360f * shown.coerceIn(0f, 1f), false, Offset(inset, inset), arcSize,
+                    style = Stroke(stroke, cap = StrokeCap.Round),
+                )
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    zenClock(remaining),
+                    fontSize = 56.sp,
+                    fontWeight = FontWeight.Light,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    when {
+                        state.ending -> stringResource(R.string.zen_ending)
+                        state.paused -> stringResource(R.string.zen_paused)
+                        else -> ""
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        // The only Tagi on this page, which covers the rest of the app.
+        Tagi(TagiMood.Idle, size = 44.dp)
+        Spacer(Modifier.height(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Rounded.MusicNote,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                if (state.silent || song == null) stringResource(R.string.zen_quiet)
+                else listOfNotNull(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilledTonalButton(onClick = if (state.paused) actions.onResume else actions.onPause, enabled = !busy) {
+                Icon(if (state.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(if (state.paused) R.string.zen_resume else R.string.zen_pause))
+            }
+            OutlinedButton(onClick = actions.onSkip, enabled = !busy) {
+                Icon(Icons.Rounded.SkipNext, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.zen_skip))
+            }
+            TextButton(onClick = { confirmEnd = true }, enabled = !state.ending) {
+                Icon(Icons.Rounded.Stop, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.zen_end))
+            }
+        }
+    }
+    if (confirmEnd) {
+        AlertDialog(
+            onDismissRequest = { confirmEnd = false },
+            title = { Text(stringResource(R.string.zen_end_title)) },
+            text = { Text(stringResource(R.string.zen_end_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmEnd = false
+                    actions.onEnd()
+                }) { Text(stringResource(R.string.zen_end)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmEnd = false }) { Text(stringResource(R.string.alert_cancel)) }
+            },
+        )
+    }
+}
+
+/** The time left in a session's phase, counting down on screen; 0 without a session. */
+@Composable
+fun rememberZenRemaining(state: ZenState?): Long {
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(state) {
+        now = SystemClock.elapsedRealtime()
+        if (state == null || state.paused || state.ending) return@LaunchedEffect
+        while (true) {
+            // On the next whole second of the countdown.
+            val left = state.remainingAt(now)
+            delay(((left - 1) % 1000 + 1).coerceIn(16, 1000))
+            now = SystemClock.elapsedRealtime()
+        }
+    }
+    return state?.remainingAt(now) ?: 0L
+}
+
+/** Plays a bell from the setup page, one at a time, to hear it before picking it. */
+@Stable
+internal class ZenBellPreview(private val player: ZenBellPlayer, private val scope: CoroutineScope) {
+    /** The bell ringing now, if any. */
+    var ringing by mutableStateOf<ZenBellKind?>(null)
+        private set
+    private var job: Job? = null
+
+    fun ring(kind: ZenBellKind, bell: ZenBell) {
+        job?.cancel()
+        ringing = kind
+        lateinit var self: Job
+        self = scope.launch {
+            try {
+                player.ring(kind, bell.copy(enabled = true))
+            } finally {
+                if (job === self) ringing = null
+            }
+        }
+        job = self
+    }
+
+    fun stop() {
+        job?.cancel()
+        job = null
+        ringing = null
+    }
+}
