@@ -68,5 +68,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_OPEN_PLAYER = "io.github.linnnnnn42.tagtunesa.OPEN_PLAYER"
+        const val ACTION_OPEN_ZEN = "io.github.linnnnnn42.tagtunesa.OPEN_ZEN"
     }
 }

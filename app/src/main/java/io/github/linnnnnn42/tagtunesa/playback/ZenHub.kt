@@ -1,0 +1,100 @@
+package io.github.linnnnnn42.tagtunesa.playback
+
+import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
+import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
+import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** What the app sees of a running Zen session. */
+data class ZenState(
+    val phase: ZenPhase,
+    /** The number of rounds; null for no limit. */
+    val rounds: Int?,
+    val phaseMs: Long,
+    /** The time left as of [atElapsed] (`SystemClock.elapsedRealtime`). */
+    val remainingMs: Long,
+    val atElapsed: Long,
+    val paused: Boolean,
+    /** Between two phases (the music fading, the bell ringing): the buttons wait. */
+    val changing: Boolean,
+    /** The session is ending: the last bell, then the music fades out. */
+    val ending: Boolean,
+    /** This phase plays no music: it is off, or its preset has no songs. */
+    val silent: Boolean,
+) {
+    /** The time left at [nowElapsed], counting down while running. */
+    fun remainingAt(nowElapsed: Long): Long =
+        if (paused || ending) remainingMs
+        else (remainingMs - (nowElapsed - atElapsed)).coerceAtLeast(0L)
+}
+
+/** A phase's songs in play order, taken from its preset when the session starts. */
+data class ZenPlaylist(val presetId: Long, val songs: List<Song>)
+
+/** The music of a session: each phase's songs, null for a phase without music. */
+data class ZenMusic(val focus: ZenPlaylist?, val rest: ZenPlaylist?) {
+    fun of(kind: ZenPhaseKind): ZenPlaylist? = if (kind == ZenPhaseKind.Focus) focus else rest
+}
+
+internal data class ZenRequest(val config: ZenConfig, val music: ZenMusic)
+
+internal enum class ZenCommand { Pause, Resume, Skip, End }
+
+/**
+ * The app's side of Zen mode: starts a session in [ZenService], which runs it in the foreground
+ * so it keeps time with the app in the background and the screen off, passes the buttons on to
+ * it, and shows its [state] (null while no session runs). One per process.
+ */
+class ZenHub(context: Context) {
+    private val context = context.applicationContext
+    private val _state = MutableStateFlow<ZenState?>(null)
+    val state: StateFlow<ZenState?> = _state.asStateFlow()
+
+    private var pending: ZenRequest? = null
+    private var engine: ZenEngine? = null
+
+    /** Starts a session, unless one is running. */
+    fun start(config: ZenConfig, music: ZenMusic) {
+        if (engine != null) return
+        pending = ZenRequest(config, music)
+        ContextCompat.startForegroundService(context, Intent(context, ZenService::class.java))
+    }
+
+    fun pause() {
+        engine?.send(ZenCommand.Pause)
+    }
+
+    fun resume() {
+        engine?.send(ZenCommand.Resume)
+    }
+
+    fun skip() {
+        engine?.send(ZenCommand.Skip)
+    }
+
+    fun end() {
+        engine?.send(ZenCommand.End)
+    }
+
+    internal fun takePending(): ZenRequest? = pending.also { pending = null }
+
+    internal fun attach(engine: ZenEngine) {
+        this.engine = engine
+    }
+
+    internal fun detach(engine: ZenEngine) {
+        if (this.engine !== engine) return
+        this.engine = null
+        _state.value = null
+    }
+
+    internal fun publish(state: ZenState?) {
+        _state.value = state
+    }
+}

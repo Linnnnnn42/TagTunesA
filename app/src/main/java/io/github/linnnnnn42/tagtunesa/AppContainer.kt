@@ -10,6 +10,7 @@ import io.github.linnnnnn42.tagtunesa.data.ai.AiTagHelper
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.library.LibraryRepository
 import io.github.linnnnnn42.tagtunesa.playback.PlayerController
+import io.github.linnnnnn42.tagtunesa.playback.ZenHub
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +25,7 @@ class AppContainer(app: Application) {
     val presets = PresetRepository(database)
     val playStats = PlayStatsRepository(database)
     val player = PlayerController(app, settings, appScope)
+    val zen = ZenHub(app)
     val ai = AiTagHelper()
 
     /** Started by the UI the first time it is needed. */

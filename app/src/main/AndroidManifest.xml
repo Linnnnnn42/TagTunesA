@@ -16,6 +16,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Zen mode's notification: the phase and its countdown (media notifications don't need it) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Lyrico, which can edit a song's tags, lyrics and cover for us (release and debug builds) -->
     <queries>
         <package android:name="com.lonx.lyrico" />
@@ -59,5 +62,11 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <!-- Zen mode: keeps its timer, bells and music going in the background -->
+        <service
+            android:name=".playback.ZenService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>
