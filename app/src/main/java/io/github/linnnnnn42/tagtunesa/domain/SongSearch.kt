@@ -7,7 +7,7 @@ import java.util.Locale
 
 enum class SearchField { Title, Artist, Lyrics }
 
-enum class SortOrder { Title, Artist, DateAdded, Duration, PlayCount }
+enum class SortOrder { Title, Artist, DateAdded, Duration, PlayCount, Shuffle }
 
 object SongSearch {
     private const val OPENING_QUOTES = "\"“「『"
@@ -108,12 +108,20 @@ object SongSearch {
         return false
     }
 
-    /** Sorts [songs] by [order]; [stats] (songId -> play stats) is needed for [SortOrder.PlayCount]. */
+    /**
+     * Sorts [songs] by [order]; [stats] (songId -> play stats) is needed for [SortOrder.PlayCount],
+     * and [shuffleSeed] picks the order of [SortOrder.Shuffle].
+     *
+     * The shuffled order ranks each song by a hash of the seed and its id alone, so with the same
+     * seed it stays the same however the library changes: a new song lands somewhere in it and
+     * the others keep their order.
+     */
     fun sort(
         songs: List<Song>,
         order: SortOrder,
         stats: Map<Long, SongPlayStats> = emptyMap(),
         locale: Locale = Locale.getDefault(),
+        shuffleSeed: Long = 0L,
     ): List<Song> {
         val collator = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
         val byTitle = Comparator<Song> { a, b -> collator.compare(a.title, b.title) }
@@ -135,7 +143,19 @@ object SongSearch {
             SortOrder.PlayCount -> compareByDescending<Song> { stats[it.id]?.playCount ?: 0 }
                 .thenByDescending { stats[it.id]?.lastPlayedAt ?: 0L }
                 .then(byTitle)
+
+            SortOrder.Shuffle -> compareBy<Song> { shuffleRank(shuffleSeed, it.id) }
+                .then(byTitle)
+                .thenBy { it.id }
         }
         return songs.sortedWith(comparator)
+    }
+
+    /** A song's place in the shuffled order: [id] mixed with [seed] (SplitMix64's finalizer). */
+    internal fun shuffleRank(seed: Long, id: Long): Long {
+        var z = seed + id * -0x61c8864680b583ebL // the golden ratio, spreading neighbouring ids apart
+        z = (z xor (z ushr 30)) * -0x40a7b892e31b1a47L
+        z = (z xor (z ushr 27)) * -0x6b2fb644ecceee15L
+        return z xor (z ushr 31)
     }
 }

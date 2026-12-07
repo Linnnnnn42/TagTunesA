@@ -120,6 +120,38 @@ class SongSearchTest {
         )
         assertEquals(listOf(3L, 1L, 2L), SongSearch.sort(songs, SortOrder.PlayCount, stats).map { it.id })
     }
+
+    private val library = (1L..50L).map { song(it, "Song $it") }
+
+    private fun shuffled(songs: List<Song>, seed: Long) =
+        SongSearch.sort(songs, SortOrder.Shuffle, shuffleSeed = seed).map { it.id }
+
+    @Test
+    fun `shuffling with the same seed gives the same order`() {
+        val order = shuffled(library, seed = 42)
+        assertEquals(order, shuffled(library.reversed(), seed = 42))
+        assertEquals(library.map { it.id }.toSet(), order.toSet())
+        // Not the order the songs came in, nor by title.
+        assertFalse(order == library.map { it.id })
+        assertFalse(order == SongSearch.sort(library, SortOrder.Title).map { it.id })
+    }
+
+    @Test
+    fun `shuffling with another seed gives another order`() {
+        val orders = (1L..5L).map { shuffled(library, seed = it) }
+        assertEquals(orders.size, orders.toSet().size)
+    }
+
+    @Test
+    fun `a new song leaves the shuffled order of the others alone`() {
+        val before = shuffled(library, seed = 7)
+        val after = shuffled(library + song(51, "New song"), seed = 7)
+        assertTrue(51L in after)
+        assertEquals(before, after - 51L)
+        // Nor does a changed title or play count.
+        val renamed = library.map { if (it.id == 3L) it.copy(title = "Renamed") else it }
+        assertEquals(before, shuffled(renamed, seed = 7))
+    }
 }
 
 class CoverColorPickerTest {
