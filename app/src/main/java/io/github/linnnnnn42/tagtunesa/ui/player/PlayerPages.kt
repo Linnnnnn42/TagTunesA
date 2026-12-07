@@ -360,7 +360,8 @@ internal fun PlayerContent(
                         .graphicsLayer { alpha = dotsFade.alpha.value },
                     contentAlignment = Alignment.Center,
                 ) {
-                    PageDots(palette, position, currentPage) { goTo(it.toFloat()) }
+                    // A tap on the hidden lines only brings them back.
+                    PageDots(palette, position, currentPage) { if (!dotsFade.pressedWhileHidden) goTo(it.toFloat()) }
                 }
             }
         }

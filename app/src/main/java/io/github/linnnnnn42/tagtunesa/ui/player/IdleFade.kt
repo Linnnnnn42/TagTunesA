@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.channels.Channel
@@ -35,15 +36,24 @@ private const val FADE_IN_MS = 150
 internal class IdleFade {
     val alpha: Animatable<Float, AnimationVector1D> = Animatable(1f)
 
+    /**
+     * Whether the touch going on began while hidden (or all but): such a tap only brings it back,
+     * so a control under it should ignore that tap.
+     */
+    var pressedWhileHidden = false
+        private set
+
     private var held = false
     private val touches = Channel<Unit>(Channel.CONFLATED)
 
-    internal fun onTouch(pressed: Boolean) {
+    internal fun onTouch(pressed: Boolean, newPress: Boolean) {
+        if (newPress) pressedWhileHidden = alpha.value < 0.5f
         held = pressed
         touches.trySend(Unit)
     }
 
     internal suspend fun run(alwaysShown: Boolean): Unit = coroutineScope {
+        pressedWhileHidden = false
         alpha.snapTo(1f)
         if (alwaysShown) return@coroutineScope
         while (true) {
@@ -77,7 +87,9 @@ internal fun Modifier.idleFadeTouches(fade: IdleFade): Modifier = pointerInput(f
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val pressed = event.changes.any { it.pressed }
             if (pressed || event.changes.any { it.previousPressed } || event.type == PointerEventType.Scroll) {
-                fade.onTouch(pressed)
+                // Seen here first, before the control under the finger: a tap that brings it back
+                // is known as such by the time that control takes it.
+                fade.onTouch(pressed, newPress = event.changes.any { it.changedToDownIgnoreConsumed() })
             }
         }
     }
