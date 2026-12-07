@@ -244,6 +244,8 @@ internal fun KaraokeLine(
     // One line: the width it has, for the sideways scrolling, which follows the clock frame by frame.
     var viewportPx by remember { mutableIntStateOf(0) }
     val restPxPerMs = with(LocalDensity.current) { REST_SCROLL_VELOCITY.toPx() } / 1000f
+    // Where it last scrolled to, and when, for easing (worked out while drawing, not observed).
+    val scroll = remember { SideScroll() }
     // Several: the first row shown changes only now and then, and the move up is animated.
     val firstRow by remember(maxLines) {
         derivedStateOf {
@@ -290,7 +292,14 @@ internal fun KaraokeLine(
                 val l = layout ?: return@graphicsLayer
                 val boxes = glyphs ?: return@graphicsLayer
                 val width = l.size.width.toFloat()
-                translationX = -followOffset(follow(line, boxes, width, restPxPerMs, clock()), width, viewportPx.toFloat())
+                val viewport = viewportPx.toFloat()
+                val now = clock()
+                val follow = follow(line, boxes, width, restPxPerMs, now)
+                val goal = followOffset(follow, width, viewport)
+                val eased = if (scroll.offset.isNaN()) goal else easeOffset(scroll.offset, goal, now - scroll.atMs)
+                scroll.offset = keepInView(eased, follow.keepX, width, viewport)
+                scroll.atMs = now
+                translationX = -scroll.offset
             },
         ) {
             Text(
@@ -315,6 +324,9 @@ internal fun KaraokeLine(
         }
     }
 }
+
+/** A one-line [KaraokeLine]'s sideways scroll [offset] at the playback position [atMs]; NaN before the first. */
+private class SideScroll(var offset: Float = Float.NaN, var atMs: Long = 0L)
 
 /** How fast a one-line [KaraokeLine] scrolls on through its rest: as fast as the app's marquees. */
 private val REST_SCROLL_VELOCITY = 30.dp

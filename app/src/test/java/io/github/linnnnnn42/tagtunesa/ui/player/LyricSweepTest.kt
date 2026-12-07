@@ -48,7 +48,7 @@ class LyricSweepTest {
         assertEquals(200f, followOffset(targetX = 290f, contentPx = 300f, viewportPx = 100f), 0f)
         for (x in 0..300 step 5) {
             val offset = followOffset(x.toFloat(), 300f, 100f)
-            assert(x - offset in 0f..100f) { "x $x is out of view at $offset" }
+            assertTrue("x $x is out of view at $offset", x - offset in 0f..100f)
         }
     }
 
@@ -111,6 +111,23 @@ class LyricSweepTest {
         assertEquals(1, followRow(sungRow = 1, lastWordRow = 1, restDue = true, lineCount = 4, maxLines = 2))
         // Everything fits.
         assertEquals(0, followRow(sungRow = 0, lastWordRow = 0, restDue = true, lineCount = 2, maxLines = 2))
+    }
+
+    @Test
+    fun easedScrollGlidesButKeepsTheSungPartInView() {
+        // Part of the way there in a frame, most of it in a second; straight there after a jump.
+        val frame = easeOffset(previous = 0f, goal = 100f, dtMs = 16)
+        assertTrue("one frame: $frame", frame > 0f && frame < 10f)
+        assertTrue(easeOffset(0f, 100f, 1_000) > 90f)
+        assertEquals(100f, easeOffset(0f, 100f, RESYNC_MS + 1), 0f)
+        assertEquals(100f, easeOffset(0f, 100f, -1), 0f)
+        assertEquals(50f, easeOffset(50f, 50f, 16), 0f)
+        // However far behind, the sung edge stays 10 px clear of either side of 100 px.
+        assertEquals(60f, keepInView(offset = 0f, keepX = 150f, contentPx = 300f, viewportPx = 100f), 0.001f)
+        assertEquals(140f, keepInView(offset = 200f, keepX = 150f, contentPx = 300f, viewportPx = 100f), 0.001f)
+        assertEquals(100f, keepInView(offset = 100f, keepX = 150f, contentPx = 300f, viewportPx = 100f), 0f)
+        // And a text that fits doesn't move.
+        assertEquals(0f, keepInView(offset = 30f, keepX = 50f, contentPx = 80f, viewportPx = 100f), 0f)
     }
 
     @Test

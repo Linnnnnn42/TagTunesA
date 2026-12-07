@@ -6,6 +6,7 @@ import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.domain.LyricLine
 import io.github.linnnnnn42.tagtunesa.domain.LyricWord
 import kotlin.math.abs
+import kotlin.math.exp
 
 /**
  * A lyric line to light up word by word: the [words] as they are sung, then [rest] (a
@@ -120,14 +121,32 @@ internal fun follow(line: SweptLine, glyphs: List<Rect>, textEnd: Float, restPxP
  * [anchor] of the way across, as far as its [Follow.keepX] stays in view: not at all while the
  * text fits, and never past either end.
  */
-internal fun followOffset(follow: Follow, contentPx: Float, viewportPx: Float, anchor: Float = FOLLOW_ANCHOR): Float {
+internal fun followOffset(follow: Follow, contentPx: Float, viewportPx: Float, anchor: Float = FOLLOW_ANCHOR): Float =
+    keepInView(follow.targetX - viewportPx * anchor, follow.keepX, contentPx, viewportPx)
+
+/**
+ * [offset], a scroll of a text [contentPx] wide in a space [viewportPx] wide, moved as little as
+ * needed for [keepX] to be in view, clear of the edges, and for the text to stay in place: not
+ * scrolled while it fits, and never past either end.
+ */
+internal fun keepInView(offset: Float, keepX: Float, contentPx: Float, viewportPx: Float): Float {
     val max = contentPx - viewportPx
     if (max <= 0f) return 0f
     val margin = viewportPx * KEEP_MARGIN
-    return (follow.targetX - viewportPx * anchor)
-        .coerceIn(follow.keepX - viewportPx + margin, follow.keepX - margin)
-        .coerceIn(0f, max)
+    return offset.coerceIn(keepX - viewportPx + margin, keepX - margin).coerceIn(0f, max)
 }
+
+/**
+ * The scroll [previous] eased towards [goal] over [dtMs] of playback, so the line glides instead
+ * of lurching from word to word and stopping dead between them; straight to [goal] after a jump.
+ */
+internal fun easeOffset(previous: Float, goal: Float, dtMs: Long): Float {
+    if (dtMs !in 0..RESYNC_MS) return goal
+    return previous + (goal - previous) * (1f - exp(-dtMs / SCROLL_EASING_MS))
+}
+
+/** How long the eased scroll takes to get about two thirds of the way to where it should be. */
+private const val SCROLL_EASING_MS = 350f
 
 /** [followOffset] for [targetX] alone. */
 internal fun followOffset(targetX: Float, contentPx: Float, viewportPx: Float): Float =
