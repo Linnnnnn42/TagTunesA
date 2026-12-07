@@ -595,6 +595,7 @@
     </plurals>
     <string name="mix_suggest_listen">立即听</string>
     <string name="mix_suggest_save">存为预设</string>
-    <string name="mix_suggest_saved">已是预设「%1$s」</string>
+    <string name="mix_suggest_saved">已存为预设</string>
+    <string name="mix_suggest_preset_name">预设：%1$s</string>
     <string name="mix_suggest_replaced">组合已换成「%1$s」</string>
 </resources>

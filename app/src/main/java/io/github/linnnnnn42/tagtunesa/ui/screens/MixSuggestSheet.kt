@@ -24,7 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.BookmarkAdded
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -267,15 +267,26 @@ private fun SuggestionCard(card: MixCard, savedAs: String?, onListen: () -> Unit
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    card.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        card.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    // Saved under another name (renamed while saving, or an existing preset).
+                    if (savedAs != null && savedAs != card.name.trim()) {
+                        Text(
+                            stringResource(R.string.mix_suggest_preset_name, savedAs),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     pluralStringResource(R.plurals.songs_count, card.songCount, card.songCount),
@@ -308,13 +319,13 @@ private fun SuggestionCard(card: MixCard, savedAs: String?, onListen: () -> Unit
                 Spacer(Modifier.width(8.dp))
                 TextButton(onClick = onSave, enabled = savedAs == null) {
                     Icon(
-                        if (savedAs == null) Icons.Rounded.BookmarkAdd else Icons.Rounded.BookmarkAdded,
+                        if (savedAs == null) Icons.Rounded.BookmarkAdd else Icons.Rounded.Check,
                         contentDescription = null,
                         modifier = Modifier.size(ButtonDefaults.IconSize),
                     )
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text(
-                        if (savedAs == null) stringResource(R.string.mix_suggest_save) else stringResource(R.string.mix_suggest_saved, savedAs),
+                        stringResource(if (savedAs == null) R.string.mix_suggest_save else R.string.mix_suggest_saved),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

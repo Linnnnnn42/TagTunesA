@@ -647,6 +647,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     </plurals>
     <string name="mix_suggest_listen">Listen now</string>
     <string name="mix_suggest_save">Save as preset</string>
-    <string name="mix_suggest_saved">Preset \"%1$s\"</string>
+    <string name="mix_suggest_saved">Saved as preset</string>
+    <string name="mix_suggest_preset_name">Preset: %1$s</string>
     <string name="mix_suggest_replaced">Mix now plays \"%1$s\"</string>
 </resources>
