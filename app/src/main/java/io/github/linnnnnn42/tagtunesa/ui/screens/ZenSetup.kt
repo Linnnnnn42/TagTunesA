@@ -60,6 +60,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -450,7 +451,7 @@ private fun PresetPicker(presetId: Long?, presets: List<PresetCard>, onPick: (Lo
 @Composable
 private fun RoundsStage(rounds: Int?, onChange: (Int?) -> Unit) {
     // The number to go back to when "no limit" is turned off again.
-    var lastCount by rememberSaveable { mutableStateOf(rounds ?: ZenRounds.DEFAULT) }
+    var lastCount by rememberSaveable { mutableIntStateOf(rounds ?: ZenRounds.DEFAULT) }
     LaunchedEffect(rounds) { if (rounds != null) lastCount = rounds }
     val count = rounds ?: lastCount
     TimelineStage(

@@ -132,20 +132,15 @@ fun ZenScreen(
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.zen_title), style = MaterialTheme.typography.titleLarge)
             }
+            // Keyed on whether a session runs: the session fading out keeps its last state.
             AnimatedContent(
-                targetState = state != null,
+                targetState = state,
+                contentKey = { it != null },
                 transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(300)) },
                 modifier = Modifier.weight(1f),
                 label = "zen page",
-            ) { running ->
-                if (running) {
-                    // Through the fade out after the session ends, the last state stays on.
-                    var last by remember { mutableStateOf(state) }
-                    if (state != null) last = state
-                    last?.let { ZenRunning(it, song, actions) }
-                } else {
-                    ZenSetupPage(config, presets, actions)
-                }
+            ) { shown ->
+                if (shown != null) ZenRunning(shown, song, actions) else ZenSetupPage(config, presets, actions)
             }
         }
     }
