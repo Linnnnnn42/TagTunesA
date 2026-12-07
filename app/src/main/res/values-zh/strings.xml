@@ -250,6 +250,8 @@
     <string name="settings_player_lyrics">播放页歌词</string>
     <string name="settings_lyrics_word_by_word">逐字高亮</string>
     <string name="settings_lyrics_word_by_word_desc">歌词带逐字时间时，当前行跟随演唱逐字点亮</string>
+    <string name="settings_line_lyrics_word_by_word">播放页单行歌词逐字高亮</string>
+    <string name="settings_line_lyrics_word_by_word_desc">封面下方和队列、标签页顶部的那行歌词也逐字点亮；仅对带逐字时间的歌词有效</string>
     <string name="settings_lyrics_pronunciation">显示注音</string>
     <string name="settings_lyrics_pronunciation_desc">自动识别罗马音、粤拼等注音，显示在歌词上方</string>
     <string name="settings_mini_player">悬浮播放器</string>
@@ -262,6 +264,8 @@
     <string name="mini_lyrics_translation">译文</string>
     <string name="mini_lyrics_both">原文 + 译文</string>
     <string name="settings_mini_lyrics_desc">没有译文的歌词始终显示原文</string>
+    <string name="settings_mini_lyrics_word_by_word">逐字高亮</string>
+    <string name="settings_mini_lyrics_word_by_word_desc">原文跟随演唱逐字点亮，译文不变；仅对带逐字时间的歌词有效</string>
     <string name="settings_reset">恢复默认设置</string>
     <string name="settings_reset_desc">曲库、标签和 API Key 不受影响</string>
     <string name="settings_reset_confirm_title">恢复默认设置？</string>

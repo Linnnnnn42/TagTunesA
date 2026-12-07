@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.ShortText
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EditNote
@@ -123,7 +124,9 @@ fun SettingsScreen(
     onThemePreset: (ThemePreset) -> Unit,
     onSongThemeStyle: (SongThemeStyle) -> Unit,
     onMiniLyricsMode: (MiniLyricsMode) -> Unit,
+    onMiniLyricsWordByWord: (Boolean) -> Unit,
     onLyricsWordByWord: (Boolean) -> Unit,
+    onLineLyricsWordByWord: (Boolean) -> Unit,
     onLyricsPronunciation: (Boolean) -> Unit,
     onStatusBarLyrics: (Boolean) -> Unit,
     onRoundedNotificationIcons: (Boolean) -> Unit,
@@ -344,6 +347,17 @@ fun SettingsScreen(
                     trailing = { Switch(checked = settings.lyricsWordByWord, onCheckedChange = null) },
                 )
                 SettingsRow(
+                    icon = Icons.AutoMirrored.Rounded.ShortText,
+                    title = stringResource(R.string.settings_line_lyrics_word_by_word),
+                    subtitle = stringResource(R.string.settings_line_lyrics_word_by_word_desc),
+                    modifier = Modifier.toggleable(
+                        value = settings.lineLyricsWordByWord,
+                        role = Role.Switch,
+                        onValueChange = onLineLyricsWordByWord,
+                    ),
+                    trailing = { Switch(checked = settings.lineLyricsWordByWord, onCheckedChange = null) },
+                )
+                SettingsRow(
                     icon = Icons.Rounded.RecordVoiceOver,
                     title = stringResource(R.string.settings_lyrics_pronunciation),
                     subtitle = stringResource(R.string.settings_lyrics_pronunciation_desc),
@@ -381,6 +395,17 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                )
+                SettingsRow(
+                    icon = Icons.Rounded.FormatColorText,
+                    title = stringResource(R.string.settings_mini_lyrics_word_by_word),
+                    subtitle = stringResource(R.string.settings_mini_lyrics_word_by_word_desc),
+                    modifier = Modifier.toggleable(
+                        value = settings.miniLyricsWordByWord,
+                        role = Role.Switch,
+                        onValueChange = onMiniLyricsWordByWord,
+                    ),
+                    trailing = { Switch(checked = settings.miniLyricsWordByWord, onCheckedChange = null) },
                 )
                 GroupLabel(stringResource(R.string.settings_locate_fallback))
                 Column(Modifier.selectableGroup()) {
