@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 enum class StartupState {
     /** Waiting for the permission check. */
@@ -66,14 +67,25 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
     /**
+     * The seed of [SortOrder.Shuffle]: kept in memory only, so each time the app is opened the
+     * shuffled order is a new one, while it stays put as the library changes. Picking Shuffle
+     * again while it is the order draws a new one (see [setSortOrder]).
+     */
+    private val shuffleSeed = MutableStateFlow(Random.nextLong())
+
+    /**
      * All visible songs, sorted by the user's sort order. Play counts are only followed when
      * sorting by them, so other orders don't re-sort after every play.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val songs: StateFlow<List<Song>> = settingsRepo.settings.map { it.sortOrder }.distinctUntilChanged()
-        .flatMapLatest { order ->
+    val songs: StateFlow<List<Song>> = settingsRepo.settings.map { it.sortOrder }
+        .combine(shuffleSeed) { order, seed -> order to seed }
+        .distinctUntilChanged()
+        .flatMapLatest { (order, seed) ->
             val stats = if (order == SortOrder.PlayCount) container.playStats.stats else flowOf(emptyMap())
-            combine(library.songs, stats) { songs, stats -> SongSearch.sort(songs, order, stats) }
+            combine(library.songs, stats) { songs, stats ->
+                SongSearch.sort(songs, order, stats, shuffleSeed = seed)
+            }
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -146,7 +158,12 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Sorts the songs by [order]; picking Shuffle while it is already the order reshuffles. */
     fun setSortOrder(order: SortOrder) {
+        if (order == SortOrder.Shuffle && settings.value.sortOrder == SortOrder.Shuffle) {
+            shuffleSeed.value = Random.nextLong()
+            return
+        }
         viewModelScope.launch { settingsRepo.setSortOrder(order) }
     }
 
