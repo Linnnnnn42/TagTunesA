@@ -2,10 +2,13 @@ package io.github.linnnnnn42.tagtunesa.ui.player
 
 import androidx.compose.ui.geometry.Rect
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
+import io.github.linnnnnn42.tagtunesa.domain.LrcParser
 import io.github.linnnnnn42.tagtunesa.domain.LyricLine
 import io.github.linnnnnn42.tagtunesa.domain.LyricWord
+import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LyricSweepTest {
@@ -50,18 +53,64 @@ class LyricSweepTest {
     }
 
     @Test
-    fun followTargetMovesOnToTheRestOnceSung() {
+    fun followMovesOnToTheRestFromTheLastWord() {
         val both = SweptLine(words, "  ·  AB CD")
-        // While singing: the sung edge.
-        assertEquals(25f, followTarget(both, glyphs, textEnd = 140f, restPxPerMs = 0.1f, positionMs = 2_250), 0.001f)
-        // Then on at 100 px a second from the end of the words, up to the end of the rest.
-        assertEquals(40f, followTarget(both, glyphs, 140f, 0.1f, 3_000), 0.001f)
-        assertEquals(90f, followTarget(both, glyphs, 140f, 0.1f, 3_500), 0.001f)
-        assertEquals(140f, followTarget(both, glyphs, 140f, 0.1f, 9_000), 0.001f)
-        // Without a rest it stays at the end of the words.
-        assertEquals(40f, followTarget(swept, glyphs, 40f, 0.1f, 9_000), 0.001f)
-        // Before the first word: the start.
-        assertEquals(0f, followTarget(both, glyphs, 140f, 0.1f, 0), 0f)
+        // Before the first word: the start. While singing: the sung edge.
+        assertEquals(Follow(0f, 0f), follow(both, glyphs, textEnd = 140f, restPxPerMs = 0.1f, positionMs = 0))
+        assertEquals(Follow(10f, 10f), follow(both, glyphs, 140f, 0.1f, 1_500))
+        // From the start of the last word ("cd", at x 20) on at 100 px a second, up to the end of
+        // the rest, keeping that word's start in view.
+        assertEquals(Follow(20f, 20f), follow(both, glyphs, 140f, 0.1f, 2_000))
+        assertEquals(Follow(70f, 20f), follow(both, glyphs, 140f, 0.1f, 2_500))
+        assertEquals(Follow(140f, 20f), follow(both, glyphs, 140f, 0.1f, 9_000))
+        // Without a rest it stays with the words.
+        assertEquals(Follow(30f, 30f), follow(swept, glyphs, 40f, 0.1f, 2_500))
+        assertEquals(Follow(40f, 40f), follow(swept, glyphs, 40f, 0.1f, 9_000))
+    }
+
+    @Test
+    fun followOffsetKeepsTheLastWordInView() {
+        // 300 px in 100: the target alone would scroll to 160, past the last word at x 20.
+        assertEquals(10f, followOffset(Follow(targetX = 200f, keepX = 20f), contentPx = 300f, viewportPx = 100f), 0.001f)
+        // Within the margins the target has its way.
+        assertEquals(110f, followOffset(Follow(targetX = 150f, keepX = 130f), 300f, 100f), 0.001f)
+    }
+
+    @Test
+    fun theRestShowsWhileTheLastWordIsHeldWithoutAClosingTag() {
+        // "cd" has no closing time tag: it lasts until the next line, at 10 s.
+        val lyrics = LrcParser.parse(
+            """
+            [00:01.00]<00:01.00>ab<00:02.00>cd
+            [00:01.00]AB CD
+            [00:10.00]next
+            """.trimIndent(),
+        ) as Lyrics.Synced
+        val held = lyrics.lines.first()
+        assertEquals(10_000L, held.words.last().endMs)
+        val both = miniLineSweep(held, MiniLyricsMode.Both)!!
+        assertEquals("  ·  AB CD", both.rest)
+        // Well before the line ends the rest is due and the line moves on towards it.
+        assertTrue(both.restDue(2_000))
+        val target = follow(both, glyphs + List(10) { Rect(40f + it * 10f, 0f, 50f + it * 10f, 20f) }, 140f, 0.1f, 3_000)
+        assertTrue("moves on past the held word: $target", target.targetX > 60f)
+        assertEquals(20f, target.keepX, 0f)
+        // The same under the cover: the translation's row comes into view.
+        val cover = coverLineSweep(held)!!
+        assertTrue(cover.restDue(2_000))
+        assertEquals(1, followRow(sungRow = 0, lastWordRow = 1, restDue = cover.restDue(3_000), lineCount = 3, maxLines = 2))
+    }
+
+    @Test
+    fun followRowShowsTheRestWithTheLastWord() {
+        // Not due yet: the sung row.
+        assertEquals(0, followRow(sungRow = 1, lastWordRow = 2, restDue = false, lineCount = 4, maxLines = 2))
+        // Three rows of original, one of translation: the last word's row and the translation.
+        assertEquals(2, followRow(sungRow = 2, lastWordRow = 2, restDue = true, lineCount = 4, maxLines = 2))
+        // Two and two: the last word's row and the first of the translation.
+        assertEquals(1, followRow(sungRow = 1, lastWordRow = 1, restDue = true, lineCount = 4, maxLines = 2))
+        // Everything fits.
+        assertEquals(0, followRow(sungRow = 0, lastWordRow = 0, restDue = true, lineCount = 2, maxLines = 2))
     }
 
     @Test

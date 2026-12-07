@@ -20,8 +20,15 @@ data class SweptLine(val words: List<LyricWord>, val rest: String = "") {
 
     val text: String get() = sung + rest
 
-    /** Whether every word has been sung by [positionMs]. */
-    fun allSung(positionMs: Long): Boolean = words.last().let { positionMs >= maxOf(it.startMs, it.endMs) }
+    /** Where the last word starts in [sung]. */
+    val lastWordStart: Int get() = starts[words.lastIndex]
+
+    /**
+     * Whether it is time to bring [rest] into view, at [positionMs]: as soon as the last word is
+     * being sung rather than once it ends, since a last word without a closing time tag lasts
+     * until the next line.
+     */
+    fun restDue(positionMs: Long): Boolean = rest.isNotEmpty() && positionMs >= words.last().startMs
 }
 
 /**
@@ -90,27 +97,40 @@ internal fun sungPoint(line: SweptLine, glyphs: List<Rect>, positionMs: Long): S
     return point
 }
 
+/** Where a one-line text being sung should scroll to: [targetX] in view, and [keepX] never out of it. */
+internal data class Follow(val targetX: Float, val keepX: Float)
+
 /**
- * The x a one-line [line] should keep in view at [positionMs]: the sung edge and, once every word
- * has been sung, a point moving on at [restPxPerMs] towards [textEnd], the end of the [line]'s
- * [SweptLine.rest].
+ * Where a one-line [line] should scroll to at [positionMs]: the sung edge and, once the last word
+ * is being sung (see [SweptLine.restDue]), a point moving on from that word at [restPxPerMs]
+ * towards [textEnd], the end of the [line]'s [SweptLine.rest], while the last word's start stays
+ * in view.
  */
-internal fun followTarget(line: SweptLine, glyphs: List<Rect>, textEnd: Float, restPxPerMs: Float, positionMs: Long): Float {
-    val point = sungPoint(line, glyphs, positionMs) ?: return 0f
-    if (!line.allSung(positionMs) || line.rest.isEmpty()) return point.x
-    val sungEnd = line.words.last().let { maxOf(it.startMs, it.endMs) }
-    return (point.x + (positionMs - sungEnd) * restPxPerMs).coerceAtMost(maxOf(point.x, textEnd))
+internal fun follow(line: SweptLine, glyphs: List<Rect>, textEnd: Float, restPxPerMs: Float, positionMs: Long): Follow {
+    val point = sungPoint(line, glyphs, positionMs) ?: return Follow(0f, 0f)
+    if (!line.restDue(positionMs)) return Follow(point.x, point.x)
+    val lastX = glyphs[line.lastWordStart].left
+    val moved = (lastX + (positionMs - line.words.last().startMs) * restPxPerMs).coerceAtMost(textEnd)
+    return Follow(maxOf(point.x, moved), lastX)
 }
 
 /**
- * How far to scroll a text [contentPx] wide in a space [viewportPx] wide so [targetX] stays in
- * view, [anchor] of the way across: not at all while the text fits, and never past either end.
+ * How far to scroll a text [contentPx] wide in a space [viewportPx] wide so [follow]'s target is
+ * [anchor] of the way across, as far as its [Follow.keepX] stays in view: not at all while the
+ * text fits, and never past either end.
  */
-internal fun followOffset(targetX: Float, contentPx: Float, viewportPx: Float, anchor: Float = FOLLOW_ANCHOR): Float {
+internal fun followOffset(follow: Follow, contentPx: Float, viewportPx: Float, anchor: Float = FOLLOW_ANCHOR): Float {
     val max = contentPx - viewportPx
     if (max <= 0f) return 0f
-    return (targetX - viewportPx * anchor).coerceIn(0f, max)
+    val margin = viewportPx * KEEP_MARGIN
+    return (follow.targetX - viewportPx * anchor)
+        .coerceIn(follow.keepX - viewportPx + margin, follow.keepX - margin)
+        .coerceIn(0f, max)
 }
+
+/** [followOffset] for [targetX] alone. */
+internal fun followOffset(targetX: Float, contentPx: Float, viewportPx: Float): Float =
+    followOffset(Follow(targetX, targetX), contentPx, viewportPx)
 
 /**
  * The first of [maxLines] rows to show of a text [lineCount] rows long, so that [row], the one
@@ -119,8 +139,20 @@ internal fun followOffset(targetX: Float, contentPx: Float, viewportPx: Float, a
 internal fun firstVisibleRow(row: Int, lineCount: Int, maxLines: Int): Int =
     (row - (maxLines - 1)).coerceIn(0, (lineCount - maxLines).coerceAtLeast(0))
 
+/**
+ * The first of [maxLines] rows to show of a wrapped text [lineCount] rows long being sung: the
+ * [sungRow] in view (see [firstVisibleRow]) and, once the rest is due (see [SweptLine.restDue]),
+ * as much of the rest as fits with the last word's row, [lastWordRow], still shown.
+ */
+internal fun followRow(sungRow: Int, lastWordRow: Int, restDue: Boolean, lineCount: Int, maxLines: Int): Int =
+    if (restDue) firstVisibleRow(lineCount - 1, lineCount, maxLines).coerceAtMost(lastWordRow)
+    else firstVisibleRow(sungRow, lineCount, maxLines)
+
 /** How far across its space a one-line text being sung is kept: a little before the middle, to see what comes. */
 internal const val FOLLOW_ANCHOR = 0.4f
+
+/** How close to either side of its space what must stay in view of a one-line text may come. */
+internal const val KEEP_MARGIN = 0.1f
 
 /** Between the parts of the floating player's line. */
 internal const val MINI_LYRICS_SEPARATOR = "  ·  "

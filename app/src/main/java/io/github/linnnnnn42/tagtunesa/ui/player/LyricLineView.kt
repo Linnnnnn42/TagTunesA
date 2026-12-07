@@ -183,7 +183,7 @@ private fun LyricText(
  * the way the scrolling lyrics' active line is (see [LyricText]); [SweptLine.rest] is lit
  * throughout. With [maxLines] 1 it stays on one line, centered, and scrolls sideways when it
  * doesn't fit; with more it wraps, centered, and scrolls up a row at a time when it needs more
- * rows. Either way the part being sung stays in view, and once the words have been sung the
+ * rows. Either way the part being sung stays in view, and once the last word is being sung the
  * scrolling moves on to the rest.
  */
 @Composable
@@ -215,9 +215,8 @@ internal fun KaraokeLine(
             val boxes = glyphs
             if (oneLine || l == null || boxes == null || l.lineCount <= maxLines) return@derivedStateOf 0
             val now = clock()
-            val row = if (line.rest.isNotEmpty() && line.allSung(now)) l.lineCount - 1
-            else sungPoint(line, boxes, now)?.let { l.getLineForOffset(it.glyph) } ?: 0
-            firstVisibleRow(row, l.lineCount, maxLines)
+            val sungRow = sungPoint(line, boxes, now)?.let { l.getLineForOffset(it.glyph) } ?: 0
+            followRow(sungRow, l.getLineForOffset(line.lastWordStart), line.restDue(now), l.lineCount, maxLines)
         }
     }
     val rowShift = animateFloatAsState(layout?.getLineTop(firstRow) ?: 0f, label = "karaokeRow")
@@ -255,8 +254,7 @@ internal fun KaraokeLine(
                 val l = layout ?: return@graphicsLayer
                 val boxes = glyphs ?: return@graphicsLayer
                 val width = l.size.width.toFloat()
-                val target = followTarget(line, boxes, width, restPxPerMs, clock())
-                translationX = -followOffset(target, width, viewportPx.toFloat())
+                translationX = -followOffset(follow(line, boxes, width, restPxPerMs, clock()), width, viewportPx.toFloat())
             },
         ) {
             Text(
