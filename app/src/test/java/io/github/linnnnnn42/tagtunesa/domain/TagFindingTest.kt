@@ -1,6 +1,7 @@
 package io.github.linnnnnn42.tagtunesa.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TagFindingTest {
@@ -85,5 +86,34 @@ class TagFindingTest {
         // A bilingual song keeps both children.
         assertEquals(setOf(3L, 5L), TagFinding.withAdded(setOf(3L), setOf(5L), graph))
         assertEquals(setOf(9L), TagFinding.withAdded(setOf(9L), emptySet(), graph))
+    }
+
+    @Test
+    fun `two applies on one song undo in either order without losing tags`() {
+        // The song carries Chinese directly and is found for Cantonese, then for Mandarin.
+        val start = setOf(2L, 9L)
+        val first = TagFinding.delta(start, setOf(3L), graph)
+        assertEquals(TagDelta(added = setOf(3L), removed = setOf(2L)), first)
+        val afterFirst = (start - first.removed) + first.added
+        assertEquals(setOf(3L, 9L), afterFirst)
+        val second = TagFinding.delta(afterFirst, setOf(4L), graph)
+        assertEquals(TagDelta(added = setOf(4L), removed = emptySet()), second)
+        val afterBoth = afterFirst + second.added
+        assertEquals(setOf(3L, 4L, 9L), afterBoth)
+
+        // First undone first: Chinese comes back, Mandarin stays; then Mandarin goes.
+        val undoFirst = TagFinding.undo(afterBoth, first)
+        assertEquals(setOf(2L, 4L, 9L), undoFirst)
+        assertEquals(start, TagFinding.undo(undoFirst, second))
+
+        // Second undone first: back to Cantonese alone; then Chinese again.
+        val undoSecond = TagFinding.undo(afterBoth, second)
+        assertEquals(afterFirst, undoSecond)
+        assertEquals(start, TagFinding.undo(undoSecond, first))
+    }
+
+    @Test
+    fun `a change that changes nothing has an empty delta`() {
+        assertTrue(TagFinding.delta(setOf(3L), setOf(3L), graph).isEmpty)
     }
 }

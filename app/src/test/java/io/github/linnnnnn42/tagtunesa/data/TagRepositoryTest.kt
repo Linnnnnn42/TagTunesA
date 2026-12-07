@@ -100,4 +100,39 @@ class TagRepositoryTest {
             dao.getAllTags().associate { it.id to it.filterState },
         )
     }
+
+    private suspend fun tagsOf(songId: Long) = dao.getTagIdsOfSong(songId).toSet()
+
+    @Test
+    fun `adding a child replaces the parent, and two adds undo in either order`() = runBlocking {
+        val snow = dao.insertTag(Tag(name = "snow"))
+        dao.insertTagEdge(TagParent(night, snow))
+        // Song 1 carries night directly; it is found for rain, then for snow.
+        val first = repo.addTagsReplacingAncestors(mapOf(1L to setOf(rain)))
+        assertEquals(setOf(rain), tagsOf(1))
+        val second = repo.addTagsReplacingAncestors(mapOf(1L to setOf(snow)))
+        assertEquals(setOf(rain, snow), tagsOf(1))
+
+        repo.undoAddedTags(first)
+        assertEquals(setOf(night, snow), tagsOf(1))
+        repo.undoAddedTags(second)
+        assertEquals(setOf(night), tagsOf(1))
+
+        // The other order.
+        val again1 = repo.addTagsReplacingAncestors(mapOf(1L to setOf(rain)))
+        val again2 = repo.addTagsReplacingAncestors(mapOf(1L to setOf(snow)))
+        repo.undoAddedTags(again2)
+        assertEquals(setOf(rain), tagsOf(1))
+        repo.undoAddedTags(again1)
+        assertEquals(setOf(night), tagsOf(1))
+    }
+
+    @Test
+    fun `adding skips groups and songs that would not change`() = runBlocking {
+        // Song 2 has rain already; a group never goes on a song.
+        val changed = repo.addTagsReplacingAncestors(mapOf(2L to setOf(rain), 3L to setOf(group)))
+        assertEquals(emptyMap<Long, Any>(), changed)
+        assertEquals(setOf(rain), tagsOf(2))
+        assertEquals(emptySet<Long>(), tagsOf(3))
+    }
 }

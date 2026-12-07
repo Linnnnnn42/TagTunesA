@@ -114,6 +114,15 @@ fun AiAssistantScreen(
                     if (result == SnackbarResult.ActionPerformed) viewModel.undoSongs(event.previous)
                 }
 
+                is AiEvent.TagsAdded -> {
+                    val result = snackbar.showSnackbar(
+                        resources.getQuantityString(R.plurals.ai_songs_tagged, event.count, event.count),
+                        actionLabel = resources.getString(R.string.alert_undo),
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.undoFound(event.deltas)
+                }
+
                 is AiEvent.LibraryEdited -> {
                     if (event.offerTagAll) offerTagAll = true
                     val result = snackbar.showSnackbar(

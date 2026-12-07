@@ -87,4 +87,21 @@ object TagFinding {
     /** Tags of [current] that [added] would replace (see [withAdded]). */
     fun replaced(current: Set<Long>, added: Set<Long>, graph: TagGraph): Set<Long> =
         current - withAdded(current, added, graph)
+
+    /** What putting [added] on a song carrying [current] changes (see [withAdded]). */
+    fun delta(current: Set<Long>, added: Set<Long>, graph: TagGraph): TagDelta {
+        val final = withAdded(current, added, graph)
+        return TagDelta(added = final - current, removed = current - final)
+    }
+
+    /**
+     * A song's tags once [delta] is undone: the tags it added go, the ones it replaced come back.
+     * Only what that one change did is touched, so several changes can be undone in any order.
+     */
+    fun undo(current: Set<Long>, delta: TagDelta): Set<Long> = (current - delta.added) + delta.removed
+}
+
+/** What one change did to a song's direct tags: [added] put on, [removed] taken off. */
+data class TagDelta(val added: Set<Long>, val removed: Set<Long>) {
+    val isEmpty: Boolean get() = added.isEmpty() && removed.isEmpty()
 }

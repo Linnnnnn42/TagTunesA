@@ -10,7 +10,9 @@ import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.AiTagRef
 import io.github.linnnnnn42.tagtunesa.domain.LibraryStep
 import io.github.linnnnnn42.tagtunesa.domain.PresetRules
+import io.github.linnnnnn42.tagtunesa.domain.TagDelta
 import io.github.linnnnnn42.tagtunesa.domain.TagEdge
+import io.github.linnnnnn42.tagtunesa.domain.TagFinding
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.TagNameError
@@ -228,6 +230,40 @@ class TagRepository(private val db: AppDatabase) {
             dao.deleteLinksOfSong(songId)
             ids.filter { it in tagIds && it !in groups }.forEach { dao.linkExistingSongs(it, listOf(songId)) }
             previous
+        }
+    }
+
+    /**
+     * Adds tags to songs (songId -> tagIds), each replacing the tags the song carries directly
+     * that are above it (see [TagFinding.withAdded]), worked out from the database in the same
+     * transaction. Group tags and tags that are gone are skipped. Returns what changed for each
+     * song that changed, for [undoAddedTags].
+     */
+    suspend fun addTagsReplacingAncestors(added: Map<Long, Set<Long>>): Map<Long, TagDelta> = db.withTransaction {
+        val graph = loadGraph()
+        val groups = dao.getGroupIds().toSet()
+        val result = LinkedHashMap<Long, TagDelta>()
+        added.forEach { (songId, tags) ->
+            val valid = tags.filterTo(LinkedHashSet()) { it in graph && it !in groups }
+            val delta = TagFinding.delta(dao.getTagIdsOfSong(songId).toSet(), valid, graph)
+            if (delta.isEmpty) return@forEach
+            delta.removed.forEach { dao.deleteLink(songId, it) }
+            delta.added.forEach { dao.linkExistingSongs(it, listOf(songId)) }
+            result[songId] = delta
+        }
+        result
+    }
+
+    /**
+     * Undoes [addTagsReplacingAncestors]: takes off only the tags it added and puts back only the
+     * ones it replaced, so several such changes can be undone in any order.
+     */
+    suspend fun undoAddedTags(deltas: Map<Long, TagDelta>) = db.withTransaction {
+        val tagIds = dao.getAllTagIds().toSet()
+        val groups = dao.getGroupIds().toSet()
+        deltas.forEach { (songId, delta) ->
+            delta.added.forEach { dao.deleteLink(songId, it) }
+            delta.removed.filter { it in tagIds && it !in groups }.forEach { dao.linkExistingSongs(it, listOf(songId)) }
         }
     }
 

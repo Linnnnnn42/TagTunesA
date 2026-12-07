@@ -30,6 +30,7 @@ import io.github.linnnnnn42.tagtunesa.domain.LibraryTree
 import io.github.linnnnnn42.tagtunesa.domain.PlanIssue
 import io.github.linnnnnn42.tagtunesa.domain.LibraryStep
 import io.github.linnnnnn42.tagtunesa.domain.PlannedEdit
+import io.github.linnnnnn42.tagtunesa.domain.TagDelta
 import io.github.linnnnnn42.tagtunesa.domain.TagFinding
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import kotlinx.coroutines.CancellationException
@@ -111,6 +112,9 @@ sealed interface AiEditState {
 
 sealed interface AiEvent {
     data class SongsTagged(val count: Int, val previous: Map<Long, Set<Long>>) : AiEvent
+
+    /** Tags found for songs were added; [deltas] undo just that. */
+    data class TagsAdded(val count: Int, val deltas: Map<Long, TagDelta>) : AiEvent
     /** [offerTagAll]: a tag system was just built, so tagging every song is the next step. */
     data class LibraryEdited(val count: Int, val snapshot: TagLibrarySnapshot, val offerTagAll: Boolean) : AiEvent
     data object ApplyFailed : AiEvent
@@ -419,29 +423,35 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
      * the results; the rest stays to be applied later.
      */
     fun applyFound(added: Map<Long, Set<Long>>) {
-        val graph = graph.value
-        val current = tagsBySong.value
-        val changes = added.filterValues { it.isNotEmpty() }.mapValues { (songId, tags) ->
-            TagFinding.withAdded(current[songId].orEmpty(), tags, graph)
-        }.filter { (songId, final) -> final != current[songId].orEmpty() }
-        if (changes.isEmpty()) return
+        val requested = added.filterValues { it.isNotEmpty() }
+        if (requested.isEmpty()) return
         viewModelScope.launch {
             try {
-                val previous = tagRepo.replaceSongTags(changes)
+                // Worked out from the database as it is, so quick applies in a row build on each other.
+                val deltas = tagRepo.addTagsReplacingAncestors(requested)
+                // What was asked for leaves the results, also where nothing changed (the tag was
+                // put on by hand meanwhile), so no dead Apply is left behind.
                 _songRun.update { r ->
                     r.copy(
                         suggestions = r.suggestions.mapNotNull { s ->
-                            val left = s.suggested - added[s.song.id].orEmpty()
+                            val left = s.suggested - requested[s.song.id].orEmpty()
                             if (left.isEmpty()) null else s.copy(suggested = left)
                         },
                     )
                 }
-                _events.emit(AiEvent.SongsTagged(changes.size, previous))
+                if (deltas.isNotEmpty()) _events.emit(AiEvent.TagsAdded(deltas.size, deltas))
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 Log.e(TAG, "Applying found tags failed", t)
                 _events.emit(AiEvent.ApplyFailed)
             }
+        }
+    }
+
+    /** Undoes one [applyFound], leaving later changes to the same songs as they are. */
+    fun undoFound(deltas: Map<Long, TagDelta>) {
+        viewModelScope.launch {
+            runCatching { tagRepo.undoAddedTags(deltas) }.onFailure { Log.e(TAG, "Undoing found tags failed", it) }
         }
     }
 
