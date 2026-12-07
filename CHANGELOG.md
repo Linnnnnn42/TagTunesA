@@ -5,6 +5,13 @@ All notable changes to TagTunes are listed here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The section of a version is also its release notes on
 GitHub.
 
+## [Unreleased]
+
+### Added
+- Shuffle, a new sort order for the songs, the Mix and the preset pages, last in the sort menu. Each
+  time the app is opened the order is a new one, and it stays put while you listen, even as songs
+  are added or played; choose Shuffle again to reshuffle.
+
 ## [1.3.1] - 2026-12-04
 
 Swipe fixes.
