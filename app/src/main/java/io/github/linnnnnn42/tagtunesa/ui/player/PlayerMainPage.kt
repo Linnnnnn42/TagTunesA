@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -142,6 +143,8 @@ internal fun MainPage(
                         visible = !showLyrics && !showMore,
                         lyrics = lyrics,
                         playback = playback,
+                        wordByWord = lyricsStyle.lineWordByWord,
+                        onMain = onMain,
                         palette = palette,
                         position = position,
                         height = 48.dp,
@@ -193,7 +196,16 @@ internal fun MainPage(
                 .fillMaxWidth(),
         )
         // Current lyric line (cover mode only; the lyrics view shows it already).
-        CurrentLyricLine(visible = !showLyrics, lyrics, playback, palette, position, height = 64.dp)
+        CurrentLyricLine(
+            visible = !showLyrics,
+            lyrics = lyrics,
+            playback = playback,
+            wordByWord = lyricsStyle.lineWordByWord,
+            onMain = onMain,
+            palette = palette,
+            position = position,
+            height = 64.dp,
+        )
         Box(Modifier.mainFade(position)) {
             SeekBar(playback, palette, enabled = hasSong && onMain, onSeek = actions.onSeek)
         }
@@ -311,12 +323,17 @@ private fun CoverOrLyrics(
     }
 }
 
-/** The lyric line being sung, under the cover. */
+/**
+ * The lyric line being sung, under the cover, swept word by word with [wordByWord] when it is
+ * word-timed (the sweep moves only while the main page is shown, [onMain]).
+ */
 @Composable
 private fun CurrentLyricLine(
     visible: Boolean,
     lyrics: Lyrics,
     playback: PlaybackState,
+    wordByWord: Boolean,
+    onMain: Boolean,
     palette: PlayerPalette,
     position: () -> Float,
     height: Dp,
@@ -347,6 +364,26 @@ private fun CurrentLyricLine(
                 ),
             contentAlignment = Alignment.Center,
         ) {
+            val line = currentSyncedLine(lyrics, playback.positionMs)
+            val sweep = remember(line, wordByWord) { coverLineSweep(line?.takeIf { wordByWord }) }
+            if (sweep != null) {
+                KaraokeLine(
+                    line = sweep,
+                    clock = rememberPlaybackClock(playback.positionMs, playback.isPlaying, enabled = onMain),
+                    color = palette.sweepLit,
+                    dimColor = palette.sweepDim,
+                    style = LocalTextStyle.current.merge(
+                        TextStyle(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 19.sp,
+                        ),
+                    ),
+                    maxLines = 2,
+                )
+                return@Box
+            }
             Text(
                 text = currentLyricLine(lyrics, playback.positionMs),
                 color = palette.lyrics,

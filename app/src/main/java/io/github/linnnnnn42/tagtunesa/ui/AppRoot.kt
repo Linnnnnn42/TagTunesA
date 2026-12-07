@@ -630,6 +630,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
             lyricsStyle = LyricsStyle(
                 wordByWord = settings.lyricsWordByWord,
                 pronunciation = settings.lyricsPronunciation,
+                lineWordByWord = settings.lineLyricsWordByWord,
             ),
             palette = palette,
             tagSections = tagSections,

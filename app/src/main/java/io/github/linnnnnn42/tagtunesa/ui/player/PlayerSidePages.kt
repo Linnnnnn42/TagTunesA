@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -77,6 +79,8 @@ internal fun SidePages(
     song: Song?,
     playback: PlaybackState,
     lyrics: Lyrics,
+    /** Sweep the header's lyric line word by word, see [LyricsStyle.lineWordByWord]. */
+    lineWordByWord: Boolean,
     palette: PlayerPalette,
     anchors: MorphAnchors,
     /** The pager's position and how far it is from the main page, see [PlayerContent]. */
@@ -125,17 +129,33 @@ internal fun SidePages(
                         .anchor(anchors) { anchors.tagsTitle = it }
                         .graphicsLayer { alpha = 0f },
                 )
-                Text(
-                    text = currentLyricLine(lyrics, playback.positionMs),
-                    color = palette.lyrics,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .graphicsLayer { alpha = ((progress() - 0.5f) * 2f).coerceIn(0f, 1f) }
-                        .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
-                )
+                val lyricFade = Modifier.graphicsLayer { alpha = ((progress() - 0.5f) * 2f).coerceIn(0f, 1f) }
+                val line = currentSyncedLine(lyrics, playback.positionMs)
+                val sweep = remember(line, lineWordByWord) { headerLineSweep(line?.takeIf { lineWordByWord }) }
+                if (sweep != null) {
+                    KaraokeLine(
+                        line = sweep,
+                        // Only while a side page is shown: the header is hidden on the main page.
+                        clock = rememberPlaybackClock(playback.positionMs, playback.isPlaying, enabled = queueShown || tagsShown),
+                        color = palette.sweepLit,
+                        dimColor = palette.sweepDim,
+                        style = LocalTextStyle.current.merge(
+                            TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                        ),
+                        maxLines = 1,
+                        modifier = lyricFade,
+                    )
+                } else {
+                    Text(
+                        text = currentLyricLine(lyrics, playback.positionMs),
+                        color = palette.lyrics,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        modifier = lyricFade.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
+                    )
+                }
             }
             Spacer(Modifier.width(12.dp))
             Box(Modifier.size(44.dp).anchor(anchors) { anchors.tagsPlay = it })

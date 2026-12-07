@@ -48,7 +48,16 @@ data class LyricsStyle(
     val wordByWord: Boolean = true,
     /** Show the pronunciation line above the original. */
     val pronunciation: Boolean = true,
+    /** Sweep the single current line (under the cover, in the side pages' header) the same way. */
+    val lineWordByWord: Boolean = false,
 )
+
+/**
+ * The colors of a single lyric line being swept, those of the scrolling lyrics' active line:
+ * lit as sung, dim before.
+ */
+internal val PlayerPalette.sweepLit: Color get() = title
+internal val PlayerPalette.sweepDim: Color get() = lyrics.copy(alpha = 0.55f)
 
 /**
  * The playback position, advanced every frame while [playing] so a word-by-word sweep moves

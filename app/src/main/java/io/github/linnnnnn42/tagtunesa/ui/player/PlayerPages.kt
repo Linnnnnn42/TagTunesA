@@ -256,6 +256,7 @@ internal fun PlayerContent(
                 song = song,
                 playback = playback,
                 lyrics = lyrics,
+                lineWordByWord = lyricsStyle.lineWordByWord,
                 palette = palette,
                 anchors = anchors,
                 position = position,
