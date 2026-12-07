@@ -63,6 +63,43 @@ class FolderTaggingTest {
         assertEquals(setOf(2L), plan.inheritedOnly)
     }
 
+    /** A scanned song: [inMusicDir] as found while scanning. */
+    private data class Scanned(val location: SongLocation, val inMusicDir: Boolean)
+
+    private val scanned = songs.map { Scanned(it, it.path.startsWith("$music/")) }
+
+    private fun library(all: Boolean, folders: Set<String>?): List<SongLocation> =
+        LibraryFolders.inLibrary(scanned, all, folders, { it.location.path }, { it.inMusicDir }).map { it.location }
+
+    @Test
+    fun `the library holds the scope's songs only`() {
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L, 6L), library(all = true, folders = null).map { it.id })
+        // Not chosen yet: the Music folders.
+        assertEquals(listOf(1L, 2L, 3L, 5L), library(all = false, folders = null).map { it.id })
+        assertEquals(listOf(1L, 2L, 4L), library(all = false, folders = setOf("$music/华语", "/storage/emulated/0/Download")).map { it.id })
+        // Chosen folders that hold nothing any more fall back to the defaults.
+        assertEquals(listOf(1L, 2L, 3L, 5L), library(all = false, folders = setOf("/storage/gone")).map { it.id })
+    }
+
+    @Test
+    fun `the picker shows, counts and changes the library's songs only`() {
+        val inScope = library(all = false, folders = setOf("$music/华语"))
+        // 4 (Download) and 3 (Music, outside 华语) carry the tag but aren't in the library.
+        val carrying = setOf(1L, 3L, 4L)
+        val picker = FolderTagging.picker(inScope, carrying)
+
+        val folders = picker.tree.filterNot { it.isVolume }.map { it.path }
+        assertTrue(folders.none { it.endsWith("/Download") || it.endsWith("/华语2") })
+        assertTrue(folders.all { LibraryFolders.isUnder("$music/华语", it) || LibraryFolders.isUnder(it, "$music/华语") })
+        assertEquals(FolderTagCount(tagged = 1, total = 2), picker.counts["/storage/emulated/0"])
+
+        // Choosing the whole volume still reaches only the library's songs.
+        val plan = FolderTagging.plan(setOf("/storage/emulated/0"), inScope, direct = carrying, carrying = carrying)
+        assertEquals(2, plan.songCount)
+        assertEquals(setOf(2L), plan.toAdd)
+        assertEquals(setOf(1L), plan.toRemove)
+    }
+
     @Test
     fun `the picker may empty its choice, the library scope may not`() {
         val chosen = setOf("$music/华语")

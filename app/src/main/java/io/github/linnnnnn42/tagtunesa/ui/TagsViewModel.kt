@@ -11,7 +11,6 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.FolderNode
 import io.github.linnnnnn42.tagtunesa.domain.FolderTagCount
 import io.github.linnnnnn42.tagtunesa.domain.FolderTagging
-import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
 import io.github.linnnnnn42.tagtunesa.domain.SongLocation
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import io.github.linnnnnn42.tagtunesa.domain.TagCovers
@@ -55,19 +54,20 @@ data class FolderTagData(
     val counts: Map<String, FolderTagCount>,
 )
 
-class TagsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewModel() {
+class TagsViewModel(container: AppContainer, private val songs: Flow<List<Song>>) : ViewModel() {
     private val repo = container.tags
-    private val library = container.library
 
     /**
-     * The folders of every scanned song (whatever the library scope, like the library scope's own
-     * folder list), with how many of their songs carry [tagId]. Only collected while the picker is open.
+     * The folders of the library's songs (those in the library scope, which the app shows), with
+     * how many of their songs carry [tagId]. Songs outside the scope are neither counted nor
+     * changed. Only collected while the picker is open.
      */
     fun folderTagData(tagId: Long): Flow<FolderTagData> =
-        combine(library.allLocations, repo.songIdsByTag, repo.graph) { locations, byTag, graph ->
+        combine(songs, repo.songIdsByTag, repo.graph) { library, byTag, graph ->
+            val locations = library.map { SongLocation(it.id, it.path) }
             val carrying = graph.songIdsOf(tagId, byTag)
-            val tree = LibraryFolders.tree(locations.map { it.path })
-            FolderTagData(tree, locations, byTag[tagId].orEmpty(), carrying, FolderTagging.counts(tree, locations, carrying))
+            val picker = FolderTagging.picker(locations, carrying)
+            FolderTagData(picker.tree, locations, byTag[tagId].orEmpty(), carrying, picker.counts)
         }.flowOn(Dispatchers.Default)
 
     /** Puts the tag on [songIds] or takes it off them; the event that follows can undo it. */

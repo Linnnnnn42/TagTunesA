@@ -103,6 +103,23 @@ object LibraryFolders {
     fun <T> defaultSongs(songs: List<T>, inMusicDir: (T) -> Boolean): List<T> =
         songs.filter(inMusicDir).ifEmpty { songs }
 
+    /**
+     * The songs in the library, the ones the app shows: all of them with [all], else those in the
+     * chosen [folders]. Not chosen yet, or none of the chosen folders holds a song any more: the
+     * [defaultSongs], as the folder page shows.
+     */
+    fun <T> inLibrary(
+        songs: List<T>,
+        all: Boolean,
+        folders: Set<String>?,
+        path: (T) -> String,
+        inMusicDir: (T) -> Boolean,
+    ): List<T> = when {
+        all -> songs
+        folders == null -> defaultSongs(songs, inMusicDir)
+        else -> songs.filter { contains(folders, path(it)) }.ifEmpty { defaultSongs(songs, inMusicDir) }
+    }
+
     /** How a folder's checkbox shows [chosen]. */
     enum class Check { On, Inherited, Partial, Off }
 

@@ -21,8 +21,20 @@ data class FolderTagPlan(
     val inheritedOnly: Set<Long>,
 )
 
-/** Adding or removing one tag for every song in chosen folders (see the tag panel). */
+/** The folders the picker offers, and how many of each one's songs carry the tag. */
+data class FolderPicker(val tree: List<FolderNode>, val counts: Map<String, FolderTagCount>)
+
+/**
+ * Adding or removing one tag for every song in chosen folders (see the tag panel). Only the songs
+ * passed in take part: the library's, so folders outside the library scope never show up.
+ */
 object FolderTagging {
+    /** The folders holding [songs], with how many of their songs are among [carrying]. */
+    fun picker(songs: List<SongLocation>, carrying: Set<Long>): FolderPicker {
+        val tree = LibraryFolders.tree(songs.map { it.path })
+        return FolderPicker(tree, counts(tree, songs, carrying))
+    }
+
     /** The songs in [folders] or any folder below them. */
     fun songsIn(folders: Set<String>, songs: List<SongLocation>): Set<Long> =
         if (folders.isEmpty()) {

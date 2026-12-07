@@ -10,7 +10,6 @@ import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
-import io.github.linnnnnn42.tagtunesa.domain.SongLocation
 import io.github.linnnnnn42.tagtunesa.domain.LyricsText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -62,24 +61,17 @@ class LibraryRepository(
 
     /** Songs visible with the current library scope setting, unsorted. */
     val songs: Flow<List<Song>> = combine(db.songDao().observeAll(), settings.settings) { songs, s ->
-        val folders = s.libraryFolders
-        when {
-            s.libraryScope == LibraryScope.All -> songs
-            // Not chosen yet: the Music folder, as found while scanning, or everything without one.
-            folders == null -> LibraryFolders.defaultSongs(songs) { it.inMusicDir }
-            // The chosen folders, unless none of them holds a song any more: then the defaults,
-            // as the folder page shows.
-            else -> songs.filter { LibraryFolders.contains(folders, it.path) }
-                .ifEmpty { LibraryFolders.defaultSongs(songs) { it.inMusicDir } }
-        }
+        LibraryFolders.inLibrary(
+            songs,
+            all = s.libraryScope == LibraryScope.All,
+            folders = s.libraryFolders,
+            path = { it.path },
+            inMusicDir = { it.inMusicDir },
+        )
     }
 
     /** Every scanned song's file path, whatever the library scope: what the folders are picked from. */
     val allPaths: Flow<List<String>> = db.songDao().observeAll().map { songs -> songs.map { it.path } }
-
-    /** Every scanned song with its file path, whatever the library scope: for tagging whole folders. */
-    val allLocations: Flow<List<SongLocation>> =
-        db.songDao().observeAll().map { songs -> songs.map { SongLocation(it.id, it.path) } }
 
     /** Emits when MediaStore reports changes to the audio collection. */
     fun mediaStoreChanges(): Flow<Unit> = source.changes()
