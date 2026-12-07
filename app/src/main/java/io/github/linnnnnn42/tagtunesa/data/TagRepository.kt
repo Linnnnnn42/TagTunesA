@@ -166,6 +166,25 @@ class TagRepository(private val db: AppDatabase) {
 
     suspend fun resetFilterStates() = dao.resetFilterStates()
 
+    /**
+     * Sets the filter to [tagId] alone: every other tag back to neutral, this one included.
+     * Returns the states that weren't neutral before, for [restoreFilterStates].
+     */
+    suspend fun soloFilter(tagId: Long): Map<Long, TagFilterState> = db.withTransaction {
+        val previous = dao.getAllTags()
+            .filter { it.filterState != TagFilterState.Neutral.code }
+            .associate { it.id to TagFilterState.fromCode(it.filterState) }
+        dao.resetFilterStates()
+        dao.setFilterState(tagId, TagFilterState.Include.code)
+        previous
+    }
+
+    /** Puts the filter back to [states] (tagId -> state), every other tag neutral. Gone tags are skipped. */
+    suspend fun restoreFilterStates(states: Map<Long, TagFilterState>) = db.withTransaction {
+        dao.resetFilterStates()
+        states.forEach { (tagId, state) -> dao.setFilterState(tagId, state.code) }
+    }
+
     /** Attaches a tag to a song or detaches it. Group tags are never attached. */
     suspend fun setTagOnSong(songId: Long, tagId: Long, attached: Boolean) {
         if (!attached) {
@@ -176,6 +195,26 @@ class TagRepository(private val db: AppDatabase) {
             if (dao.getTag(tagId)?.isGroup == false) dao.insertLink(SongTag(songId, tagId))
         }
     }
+
+    /**
+     * Attaches [tagId] directly to every song of [songIds] ([attached]) or takes it off them, in
+     * one transaction. A group tag is never attached, and songs that no longer exist are skipped.
+     * Returns the songs that changed; the same call with the opposite [attached] undoes it.
+     */
+    suspend fun setTagOnSongs(tagId: Long, songIds: Collection<Long>, attached: Boolean): Set<Long> =
+        db.withTransaction {
+            val tag = dao.getTag(tagId) ?: return@withTransaction emptySet()
+            val before = dao.getSongIdsOfTag(tagId).toSet()
+            if (attached) {
+                if (tag.isGroup) return@withTransaction emptySet()
+                songIds.filter { it !in before }.chunked(500).forEach { dao.linkExistingSongs(tagId, it) }
+                dao.getSongIdsOfTag(tagId).toSet() - before
+            } else {
+                val removing = songIds.filterTo(HashSet()) { it in before }
+                removing.forEach { dao.deleteLink(it, tagId) }
+                removing
+            }
+        }
 
     /**
      * Sets the tags carried directly by each song (songId -> tagIds), skipping group tags and

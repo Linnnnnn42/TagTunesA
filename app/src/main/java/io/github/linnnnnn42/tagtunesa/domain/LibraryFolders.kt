@@ -117,10 +117,10 @@ object LibraryFolders {
      * [chosen] after tapping [folder] in [tree]. A chosen folder is dropped. One included through
      * a chosen parent is dropped by choosing, in that parent's place, everything else under it:
      * the rows beside [folder] and beside each folder between them. Any other folder is chosen,
-     * taking the place of the folders below it, which it now includes. Nothing changes when that
-     * would leave no folder at all.
+     * taking the place of the folders below it, which it now includes. With [keepOne], nothing
+     * changes when that would leave no folder at all.
      */
-    fun toggle(chosen: Set<String>, folder: String, tree: List<FolderNode>): Set<String> {
+    fun toggle(chosen: Set<String>, folder: String, tree: List<FolderNode>, keepOne: Boolean = true): Set<String> {
         val next = when (check(chosen, folder)) {
             Check.On -> chosen - folder
             Check.Inherited -> {
@@ -139,10 +139,10 @@ object LibraryFolders {
             }
             Check.Partial, Check.Off -> chosen.filterNotTo(HashSet()) { isUnder(it, folder) } + folder
         }
-        return next.ifEmpty { chosen }
+        return if (keepOne) next.ifEmpty { chosen } else next
     }
 
     /** Whether tapping [folder] would change anything (see [toggle]). */
-    fun canToggle(chosen: Set<String>, folder: String, tree: List<FolderNode>): Boolean =
-        toggle(chosen, folder, tree) != chosen
+    fun canToggle(chosen: Set<String>, folder: String, tree: List<FolderNode>, keepOne: Boolean = true): Boolean =
+        toggle(chosen, folder, tree, keepOne) != chosen
 }
