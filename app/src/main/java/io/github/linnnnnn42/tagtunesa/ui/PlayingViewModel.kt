@@ -62,14 +62,6 @@ class PlayingViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewM
     }
 
     /**
-     * Sets the filter to [tagId] alone (included, every other tag neutral). [onDone] gets the
-     * filter as it was (tagId -> state, neutral ones left out), for [restoreFilters].
-     */
-    fun solo(tagId: Long, onDone: (previous: Map<Long, TagFilterState>) -> Unit) {
-        viewModelScope.launch { onDone(repo.soloFilter(tagId)) }
-    }
-
-    /**
      * Sets the filter to exactly [states] (tag id -> state, every other tag neutral). [onDone]
      * gets the filter as it was, for [restoreFilters].
      */

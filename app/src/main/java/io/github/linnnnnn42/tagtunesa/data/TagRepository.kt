@@ -167,12 +167,6 @@ class TagRepository(private val db: AppDatabase) {
     suspend fun resetFilterStates() = dao.resetFilterStates()
 
     /**
-     * Sets the filter to [tagId] alone: every other tag back to neutral, this one included.
-     * Returns the states that weren't neutral before, for [restoreFilterStates].
-     */
-    suspend fun soloFilter(tagId: Long): Map<Long, TagFilterState> = setFilter(mapOf(tagId to TagFilterState.Include))
-
-    /**
      * Sets the filter to exactly [states] (tagId -> state), every other tag neutral. Returns the
      * states that weren't neutral before, for [restoreFilterStates]. Gone tags are skipped.
      */

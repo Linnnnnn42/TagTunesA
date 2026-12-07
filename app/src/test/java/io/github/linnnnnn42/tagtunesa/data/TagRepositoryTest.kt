@@ -81,25 +81,6 @@ class TagRepositoryTest {
     }
 
     @Test
-    fun `soloing a tag clears the others and can be undone`() = runBlocking {
-        repo.setFilterState(rain, TagFilterState.Exclude)
-        repo.setFilterState(group, TagFilterState.Require)
-
-        val previous = repo.soloFilter(night)
-        assertEquals(mapOf(rain to TagFilterState.Exclude, group to TagFilterState.Require), previous)
-        assertEquals(
-            mapOf(night to TagFilterState.Include.code, rain to 0, group to 0),
-            dao.getAllTags().associate { it.id to it.filterState },
-        )
-
-        repo.restoreFilterStates(previous)
-        assertEquals(
-            mapOf(night to 0, rain to TagFilterState.Exclude.code, group to TagFilterState.Require.code),
-            dao.getAllTags().associate { it.id to it.filterState },
-        )
-    }
-
-    @Test
     fun `applying a combination sets exactly its tags and can be undone`() = runBlocking {
         repo.setFilterState(night, TagFilterState.Include)
         repo.setFilterState(group, TagFilterState.Exclude)
