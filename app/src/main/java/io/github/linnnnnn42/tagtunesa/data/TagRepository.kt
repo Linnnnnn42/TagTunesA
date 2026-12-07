@@ -170,12 +170,18 @@ class TagRepository(private val db: AppDatabase) {
      * Sets the filter to [tagId] alone: every other tag back to neutral, this one included.
      * Returns the states that weren't neutral before, for [restoreFilterStates].
      */
-    suspend fun soloFilter(tagId: Long): Map<Long, TagFilterState> = db.withTransaction {
+    suspend fun soloFilter(tagId: Long): Map<Long, TagFilterState> = setFilter(mapOf(tagId to TagFilterState.Include))
+
+    /**
+     * Sets the filter to exactly [states] (tagId -> state), every other tag neutral. Returns the
+     * states that weren't neutral before, for [restoreFilterStates]. Gone tags are skipped.
+     */
+    suspend fun setFilter(states: Map<Long, TagFilterState>): Map<Long, TagFilterState> = db.withTransaction {
         val previous = dao.getAllTags()
             .filter { it.filterState != TagFilterState.Neutral.code }
             .associate { it.id to TagFilterState.fromCode(it.filterState) }
         dao.resetFilterStates()
-        dao.setFilterState(tagId, TagFilterState.Include.code)
+        states.forEach { (tagId, state) -> dao.setFilterState(tagId, state.code) }
         previous
     }
 

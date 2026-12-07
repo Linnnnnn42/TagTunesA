@@ -98,4 +98,25 @@ class TagRepositoryTest {
             dao.getAllTags().associate { it.id to it.filterState },
         )
     }
+
+    @Test
+    fun `applying a combination sets exactly its tags and can be undone`() = runBlocking {
+        repo.setFilterState(night, TagFilterState.Include)
+        repo.setFilterState(group, TagFilterState.Exclude)
+
+        // A tag deleted meanwhile (99) is skipped.
+        val combination = mapOf(rain to TagFilterState.Require, group to TagFilterState.Include, 99L to TagFilterState.Exclude)
+        val previous = repo.setFilter(combination)
+        assertEquals(mapOf(night to TagFilterState.Include, group to TagFilterState.Exclude), previous)
+        assertEquals(
+            mapOf(night to 0, rain to TagFilterState.Require.code, group to TagFilterState.Include.code),
+            dao.getAllTags().associate { it.id to it.filterState },
+        )
+
+        repo.restoreFilterStates(previous)
+        assertEquals(
+            mapOf(night to TagFilterState.Include.code, rain to 0, group to TagFilterState.Exclude.code),
+            dao.getAllTags().associate { it.id to it.filterState },
+        )
+    }
 }
