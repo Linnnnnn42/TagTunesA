@@ -19,8 +19,21 @@ fun versionCodeOf(version: String): Int {
 
 // Release signing comes from keystore.properties at the project root (never committed) or, in CI,
 // from environment variables of the same names. Without them, release builds use the debug key.
+// A linked git worktree has no copy of the file and reads the main checkout's, so the passwords
+// stay in one place.
+fun keystorePropertiesFile(): File? {
+    val here = rootProject.file("keystore.properties")
+    if (here.isFile) return here
+    // In a linked worktree .git is a file, "gitdir: <main>/.git/worktrees/<name>", and that
+    // directory's commondir names the main .git.
+    val dotGit = rootProject.file(".git").takeIf { it.isFile } ?: return null
+    val gitDir = rootProject.file(dotGit.readText().trim().removePrefix("gitdir:").trim())
+    val commonDir = File(gitDir, "commondir").takeIf { it.isFile }?.readText()?.trim() ?: return null
+    val mainRoot = File(gitDir, commonDir).canonicalFile.parentFile ?: return null
+    return File(mainRoot, "keystore.properties").takeIf { it.isFile }
+}
 val signingProperties = Properties().apply {
-    rootProject.file("keystore.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+    keystorePropertiesFile()?.inputStream()?.use { load(it) }
 }
 fun signingValue(name: String): String? = signingProperties.getProperty(name) ?: System.getenv(name)
 val releaseStoreFile = signingValue("SIGNING_STORE_FILE")
