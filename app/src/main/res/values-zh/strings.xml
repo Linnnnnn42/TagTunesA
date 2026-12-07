@@ -299,6 +299,16 @@
         <item quantity="other">找到 %1$d 首适合“%2$s”的歌曲</item>
     </plurals>
     <string name="ai_sweep_none">没有找到适合“%1$s”的歌曲。</string>
+    <string name="ai_find_none">没有找到适合所勾选标签的歌曲。</string>
+    <plurals name="ai_find_found">
+        <item quantity="other">为 %d 首歌曲找到了标签</item>
+    </plurals>
+    <string name="ai_find_gain">+%1$d</string>
+    <string name="ai_find_apply_group">应用</string>
+    <string name="ai_find_replaces">替换%1$s</string>
+    <plurals name="ai_apply_all">
+        <item quantity="other">全部应用（%d 首）</item>
+    </plurals>
     <string name="ai_sweep_action">让 AI 找适合的歌</string>
     <string name="ai_apply_mode">应用方式</string>
     <string name="ai_mode_merge">合并到现有标签</string>

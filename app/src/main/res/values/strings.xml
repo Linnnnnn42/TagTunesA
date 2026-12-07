@@ -330,6 +330,18 @@
         <item quantity="other">Found %1$d songs for “%2$s”</item>
     </plurals>
     <string name="ai_sweep_none">No songs found for “%1$s”.</string>
+    <string name="ai_find_none">No songs found for the checked tags.</string>
+    <plurals name="ai_find_found">
+        <item quantity="one">Found tags for %d song</item>
+        <item quantity="other">Found tags for %d songs</item>
+    </plurals>
+    <string name="ai_find_gain">+%1$d</string>
+    <string name="ai_find_apply_group">Apply</string>
+    <string name="ai_find_replaces">Replaces %1$s</string>
+    <plurals name="ai_apply_all">
+        <item quantity="one">Apply all (%d song)</item>
+        <item quantity="other">Apply all (%d songs)</item>
+    </plurals>
     <string name="ai_sweep_action">Let the AI find songs</string>
     <string name="ai_apply_mode">When applying</string>
     <string name="ai_mode_merge">Add to current tags</string>

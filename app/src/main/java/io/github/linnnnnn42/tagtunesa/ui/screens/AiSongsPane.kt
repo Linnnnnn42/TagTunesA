@@ -59,6 +59,7 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.AiApplyMode
 import io.github.linnnnnn42.tagtunesa.domain.AiTagging
+import io.github.linnnnnn42.tagtunesa.domain.TagFinding
 import io.github.linnnnnn42.tagtunesa.ui.AiSongRun
 import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.PlainProgressBar
@@ -222,19 +223,56 @@ internal fun SongsPane(
             }
             if (started) progressItems(run, onRetry = viewModel::retryFailed, onStop = viewModel::cancelSongs)
 
-            val sweptTag = run.targets.singleOrNull()?.let(tagNames::get)
-            if (started && !run.running && sweptTag != null) {
+            if (started && !run.running && run.isTagRun) {
+                val single = run.targets.singleOrNull()?.let(tagNames::get)
+                val count = run.suggestions.size
                 item {
                     Hint(
-                        if (tickedFound.isEmpty()) {
-                            stringResource(R.string.ai_sweep_none, sweptTag)
-                        } else {
-                            pluralStringResource(R.plurals.ai_sweep_found, tickedFound.size, tickedFound.size, sweptTag)
+                        when {
+                            count == 0 && single != null -> stringResource(R.string.ai_sweep_none, single)
+                            count == 0 -> stringResource(R.string.ai_find_none)
+                            single != null -> pluralStringResource(R.plurals.ai_sweep_found, count, count, single)
+                            else -> pluralStringResource(R.plurals.ai_find_found, count, count)
                         },
                     )
                 }
             }
-            if (started && !run.running && changes.isEmpty() && run.suggestions.isNotEmpty() && sweptTag == null) {
+            found.forEach { (tagId, groupSongs) ->
+                val name = tagNames[tagId] ?: return@forEach
+                val open = tagId in openGroups
+                item(key = "found-$tagId") {
+                    FoundGroupHeader(
+                        name = name,
+                        total = groupSongs.size,
+                        ticked = groupSongs.count { (tagId to it.id) !in untickedFound },
+                        open = open,
+                        onOpen = { openGroups = if (open) openGroups - tagId else openGroups + tagId },
+                        onTickAll = { on ->
+                            val pairs = groupSongs.map { tagId to it.id }.toSet()
+                            untickedFound = if (on) untickedFound - pairs else untickedFound + pairs
+                        },
+                        onApply = {
+                            viewModel.applyFound(
+                                groupSongs.filter { (tagId to it.id) !in untickedFound }.associate { it.id to setOf(tagId) },
+                            )
+                        },
+                    )
+                }
+                if (open) {
+                    items(groupSongs, key = { "found-$tagId-${it.id}" }) { song ->
+                        val current = tagsBySong[song.id].orEmpty()
+                        FoundSongRow(
+                            song = song,
+                            replaced = TagFinding.replaced(current, setOf(tagId), graph).mapNotNull(tagNames::get),
+                            checked = (tagId to song.id) !in untickedFound,
+                            onCheckedChange = { on ->
+                                untickedFound = if (on) untickedFound - (tagId to song.id) else untickedFound + (tagId to song.id)
+                            },
+                        )
+                    }
+                }
+            }
+            if (started && !run.running && changes.isEmpty() && run.suggestions.isNotEmpty() && !run.isTagRun) {
                 item { Hint(stringResource(R.string.ai_tags_none_changed_hint)) }
             }
             val unchanged = run.suggestions.size - changes.size
@@ -269,20 +307,35 @@ internal fun SongsPane(
                     OutlinedButton(
                         onClick = {
                             unticked = emptySet()
+                            untickedFound = emptySet()
                             viewModel.clearSongs()
                         },
                         modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.ai_new_run)) }
-                    Button(
-                        onClick = { viewModel.applySongs(selectedIds, mode) },
-                        enabled = selectedIds.isNotEmpty(),
-                        modifier = Modifier.weight(1.4f),
-                    ) {
-                        Text(
-                            pluralStringResource(R.plurals.ai_apply_songs, selectedIds.size, selectedIds.size),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    if (run.isTagRun) {
+                        Button(
+                            onClick = { viewModel.applyFound(tickedFound) },
+                            enabled = tickedFound.isNotEmpty(),
+                            modifier = Modifier.weight(1.4f),
+                        ) {
+                            Text(
+                                pluralStringResource(R.plurals.ai_apply_all, tickedFound.size, tickedFound.size),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        Button(
+                            onClick = { viewModel.applySongs(selectedIds, mode) },
+                            enabled = selectedIds.isNotEmpty(),
+                            modifier = Modifier.weight(1.4f),
+                        ) {
+                            Text(
+                                pluralStringResource(R.plurals.ai_apply_songs, selectedIds.size, selectedIds.size),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
