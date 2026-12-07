@@ -47,19 +47,21 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.TagFinding
 import io.github.linnnnnn42.tagtunesa.ui.AiEvent
 import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
 import io.github.linnnnnn42.tagtunesa.ui.components.LocalTagiElsewhere
 
-/** Which songs to ask about; [Tag]: every song, for the one tag picked. */
-internal enum class AiSongScope { Single, Playing, Untagged, All, Tag }
+/** Which songs to ask about; [Tags]: every song, sorted into the tags checked in the tree. */
+internal enum class AiSongScope { Single, Playing, Untagged, All, Tags }
 
 /**
  * AI tag helper: suggests tags for songs (reviewed, then merged into or replacing their tags) or
- * finds the songs one tag fits, and tidies up the tag library. When [initialSong] is given it
- * starts right away with that song; [initialTag] picks the tag to find songs for.
+ * sorts songs into tags checked in the tag tree, and tidies up the tag library. When [initialSong]
+ * is given it starts right away with that song; [initialTag] checks the tag (and its subtree) to
+ * find songs for.
  */
 @Composable
 fun AiAssistantScreen(
@@ -77,15 +79,16 @@ fun AiAssistantScreen(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var scope by rememberSaveable { mutableStateOf(if (initialSong != null) AiSongScope.Single else AiSongScope.Untagged) }
     var offerTagAll by rememberSaveable { mutableStateOf(false) }
-    var sweepTag by rememberSaveable { mutableStateOf(initialTag) }
+    var checkedTags by rememberSaveable(stateSaver = CheckedTagsSaver) { mutableStateOf(emptySet<Long>()) }
     val hasKey = settings.apiKey.isNotBlank()
 
     LaunchedEffect(initialTag) {
         // Picked from the tags page: ready to go, but started by the user, as it may be a big job.
         if (initialTag != null) {
             tab = 0
-            scope = AiSongScope.Tag
-            sweepTag = initialTag
+            scope = AiSongScope.Tags
+            val tags = viewModel.tags.value.associateBy { it.id }
+            checkedTags = TagFinding.toggle(emptySet(), initialTag, viewModel.graph.value) { tags[it]?.isGroup == true }
         }
     }
 
@@ -179,9 +182,18 @@ fun AiAssistantScreen(
                                 viewModel = viewModel,
                                 enabled = hasKey,
                                 scope = scope,
-                                onScope = { scope = it },
-                                sweepTag = sweepTag,
-                                onSweepTag = { sweepTag = it },
+                                onScope = {
+                                    // Song rows, system nodes and tags are picked apart.
+                                    scope = it
+                                    checkedTags = emptySet()
+                                },
+                                checkedTags = checkedTags,
+                                onToggleTag = { tagId ->
+                                    val tags = viewModel.tags.value.associateBy { it.id }
+                                    val base = if (scope == AiSongScope.Tags) checkedTags else emptySet()
+                                    checkedTags = TagFinding.toggle(base, tagId, viewModel.graph.value) { tags[it]?.isGroup == true }
+                                    scope = AiSongScope.Tags
+                                },
                                 initialSong = initialSong,
                                 currentSong = currentSong,
                             )
@@ -194,6 +206,7 @@ fun AiAssistantScreen(
                                     offerTagAll = false
                                     tab = 0
                                     scope = AiSongScope.All
+                                    checkedTags = emptySet()
                                     viewModel.suggestForSongs(viewModel.songs.value)
                                 },
                             )

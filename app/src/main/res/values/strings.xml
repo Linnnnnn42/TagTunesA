@@ -318,19 +318,12 @@
     <string name="ai_scope">Songs</string>
     <string name="ai_scope_single">This song: %1$s</string>
     <string name="ai_scope_playing">Now playing: %1$s</string>
-    <plurals name="ai_scope_untagged">
-        <item quantity="one">Songs without tags (%d)</item>
-        <item quantity="other">Songs without tags (%d)</item>
-    </plurals>
-    <plurals name="ai_scope_all">
-        <item quantity="one">All songs (%d)</item>
-        <item quantity="other">All songs (%d)</item>
-    </plurals>
-    <string name="ai_scope_tag">Find songs for one tag</string>
-    <string name="ai_sweep_tag">Tag</string>
-    <plurals name="ai_sweep_candidates">
-        <item quantity="one">Checks %d song that doesn\'t have this tag (or a sub-tag) yet. Covers are not sent.</item>
-        <item quantity="other">Checks %d songs that don\'t have this tag (or a sub-tag) yet. Covers are not sent.</item>
+    <string name="ai_tree_all">All songs</string>
+    <string name="ai_tree_untagged">Untagged</string>
+    <string name="ai_find_pick">Check the tags to find songs for. A group or parent tag checks the tags under it; Tagi sorts songs into the most fitting one.</string>
+    <plurals name="ai_find_candidates">
+        <item quantity="one">Checks %d song that isn\'t under all the checked tags yet. Covers are not sent.</item>
+        <item quantity="other">Checks %d songs that aren\'t under all the checked tags yet. Covers are not sent.</item>
     </plurals>
     <plurals name="ai_sweep_found">
         <item quantity="one">Found %1$d song for “%2$s”</item>
