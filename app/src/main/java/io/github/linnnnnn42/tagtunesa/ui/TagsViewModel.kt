@@ -8,6 +8,11 @@ import io.github.linnnnnn42.tagtunesa.data.LinkResult
 import io.github.linnnnnn42.tagtunesa.data.TagResult
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.FolderNode
+import io.github.linnnnnn42.tagtunesa.domain.FolderTagCount
+import io.github.linnnnnn42.tagtunesa.domain.FolderTagging
+import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
+import io.github.linnnnnn42.tagtunesa.domain.SongLocation
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import io.github.linnnnnn42.tagtunesa.domain.TagCovers
 import kotlin.random.Random
@@ -33,10 +38,53 @@ sealed interface TagEvent {
     data object HierarchyFailed : TagEvent
     data object GroupFailed : TagEvent
     data class Deleted(val deleted: List<DeletedTag>) : TagEvent
+
+    /** [tagName] was put on [songIds] ([attached]) or taken off them, by folder. */
+    data class SongsTagged(val tagId: Long, val tagName: String, val songIds: Set<Long>, val attached: Boolean) : TagEvent
+    data object BulkTagFailed : TagEvent
 }
+
+/** What the folder picker of a tag shows: every folder, and how many of its songs carry the tag. */
+data class FolderTagData(
+    val tree: List<FolderNode>,
+    val songs: List<SongLocation>,
+    /** Songs carrying the tag directly. */
+    val direct: Set<Long>,
+    /** Songs carrying the tag directly or through a sub-tag. */
+    val carrying: Set<Long>,
+    val counts: Map<String, FolderTagCount>,
+)
 
 class TagsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewModel() {
     private val repo = container.tags
+    private val library = container.library
+
+    /**
+     * The folders of every scanned song (whatever the library scope, like the library scope's own
+     * folder list), with how many of their songs carry [tagId]. Only collected while the picker is open.
+     */
+    fun folderTagData(tagId: Long): Flow<FolderTagData> =
+        combine(library.allLocations, repo.songIdsByTag, repo.graph) { locations, byTag, graph ->
+            val carrying = graph.songIdsOf(tagId, byTag)
+            val tree = LibraryFolders.tree(locations.map { it.path })
+            FolderTagData(tree, locations, byTag[tagId].orEmpty(), carrying, FolderTagging.counts(tree, locations, carrying))
+        }.flowOn(Dispatchers.Default)
+
+    /** Puts the tag on [songIds] or takes it off them; the event that follows can undo it. */
+    fun setTagOnSongs(tagId: Long, tagName: String, songIds: Set<Long>, attached: Boolean) {
+        viewModelScope.launch {
+            val changed = runCatching { repo.setTagOnSongs(tagId, songIds, attached) }.getOrElse {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                _events.emit(TagEvent.BulkTagFailed)
+                return@launch
+            }
+            if (changed.isNotEmpty()) _events.emit(TagEvent.SongsTagged(tagId, tagName, changed, attached))
+        }
+    }
+
+    fun undoSongsTagged(event: TagEvent.SongsTagged) {
+        viewModelScope.launch { runCatching { repo.setTagOnSongs(event.tagId, event.songIds, !event.attached) } }
+    }
 
     val tags: StateFlow<List<TagWithCount>> =
         repo.tags.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

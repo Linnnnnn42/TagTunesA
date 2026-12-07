@@ -127,8 +127,21 @@ internal fun LibraryScopePage(
     )
 }
 
+/**
+ * The folders of [tree] to tick, [chosen] ticked; a folder includes its subfolders. With
+ * [keepOne], the last folder can't be unticked. [details] is the line under each folder's name:
+ * by default how many songs it holds.
+ */
 @Composable
-private fun FolderTree(tree: List<FolderNode>, chosen: Set<String>, onFolders: (Set<String>) -> Unit) {
+internal fun FolderTree(
+    tree: List<FolderNode>,
+    chosen: Set<String>,
+    onFolders: (Set<String>) -> Unit,
+    keepOne: Boolean = true,
+    details: @Composable (FolderNode) -> String = {
+        pluralStringResource(R.plurals.library_folder_songs, it.songCount, it.songCount)
+    },
+) {
     // Volumes start open, so their top folders (Music, Download…) show right away; the chosen
     // folders' parents too, so every choice is in sight.
     val initiallyOpen = remember(tree) {
@@ -152,10 +165,11 @@ private fun FolderTree(tree: List<FolderNode>, chosen: Set<String>, onFolders: (
             val isOpen = node.path in openSet
             FolderRow(
                 node = node,
+                details = details(node),
                 check = check,
                 isOpen = isOpen,
                 onToggle = {
-                    val next = LibraryFolders.toggle(chosen, node.path, tree)
+                    val next = LibraryFolders.toggle(chosen, node.path, tree, keepOne)
                     if (next != chosen) {
                         onFolders(next)
                     } else {
@@ -173,6 +187,7 @@ private fun FolderTree(tree: List<FolderNode>, chosen: Set<String>, onFolders: (
 @Composable
 private fun FolderRow(
     node: FolderNode,
+    details: String,
     check: Check,
     isOpen: Boolean,
     onToggle: () -> Unit,
@@ -217,7 +232,7 @@ private fun FolderRow(
             // A joined path keeps both ends: the last folder is the one most easily recognized.
             Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             Text(
-                pluralStringResource(R.plurals.library_folder_songs, node.songCount, node.songCount),
+                details,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
