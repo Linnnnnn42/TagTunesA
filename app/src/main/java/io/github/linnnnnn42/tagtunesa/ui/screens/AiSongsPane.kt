@@ -102,11 +102,11 @@ internal fun SongsPane(
     val tagNames = remember(tags) { tags.associate { it.id to it.name } }
     var chosenMode by rememberSaveable { mutableStateOf(AiApplyMode.Merge) }
     // Finding songs for a tag only ever adds that tag.
-    val sweeping = if (run.total > 0) run.sweepTag != null else scope == AiSongScope.Tag
+    val sweeping = if (run.total > 0) run.isTagRun else scope == AiSongScope.Tag
     val mode = if (sweeping) AiApplyMode.Merge else chosenMode
     val plainTags = remember(tags) { tags.filter { !it.isGroup }.sortedBy { it.name.lowercase() } }
     val sweepCandidates = remember(sweepTag, songs, tagsBySong, tags) {
-        sweepTag?.let { viewModel.sweepCandidates(it) }.orEmpty()
+        sweepTag?.let { tag -> viewModel.findCandidates(setOf(tag)).keys.let { open -> songs.filter { it.id in open } } }.orEmpty()
     }
     // Songs the user unticked; every other changed song is applied.
     var unticked by remember { mutableStateOf(emptySet<Long>()) }
@@ -122,7 +122,7 @@ internal fun SongsPane(
 
     fun startRun() {
         val tagId = sweepTag
-        if (scope == AiSongScope.Tag && tagId != null) viewModel.sweepTag(tagId) else viewModel.suggestForSongs(songsOf(scope))
+        if (scope == AiSongScope.Tag && tagId != null) viewModel.findSongsForTags(setOf(tagId)) else viewModel.suggestForSongs(songsOf(scope))
     }
 
     // Final tags per answered song, in the chosen mode; only songs whose tags would change.
@@ -201,7 +201,7 @@ internal fun SongsPane(
             }
             if (started) progressItems(run, onRetry = viewModel::retryFailed, onStop = viewModel::cancelSongs)
 
-            val sweptTag = run.sweepTag?.let(tagNames::get)
+            val sweptTag = run.targets.singleOrNull()?.let(tagNames::get)
             if (started && !run.running && sweptTag != null) {
                 item {
                     Hint(

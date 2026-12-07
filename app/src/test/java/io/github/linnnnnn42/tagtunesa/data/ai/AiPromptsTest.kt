@@ -100,16 +100,24 @@ class AiPromptsTest {
     }
 
     @Test
-    fun `a tag sweep sends the tag with its neighbours, never covers, and reads the fitting ids`() {
-        val tag = AiSweepTag("Calm", listOf("By mood"), listOf("Energetic"), emptyList(), listOf("Song — Singer"))
-        val user = JSONObject(AiPrompts.tagSweepUser(tag, listOf(song), AiField.entries.toSet()))
-        val sent = user.getJSONObject("tag")
+    fun `a tag sweep sends the targets with their neighbours, never covers, and reads the tags per song`() {
+        val calm = AiSweepTag("Calm", listOf("By mood"), listOf("Energetic"), emptyList(), listOf("Song — Singer"))
+        val chinese = AiSweepTag("Chinese", listOf("Language"), emptyList(), listOf("Cantonese"), emptyList())
+        val user = JSONObject(AiPrompts.tagSweepUser(listOf(calm, chinese), listOf(song), AiField.entries.toSet()))
+        val targets = user.getJSONArray("targets")
+        assertEquals(2, targets.length())
+        val sent = targets.getJSONObject(0)
         assertEquals("Calm", sent.getString("name"))
         assertEquals("Energetic", sent.getJSONArray("siblings").getString(0))
         assertFalse(sent.has("children"))
+        assertEquals("Cantonese", targets.getJSONObject(1).getJSONArray("children").getString(0))
+        assertFalse(targets.getJSONObject(1).has("examples"))
         assertEquals(1, user.getJSONArray("songs").length())
         assertFalse(user.getJSONArray("songs").getJSONObject(0).has("cover"))
-        assertEquals(setOf(3, 7), AiPrompts.parseSweep(JSONObject("""{"fits":[3,"7","x"]}""")))
+        val answer = AiPrompts.parseSongTags(
+            JSONObject("""{"songs":[{"id":3,"tags":["Calm"]},{"id":"7","tags":["Chinese"," English "]},{"id":"x","tags":["Calm"]}]}"""),
+        )
+        assertEquals(mapOf(3 to listOf("Calm"), 7 to listOf("Chinese", "English")), answer)
     }
 
     @Test

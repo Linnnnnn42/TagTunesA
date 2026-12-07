@@ -30,6 +30,7 @@ import io.github.linnnnnn42.tagtunesa.domain.LibraryTree
 import io.github.linnnnnn42.tagtunesa.domain.PlanIssue
 import io.github.linnnnnn42.tagtunesa.domain.LibraryStep
 import io.github.linnnnnn42.tagtunesa.domain.PlannedEdit
+import io.github.linnnnnn42.tagtunesa.domain.TagFinding
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -49,7 +50,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-/** Tags suggested for one song (ids of tags it may carry directly). */
+/**
+ * Tags suggested for one song (ids of tags it may carry directly). In a run for [AiSongRun.targets],
+ * the targets found for it, to be added.
+ */
 data class AiSongSuggestion(val song: Song, val suggested: Set<Long>)
 
 /** A run of tag suggestions over some songs. */
@@ -63,11 +67,13 @@ data class AiSongRun(
     /** Why the last batch failed, or why the run stopped. */
     val error: AiErrorKind? = null,
     /**
-     * Set when the run looks for the songs one tag fits, instead of choosing tags for each song:
-     * then only songs it fits get a suggestion (that tag), always added to their tags.
+     * Set when the run sorts songs into these tags (in tree order), instead of choosing tags for
+     * each song: then only songs that fit one get a suggestion, always added to their tags.
      */
-    val sweepTag: Long? = null,
-)
+    val targets: List<Long> = emptyList(),
+) {
+    val isTagRun: Boolean get() = targets.isNotEmpty()
+}
 
 /** Changes to the tag library proposed by the AI, for the user to review. */
 sealed interface AiEditState {
@@ -119,7 +125,7 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     val songs: StateFlow<List<Song>> = songs.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val tags: StateFlow<List<TagWithCount>> =
         tagRepo.tags.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    private val graph: StateFlow<TagGraph> =
+    val graph: StateFlow<TagGraph> =
         tagRepo.graph.stateIn(viewModelScope, SharingStarted.Eagerly, TagGraph(emptyList()))
 
     /** songId -> tags it carries directly. */
@@ -148,6 +154,9 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
 
     /** songId -> position in the song list of the run, to keep suggestions in that order. */
     private var songOrder: Map<Long, Int> = emptyMap()
+
+    /** In a run for targets: song id -> the targets it may get. */
+    private var runOpen: Map<Long, Set<Long>> = emptyMap()
     private var editJob: Job? = null
 
     fun setApiKey(key: String) = viewModelScope.launch { container.settings.setAiApiKey(key) }
@@ -190,6 +199,7 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     fun suggestForSongs(songs: List<Song>) {
         songJob?.cancel()
         songOrder = songs.withIndex().associate { it.value.id to it.index }
+        runOpen = emptyMap()
         if (songs.isEmpty()) {
             runToken = Any()
             _songRun.value = AiSongRun()
@@ -198,31 +208,43 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         start(songs, AiSongRun(total = songs.size, running = true))
     }
 
-    /** Goes through the library for the songs the plain tag [tagId] fits, replacing any previous run. */
-    fun sweepTag(tagId: Long) {
-        val songs = sweepCandidates(tagId)
+    /**
+     * Sorts the songs of the library into the plain tags [tagIds], replacing any previous run.
+     * Each song is asked about the targets it is not under yet (see [TagFinding.candidates]).
+     */
+    fun findSongsForTags(tagIds: Set<Long>) {
+        val targets = targetsInOrder(tagIds)
+        val open = findCandidates(targets.toSet())
+        val songs = songs.value.filter { it.id in open }
         songJob?.cancel()
         songOrder = songs.withIndex().associate { it.value.id to it.index }
+        runOpen = open
         if (songs.isEmpty()) {
             runToken = Any()
             _songRun.value = AiSongRun()
             return
         }
-        start(songs, AiSongRun(total = songs.size, running = true, sweepTag = tagId))
+        start(songs, AiSongRun(total = songs.size, running = true, targets = targets))
     }
+
+    /** Song id -> the plain tags of [tagIds] it may get; only songs that may get one. */
+    fun findCandidates(tagIds: Set<Long>): Map<Long, Set<Long>> =
+        TagFinding.candidates(songs.value.map { it.id }, tagsBySong.value, plainTags(tagIds), graph.value)
+
+    /** The plain tags of [tagIds] that still exist, in tree order. */
+    private fun targetsInOrder(tagIds: Set<Long>): List<Long> {
+        val plain = plainTags(tagIds)
+        return graph.value.preorder().filter { it in plain }
+    }
+
+    private fun plainTags(tagIds: Set<Long>): Set<Long> =
+        tags.value.filter { it.id in tagIds && !it.isGroup }.mapTo(HashSet()) { it.id }
 
     /**
-     * Songs to look at for [tagId]: all but those carrying it, or one of its sub-tags (which
-     * count under it already).
+     * [tagId] described for the AI, with up to [examples] songs that carry it; null when the tag
+     * is gone.
      */
-    fun sweepCandidates(tagId: Long): List<Song> {
-        val covered = graph.value.descendants(tagId) + tagId
-        val current = tagsBySong.value
-        return songs.value.filter { song -> current[song.id].orEmpty().none { it in covered } }
-    }
-
-    /** [tagId] described for the AI, with up to [SWEEP_EXAMPLES] songs that carry it. */
-    private fun sweepDescription(tagId: Long): AiSweepTag? {
+    private fun targetDescription(tagId: Long, examples: Int): AiSweepTag? {
         val tag = tags.value.firstOrNull { it.id == tagId } ?: return null
         val names = tagNames()
         val graph = graph.value
@@ -232,7 +254,7 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         val underIt = graph.songIdsOf(tagId, songIdsByTag.value)
         val byId = songs.value.associateBy { it.id }
         // Songs carrying the tag itself say most about it; those of its sub-tags come next.
-        val examples = (direct.toList() + (underIt - direct)).mapNotNull(byId::get).take(SWEEP_EXAMPLES).map { song ->
+        val shown = (direct.toList() + (underIt - direct)).mapNotNull(byId::get).take(examples).map { song ->
             listOfNotNull(song.title, song.artists ?: song.artist).joinToString(" — ")
         }
         return AiSweepTag(
@@ -240,7 +262,7 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
             parents = parents.mapNotNull(names::get),
             siblings = siblings.mapNotNull(names::get),
             children = graph.children(tagId).mapNotNull(names::get),
-            examples = examples,
+            examples = shown,
         )
     }
 
@@ -259,7 +281,7 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         val token = Any()
         runToken = token
         _songRun.value = initial
-        songJob = viewModelScope.launch { runSongs(songs, token, initial.sweepTag) }
+        songJob = viewModelScope.launch { runSongs(songs, token, initial.targets) }
     }
 
     /** Stops the run; songs not analyzed yet count as failed, so they can be retried. */
@@ -278,23 +300,26 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         if (token === runToken) _songRun.update(transform)
     }
 
-    /** Runs [songs] in batches; with [sweepTag], looks for the songs that tag fits. */
-    private suspend fun runSongs(songs: List<Song>, token: Any, sweepTag: Long?) {
+    /** Runs [songs] in batches; with [targets], sorts them into those tags. */
+    private suspend fun runSongs(songs: List<Song>, token: Any, targets: List<Long>) {
         val settings = settings.value
         val tagInfos = tagInfos()
         val descriptions = tagDescriptions()
         val names = tagNames()
         val graph = graph.value
         val current = tagsBySong.value
-        val sweep = sweepTag?.let { sweepDescription(it) }
-        if (sweepTag != null && sweep == null) {
-            // The tag is gone.
+        val open = runOpen
+        // Fewer examples each when there are many targets, to keep requests small.
+        val examples = (SWEEP_EXAMPLE_BUDGET / targets.size.coerceAtLeast(1)).coerceIn(SWEEP_MIN_EXAMPLES, SWEEP_EXAMPLES)
+        val sweep = targets.mapNotNull { targetDescription(it, examples) }
+        if (targets.isNotEmpty() && sweep.isEmpty()) {
+            // The tags are gone.
             updateRun(token) { it.copy(running = false, done = it.total, failed = songs) }
             return
         }
-        val withCovers = sweep == null && AiField.Cover in helper.songFields(settings)
+        val withCovers = sweep.isEmpty() && AiField.Cover in helper.songFields(settings)
         val batchSize = when {
-            sweep != null -> SWEEP_BATCH
+            sweep.isNotEmpty() -> SWEEP_BATCH
             withCovers -> BATCH_WITH_COVERS
             else -> BATCH
         }
@@ -305,9 +330,16 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
 
         /** Suggestions for one batch, and the songs that got no answer. Throws when the request fails. */
         suspend fun ask(described: List<AiSongDescription>): Pair<List<AiSongSuggestion>, List<Song>> {
-            if (sweep != null && sweepTag != null) {
-                val fits = helper.findSongsForTag(settings, sweep, described)
-                return described.filter { it.id in fits }.map { AiSongSuggestion(it.song, setOf(sweepTag)) } to emptyList()
+            if (sweep.isNotEmpty()) {
+                val answer = helper.findSongsForTags(settings, sweep, described)
+                val found = described.mapNotNull { d ->
+                    val picked = answer[d.id] ?: return@mapNotNull null
+                    TagFinding.resolvePicks(picked, open[d.song.id].orEmpty(), names, graph)
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { AiSongSuggestion(d.song, it) }
+                }
+                // Songs the answer leaves out fit none of the targets.
+                return found to emptyList()
             }
             val answer = helper.suggestSongTags(settings, descriptions, described)
             val answered = described.mapNotNull { d ->
@@ -376,6 +408,38 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 Log.e(TAG, "Applying tags failed", t)
+                _events.emit(AiEvent.ApplyFailed)
+            }
+        }
+    }
+
+    /**
+     * In a run for targets, adds the tags found ([added]: song id -> ticked targets) to the songs'
+     * current tags, a child replacing a parent the song carries directly. What is applied leaves
+     * the results; the rest stays to be applied later.
+     */
+    fun applyFound(added: Map<Long, Set<Long>>) {
+        val graph = graph.value
+        val current = tagsBySong.value
+        val changes = added.filterValues { it.isNotEmpty() }.mapValues { (songId, tags) ->
+            TagFinding.withAdded(current[songId].orEmpty(), tags, graph)
+        }.filter { (songId, final) -> final != current[songId].orEmpty() }
+        if (changes.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val previous = tagRepo.replaceSongTags(changes)
+                _songRun.update { r ->
+                    r.copy(
+                        suggestions = r.suggestions.mapNotNull { s ->
+                            val left = s.suggested - added[s.song.id].orEmpty()
+                            if (left.isEmpty()) null else s.copy(suggested = left)
+                        },
+                    )
+                }
+                _events.emit(AiEvent.SongsTagged(changes.size, previous))
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                Log.e(TAG, "Applying found tags failed", t)
                 _events.emit(AiEvent.ApplyFailed)
             }
         }
@@ -591,6 +655,10 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         const val BATCH_WITH_COVERS = 5
         const val SWEEP_BATCH = 30
         const val SWEEP_EXAMPLES = 10
+        const val SWEEP_MIN_EXAMPLES = 3
+
+        /** Examples sent per request for all targets together, give or take [SWEEP_MIN_EXAMPLES]. */
+        const val SWEEP_EXAMPLE_BUDGET = 60
         const val CONCURRENT_REQUESTS = 3
         const val SETUP_THRESHOLD = 5
         val FATAL = setOf(AiErrorKind.NoApiKey, AiErrorKind.InvalidApiKey, AiErrorKind.InsufficientBalance)

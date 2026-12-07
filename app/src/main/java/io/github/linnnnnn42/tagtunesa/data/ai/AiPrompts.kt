@@ -21,8 +21,8 @@ data class AiTagDescription(val name: String, val isGroup: Boolean, val parents:
 data class AiSongDescription(val id: Int, val song: Song, val tags: List<String>)
 
 /**
- * A tag to find songs for, with its neighbours in the tag tree and [examples] of songs that carry
- * it ("Title — Artist"), so the AI sees what it means to the user.
+ * A tag to find songs for (a target), with its neighbours in the tag tree and [examples] of songs
+ * that carry it ("Title — Artist"), so the AI sees what it means to the user.
  */
 data class AiSweepTag(
     val name: String,
@@ -63,36 +63,47 @@ object AiPrompts {
 
     fun tagSweepSystem(): String = """
         You help someone organize their personal music library with their own tags.
-        You get one of the user's tags: its name, the tags above it ("parents"), beside it
-        ("siblings": other tags under the same parents) and below it ("children"), and some
-        songs the user has already given it ("examples"), which show what it means to them.
+        You get some of the user's tags, the "targets", each with the tags above it ("parents"),
+        beside it ("siblings": other tags under the same parents) and below it ("children"), and
+        some songs the user has already given it ("examples"), which show what it means to them.
         Then a list of songs.
 
-        Choose the songs the tag clearly fits, judging from the information given (title,
-        artist, album, lyrics, their current tags; some may be missing). Rules:
-        - Go by what the tag means to this user: its examples and its place among the other tags.
-        - Leave out a song that only fits one of the siblings, and any song you are unsure about.
-        - An empty list is fine.
+        Sort the songs into the targets, judging from the information given (title, artist,
+        album, lyrics, their current tags; some may be missing). Rules:
+        - Only use target names, written exactly as listed. Never other tags.
+        - Go by what each target means to this user: its examples and its place among the other
+          tags.
+        - Choose the most specific target that fits: when a target and one of its descendants
+          both fit, choose only the descendant. Choose a broader target only when the song fits
+          it but none of the targets below it.
+        - A song may get several targets when each clearly fits (a song in two languages, say).
+        - Choose only clear fits. Leave out a song that only fits a tag that is not a target, and
+          any song you are unsure about.
+        - Never choose a target the song already has, or one below which its current tags are.
 
-        Reply with json only, the ids of the chosen songs, like: {"fits": [3, 17]}
+        Reply with json only, only the songs that get a target, like:
+        {"songs": [{"id": 3, "tags": ["Target A"]}, {"id": 17, "tags": ["Target B", "Target C"]}]}
     """.trimIndent()
 
-    /** The user message for finding songs for [tag] among [songs]. */
-    fun tagSweepUser(tag: AiSweepTag, songs: List<AiSongDescription>, fields: Set<AiField>): String = JSONObject()
+    /** The user message for sorting [songs] into the [targets]. */
+    fun tagSweepUser(targets: List<AiSweepTag>, songs: List<AiSongDescription>, fields: Set<AiField>): String = JSONObject()
         .put(
-            "tag",
-            JSONObject().put("name", tag.name).apply {
-                if (tag.parents.isNotEmpty()) put("parents", JSONArray(tag.parents))
-                if (tag.siblings.isNotEmpty()) put("siblings", JSONArray(tag.siblings))
-                if (tag.children.isNotEmpty()) put("children", JSONArray(tag.children))
-                if (tag.examples.isNotEmpty()) put("examples", JSONArray(tag.examples))
+            "targets",
+            JSONArray().apply {
+                targets.forEach { tag ->
+                    put(
+                        JSONObject().put("name", tag.name).apply {
+                            if (tag.parents.isNotEmpty()) put("parents", JSONArray(tag.parents))
+                            if (tag.siblings.isNotEmpty()) put("siblings", JSONArray(tag.siblings))
+                            if (tag.children.isNotEmpty()) put("children", JSONArray(tag.children))
+                            if (tag.examples.isNotEmpty()) put("examples", JSONArray(tag.examples))
+                        },
+                    )
+                }
             },
         )
         .put("songs", JSONArray().apply { songs.forEach { put(songJson(it, fields - AiField.Cover, SWEEP_LYRICS_LIMIT)) } })
         .toString()
-
-    /** Ids of the songs the tag fits. */
-    fun parseSweep(answer: JSONObject): Set<Int> = ids(answer.optJSONArray("fits")).mapTo(HashSet()) { it.toInt() }
 
     fun libraryEditSystem(language: String): String = """
         You help someone organize their personal music library with their own tags.
