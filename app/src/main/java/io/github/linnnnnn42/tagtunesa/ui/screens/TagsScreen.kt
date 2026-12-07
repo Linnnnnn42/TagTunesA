@@ -373,7 +373,7 @@ fun TagsScreen(
             totalSongs = totals[tag.id] ?: tag.songCount,
             childCount = graph.children(tag.id).size,
             covers = covers[tag.id].orEmpty(),
-            // Groups carry no songs: there is nothing to put on folders or find for them.
+            // Groups carry no songs: there is nothing to put on folders.
             onByFolder = if (tag.isGroup) {
                 null
             } else {
@@ -382,13 +382,10 @@ fun TagsScreen(
                     folderTagId = tag.id
                 }
             },
-            onFindSongs = if (tag.isGroup) {
-                null
-            } else {
-                {
-                    panelId = null
-                    onFindSongs(tag.id)
-                }
+            // For a group, Tagi sorts songs into the tags under it.
+            onFindSongs = {
+                panelId = null
+                onFindSongs(tag.id)
             },
             onNest = {
                 panelId = null
