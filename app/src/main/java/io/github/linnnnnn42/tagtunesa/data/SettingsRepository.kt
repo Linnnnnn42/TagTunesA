@@ -234,9 +234,16 @@ data class AppSettings(
     val sortOrder: SortOrder = SortOrder.Title,
     val searchFields: Set<SearchField> = setOf(SearchField.Title),
     val miniLyricsMode: MiniLyricsMode = MiniLyricsMode.Original,
+    /** Floating player: sweep the original of its lyric line word by word when it is word-timed. */
+    val miniLyricsWordByWord: Boolean = false,
     val ai: AiSettings = AiSettings(),
     /** Full player: sweep the active line word by word when the lyrics are word-timed. */
     val lyricsWordByWord: Boolean = true,
+    /**
+     * Full player: the same for the single lyric line under the cover and in the side pages'
+     * header, apart from [lyricsWordByWord], which is for the scrolling lyrics.
+     */
+    val lineLyricsWordByWord: Boolean = false,
     /** Full player: show pronunciations (romaji, Jyutping, ...) above the lyrics. */
     val lyricsPronunciation: Boolean = true,
     /** Meizu Flyme: show the current lyric line in the status bar (on devices that support it). */
@@ -271,6 +278,8 @@ class SettingsRepository(private val context: Context) {
         val miniLyricsMode = stringPreferencesKey("mini_lyrics_mode")
         val lyricsVersion = intPreferencesKey("lyrics_search_version")
         val lyricsWordByWord = booleanPreferencesKey("lyrics_word_by_word")
+        val lineLyricsWordByWord = booleanPreferencesKey("line_lyrics_word_by_word")
+        val miniLyricsWordByWord = booleanPreferencesKey("mini_lyrics_word_by_word")
         val lyricsPronunciation = booleanPreferencesKey("lyrics_pronunciation")
         val statusBarLyrics = booleanPreferencesKey("status_bar_lyrics")
         val roundedNotificationIcons = booleanPreferencesKey("rounded_notification_icons")
@@ -296,7 +305,7 @@ class SettingsRepository(private val context: Context) {
         /** What "reset to defaults" clears: the options on the settings pages. */
         val resettable: List<Preferences.Key<*>> = listOf(
             onlyMusicDir, libraryScope, libraryFolders, themeMode, themeColorSource, themePreset, songThemeStyle,
-            miniLyricsMode, lyricsWordByWord, lyricsPronunciation, statusBarLyrics,
+            miniLyricsMode, miniLyricsWordByWord, lyricsWordByWord, lineLyricsWordByWord, lyricsPronunciation, statusBarLyrics,
             roundedNotificationIcons, locateFallback, presetView,
             aiModel, aiSongFields, aiLibraryFields, legacyTagiStyle, tagiShape, tagiMotion,
             aiAutoSuggest, aiAutoUntaggedOnly,
@@ -338,6 +347,7 @@ class SettingsRepository(private val context: Context) {
         miniLyricsMode = this[Keys.miniLyricsMode]
             ?.let { name -> MiniLyricsMode.entries.firstOrNull { it.name == name } }
             ?: MiniLyricsMode.Original,
+        miniLyricsWordByWord = this[Keys.miniLyricsWordByWord] ?: false,
         ai = AiSettings(
             model = this[Keys.aiModel]
                 ?.let { name -> AiModel.entries.firstOrNull { it.name == name } }
@@ -352,6 +362,7 @@ class SettingsRepository(private val context: Context) {
             autoSuggestUntaggedOnly = this[Keys.aiAutoUntaggedOnly] ?: true,
         ),
         lyricsWordByWord = this[Keys.lyricsWordByWord] ?: true,
+        lineLyricsWordByWord = this[Keys.lineLyricsWordByWord] ?: false,
         lyricsPronunciation = this[Keys.lyricsPronunciation] ?: true,
         statusBarLyrics = this[Keys.statusBarLyrics] ?: true,
         roundedNotificationIcons = this[Keys.roundedNotificationIcons] ?: true,
@@ -450,6 +461,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setLyricsWordByWord(value: Boolean) {
         context.dataStore.edit { it[Keys.lyricsWordByWord] = value }
+    }
+
+    suspend fun setLineLyricsWordByWord(value: Boolean) {
+        context.dataStore.edit { it[Keys.lineLyricsWordByWord] = value }
+    }
+
+    suspend fun setMiniLyricsWordByWord(value: Boolean) {
+        context.dataStore.edit { it[Keys.miniLyricsWordByWord] = value }
     }
 
     suspend fun setLyricsPronunciation(value: Boolean) {
