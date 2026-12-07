@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -40,8 +42,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
+import io.github.linnnnnn42.tagtunesa.domain.zenClock
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
+import io.github.linnnnnn42.tagtunesa.playback.ZenState
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
+import io.github.linnnnnn42.tagtunesa.ui.screens.rememberZenRemaining
 
 /**
  * The floating player above the tab bar: cover, title, the current lyric line, play/pause and
@@ -50,6 +56,9 @@ import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
  * (see [miniLyricText]); [lyricSweep] is the same line to light up word by word instead, when
  * the user chose that and it is word-timed (see [miniLineSweep]). The sweep moves only while
  * [shown].
+ *
+ * While Zen mode runs ([zen]), the lyric line gives way to the phase and its time left
+ * ("专注 18:42"), and a tap opens Zen mode's page ([onOpenZen]) instead of the player.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -65,6 +74,8 @@ fun MiniPlayer(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
+    zen: ZenState? = null,
+    onOpenZen: () -> Unit = {},
 ) {
     val shape = RoundedCornerShape(22.dp)
     val haptics = LocalHapticFeedback.current
@@ -87,8 +98,8 @@ fun MiniPlayer(
         // Clicks go on the content, which the surface clips to its shape, ripple included.
         Box(
             Modifier.combinedClickable(
-                onClickLabel = stringResource(R.string.player_open),
-                onClick = onOpen,
+                onClickLabel = stringResource(if (zen != null) R.string.zen_title else R.string.player_open),
+                onClick = if (zen != null) onOpenZen else onOpen,
                 onLongClickLabel = stringResource(R.string.mini_player_locate),
                 onLongClick = {
                     if (song != null) {
@@ -129,7 +140,9 @@ fun MiniPlayer(
                     )
                     // Tucked up against the title; offset so the title keeps its place.
                     val tucked = Modifier.offset(y = (-2).dp)
-                    if (lyricSweep != null) {
+                    if (zen != null) {
+                        ZenMiniLine(zen, color = palette.lyrics, modifier = tucked)
+                    } else if (lyricSweep != null) {
                         KaraokeLine(
                             line = lyricSweep,
                             clock = rememberSteadyPlaybackClock(playback.positionMs, playback.isPlaying, enabled = shown),
@@ -195,5 +208,31 @@ fun MiniPlayer(
                     .background(palette.title.copy(alpha = 0.8f), MaterialTheme.shapes.small),
             )
         }
+    }
+}
+
+/** Zen mode's phase and its time left, counting down: "专注 18:42". */
+@Composable
+private fun ZenMiniLine(state: ZenState, color: Color, modifier: Modifier = Modifier) {
+    val remaining = rememberZenRemaining(state)
+    val phase = stringResource(
+        if (state.phase.kind == ZenPhaseKind.Focus) R.string.zen_phase_focus else R.string.zen_phase_rest,
+    )
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            Icons.Rounded.SelfImprovement,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(13.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = if (state.paused) stringResource(R.string.zen_paused_left, zenClock(remaining))
+            else stringResource(R.string.zen_mini_status, phase, zenClock(remaining)),
+            color = color,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp,
+            maxLines = 1,
+        )
     }
 }
