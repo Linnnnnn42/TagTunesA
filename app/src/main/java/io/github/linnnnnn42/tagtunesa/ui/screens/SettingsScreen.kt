@@ -336,6 +336,17 @@ fun SettingsScreen(
 
             SettingsSection(stringResource(R.string.settings_player_lyrics)) {
                 SettingsRow(
+                    icon = Icons.Rounded.RecordVoiceOver,
+                    title = stringResource(R.string.settings_lyrics_pronunciation),
+                    subtitle = stringResource(R.string.settings_lyrics_pronunciation_desc),
+                    modifier = Modifier.toggleable(
+                        value = settings.lyricsPronunciation,
+                        role = Role.Switch,
+                        onValueChange = onLyricsPronunciation,
+                    ),
+                    trailing = { Switch(checked = settings.lyricsPronunciation, onCheckedChange = null) },
+                )
+                SettingsRow(
                     icon = Icons.Rounded.FormatColorText,
                     title = stringResource(R.string.settings_lyrics_word_by_word),
                     subtitle = stringResource(R.string.settings_lyrics_word_by_word_desc),
@@ -356,17 +367,6 @@ fun SettingsScreen(
                         onValueChange = onLineLyricsWordByWord,
                     ),
                     trailing = { Switch(checked = settings.lineLyricsWordByWord, onCheckedChange = null) },
-                )
-                SettingsRow(
-                    icon = Icons.Rounded.RecordVoiceOver,
-                    title = stringResource(R.string.settings_lyrics_pronunciation),
-                    subtitle = stringResource(R.string.settings_lyrics_pronunciation_desc),
-                    modifier = Modifier.toggleable(
-                        value = settings.lyricsPronunciation,
-                        role = Role.Switch,
-                        onValueChange = onLyricsPronunciation,
-                    ),
-                    trailing = { Switch(checked = settings.lyricsPronunciation, onCheckedChange = null) },
                 )
             }
 
