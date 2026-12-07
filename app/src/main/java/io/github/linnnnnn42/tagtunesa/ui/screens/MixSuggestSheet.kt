@@ -45,7 +45,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,7 +101,10 @@ fun MixSuggestSheet(
     // The same request again gives other combinations.
     val again = state.answered && query.trim() == state.request
     val canAsk = hasKey && hasTags && !state.running
-    var saving by remember { mutableStateOf<MixCard?>(null) }
+    // The card being saved, by its place in the list and its name (the suggestions outlive a
+    // rotation; a new batch arriving meanwhile closes the dialog rather than save another one).
+    var savingIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    var savingName by rememberSaveable { mutableStateOf("") }
 
     fun ask() {
         focus.clearFocus()
@@ -193,20 +196,23 @@ fun MixSuggestSheet(
                             onDismiss()
                             actions.onListen(card.name, card.rule)
                         },
-                        onSave = { saving = it },
+                        onSave = {
+                            savingIndex = cards.indexOf(it).takeIf { i -> i >= 0 }
+                            savingName = it.name
+                        },
                     )
                 }
             }
         }
     }
 
-    saving?.let { card ->
+    savingIndex?.let(cards::getOrNull)?.takeIf { it.name == savingName }?.let { card ->
         PresetNameDialog(
             title = stringResource(R.string.playing_save_preset),
             confirmLabel = stringResource(R.string.alert_save),
             initial = card.name,
             onConfirm = { name, onResult -> actions.onSave(name, card.rule, onResult) },
-            onDismiss = { saving = null },
+            onDismiss = { savingIndex = null },
         )
     }
 }
