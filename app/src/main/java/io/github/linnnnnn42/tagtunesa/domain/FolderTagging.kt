@@ -13,12 +13,15 @@ data class FolderTagCount(val tagged: Int, val total: Int)
  * @property toRemove songs in the folders that carry the tag directly.
  * @property inheritedOnly songs in the folders that carry the tag only through a sub-tag:
  *   removing leaves them as they are.
+ * @property keptThroughSubTag songs of [toRemove] that also carry the tag through a sub-tag: they
+ *   lose the direct link but still carry the tag.
  */
 data class FolderTagPlan(
     val songCount: Int,
     val toAdd: Set<Long>,
     val toRemove: Set<Long>,
     val inheritedOnly: Set<Long>,
+    val keptThroughSubTag: Set<Long>,
 )
 
 /** The folders the picker offers, and how many of each one's songs carry the tag. */
@@ -70,15 +73,17 @@ object FolderTagging {
 
     /**
      * What adding or removing the tag would do for the songs of [folders]. [direct] are the songs
-     * carrying the tag directly; [carrying] those carrying it at all, sub-tags included.
+     * carrying the tag directly; [viaSubTags] those carrying one of its sub-tags (some may carry
+     * it directly too).
      */
-    fun plan(folders: Set<String>, songs: List<SongLocation>, direct: Set<Long>, carrying: Set<Long>): FolderTagPlan {
+    fun plan(folders: Set<String>, songs: List<SongLocation>, direct: Set<Long>, viaSubTags: Set<Long>): FolderTagPlan {
         val inFolders = songsIn(folders, songs)
         return FolderTagPlan(
             songCount = inFolders.size,
             toAdd = inFolders.filterTo(HashSet()) { it !in direct },
             toRemove = inFolders.filterTo(HashSet()) { it in direct },
-            inheritedOnly = inFolders.filterTo(HashSet()) { it in carrying && it !in direct },
+            inheritedOnly = inFolders.filterTo(HashSet()) { it in viaSubTags && it !in direct },
+            keptThroughSubTag = inFolders.filterTo(HashSet()) { it in viaSubTags && it in direct },
         )
     }
 }

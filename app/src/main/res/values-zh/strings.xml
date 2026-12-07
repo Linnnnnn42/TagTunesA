@@ -176,6 +176,9 @@
     <plurals name="folder_tag_remove_message">
         <item quantity="other">从 %1$d 首歌上去掉「%2$s」。</item>
     </plurals>
+    <plurals name="folder_tag_kept">
+        <item quantity="other">其中 %d 首还通过子标签带着它。</item>
+    </plurals>
     <plurals name="folder_tag_inherited">
         <item quantity="other">另有 %d 首是通过子标签带上的，不受影响。</item>
     </plurals>

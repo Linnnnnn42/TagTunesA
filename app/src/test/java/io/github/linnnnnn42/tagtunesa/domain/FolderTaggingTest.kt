@@ -55,12 +55,14 @@ class FolderTaggingTest {
             folders = setOf(music),
             songs = songs,
             direct = setOf(1L, 3L, 4L),
-            carrying = setOf(1L, 2L, 3L, 4L),
+            viaSubTags = setOf(2L, 3L),
         )
         assertEquals(4, plan.songCount)
         assertEquals(setOf(2L, 5L), plan.toAdd)
         assertEquals(setOf(1L, 3L), plan.toRemove)
         assertEquals(setOf(2L), plan.inheritedOnly)
+        // 3 loses its direct link but keeps the tag through the sub-tag.
+        assertEquals(setOf(3L), plan.keptThroughSubTag)
     }
 
     /** A scanned song: [inMusicDir] as found while scanning. */
@@ -94,7 +96,7 @@ class FolderTaggingTest {
         assertEquals(FolderTagCount(tagged = 1, total = 2), picker.counts["/storage/emulated/0"])
 
         // Choosing the whole volume still reaches only the library's songs.
-        val plan = FolderTagging.plan(setOf("/storage/emulated/0"), inScope, direct = carrying, carrying = carrying)
+        val plan = FolderTagging.plan(setOf("/storage/emulated/0"), inScope, direct = carrying, viaSubTags = emptySet())
         assertEquals(2, plan.songCount)
         assertEquals(setOf(2L), plan.toAdd)
         assertEquals(setOf(1L), plan.toRemove)

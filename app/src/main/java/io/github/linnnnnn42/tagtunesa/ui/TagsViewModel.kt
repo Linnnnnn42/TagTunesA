@@ -49,8 +49,8 @@ data class FolderTagData(
     val songs: List<SongLocation>,
     /** Songs carrying the tag directly. */
     val direct: Set<Long>,
-    /** Songs carrying the tag directly or through a sub-tag. */
-    val carrying: Set<Long>,
+    /** Songs carrying one of the tag's sub-tags (some may carry the tag directly too). */
+    val viaSubTags: Set<Long>,
     val counts: Map<String, FolderTagCount>,
 )
 
@@ -65,9 +65,10 @@ class TagsViewModel(container: AppContainer, private val songs: Flow<List<Song>>
     fun folderTagData(tagId: Long): Flow<FolderTagData> =
         combine(songs, repo.songIdsByTag, repo.graph) { library, byTag, graph ->
             val locations = library.map { SongLocation(it.id, it.path) }
-            val carrying = graph.songIdsOf(tagId, byTag)
-            val picker = FolderTagging.picker(locations, carrying)
-            FolderTagData(picker.tree, locations, byTag[tagId].orEmpty(), carrying, picker.counts)
+            val direct = byTag[tagId].orEmpty()
+            val viaSubTags = graph.descendants(tagId).flatMapTo(HashSet()) { byTag[it].orEmpty() }
+            val picker = FolderTagging.picker(locations, direct + viaSubTags)
+            FolderTagData(picker.tree, locations, direct, viaSubTags, picker.counts)
         }.flowOn(Dispatchers.Default)
 
     /** Puts the tag on [songIds] or takes it off them; the event that follows can undo it. */

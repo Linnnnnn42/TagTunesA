@@ -190,7 +190,7 @@ internal fun FolderTagSheet(
     // Which button is waiting for confirmation: add (true) or remove (false).
     var confirming by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val plan: FolderTagPlan? = remember(data, chosen) {
-        data?.let { FolderTagging.plan(chosen, it.songs, it.direct, it.carrying) }
+        data?.let { FolderTagging.plan(chosen, it.songs, it.direct, it.viaSubTags) }
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -287,8 +287,10 @@ internal fun FolderTagSheet(
             pluralStringResource(R.plurals.folder_tag_add_message, songs.size, songs.size, tag.name) +
                 if (already > 0) "\n" + pluralStringResource(R.plurals.folder_tag_already, already, already) else ""
         } else {
+            val kept = plan.keptThroughSubTag.size
             val inherited = plan.inheritedOnly.size
             pluralStringResource(R.plurals.folder_tag_remove_message, songs.size, songs.size, tag.name) +
+                (if (kept > 0) "\n" + pluralStringResource(R.plurals.folder_tag_kept, kept, kept) else "") +
                 if (inherited > 0) "\n" + pluralStringResource(R.plurals.folder_tag_inherited, inherited, inherited) else ""
         }
         ConfirmDialog(

@@ -197,6 +197,10 @@
         <item quantity="one">Remove \"%2$s\" from %1$d song.</item>
         <item quantity="other">Remove \"%2$s\" from %1$d songs.</item>
     </plurals>
+    <plurals name="folder_tag_kept">
+        <item quantity="one">%d of them still has it through a sub-tag.</item>
+        <item quantity="other">%d of them still have it through a sub-tag.</item>
+    </plurals>
     <plurals name="folder_tag_inherited">
         <item quantity="one">%d more has it through a sub-tag and stays as it is.</item>
         <item quantity="other">%d more have it through a sub-tag and stay as they are.</item>
