@@ -93,14 +93,16 @@ fun MixSuggestSheet(
     val query by viewModel.query.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val cards by viewModel.cards.collectAsStateWithLifecycle()
-    // Some tag is on a song in the library: otherwise there is nothing to combine.
-    val hasTags by viewModel.canSuggest.collectAsStateWithLifecycle()
+    // Some tag is on a song in the library: otherwise there is nothing to combine (null: not
+    // known yet, so the hint doesn't flash up while the library is read).
+    val canSuggest by viewModel.canSuggest.collectAsStateWithLifecycle()
+    val hasTags = canSuggest != false
     val language = LocalConfiguration.current.locales[0].getDisplayLanguage(Locale.ENGLISH)
     val focus = LocalFocusManager.current
     val hasKey = settings.apiKey.isNotBlank()
     // The same request again gives other combinations.
     val again = state.answered && query.trim() == state.request
-    val canAsk = hasKey && hasTags && !state.running
+    val canAsk = hasKey && canSuggest == true && !state.running
     // The card being saved, by its place in the list and its name (the suggestions outlive a
     // rotation; a new batch arriving meanwhile closes the dialog rather than save another one).
     var savingIndex by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -237,12 +239,14 @@ private fun Results(
             )
         }
         if (error != null) ErrorLine(error)
-        if (state.answered && !running && error == null && cards.size < MixSuggestions.COUNT) {
+        // From the answer itself: the cards are worked out again each time the sheet opens.
+        val found = state.suggestions.size
+        if (state.answered && !running && error == null && found < MixSuggestions.COUNT) {
             Text(
-                if (cards.isEmpty()) {
+                if (found == 0) {
                     stringResource(R.string.mix_suggest_none)
                 } else {
-                    pluralStringResource(R.plurals.mix_suggest_fewer, cards.size, cards.size)
+                    pluralStringResource(R.plurals.mix_suggest_fewer, found, found)
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

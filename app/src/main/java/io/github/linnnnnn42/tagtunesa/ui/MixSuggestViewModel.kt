@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -66,22 +67,23 @@ class MixSuggestViewModel(container: AppContainer, songs: Flow<List<Song>>) : Vi
     val settings: StateFlow<AiSettings> = container.settings.settings.map { it.ai }
         .stateIn(viewModelScope, SharingStarted.Eagerly, AiSettings())
     private val songs: StateFlow<List<Song>> = songs.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    private val tags: StateFlow<List<TagWithCount>> =
-        tagRepo.tags.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    private val graph: StateFlow<TagGraph> =
-        tagRepo.graph.stateIn(viewModelScope, SharingStarted.Eagerly, TagGraph(emptyList()))
+
+    // The tag library is watched only while the sheet shows it (requests start from the sheet).
+    private val whileShown = SharingStarted.WhileSubscribed(5_000)
+    private val tags: StateFlow<List<TagWithCount>> = tagRepo.tags.stateIn(viewModelScope, whileShown, emptyList())
+    private val graph: StateFlow<TagGraph> = tagRepo.graph.stateIn(viewModelScope, whileShown, TagGraph(emptyList()))
     private val songIdsByTag: StateFlow<Map<Long, Set<Long>>> =
-        tagRepo.songIdsByTag.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+        tagRepo.songIdsByTag.stateIn(viewModelScope, whileShown, emptyMap())
 
     /**
      * Whether a request can give anything: some tag is on a song in the library scope (group tags
-     * never are). Otherwise every suggestion would give no songs.
+     * never are). Otherwise every suggestion would give no songs. Null until the library is read.
      */
-    val canSuggest: StateFlow<Boolean> = combine(this.songs, songIdsByTag) { library, byTag ->
+    val canSuggest: StateFlow<Boolean?> = combine(this.songs, songIdsByTag) { library, byTag ->
         val visible = library.mapTo(HashSet()) { it.id }
         byTag.values.any { ids -> ids.any { it in visible } }
     }.flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+        .stateIn(viewModelScope, whileShown, null)
 
     /** What the user typed, kept while the sheet is closed. */
     private val _query = MutableStateFlow("")
@@ -109,7 +111,7 @@ class MixSuggestViewModel(container: AppContainer, songs: Flow<List<Song>>) : Vi
                 )
             }
         }.flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+            .stateIn(viewModelScope, whileShown, emptyList())
 
     /** Every combination suggested for the current request, so that "other ones" doesn't repeat them. */
     private val seen = ArrayList<MixSuggestion>()
@@ -124,7 +126,7 @@ class MixSuggestViewModel(container: AppContainer, songs: Flow<List<Song>>) : Vi
      * other ones; a new request starts over. [language] names the app language in English.
      */
     fun ask(language: String) {
-        if (!canSuggest.value) return
+        if (canSuggest.value != true) return
         val request = _query.value.trim()
         val current = _state.value
         job?.cancel()
@@ -149,10 +151,11 @@ class MixSuggestViewModel(container: AppContainer, songs: Flow<List<Song>>) : Vi
     }
 
     private suspend fun suggest(request: String, language: String): List<MixSuggestion> {
+        // Read afresh: the flows above are only kept up to date while the sheet is shown.
         val library = songs.value
-        val tagList = tags.value
-        val graph = graph.value
-        val direct = songIdsByTag.value
+        val tagList = tagRepo.tags.first()
+        val graph = tagRepo.graph.first()
+        val direct = tagRepo.songIdsByTag.first()
         val names = tagList.associate { it.id to it.name }
         val described = withContext(Dispatchers.Default) {
             AiMixPrompts.describe(tagList, graph, direct, library, Random.Default)
