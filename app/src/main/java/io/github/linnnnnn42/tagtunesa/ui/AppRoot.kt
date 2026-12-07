@@ -404,9 +404,12 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
         }
     }
     // Sets the Mix tab's filter to [states]; the combination it replaced can come back.
-    fun replaceMix(states: Map<Long, TagFilterState>, message: String) {
+    // With [play], its songs start playing from the first, as a tap on it in the tab would; the
+    // undo brings back the combination only, not what was playing.
+    fun replaceMix(states: Map<Long, TagFilterState>, message: String, play: Boolean = false) {
         tab = Tab.Playing
-        playingVm.apply(states) { previous ->
+        playingVm.apply(states) { previous, playlist ->
+            if (play && playlist.isNotEmpty()) playerVm.playQueue(playlist, 0)
             if (previous.isEmpty() || previous == states) return@apply
             scope.launch {
                 val result = snackbar.showSnackbar(
@@ -426,7 +429,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
     }
     val mixSuggestActions = remember(presetsVm, presets) {
         MixSuggestActions(
-            onListen = { name, rule -> replaceMix(rule, resources.getString(R.string.mix_suggest_replaced, name)) },
+            onListen = { name, rule -> replaceMix(rule, resources.getString(R.string.mix_suggest_replaced, name), play = true) },
             // The sheet shows the combination as saved; a snackbar would be hidden behind it.
             onSave = { name, rule, onResult -> presetsVm.create(name, rule, onResult) },
             savedAs = { rule -> presetsVm.matching(rule)?.name },

@@ -27,8 +27,9 @@ GitHub.
   translation shows lit, and the line moves on to it once the original has been sung.
 - Tagi suggests mixes: the sparkle button at the top of Mix asks for three combinations of your own
   tags, for what you'd like to hear (a rainy day, running…) or just from your library. Each shows its
-  name, tags, why it fits and how many songs it gives; listen to it right away (the combination it
-  replaces can be brought back) or save it as a preset. "Other ones" asks for three more. Only your
+  name, tags, why it fits and how many songs it gives; listen to it right away (Mix switches to it and
+  plays it from the first song; the combination it replaces can be brought back) or save it as a
+  preset. "Other ones" asks for three more. Only your
   tags, their song counts and some titles and artists are sent to the AI. How hard it thinks is set
   under "Suggesting mixes" in the AI settings (Balanced by default).
 
