@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
+import io.github.linnnnnn42.tagtunesa.domain.LyricLine
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.domain.PlayerColors
 
@@ -82,9 +83,13 @@ fun animatedPlayerPalette(colors: PlayerColors, fallbackBackground: Color): Play
 @Composable
 fun currentLyricLine(lyrics: Lyrics, positionMs: Long): String {
     val placeholder = stringResource(R.string.player_empty_lyrics)
-    if (lyrics !is Lyrics.Synced) return placeholder
-    val index = LrcParser.currentIndex(lyrics.lines, positionMs)
-    return lyrics.lines.getOrNull(index)?.displayText?.takeIf { it.isNotBlank() } ?: placeholder
+    return currentSyncedLine(lyrics, positionMs)?.displayText?.takeIf { it.isNotBlank() } ?: placeholder
+}
+
+/** The synced lyric line being sung at [positionMs], if any. */
+fun currentSyncedLine(lyrics: Lyrics, positionMs: Long): LyricLine? {
+    if (lyrics !is Lyrics.Synced) return null
+    return lyrics.lines.getOrNull(LrcParser.currentIndex(lyrics.lines, positionMs))
 }
 
 /**
@@ -96,7 +101,7 @@ fun miniLyricText(line: String, mode: MiniLyricsMode): String {
     if (parts.size < 2) return parts.firstOrNull() ?: line
     return when (mode) {
         MiniLyricsMode.Original -> parts.first()
-        MiniLyricsMode.Translation -> parts.drop(1).joinToString("  ·  ")
-        MiniLyricsMode.Both -> parts.joinToString("  ·  ")
+        MiniLyricsMode.Translation -> parts.drop(1).joinToString(MINI_LYRICS_SEPARATOR)
+        MiniLyricsMode.Both -> parts.joinToString(MINI_LYRICS_SEPARATOR)
     }
 }

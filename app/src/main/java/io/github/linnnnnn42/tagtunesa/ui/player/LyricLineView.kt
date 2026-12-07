@@ -1,12 +1,16 @@
 package io.github.linnnnnn42.tagtunesa.ui.player
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,16 +18,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.ceil
 import io.github.linnnnnn42.tagtunesa.domain.LyricLine
 import io.github.linnnnnn42.tagtunesa.domain.LyricWord
 
@@ -132,40 +147,143 @@ private fun LyricText(
         Text(text, color = color, style = style, modifier = Modifier.fillMaxWidth())
         return
     }
-    val sweepText = remember(words) { words.joinToString("") { it.text } }
-    val starts = remember(words) { words.runningFold(0) { acc, w -> acc + w.text.length } }
+    val line = remember(words) { SweptLine(words) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val boxes = remember(layout) { layout?.let { l -> List(sweepText.length) { l.getBoundingBox(it) } } }
+    val glyphs = remember(layout) { layout?.let { l -> List(line.sung.length) { l.getBoundingBox(it) } } }
     Box {
         Text(
-            sweepText,
+            line.sung,
             color = dimColor,
             style = style,
             onTextLayout = { layout = it },
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            sweepText,
+            line.sung,
             color = color,
             style = style,
             modifier = Modifier
                 .fillMaxWidth()
-                .drawWithContent {
-                    val glyphs = boxes ?: return@drawWithContent
-                    clipPath(sungPath(words, starts, glyphs, clock())) { this@drawWithContent.drawContent() }
-                },
+                .sungOnly(line, { glyphs }, clock),
         )
     }
 }
 
+/**
+ * A single lyric line in a space that may be too small for it, swept word by word as it is sung
+ * the way the scrolling lyrics' active line is (see [LyricText]); [SweptLine.rest] is lit
+ * throughout. With [maxLines] 1 it stays on one line, centered, and scrolls sideways when it
+ * doesn't fit; with more it wraps, centered, and scrolls up a row at a time when it needs more
+ * rows. Either way the part being sung stays in view, and once the words have been sung the
+ * scrolling moves on to the rest.
+ */
+@Composable
+internal fun KaraokeLine(
+    line: SweptLine,
+    clock: () -> Long,
+    color: Color,
+    dimColor: Color,
+    style: TextStyle,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+) = key(line) {
+    val oneLine = maxLines == 1
+    val text = remember(color) {
+        buildAnnotatedString {
+            append(line.sung)
+            withStyle(SpanStyle(color = color)) { append(line.rest) }
+        }
+    }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val glyphs by remember { derivedStateOf { layout?.let { l -> List(line.sung.length) { l.getBoundingBox(it) } } } }
+    // One line: the width it has, for the sideways scrolling, which follows the clock frame by frame.
+    var viewportPx by remember { mutableIntStateOf(0) }
+    val restPxPerMs = with(LocalDensity.current) { REST_SCROLL_VELOCITY.toPx() } / 1000f
+    // Several: the first row shown changes only now and then, and the move up is animated.
+    val firstRow by remember(maxLines) {
+        derivedStateOf {
+            val l = layout
+            val boxes = glyphs
+            if (oneLine || l == null || boxes == null || l.lineCount <= maxLines) return@derivedStateOf 0
+            val now = clock()
+            val row = if (line.rest.isNotEmpty() && line.allSung(now)) l.lineCount - 1
+            else sungPoint(line, boxes, now)?.let { l.getLineForOffset(it.glyph) } ?: 0
+            firstVisibleRow(row, l.lineCount, maxLines)
+        }
+    }
+    val rowShift = animateFloatAsState(layout?.getLineTop(firstRow) ?: 0f, label = "karaokeRow")
+    val overflows = layout?.let { if (oneLine) it.size.width > viewportPx else it.lineCount > maxLines } == true
+
+    Box(
+        modifier
+            .then(if (overflows) Modifier.clipToBounds() else Modifier)
+            .layout { measurable, constraints ->
+                if (oneLine) {
+                    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+                    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width
+                    viewportPx = width
+                    layout(width, placeable.height) { placeable.place(((width - placeable.width) / 2).coerceAtLeast(0), 0) }
+                } else {
+                    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+                    val shown = layout?.takeIf { it.lineCount > maxLines }?.let { ceil(it.getLineBottom(maxLines - 1)).toInt() }
+                    val height = (shown ?: placeable.height).coerceIn(constraints.minHeight, constraints.maxHeight)
+                    layout(placeable.width, height) { placeable.place(0, 0) }
+                }
+            },
+    ) {
+        val fill = if (oneLine) Modifier else Modifier.fillMaxWidth()
+        Box(
+            Modifier.graphicsLayer {
+                if (!oneLine) {
+                    translationY = -rowShift.value
+                    return@graphicsLayer
+                }
+                val l = layout ?: return@graphicsLayer
+                val boxes = glyphs ?: return@graphicsLayer
+                val width = l.size.width.toFloat()
+                val target = followTarget(line, boxes, width, restPxPerMs, clock())
+                translationX = -followOffset(target, width, viewportPx.toFloat())
+            },
+        ) {
+            Text(
+                text,
+                color = dimColor,
+                style = style,
+                softWrap = !oneLine,
+                maxLines = if (oneLine) 1 else Int.MAX_VALUE,
+                onTextLayout = { layout = it },
+                modifier = fill,
+            )
+            Text(
+                text,
+                color = color,
+                style = style,
+                softWrap = !oneLine,
+                maxLines = if (oneLine) 1 else Int.MAX_VALUE,
+                modifier = fill
+                    .clearAndSetSemantics {}
+                    .sungOnly(line, { glyphs }, clock),
+            )
+        }
+    }
+}
+
+/** How fast a one-line [KaraokeLine] scrolls on through its rest: as fast as the app's marquees. */
+private val REST_SCROLL_VELOCITY = 30.dp
+
+/** Draws only the glyphs of [line] sung so far, by the [clock]; nothing before the text is laid out. */
+private fun Modifier.sungOnly(line: SweptLine, glyphs: () -> List<Rect>?, clock: () -> Long): Modifier = drawWithContent {
+    val boxes = glyphs() ?: return@drawWithContent
+    clipPath(sungPath(line, boxes, clock())) { this@drawWithContent.drawContent() }
+}
+
 /** The area of the glyphs sung by [positionMs]; the current word is filled partially. */
-private fun sungPath(words: List<LyricWord>, starts: List<Int>, glyphs: List<Rect>, positionMs: Long): Path {
+private fun sungPath(line: SweptLine, glyphs: List<Rect>, positionMs: Long): Path {
     val path = Path()
-    for ((i, word) in words.withIndex()) {
+    for ((i, word) in line.words.withIndex()) {
         if (positionMs < word.startMs) break
-        val fraction = if (word.endMs <= word.startMs) 1f
-        else ((positionMs - word.startMs).toFloat() / (word.endMs - word.startMs)).coerceIn(0f, 1f)
-        val range = starts[i] until starts[i + 1]
+        val fraction = sungFraction(word, positionMs)
+        val range = line.starts[i] until line.starts[i + 1]
         var remaining = range.sumOf { glyphs[it].width.toDouble() }.toFloat() * fraction
         for (c in range) {
             val box = glyphs[c]
