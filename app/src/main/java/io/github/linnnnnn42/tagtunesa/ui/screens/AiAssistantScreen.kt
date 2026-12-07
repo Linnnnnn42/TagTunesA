@@ -82,9 +82,12 @@ fun AiAssistantScreen(
     var checkedTags by rememberSaveable(stateSaver = CheckedTagsSaver) { mutableStateOf(emptySet<Long>()) }
     val hasKey = settings.apiKey.isNotBlank()
 
+    // Whether initialTag was checked already, so that a rotation keeps what the user changed since.
+    var initialTagChecked by rememberSaveable(initialTag) { mutableStateOf(false) }
     LaunchedEffect(initialTag) {
         // Picked from the tags page: ready to go, but started by the user, as it may be a big job.
-        if (initialTag != null) {
+        if (initialTag != null && !initialTagChecked) {
+            initialTagChecked = true
             tab = 0
             scope = AiSongScope.Tags
             val tags = viewModel.tags.value.associateBy { it.id }
