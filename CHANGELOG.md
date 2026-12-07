@@ -10,7 +10,8 @@ GitHub.
 ### Added
 - Shuffle, a new sort order for the songs, the Mix and the preset pages, last in the sort menu. Each
   time the app is opened the order is a new one, and it stays put while you listen, even as songs
-  are added or played; choose Shuffle again to reshuffle.
+  are added or played; choose Shuffle again to reshuffle. The Songs tab starts each new order from
+  the top.
 
 ## [1.3.1] - 2026-12-04
 

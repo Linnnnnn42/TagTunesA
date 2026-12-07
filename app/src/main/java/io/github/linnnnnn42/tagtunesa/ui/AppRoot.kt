@@ -463,6 +463,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                             onLocated = { songsLocate = null },
                             searchRequest = searchRequest,
                             onSearchShown = { searchRequest = null },
+                            reshuffled = libraryVm.reshuffled,
                         )
                     }
                 }

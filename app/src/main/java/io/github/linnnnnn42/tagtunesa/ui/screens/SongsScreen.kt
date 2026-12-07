@@ -65,7 +65,10 @@ import io.github.linnnnnn42.tagtunesa.ui.components.rememberPullDownPanelState
 import io.github.linnnnnn42.tagtunesa.ui.components.SongList
 import io.github.linnnnnn42.tagtunesa.ui.components.TabHeader
 import io.github.linnnnnn42.tagtunesa.ui.components.scrollToTop
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -90,6 +93,8 @@ fun SongsScreen(
     /** A search started elsewhere (an artist, words of a lyric): show the box and the songs from the top. */
     searchRequest: SearchRequest? = null,
     onSearchShown: () -> Unit = {},
+    /** Each library list in a new shuffled order: the list goes back to the top for it. */
+    reshuffled: Flow<List<Song>> = emptyFlow(),
 ) {
     val results by viewModel.results.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -120,6 +125,18 @@ fun SongsScreen(
         listState.scrollToItem(0)
         panel.open()
         onSearchShown()
+    }
+    LaunchedEffect(reshuffled) {
+        reshuffled.collectLatest { library ->
+            // Wait for the new order to reach the list: before that, the list would keep its
+            // first song in view wherever the shuffle put it. (Equal rather than the same lists:
+            // state flows skip a list equal to the one they hold.)
+            combine(viewModel.search, viewModel.results) { search, shown ->
+                search.library == library && shown == search.songs
+            }.first { it }
+            withFrameNanos {}
+            listState.scrollToItem(0)
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
