@@ -6,9 +6,11 @@ import android.util.Base64
 import androidx.core.graphics.scale
 import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.AiSettings
+import io.github.linnnnnn42.tagtunesa.data.AiSpeed
 import io.github.linnnnnn42.tagtunesa.data.AiTask
 import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
 import io.github.linnnnnn42.tagtunesa.domain.LibraryPlan
+import io.github.linnnnnn42.tagtunesa.domain.MixAnswer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -103,6 +105,32 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
             maxTokens = if (settings.speed(AiTask.Library).reasoningEffort != null) 32_000 else 8_000,
         )
         return AiPrompts.parseLibraryOps(answer)
+    }
+
+    /**
+     * Combinations of [tags] to listen to, for the user's [request] (may be blank), different
+     * from those already suggested ([seen]). [language] is the name of the app language, in
+     * English. The answer is unchecked: see `MixSuggestions.validate`.
+     */
+    suspend fun suggestMixes(
+        settings: AiSettings,
+        language: String,
+        tags: List<AiMixTag>,
+        librarySongs: Int,
+        request: String,
+        seen: List<AiMixSeen>,
+    ): List<MixAnswer> {
+        // A short think: the user waits for the answer in the sheet.
+        val effort = AiSpeed.Balanced.reasoningEffort
+        val answer = client.chatJson(
+            apiKey = settings.apiKey,
+            model = settings.model.id,
+            reasoningEffort = effort,
+            system = AiMixPrompts.system(language),
+            user = AiMixPrompts.user(tags, librarySongs, request, seen),
+            maxTokens = if (effort != null) 16_000 else 2_000,
+        )
+        return AiMixPrompts.parse(answer)
     }
 
     /** The cover at [path], scaled down and JPEG-encoded as a data URL; null when unreadable. */
