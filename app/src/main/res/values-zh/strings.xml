@@ -300,6 +300,7 @@
     </plurals>
     <string name="ai_sweep_none">没有找到适合“%1$s”的歌曲。</string>
     <string name="ai_find_none">没有找到适合所勾选标签的歌曲。</string>
+    <string name="ai_find_applied">找到的标签已全部应用。</string>
     <plurals name="ai_find_found">
         <item quantity="other">为 %d 首歌曲找到了标签</item>
     </plurals>

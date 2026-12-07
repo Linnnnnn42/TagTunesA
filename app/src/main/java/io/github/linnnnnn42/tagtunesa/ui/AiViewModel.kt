@@ -72,6 +72,14 @@ data class AiSongRun(
      * each song: then only songs that fit one get a suggestion, always added to their tags.
      */
     val targets: List<Long> = emptyList(),
+    /** Songs the user unticked among per-song suggestions; every other changed song is applied. */
+    val unticked: Set<Long> = emptySet(),
+    /** In a run for targets: (tag, song) pairs the user unticked. */
+    val untickedFound: Set<Pair<Long, Long>> = emptySet(),
+    /** In a run for targets: the tags whose songs are shown. */
+    val openGroups: Set<Long> = emptySet(),
+    /** In a run for targets: how many songs got a tag, whether applied since or not. */
+    val found: Int = 0,
 ) {
     val isTagRun: Boolean get() = targets.isNotEmpty()
 }
@@ -374,6 +382,7 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
                                 run.copy(
                                     done = run.done + batch.size,
                                     suggestions = (run.suggestions + answered).sortedBy { order[it.song.id] ?: Int.MAX_VALUE },
+                                    found = run.found + if (run.isTagRun) answered.size else 0,
                                     failed = run.failed + failed,
                                     error = error ?: run.error,
                                 )
@@ -446,6 +455,21 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
                 _events.emit(AiEvent.ApplyFailed)
             }
         }
+    }
+
+    /** Ticks or unticks a song among per-song suggestions. */
+    fun setSongTicked(songId: Long, ticked: Boolean) = _songRun.update {
+        it.copy(unticked = if (ticked) it.unticked - songId else it.unticked + songId)
+    }
+
+    /** Ticks or unticks (tag, song) [pairs] among the songs found for tags. */
+    fun setFoundTicked(pairs: Set<Pair<Long, Long>>, ticked: Boolean) = _songRun.update {
+        it.copy(untickedFound = if (ticked) it.untickedFound - pairs else it.untickedFound + pairs)
+    }
+
+    /** Shows or hides the songs found for [tagId]. */
+    fun toggleFoundGroup(tagId: Long) = _songRun.update {
+        it.copy(openGroups = if (tagId in it.openGroups) it.openGroups - tagId else it.openGroups + tagId)
     }
 
     /** Undoes one [applyFound], leaving later changes to the same songs as they are. */

@@ -331,6 +331,7 @@
     </plurals>
     <string name="ai_sweep_none">No songs found for “%1$s”.</string>
     <string name="ai_find_none">No songs found for the checked tags.</string>
+    <string name="ai_find_applied">All the tags found are applied.</string>
     <plurals name="ai_find_found">
         <item quantity="one">Found tags for %d song</item>
         <item quantity="other">Found tags for %d songs</item>

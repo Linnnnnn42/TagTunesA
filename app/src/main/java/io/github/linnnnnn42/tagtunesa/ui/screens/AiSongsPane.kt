@@ -109,11 +109,8 @@ internal fun SongsPane(
         songs.forEach { song -> tagsBySong[song.id].orEmpty().forEach { direct.getOrPut(it) { HashSet() } += song.id } }
         graph.songIdsByTag(direct).mapValues { it.value.size }
     }
-    // Songs the user unticked; every other changed song is applied.
-    var unticked by remember { mutableStateOf(emptySet<Long>()) }
-    // In a run for tags: (tag, song) pairs the user unticked, and the tags whose songs are shown.
-    var untickedFound by remember { mutableStateOf(emptySet<Pair<Long, Long>>()) }
-    var openGroups by remember { mutableStateOf(emptySet<Long>()) }
+    // What the user unticked lives with the run, so it outlasts leaving this page.
+    val untickedFound = run.untickedFound
 
     val untagged = remember(songs, tagsBySong) { songs.filter { tagsBySong[it.id].isNullOrEmpty() } }
     fun songsOf(scope: AiSongScope): List<Song> = when (scope) {
@@ -125,9 +122,6 @@ internal fun SongsPane(
     }
 
     fun startRun() {
-        unticked = emptySet()
-        untickedFound = emptySet()
-        openGroups = emptySet()
         if (scope == AiSongScope.Tags) viewModel.findSongsForTags(checkedTags) else viewModel.suggestForSongs(songsOf(scope))
     }
 
@@ -137,9 +131,11 @@ internal fun SongsPane(
             run.suggestions.filter { tag in it.suggested }.map { it.song }.takeIf { it.isNotEmpty() }?.let { tag to it }
         }
     }
-    val tickedFound: Map<Long, Set<Long>> = run.suggestions
-        .associate { s -> s.song.id to s.suggested.filterTo(HashSet()) { (it to s.song.id) !in untickedFound } }
-        .filterValues { it.isNotEmpty() }
+    val tickedFound: Map<Long, Set<Long>> = remember(run.suggestions, untickedFound) {
+        run.suggestions
+            .associate { s -> s.song.id to s.suggested.filterTo(HashSet()) { (it to s.song.id) !in untickedFound } }
+            .filterValues { it.isNotEmpty() }
+    }
 
     // Final tags per answered song, in the chosen mode; only songs whose tags would change.
     val changes = remember(run.suggestions, run.targets, tagsBySong, mode) {
@@ -150,7 +146,7 @@ internal fun SongsPane(
             if (final == current) null else Triple(s.song, current, final)
         }
     }
-    val selectedIds = changes.map { it.first.id }.filter { it !in unticked }.toSet()
+    val selectedIds = changes.map { it.first.id }.filter { it !in run.unticked }.toSet()
     val started = run.total > 0
 
     Column(Modifier.fillMaxSize()) {
@@ -225,12 +221,14 @@ internal fun SongsPane(
 
             if (started && !run.running && run.isTagRun) {
                 val single = run.targets.singleOrNull()?.let(tagNames::get)
-                val count = run.suggestions.size
+                // Counted from what the run found, so applying some of it doesn't change the count.
+                val count = run.found
                 item {
                     Hint(
                         when {
                             count == 0 && single != null -> stringResource(R.string.ai_sweep_none, single)
                             count == 0 -> stringResource(R.string.ai_find_none)
+                            run.suggestions.isEmpty() -> stringResource(R.string.ai_find_applied)
                             single != null -> pluralStringResource(R.plurals.ai_sweep_found, count, count, single)
                             else -> pluralStringResource(R.plurals.ai_find_found, count, count)
                         },
@@ -239,18 +237,15 @@ internal fun SongsPane(
             }
             found.forEach { (tagId, groupSongs) ->
                 val name = tagNames[tagId] ?: return@forEach
-                val open = tagId in openGroups
+                val open = tagId in run.openGroups
                 item(key = "found-$tagId") {
                     FoundGroupHeader(
                         name = name,
                         total = groupSongs.size,
                         ticked = groupSongs.count { (tagId to it.id) !in untickedFound },
                         open = open,
-                        onOpen = { openGroups = if (open) openGroups - tagId else openGroups + tagId },
-                        onTickAll = { on ->
-                            val pairs = groupSongs.map { tagId to it.id }.toSet()
-                            untickedFound = if (on) untickedFound - pairs else untickedFound + pairs
-                        },
+                        onOpen = { viewModel.toggleFoundGroup(tagId) },
+                        onTickAll = { on -> viewModel.setFoundTicked(groupSongs.map { tagId to it.id }.toSet(), on) },
                         onApply = {
                             viewModel.applyFound(
                                 groupSongs.filter { (tagId to it.id) !in untickedFound }.associate { it.id to setOf(tagId) },
@@ -265,9 +260,7 @@ internal fun SongsPane(
                             song = song,
                             replaced = TagFinding.replaced(current, setOf(tagId), graph).mapNotNull(tagNames::get),
                             checked = (tagId to song.id) !in untickedFound,
-                            onCheckedChange = { on ->
-                                untickedFound = if (on) untickedFound - (tagId to song.id) else untickedFound + (tagId to song.id)
-                            },
+                            onCheckedChange = { on -> viewModel.setFoundTicked(setOf(tagId to song.id), on) },
                         )
                     }
                 }
@@ -286,7 +279,7 @@ internal fun SongsPane(
                     final = final,
                     tagNames = tagNames,
                     checked = song.id in selectedIds,
-                    onCheckedChange = { on -> unticked = if (on) unticked - song.id else unticked + song.id },
+                    onCheckedChange = { on -> viewModel.setSongTicked(song.id, on) },
                 )
             }
         }
@@ -305,11 +298,7 @@ internal fun SongsPane(
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton(
-                        onClick = {
-                            unticked = emptySet()
-                            untickedFound = emptySet()
-                            viewModel.clearSongs()
-                        },
+                        onClick = viewModel::clearSongs,
                         modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.ai_new_run)) }
                     if (run.isTagRun) {
