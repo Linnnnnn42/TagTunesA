@@ -588,7 +588,7 @@
     <string name="mix_suggest_ask">推荐</string>
     <string name="mix_suggest_more">换一批</string>
     <string name="mix_suggest_running">Tagi 正在想…</string>
-    <string name="mix_suggest_no_tags">先建一些标签吧：Tagi 只用你自己的标签来搭配。</string>
+    <string name="mix_suggest_no_tags">先给歌曲加上标签吧：Tagi 只用你自己的标签来搭配。</string>
     <string name="mix_suggest_none">这次 Tagi 的组合都用不了（标签不存在或没有歌曲），换一批试试。</string>
     <plurals name="mix_suggest_fewer">
         <item quantity="other">这次只有 %d 个组合可用。</item>

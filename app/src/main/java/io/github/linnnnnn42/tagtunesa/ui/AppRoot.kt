@@ -486,7 +486,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                             presetName = mixPreset?.name,
                             onSavePreset = ::saveMixAsPreset,
                             suggestSheet = { onDismiss ->
-                                MixSuggestSheet(mixSuggestVm, hasTags = tags.isNotEmpty(), mixSuggestActions, onDismiss)
+                                MixSuggestSheet(mixSuggestVm, mixSuggestActions, onDismiss)
                             },
                         )
 

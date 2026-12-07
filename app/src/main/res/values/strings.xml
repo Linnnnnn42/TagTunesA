@@ -639,7 +639,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="mix_suggest_ask">Suggest</string>
     <string name="mix_suggest_more">Other ones</string>
     <string name="mix_suggest_running">Tagi is thinking…</string>
-    <string name="mix_suggest_no_tags">Add some tags first: Tagi only combines your own tags.</string>
+    <string name="mix_suggest_no_tags">Tag some songs first: Tagi only combines your own tags.</string>
     <string name="mix_suggest_none">None of Tagi\'s ideas worked out this time (unknown tags or no songs). Try other ones.</string>
     <plurals name="mix_suggest_fewer">
         <item quantity="one">Only %d of Tagi\'s ideas worked out this time.</item>

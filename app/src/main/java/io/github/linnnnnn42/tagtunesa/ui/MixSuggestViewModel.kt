@@ -73,6 +73,16 @@ class MixSuggestViewModel(container: AppContainer, songs: Flow<List<Song>>) : Vi
     private val songIdsByTag: StateFlow<Map<Long, Set<Long>>> =
         tagRepo.songIdsByTag.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
+    /**
+     * Whether a request can give anything: some tag is on a song in the library scope (group tags
+     * never are). Otherwise every suggestion would give no songs.
+     */
+    val canSuggest: StateFlow<Boolean> = combine(this.songs, songIdsByTag) { library, byTag ->
+        val visible = library.mapTo(HashSet()) { it.id }
+        byTag.values.any { ids -> ids.any { it in visible } }
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     /** What the user typed, kept while the sheet is closed. */
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -114,6 +124,7 @@ class MixSuggestViewModel(container: AppContainer, songs: Flow<List<Song>>) : Vi
      * other ones; a new request starts over. [language] names the app language in English.
      */
     fun ask(language: String) {
+        if (!canSuggest.value) return
         val request = _query.value.trim()
         val current = _state.value
         job?.cancel()

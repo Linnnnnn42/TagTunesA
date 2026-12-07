@@ -86,7 +86,6 @@ class MixSuggestActions(
 @Composable
 fun MixSuggestSheet(
     viewModel: MixSuggestViewModel,
-    hasTags: Boolean,
     actions: MixSuggestActions,
     onDismiss: () -> Unit,
 ) {
@@ -94,6 +93,8 @@ fun MixSuggestSheet(
     val query by viewModel.query.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val cards by viewModel.cards.collectAsStateWithLifecycle()
+    // Some tag is on a song in the library: otherwise there is nothing to combine.
+    val hasTags by viewModel.canSuggest.collectAsStateWithLifecycle()
     val language = LocalConfiguration.current.locales[0].getDisplayLanguage(Locale.ENGLISH)
     val focus = LocalFocusManager.current
     val hasKey = settings.apiKey.isNotBlank()
