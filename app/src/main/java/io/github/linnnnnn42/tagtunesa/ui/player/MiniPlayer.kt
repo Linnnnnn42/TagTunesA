@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,6 +33,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -45,7 +47,9 @@ import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
  * The floating player above the tab bar: cover, title, the current lyric line, play/pause and
  * next. Tap it (or swipe it up) to open the full player; long-press it to find the song in the
  * list ([onLocate]). [lyricLine] is a single line, already reduced to what the user chose to see
- * (see [miniLyricText]).
+ * (see [miniLyricText]); [lyricSweep] is the same line to light up word by word instead, when
+ * the user chose that and it is word-timed (see [miniLineSweep]). The sweep moves only while
+ * [shown].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -53,6 +57,8 @@ fun MiniPlayer(
     song: Song?,
     playback: PlaybackState,
     lyricLine: String,
+    lyricSweep: SweptLine?,
+    shown: Boolean,
     palette: PlayerPalette,
     onOpen: () -> Unit,
     onLocate: () -> Unit,
@@ -121,18 +127,31 @@ fun MiniPlayer(
                             .padding(top = 3.dp)
                             .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
                     )
-                    Text(
-                        text = lyricLine,
-                        color = palette.lyrics,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        textAlign = TextAlign.Center,
-                        // Tucked up against the title; offset so the title keeps its place.
-                        modifier = Modifier
-                            .offset(y = (-2).dp)
-                            .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
-                    )
+                    // Tucked up against the title; offset so the title keeps its place.
+                    val tucked = Modifier.offset(y = (-2).dp)
+                    if (lyricSweep != null) {
+                        KaraokeLine(
+                            line = lyricSweep,
+                            clock = rememberPlaybackClock(playback.positionMs, playback.isPlaying, enabled = shown),
+                            color = palette.sweepLit,
+                            dimColor = palette.sweepDim,
+                            style = LocalTextStyle.current.merge(
+                                TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                            ),
+                            maxLines = 1,
+                            modifier = tucked,
+                        )
+                    } else {
+                        Text(
+                            text = lyricLine,
+                            color = palette.lyrics,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                            modifier = tucked.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
+                        )
+                    }
                 }
                 IconButton(onClick = onPlayPause, enabled = song != null) {
                     Icon(

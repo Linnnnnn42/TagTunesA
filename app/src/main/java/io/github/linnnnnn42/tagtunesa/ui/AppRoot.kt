@@ -83,6 +83,8 @@ import io.github.linnnnnn42.tagtunesa.ui.player.miniLyricText
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerViewModel
 import io.github.linnnnnn42.tagtunesa.ui.player.animatedPlayerPalette
 import io.github.linnnnnn42.tagtunesa.ui.player.currentLyricLine
+import io.github.linnnnnn42.tagtunesa.ui.player.currentSyncedLine
+import io.github.linnnnnn42.tagtunesa.ui.player.miniLineSweep
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiAssistantScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiSettingsActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.StartupSplash
@@ -553,6 +555,11 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                     song = currentSong,
                     playback = playback,
                     lyricLine = miniLyricText(currentLyricLine(lyrics, playback.positionMs), settings.miniLyricsMode),
+                    lyricSweep = currentSyncedLine(lyrics, playback.positionMs)
+                        ?.takeIf { settings.miniLyricsWordByWord }
+                        .let { line -> remember(line, settings.miniLyricsMode) { miniLineSweep(line, settings.miniLyricsMode) } },
+                    // Covered by the full player and the full-screen pages.
+                    shown = !playerOpen && !settingsOpen && !aiOpen,
                     palette = palette,
                     onOpen = { playerOpen = true },
                     onLocate = ::locatePlaying,
