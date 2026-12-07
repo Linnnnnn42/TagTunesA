@@ -99,6 +99,7 @@ private val AiTask.texts: Pair<Int, Int>
         AiTask.Songs -> R.string.ai_task_songs to R.string.ai_task_songs_desc
         AiTask.Library -> R.string.ai_task_library to R.string.ai_task_library_desc
         AiTask.TagSweep -> R.string.ai_task_sweep to R.string.ai_task_sweep_desc
+        AiTask.Mix -> R.string.ai_task_mix to R.string.ai_task_mix_desc
     }
 
 /** The entry on the main settings page that opens [AiSettingsPage]. */

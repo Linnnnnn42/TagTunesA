@@ -534,6 +534,8 @@
     <string name="ai_task_library_desc">Shapes the whole tag tree, including the AI\'s own check</string>
     <string name="ai_task_sweep">Finding songs for a tag</string>
     <string name="ai_task_sweep_desc">Goes through the whole library for one tag</string>
+    <string name="ai_task_mix">Suggesting mixes</string>
+    <string name="ai_task_mix_desc">Three combinations at a time</string>
     <string name="settings_ai_entry">%1$s · API key set</string>
     <string name="settings_ai_entry_no_key">No API key yet</string>
     <string name="settings_ai_connection">Connection</string>

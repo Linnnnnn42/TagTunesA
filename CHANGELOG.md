@@ -29,7 +29,8 @@ GitHub.
   tags, for what you'd like to hear (a rainy day, running…) or just from your library. Each shows its
   name, tags, why it fits and how many songs it gives; listen to it right away (the combination it
   replaces can be brought back) or save it as a preset. "Other ones" asks for three more. Only your
-  tags, their song counts and some titles and artists are sent to the AI.
+  tags, their song counts and some titles and artists are sent to the AI. How hard it thinks is set
+  under "Suggesting mixes" in the AI settings (Balanced by default).
 
 ### Changed
 - Swiping a tag aside now shows only rename and delete; Tagi's song finding and nesting moved to the

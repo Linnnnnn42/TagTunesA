@@ -148,6 +148,9 @@ enum class AiTask(val defaultSpeed: AiSpeed) {
 
     /** Going through the library for the songs one tag fits. */
     TagSweep(AiSpeed.Fast),
+
+    /** Combinations of tags to listen to, three at a time, while the user waits in a sheet. */
+    Mix(AiSpeed.Balanced),
 }
 
 /** What the AI helper's mascot is drawn with. */

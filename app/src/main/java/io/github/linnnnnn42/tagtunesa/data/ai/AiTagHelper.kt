@@ -6,7 +6,6 @@ import android.util.Base64
 import androidx.core.graphics.scale
 import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.AiSettings
-import io.github.linnnnnn42.tagtunesa.data.AiSpeed
 import io.github.linnnnnn42.tagtunesa.data.AiTask
 import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
 import io.github.linnnnnn42.tagtunesa.domain.LibraryPlan
@@ -120,8 +119,7 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
         request: String,
         seen: List<AiMixSeen>,
     ): List<MixAnswer> {
-        // A short think: the user waits for the answer in the sheet.
-        val effort = AiSpeed.Balanced.reasoningEffort
+        val effort = settings.speed(AiTask.Mix).reasoningEffort
         val answer = client.chatJson(
             apiKey = settings.apiKey,
             model = settings.model.id,
