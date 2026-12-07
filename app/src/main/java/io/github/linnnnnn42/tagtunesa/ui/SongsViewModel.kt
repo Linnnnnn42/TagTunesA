@@ -24,12 +24,17 @@ class SongsViewModel(private val container: AppContainer, songs: Flow<List<Song>
         .map { it.searchFields }
         .stateIn(viewModelScope, SharingStarted.Eagerly, setOf(SearchField.Title))
 
-    /** The latest search: the query, the fields searched and the songs found. */
-    data class Search(val query: String, val fields: Set<SearchField>, val songs: List<Song>)
+    /** The latest search: the query, the fields searched, the songs found and the songs searched ([library]). */
+    data class Search(
+        val query: String,
+        val fields: Set<SearchField>,
+        val songs: List<Song>,
+        val library: List<Song> = emptyList(),
+    )
 
     val search: StateFlow<Search> =
         combine(songs, _query, searchFields) { list, q, fields ->
-            Search(q, fields, SongSearch.filter(list, q, fields))
+            Search(q, fields, SongSearch.filter(list, q, fields), library = list)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, Search("", emptySet(), emptyList()))
 
     /** Songs matching the query; the query keeps filtering while the search panel is tucked away. */

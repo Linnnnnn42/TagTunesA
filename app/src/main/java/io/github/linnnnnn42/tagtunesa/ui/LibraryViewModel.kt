@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.random.Random
@@ -73,6 +74,17 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
      */
     private val shuffleSeed = MutableStateFlow(Random.nextLong())
 
+    private val _reshuffled = MutableSharedFlow<List<Song>>(extraBufferCapacity = 1)
+
+    /**
+     * The first list of [songs] in each new shuffled order: on picking Shuffle, or picking it
+     * again, but not the order the app opens with. The Songs tab goes back to the top for it.
+     */
+    val reshuffled: SharedFlow<List<Song>> = _reshuffled.asSharedFlow()
+
+    /** Whether [songs] has been sorted yet, so the order the app opens with isn't [reshuffled]. */
+    private var sortedOnce = false
+
     /**
      * All visible songs, sorted by the user's sort order. Play counts are only followed when
      * sorting by them, so other orders don't re-sort after every play.
@@ -82,9 +94,16 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         .combine(shuffleSeed) { order, seed -> order to seed }
         .distinctUntilChanged()
         .flatMapLatest { (order, seed) ->
+            var announce = order == SortOrder.Shuffle && sortedOnce
+            sortedOnce = true
             val stats = if (order == SortOrder.PlayCount) container.playStats.stats else flowOf(emptyMap())
             combine(library.songs, stats) { songs, stats ->
                 SongSearch.sort(songs, order, stats, shuffleSeed = seed)
+            }.onEach { sorted ->
+                if (announce) {
+                    announce = false
+                    _reshuffled.tryEmit(sorted)
+                }
             }
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
