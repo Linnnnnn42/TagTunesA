@@ -289,6 +289,26 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
         }
     }
     LaunchedEffect(Unit) {
+        // Tagging by folder: its undo stays on offer after leaving the Tags tab.
+        tagsVm.songsTagged.collect { event ->
+            val count = event.songIds.size
+            launch {
+                val result = snackbar.showSnackbar(
+                    resources.getQuantityString(
+                        if (event.attached) R.plurals.folder_tag_added else R.plurals.folder_tag_removed,
+                        count,
+                        count,
+                        event.tagName,
+                    ),
+                    actionLabel = resources.getString(R.string.alert_undo),
+                    duration = SnackbarDuration.Long,
+                    withDismissAction = true,
+                )
+                if (result == SnackbarResult.ActionPerformed) tagsVm.undoSongsTagged(event)
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
         playerVm.skipped.collect { title ->
             snackbar.showSnackbar(resources.getString(R.string.player_skip_unplayable, title))
         }

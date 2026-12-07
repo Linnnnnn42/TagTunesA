@@ -37,11 +37,11 @@ sealed interface TagEvent {
     data object HierarchyFailed : TagEvent
     data object GroupFailed : TagEvent
     data class Deleted(val deleted: List<DeletedTag>) : TagEvent
-
-    /** [tagName] was put on [songIds] ([attached]) or taken off them, by folder. */
-    data class SongsTagged(val tagId: Long, val tagName: String, val songIds: Set<Long>, val attached: Boolean) : TagEvent
     data object BulkTagFailed : TagEvent
 }
+
+/** [tagName] was put on [songIds] ([attached]) or taken off them, by folder. */
+data class SongsTagged(val tagId: Long, val tagName: String, val songIds: Set<Long>, val attached: Boolean)
 
 /** What the folder picker of a tag shows: every folder, and how many of its songs carry the tag. */
 data class FolderTagData(
@@ -78,11 +78,19 @@ class TagsViewModel(container: AppContainer, private val songs: Flow<List<Song>>
                 _events.emit(TagEvent.BulkTagFailed)
                 return@launch
             }
-            if (changed.isNotEmpty()) _events.emit(TagEvent.SongsTagged(tagId, tagName, changed, attached))
+            if (changed.isNotEmpty()) _songsTagged.emit(SongsTagged(tagId, tagName, changed, attached))
         }
     }
 
-    fun undoSongsTagged(event: TagEvent.SongsTagged) {
+    private val _songsTagged = MutableSharedFlow<SongsTagged>(extraBufferCapacity = 4)
+
+    /**
+     * Bulk changes done by [setTagOnSongs], apart from [events]: their undo is offered by the app
+     * rather than the Tags tab, so that it outlasts a switch to another tab.
+     */
+    val songsTagged: SharedFlow<SongsTagged> = _songsTagged.asSharedFlow()
+
+    fun undoSongsTagged(event: SongsTagged) {
         viewModelScope.launch { runCatching { repo.setTagOnSongs(event.tagId, event.songIds, !event.attached) } }
     }
 

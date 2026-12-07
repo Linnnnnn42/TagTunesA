@@ -141,25 +141,6 @@ fun TagsScreen(
                 TagEvent.HierarchyFailed -> resources.getString(R.string.tags_error_fail_hierarchy)
                 TagEvent.GroupFailed -> resources.getString(R.string.tags_error_fail_group)
                 TagEvent.BulkTagFailed -> resources.getString(R.string.folder_tag_failed)
-                is TagEvent.SongsTagged -> {
-                    val count = event.songIds.size
-                    scope.launch {
-                        val result = snackbar.showSnackbar(
-                            message = resources.getQuantityString(
-                                if (event.attached) R.plurals.folder_tag_added else R.plurals.folder_tag_removed,
-                                count,
-                                count,
-                                event.tagName,
-                            ),
-                            actionLabel = resources.getString(R.string.alert_undo),
-                            duration = SnackbarDuration.Long,
-                            withDismissAction = true,
-                        )
-                        if (result == SnackbarResult.ActionPerformed) viewModel.undoSongsTagged(event)
-                    }
-                    null
-                }
-
                 is TagEvent.Deleted -> {
                     val deleted = event.deleted
                     scope.launch {
