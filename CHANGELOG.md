@@ -13,9 +13,9 @@ GitHub.
   are added or played; choose Shuffle again to reshuffle. The Songs tab starts each new order from
   the top.
 - A tap on a tag opens its panel: its name, song count and covers, then what can be done with it.
-- Add or remove a tag for whole folders, from the tag's panel: pick folders (each one includes its
-  subfolders and shows how many of its songs have the tag), then add it to all their songs or take
-  it off. Removing leaves songs that have the tag through a sub-tag as they are. It can be undone.
+- Add or remove a tag for whole folders, from the tag's panel: pick folders of your library (each one
+  includes its subfolders and shows how many of its songs have the tag), then add it to all their
+  songs or take it off. Only songs in the library scope are changed. Removing leaves songs that have the tag through a sub-tag as they are. It can be undone.
 - "View this tag's songs" in the tag's panel opens Mix with that tag alone; the combination it
   replaced can be brought back.
 
