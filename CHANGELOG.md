@@ -36,6 +36,9 @@ GitHub.
 ### Changed
 - Swiping a tag aside now shows only rename and delete; Tagi's song finding and nesting moved to the
   tag's panel. A parent tag folds and unfolds by a tap on its folder icon.
+- The page lines atop the full player fade out after 3 seconds without a touch and come back as
+  soon as you touch the screen; a tap where they were only brings them back. With TalkBack on they
+  stay.
 
 ## [1.3.1] - 2026-12-04
 
