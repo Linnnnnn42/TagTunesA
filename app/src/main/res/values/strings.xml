@@ -122,7 +122,7 @@
     <string name="permission_grant">Allow access</string>
     <string name="permission_open_settings">Open app settings</string>
     <string name="library_load_failed">Failed to load music library</string>
-    <string name="tags_swipe_hint">Swipe a tag left to nest, rename or delete it. Long-press to select several.</string>
+    <string name="tags_swipe_hint">Tap a tag for what you can do with it, or its folder icon to fold its sub-tags. Swipe left to rename or delete it, long-press to select several.</string>
     <string name="tags_new_title">New tag</string>
     <string name="tags_create">Create</string>
     <string name="tags_new_attach_note">It will be added to this song.</string>
@@ -162,6 +162,54 @@
     <string name="tags_delete_keeps_children">Its sub-tags are kept.</string>
     <string name="tags_expand">Expand %1$s</string>
     <string name="tags_collapse">Collapse %1$s</string>
+    <string name="tag_panel_open">Show actions</string>
+    <string name="tag_panel_by_folder">Add or remove by folder</string>
+    <string name="tag_panel_by_folder_desc">Put this tag on every song in chosen folders, or take it off</string>
+    <string name="tag_panel_find_desc">Tagi looks through your songs for ones that fit</string>
+    <string name="tag_panel_nest_desc">Parent tags and sub-tags</string>
+    <string name="tag_panel_view_songs">View this tag\'s songs</string>
+    <string name="tag_panel_view_songs_desc">In Mix, with this tag alone</string>
+    <string name="tag_view_songs_replaced">Mix now shows \"%1$s\" alone</string>
+    <string name="folder_tag_title">\"%1$s\" by folder</string>
+    <string name="folder_tag_hint">A folder includes its subfolders.</string>
+    <plurals name="folder_tag_count">
+        <item quantity="one">%1$d of %2$d has it</item>
+        <item quantity="other">%1$d of %2$d have it</item>
+    </plurals>
+    <string name="folder_tag_none">No folder chosen</string>
+    <plurals name="folder_tag_songs">
+        <item quantity="one">%d song in the chosen folders</item>
+        <item quantity="other">%d songs in the chosen folders</item>
+    </plurals>
+    <string name="folder_tag_add">Add to all</string>
+    <string name="folder_tag_remove">Remove from all</string>
+    <string name="folder_tag_add_title">Add the tag?</string>
+    <string name="folder_tag_remove_title">Remove the tag?</string>
+    <plurals name="folder_tag_add_message">
+        <item quantity="one">Add \"%2$s\" to %1$d song.</item>
+        <item quantity="other">Add \"%2$s\" to %1$d songs.</item>
+    </plurals>
+    <plurals name="folder_tag_already">
+        <item quantity="one">%d more already has it.</item>
+        <item quantity="other">%d more already have it.</item>
+    </plurals>
+    <plurals name="folder_tag_remove_message">
+        <item quantity="one">Remove \"%2$s\" from %1$d song.</item>
+        <item quantity="other">Remove \"%2$s\" from %1$d songs.</item>
+    </plurals>
+    <plurals name="folder_tag_inherited">
+        <item quantity="one">%d more has it through a sub-tag and stays as it is.</item>
+        <item quantity="other">%d more have it through a sub-tag and stay as they are.</item>
+    </plurals>
+    <plurals name="folder_tag_added">
+        <item quantity="one">Added \"%2$s\" to %1$d song</item>
+        <item quantity="other">Added \"%2$s\" to %1$d songs</item>
+    </plurals>
+    <plurals name="folder_tag_removed">
+        <item quantity="one">Removed \"%2$s\" from %1$d song</item>
+        <item quantity="other">Removed \"%2$s\" from %1$d songs</item>
+    </plurals>
+    <string name="folder_tag_failed">Couldn\'t change the songs\' tags</string>
     <string name="tags_group_switch">Group only</string>
     <string name="tags_group_switch_hint">A group only organizes sub-tags; songs can\'t be tagged with it directly.</string>
     <string name="tags_group_label">Group</string>

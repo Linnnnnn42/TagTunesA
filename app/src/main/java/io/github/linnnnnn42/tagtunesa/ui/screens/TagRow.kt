@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,11 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
@@ -40,11 +40,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
@@ -56,6 +61,9 @@ import io.github.linnnnnn42.tagtunesa.ui.components.SwipeRevealItem
 private val IndentStep = 28.dp
 private val RowStartPadding = 12.dp
 private val IconSize = 32.dp
+
+/** A parent's folder icon collapses it, so it gets a full-size touch target. */
+private val IconTouchTarget = 48.dp
 private val CardCorner = 20.dp
 
 /**
@@ -81,14 +89,11 @@ internal fun TagRow(
     onStartSelection: () -> Unit,
     revealed: Boolean,
     onRevealedChange: (Boolean) -> Unit,
-    onNest: () -> Unit,
+    onOpen: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
-    onFindSongs: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val findLabel = stringResource(R.string.ai_sweep_action)
-    val nestLabel = stringResource(R.string.tags_hierarchy)
     val renameLabel = stringResource(R.string.tags_rename)
     val deleteLabel = stringResource(R.string.alert_delete)
     val cardColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -104,29 +109,12 @@ internal fun TagRow(
         swipeEnabled = !selecting,
         overlay = true,
         overlayBackground = cardColor,
-        accessibilityActions = listOfNotNull(
-            onFindSongs?.let { find -> CustomAccessibilityAction(findLabel) { find(); true } },
-            CustomAccessibilityAction(nestLabel) { onNest(); true },
+        // The other actions are in the tag's panel, which a tap opens.
+        accessibilityActions = listOf(
             CustomAccessibilityAction(renameLabel) { onRename(); true },
             CustomAccessibilityAction(deleteLabel) { onDelete(); true },
         ),
         actions = {
-            if (onFindSongs != null) {
-                IconButton(onClick = onFindSongs) {
-                    Icon(
-                        Icons.Rounded.AutoAwesome,
-                        contentDescription = findLabel,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-            IconButton(onClick = onNest) {
-                Icon(
-                    Icons.Rounded.AccountTree,
-                    contentDescription = nestLabel,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
             IconButton(onClick = onRename) {
                 Icon(
                     Icons.Rounded.Edit,
@@ -161,6 +149,7 @@ internal fun TagRow(
             selecting = selecting,
             selected = selected,
             onToggleSelected = onToggleSelected,
+            onClick = onOpen,
             onLongClick = onStartSelection,
             actionsShown = revealed,
             lastInCard = lastInCard,
@@ -183,6 +172,7 @@ private fun TagRowContent(
     selecting: Boolean,
     selected: Boolean,
     onToggleSelected: () -> Unit,
+    onClick: () -> Unit,
     onLongClick: () -> Unit,
     actionsShown: Boolean,
     lastInCard: Boolean,
@@ -198,11 +188,8 @@ private fun TagRowContent(
     val isRoot = row.depth == 0
     val expandedFolder = row.hasChildren && !collapsed
     val lineColor = MaterialTheme.colorScheme.outlineVariant
-    val toggleLabel = if (row.hasChildren) {
-        stringResource(if (collapsed) R.string.tags_expand else R.string.tags_collapse, tag.name)
-    } else {
-        null
-    }
+    val toggleLabel = stringResource(if (collapsed) R.string.tags_expand else R.string.tags_collapse, tag.name)
+    val openLabel = stringResource(R.string.tag_panel_open)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -217,8 +204,8 @@ private fun TagRowContent(
                     Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onToggleSelected() })
                 } else {
                     Modifier.combinedClickable(
-                        onClickLabel = toggleLabel,
-                        onClick = { if (row.hasChildren) onToggleCollapsed() },
+                        onClickLabel = openLabel,
+                        onClick = onClick,
                         onLongClick = onLongClick,
                     )
                 },
@@ -232,8 +219,22 @@ private fun TagRowContent(
             isRoot -> colors.primaryContainer to colors.onPrimaryContainer
             else -> colors.secondaryContainer to colors.onSecondaryContainer
         }
+        // A parent's folder icon collapses and expands its sub-tags; the rest of the row opens the panel.
+        val folderToggle = row.hasChildren && !selecting
         Box(
             modifier = Modifier
+                .then(
+                    if (folderToggle) {
+                        Modifier
+                            .touchTarget(IconTouchTarget, IconSize)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button, onClick = onToggleCollapsed)
+                            .semantics { contentDescription = toggleLabel }
+                            .padding((IconTouchTarget - IconSize) / 2)
+                    } else {
+                        Modifier
+                    },
+                )
                 .size(IconSize)
                 .background(iconBackground, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center,
@@ -299,6 +300,20 @@ private fun TagRowContent(
                 modifier = Modifier.graphicsLayer { alpha = coverAlpha },
             )
         }
+    }
+}
+
+/**
+ * Lays out what follows at [target] (a square at least as big as [size]) but takes up only [size]
+ * in the row, centred on it: a touch target that reaches past a small icon without moving it.
+ */
+private fun Modifier.touchTarget(target: Dp, size: Dp): Modifier = layout { measurable, _ ->
+    val targetPx = target.roundToPx()
+    val sizePx = size.roundToPx()
+    val placeable = measurable.measure(Constraints.fixed(targetPx, targetPx))
+    layout(sizePx, sizePx) {
+        val offset = (sizePx - targetPx) / 2
+        placeable.place(offset, offset)
     }
 }
 

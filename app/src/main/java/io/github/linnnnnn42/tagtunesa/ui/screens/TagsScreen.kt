@@ -77,6 +77,7 @@ fun TagsScreen(
     bottomInset: Dp,
     onOpenAi: () -> Unit,
     onFindSongs: (tagId: Long) -> Unit,
+    onViewSongs: (tagId: Long) -> Unit,
 ) {
     val resources = LocalResources.current
     val tags by viewModel.tags.collectAsStateWithLifecycle()
@@ -92,9 +93,12 @@ fun TagsScreen(
     var nestingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var nestError by remember { mutableStateOf<String?>(null) }
     var confirmGroup by remember { mutableStateOf<TagWithCount?>(null) }
+    // The tag whose panel is open, and the one whose folder picker is.
+    var panelId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var folderTagId by rememberSaveable { mutableStateOf<Long?>(null) }
     // Sub-tags are shown unless their parent row is collapsed.
     var collapsed by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(emptySet<String>()) }
-    // Selection mode is for batch actions; single-tag actions live in the swipe menu.
+    // Selection mode is for batch actions; single-tag actions live in the tag's panel and swipe menu.
     var selecting by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable(stateSaver = LongSetSaver) { mutableStateOf(emptySet<Long>()) }
     val selectedIds = remember(selected, tagsById) { selected.filterTo(mutableSetOf()) { it in tagsById } }
@@ -136,6 +140,26 @@ fun TagsScreen(
                 TagEvent.WouldCycle -> resources.getString(R.string.tags_error_cycle)
                 TagEvent.HierarchyFailed -> resources.getString(R.string.tags_error_fail_hierarchy)
                 TagEvent.GroupFailed -> resources.getString(R.string.tags_error_fail_group)
+                TagEvent.BulkTagFailed -> resources.getString(R.string.folder_tag_failed)
+                is TagEvent.SongsTagged -> {
+                    val count = event.songIds.size
+                    scope.launch {
+                        val result = snackbar.showSnackbar(
+                            message = resources.getQuantityString(
+                                if (event.attached) R.plurals.folder_tag_added else R.plurals.folder_tag_removed,
+                                count,
+                                count,
+                                event.tagName,
+                            ),
+                            actionLabel = resources.getString(R.string.alert_undo),
+                            duration = SnackbarDuration.Long,
+                            withDismissAction = true,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) viewModel.undoSongsTagged(event)
+                    }
+                    null
+                }
+
                 is TagEvent.Deleted -> {
                     val deleted = event.deleted
                     scope.launch {
@@ -266,10 +290,9 @@ fun TagsScreen(
                     },
                     revealed = !selecting && openKey == row.key,
                     onRevealedChange = { open -> openKey = if (open) row.key else null },
-                    onNest = {
+                    onOpen = {
                         openKey = null
-                        nestError = null
-                        nestingId = tag.id
+                        panelId = tag.id
                     },
                     onRename = {
                         openKey = null
@@ -277,15 +300,6 @@ fun TagsScreen(
                         renaming = tag
                     },
                     onDelete = { deleting = listOf(tag.id) },
-                    // Groups carry no songs, so there is nothing to find for them.
-                    onFindSongs = if (tag.isGroup) {
-                        null
-                    } else {
-                        {
-                            openKey = null
-                            onFindSongs(tag.id)
-                        }
-                    },
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -364,6 +378,66 @@ fun TagsScreen(
                 onDismiss = { renaming = null },
             )
         }
+    }
+
+    panelId?.let { id ->
+        val tag = tagsById[id]
+        if (tag == null) {
+            // Deleted while the panel was open.
+            LaunchedEffect(id) { panelId = null }
+            return@let
+        }
+        TagPanelSheet(
+            tag = tag,
+            totalSongs = totals[tag.id] ?: tag.songCount,
+            childCount = graph.children(tag.id).size,
+            covers = covers[tag.id].orEmpty(),
+            // Groups carry no songs: there is nothing to put on folders or find for them.
+            onByFolder = if (tag.isGroup) {
+                null
+            } else {
+                {
+                    panelId = null
+                    folderTagId = tag.id
+                }
+            },
+            onFindSongs = if (tag.isGroup) {
+                null
+            } else {
+                {
+                    panelId = null
+                    onFindSongs(tag.id)
+                }
+            },
+            onNest = {
+                panelId = null
+                nestError = null
+                nestingId = tag.id
+            },
+            onViewSongs = {
+                panelId = null
+                onViewSongs(tag.id)
+            },
+            onDismiss = { panelId = null },
+        )
+    }
+
+    folderTagId?.let { id ->
+        val tag = tagsById[id]
+        if (tag == null || tag.isGroup) {
+            LaunchedEffect(id) { folderTagId = null }
+            return@let
+        }
+        val data by remember(id) { viewModel.folderTagData(id) }.collectAsStateWithLifecycle(initialValue = null)
+        FolderTagSheet(
+            tag = tag,
+            data = data,
+            onApply = { songIds, attached ->
+                folderTagId = null
+                viewModel.setTagOnSongs(tag.id, tag.name, songIds, attached)
+            },
+            onDismiss = { folderTagId = null },
+        )
     }
 
     nestingId?.let { id ->

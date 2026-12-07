@@ -110,7 +110,7 @@
     <string name="permission_grant">允许访问</string>
     <string name="permission_open_settings">打开应用设置</string>
     <string name="library_load_failed">音乐库加载失败</string>
-    <string name="tags_swipe_hint">向左滑动标签可以设置层级、重命名或删除，长按可多选</string>
+    <string name="tags_swipe_hint">点按标签打开操作面板，点文件夹图标收起或展开子标签；向左滑动可以重命名或删除，长按可多选</string>
     <string name="tags_new_title">新建标签</string>
     <string name="tags_create">创建</string>
     <string name="tags_new_attach_note">创建后会直接添加到这首歌曲。</string>
@@ -146,6 +146,46 @@
     <string name="tags_delete_keeps_children">它的子标签会保留。</string>
     <string name="tags_expand">展开%1$s</string>
     <string name="tags_collapse">收起%1$s</string>
+    <string name="tag_panel_open">打开操作面板</string>
+    <string name="tag_panel_by_folder">按文件夹加 / 去标签</string>
+    <string name="tag_panel_by_folder_desc">给选中文件夹里的所有歌加上这个标签，或者去掉</string>
+    <string name="tag_panel_find_desc">Tagi 帮你从歌曲里找出适合的</string>
+    <string name="tag_panel_nest_desc">上级标签和子标签</string>
+    <string name="tag_panel_view_songs">查看这个标签的歌</string>
+    <string name="tag_panel_view_songs_desc">在组合里只选这一个标签</string>
+    <string name="tag_view_songs_replaced">组合已换成只有「%1$s」</string>
+    <string name="folder_tag_title">按文件夹设置「%1$s」</string>
+    <string name="folder_tag_hint">选中的文件夹包括它的子文件夹。</string>
+    <plurals name="folder_tag_count">
+        <item quantity="other">%1$d / %2$d 首带这个标签</item>
+    </plurals>
+    <string name="folder_tag_none">还没有选文件夹</string>
+    <plurals name="folder_tag_songs">
+        <item quantity="other">选中的文件夹里共 %d 首歌</item>
+    </plurals>
+    <string name="folder_tag_add">全部加上</string>
+    <string name="folder_tag_remove">全部去掉</string>
+    <string name="folder_tag_add_title">加上标签？</string>
+    <string name="folder_tag_remove_title">去掉标签？</string>
+    <plurals name="folder_tag_add_message">
+        <item quantity="other">给 %1$d 首歌加上「%2$s」。</item>
+    </plurals>
+    <plurals name="folder_tag_already">
+        <item quantity="other">另有 %d 首已经带着它。</item>
+    </plurals>
+    <plurals name="folder_tag_remove_message">
+        <item quantity="other">从 %1$d 首歌上去掉「%2$s」。</item>
+    </plurals>
+    <plurals name="folder_tag_inherited">
+        <item quantity="other">另有 %d 首是通过子标签带上的，不受影响。</item>
+    </plurals>
+    <plurals name="folder_tag_added">
+        <item quantity="other">已给 %1$d 首歌加上「%2$s」</item>
+    </plurals>
+    <plurals name="folder_tag_removed">
+        <item quantity="other">已从 %1$d 首歌上去掉「%2$s」</item>
+    </plurals>
+    <string name="folder_tag_failed">修改歌曲标签失败</string>
     <string name="tags_group_switch">仅作分组</string>
     <string name="tags_group_switch_hint">分组只用来归类子标签，不能直接添加到歌曲上。</string>
     <string name="tags_group_label">分组</string>

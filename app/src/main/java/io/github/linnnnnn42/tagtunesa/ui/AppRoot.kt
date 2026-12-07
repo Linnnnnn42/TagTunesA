@@ -36,6 +36,7 @@ import io.github.linnnnnn42.tagtunesa.ui.theme.seededColorScheme
 import io.github.linnnnnn42.tagtunesa.ui.theme.colorScheme
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
 import io.github.linnnnnn42.tagtunesa.domain.SongSearch
+import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.ThemeSeed
 import io.github.linnnnnn42.tagtunesa.ui.theme.animateColorScheme
 import io.github.linnnnnn42.tagtunesa.data.SongThemeStyle
@@ -377,6 +378,23 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
             }
         }
     }
+    // From a tag's panel: the Mix tab with this tag alone; the combination it replaced can come back.
+    fun viewTagInMix(tagId: Long) {
+        val name = tags.firstOrNull { it.id == tagId }?.name ?: return
+        tab = Tab.Playing
+        playingVm.solo(tagId) { previous ->
+            if (previous.isEmpty() || previous == mapOf(tagId to TagFilterState.Include)) return@solo
+            scope.launch {
+                val result = snackbar.showSnackbar(
+                    resources.getString(R.string.tag_view_songs_replaced, name),
+                    actionLabel = resources.getString(R.string.alert_undo),
+                    duration = SnackbarDuration.Long,
+                    withDismissAction = true,
+                )
+                if (result == SnackbarResult.ActionPerformed) playingVm.restoreFilters(previous)
+            }
+        }
+    }
     // Kept through the page's exit animation, after its preset is gone from the list.
     val openPresetCard = presets.firstOrNull { it.id == openPresetId }
     var lastPresetCard by remember { mutableStateOf<PresetCard?>(null) }
@@ -445,6 +463,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                                 aiTag = tagId
                                 aiOpen = true
                             },
+                            onViewSongs = ::viewTagInMix,
                         )
 
                         Tab.Songs -> SongsScreen(
