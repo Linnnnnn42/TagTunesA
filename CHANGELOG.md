@@ -39,6 +39,13 @@ GitHub.
 - The page lines atop the full player fade out after 3 seconds without a touch and come back as
   soon as you touch the screen; a tap where they were only brings them back. With TalkBack on they
   stay.
+- Tagi's songs page picks the songs from a tree: "All songs" at the root, "Untagged" under it, then
+  your tags with their song counts (parents fold away). All songs and Untagged work as before. Check
+  one or more tags, a whole group or parent tag at once, and Tagi sorts your songs into them, each
+  into the most specific tag that fits (a song in two languages may get both); a song carrying a
+  parent tag may be sorted into one of its children, which then takes the parent's place. The songs
+  found are listed per tag, to untick, apply all at once or one tag at a time. Tagi's song finding
+  in the tag's panel now works for groups too, with the tags under them checked.
 
 ## [1.3.1] - 2026-12-04
 
