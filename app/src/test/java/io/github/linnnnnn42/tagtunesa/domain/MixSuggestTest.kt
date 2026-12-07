@@ -65,21 +65,37 @@ class MixSuggestTest {
     }
 
     @Test
-    fun `a tag over its share gets a random pick in library order, another each time`() {
+    fun `a tag over its share gets a random pick, another each time`() {
         val big = (1L..2_000L).toList()
         val small = listOf(5_001L, 5_002L)
         val byTag = mapOf(1L to big, 2L to small)
 
         val first = MixSampling.sample(byTag, Random(1))
         val second = MixSampling.sample(byTag, Random(2))
-        assertEquals(small, first[2L])
+        assertEquals(small.toSet(), first.getValue(2L).toSet())
         assertEquals(798, first.getValue(1L).size)
-        assertEquals(first.getValue(1L).sorted(), first.getValue(1L))
         assertEquals(first.getValue(1L).size, first.getValue(1L).toSet().size)
         assertTrue(big.containsAll(first.getValue(1L)))
-        assertNotEquals(first[1L], second[1L])
+        assertNotEquals(first.getValue(1L).toSet(), second.getValue(1L).toSet())
         // The same seed picks the same songs.
         assertEquals(first, MixSampling.sample(byTag, Random(1)))
+    }
+
+    @Test
+    fun `the library's order, which may follow play counts, is not kept`() {
+        // Songs as the library lists them when sorted by play count, most played first: a tag
+        // whose songs all fit, and one over its share.
+        val byPlays = (1L..40L).toList()
+        val manyByPlays = (100L..1_099L).toList()
+
+        val all = MixSampling.sample(mapOf(1L to byPlays), Random(7)).getValue(1L)
+        assertEquals(byPlays.toSet(), all.toSet())
+        assertNotEquals(byPlays, all)
+        val picked = MixSampling.sample(mapOf(2L to manyByPlays), Random(7), cap = 200).getValue(2L)
+        assertEquals(200, picked.size)
+        assertNotEquals(picked.sortedBy { manyByPlays.indexOf(it) }, picked)
+        // Not merely reversed either: the most played song isn't simply first or last.
+        assertNotEquals(byPlays.reversed(), all)
     }
 
     // ---- Checking answers ------------------------------------------------------------------

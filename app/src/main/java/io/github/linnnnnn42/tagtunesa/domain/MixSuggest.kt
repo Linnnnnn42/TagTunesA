@@ -16,7 +16,7 @@ object MixSampling {
 
     /**
      * Songs carrying each tag directly, keeping only those in [library] (the library scope), in
-     * library order. Tags without such songs are left out.
+     * library order. Tags without such songs are left out. [sample] takes the order away.
      */
     fun <S> directSongs(library: List<S>, songId: (S) -> Long, directIds: Map<Long, Set<Long>>): Map<Long, List<S>> {
         val position = HashMap<Long, Int>(library.size * 2)
@@ -66,8 +66,9 @@ object MixSampling {
 
     /**
      * The songs to show under each tag: all of them when the tag's [quotas] allow, otherwise as
-     * many as they allow, picked at random (so asking again shows other songs). Picked songs keep
-     * their order.
+     * many as they allow, picked at random (so asking again shows other songs). Either way they
+     * come in a random order: the order given follows the user's sort, which may be by play
+     * count or by date added, and that must not reach the AI.
      */
     fun <S> sample(
         songsByTag: Map<Long, List<S>>,
@@ -77,13 +78,7 @@ object MixSampling {
     ): Map<Long, List<S>> {
         val quotas = quotas(songsByTag.mapValues { it.value.size }, cap, minimum)
         return songsByTag.filterValues { it.isNotEmpty() }.mapValues { (tag, songs) ->
-            val quota = quotas.getValue(tag)
-            if (quota >= songs.size) {
-                songs
-            } else {
-                val picked = songs.indices.shuffled(random).take(quota).toSortedSet()
-                picked.map { songs[it] }
-            }
+            songs.shuffled(random).take(quotas.getValue(tag))
         }
     }
 }
