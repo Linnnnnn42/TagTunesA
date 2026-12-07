@@ -108,6 +108,8 @@ import io.github.linnnnnn42.tagtunesa.data.PresetResult
 import io.github.linnnnnn42.tagtunesa.ui.screens.SearchRequest
 import io.github.linnnnnn42.tagtunesa.ui.screens.SongsScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.TagsScreen
+import io.github.linnnnnn42.tagtunesa.ui.screens.ZenActions
+import io.github.linnnnnn42.tagtunesa.ui.screens.ZenScreen
 import kotlinx.coroutines.flow.Flow
 
 private enum class Tab(val label: Int, val icon: ImageVector) {
@@ -125,7 +127,7 @@ private val audioPermission =
     else Manifest.permission.READ_EXTERNAL_STORAGE
 
 @Composable
-fun AppRoot(container: AppContainer, openPlayerRequests: Flow<Unit>) {
+fun AppRoot(container: AppContainer, openPlayerRequests: Flow<Unit>, openZenRequests: Flow<Unit>) {
     val context = LocalContext.current
     val libraryVm: LibraryViewModel = viewModel { LibraryViewModel(container) }
     val startup by libraryVm.startup.collectAsStateWithLifecycle()
@@ -147,7 +149,7 @@ fun AppRoot(container: AppContainer, openPlayerRequests: Flow<Unit>) {
 
     Box(Modifier.fillMaxSize()) {
         when (startup) {
-            StartupState.Ready -> MainScaffold(container, libraryVm, openPlayerRequests)
+            StartupState.Ready -> MainScaffold(container, libraryVm, openPlayerRequests, openZenRequests)
             StartupState.NeedsPermission -> PermissionScreen(onRequest = { permissionLauncher.launch(audioPermission) })
             else -> Unit
         }
@@ -175,7 +177,12 @@ fun AppRoot(container: AppContainer, openPlayerRequests: Flow<Unit>) {
  * [ThemeColorSource]). Changes glide from one scheme to the next.
  */
 @Composable
-private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, openPlayerRequests: Flow<Unit>) {
+private fun MainScaffold(
+    container: AppContainer,
+    libraryVm: LibraryViewModel,
+    openPlayerRequests: Flow<Unit>,
+    openZenRequests: Flow<Unit>,
+) {
     val playerVm: PlayerViewModel = viewModel { PlayerViewModel(container, libraryVm.songsById) }
     val settings by libraryVm.settings.collectAsStateWithLifecycle()
     val songColors by playerVm.themeColors.collectAsStateWithLifecycle()
@@ -199,12 +206,17 @@ private fun MainScaffold(container: AppContainer, libraryVm: LibraryViewModel, o
         }
     }
     MaterialTheme(colorScheme = animateColorScheme(scheme), typography = MaterialTheme.typography) {
-        MainScaffoldContent(container, libraryVm, openPlayerRequests)
+        MainScaffoldContent(container, libraryVm, openPlayerRequests, openZenRequests)
     }
 }
 
 @Composable
-private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewModel, openPlayerRequests: Flow<Unit>) {
+private fun MainScaffoldContent(
+    container: AppContainer,
+    libraryVm: LibraryViewModel,
+    openPlayerRequests: Flow<Unit>,
+    openZenRequests: Flow<Unit>,
+) {
     val resources = LocalResources.current
     val tagsVm: TagsViewModel = viewModel { TagsViewModel(container, libraryVm.songs) }
     val playingVm: PlayingViewModel = viewModel { PlayingViewModel(container, libraryVm.songs) }
@@ -213,6 +225,8 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
     val aiVm: AiViewModel = viewModel { AiViewModel(container, libraryVm.songs) }
     val presetsVm: PresetsViewModel = viewModel { PresetsViewModel(container, libraryVm.songs) }
     val mixSuggestVm: MixSuggestViewModel = viewModel { MixSuggestViewModel(container, libraryVm.songs) }
+    val zenVm: ZenViewModel = viewModel { ZenViewModel(container) }
+    val zenState by zenVm.state.collectAsStateWithLifecycle()
 
     val songs by libraryVm.songs.collectAsStateWithLifecycle()
     val settings by libraryVm.settings.collectAsStateWithLifecycle()
@@ -241,6 +255,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var aiOpen by rememberSaveable { mutableStateOf(false) }
+    var zenOpen by rememberSaveable { mutableStateOf(false) }
     // Song the AI helper was opened for, from its tag sheet.
     var aiSong by remember { mutableStateOf<Song?>(null) }
     // Tag the AI helper was opened for, to find songs for it.
@@ -250,15 +265,19 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
     val tabStates = rememberSaveableStateHolder()
     val palette = animatedPlayerPalette(coverColors, MaterialTheme.colorScheme.surfaceContainerHighest)
 
-    LaunchedEffect(Unit) { openPlayerRequests.collect { playerOpen = true } }
+    // While Zen mode runs, the player's notification leads to it too.
+    LaunchedEffect(Unit) {
+        openPlayerRequests.collect { if (zenVm.state.value != null) zenOpen = true else playerOpen = true }
+    }
+    LaunchedEffect(Unit) { openZenRequests.collect { zenOpen = true } }
     // Back on a secondary tab returns to the first one, the Presets, before leaving the app.
-    BackHandler(enabled = tab != Tab.Presets && !playerOpen && !settingsOpen && !aiOpen) { tab = Tab.Presets }
+    BackHandler(enabled = tab != Tab.Presets && !playerOpen && !settingsOpen && !aiOpen && !zenOpen) { tab = Tab.Presets }
 
     // Status bar icons: follow the cover color while the full player is open, the theme otherwise.
     val view = LocalView.current
     val lightTheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val lightStatusBar =
-        if (playerOpen && !settingsOpen && !aiOpen) palette.background.luminance() > 0.5f else lightTheme
+        if (playerOpen && !settingsOpen && !aiOpen && !zenOpen) palette.background.luminance() > 0.5f else lightTheme
     SideEffect {
         (view.context as? Activity)?.window?.let { window ->
             WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = lightStatusBar
@@ -475,6 +494,8 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                             onView = libraryVm::setPresetView,
                             onOpen = ::openPreset,
                             onPlay = playerVm::playAll,
+                            zenRunning = zenState != null,
+                            onZen = { zenOpen = true },
                         )
 
                         Tab.Playing -> PlayingScreen(
@@ -581,7 +602,7 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                         ?.takeIf { settings.miniLyricsWordByWord }
                         .let { line -> remember(line, settings.miniLyricsMode) { miniLineSweep(line, settings.miniLyricsMode) } },
                     // Covered by the full player and the full-screen pages.
-                    shown = !playerOpen && !settingsOpen && !aiOpen,
+                    shown = !playerOpen && !settingsOpen && !aiOpen && !zenOpen,
                     palette = palette,
                     onOpen = { playerOpen = true },
                     onLocate = ::locatePlaying,
@@ -590,6 +611,8 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
+                    zen = zenState,
+                    onOpenZen = { zenOpen = true },
                 )
             }
         }
@@ -694,6 +717,30 @@ private fun MainScaffoldContent(container: AppContainer, libraryVm: LibraryViewM
                 )
             },
         )
+
+        AnimatedVisibility(
+            visible = zenOpen,
+            enter = slideInHorizontally { it } + fadeIn(),
+            exit = slideOutHorizontally { it } + fadeOut(),
+        ) {
+            ZenScreen(
+                config = zenVm.config.collectAsStateWithLifecycle().value,
+                state = zenState,
+                presets = presets,
+                song = currentSong,
+                actions = remember(zenVm) {
+                    ZenActions(
+                        onBack = { zenOpen = false },
+                        onUpdate = zenVm::update,
+                        onStart = { zenVm.start(presetsVm.presets.value) },
+                        onPause = zenVm::pause,
+                        onResume = zenVm::resume,
+                        onSkip = zenVm::skip,
+                        onEnd = zenVm::end,
+                    )
+                },
+            )
+        }
     }
 
     editingSong?.let { song ->

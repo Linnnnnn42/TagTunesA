@@ -24,6 +24,9 @@ class MainActivity : ComponentActivity() {
     /** Emits when the media notification is tapped, to open the full player. */
     private val openPlayerRequests = Channel<Unit>(Channel.CONFLATED)
 
+    /** Emits when Zen mode's notification is tapped, to open the Zen page. */
+    private val openZenRequests = Channel<Unit>(Channel.CONFLATED)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // The system splash hands over at once to the same logo in Compose (StartupSplash).
         installSplashScreen()
@@ -40,7 +43,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalTagiStyle provides (settings?.ai?.tagiStyle ?: TagiStyle()),
                 ) {
-                    AppRoot(container, openPlayerRequests.receiveAsFlow())
+                    AppRoot(container, openPlayerRequests.receiveAsFlow(), openZenRequests.receiveAsFlow())
                 }
             }
         }
@@ -63,7 +66,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        if (intent?.action == ACTION_OPEN_PLAYER) openPlayerRequests.trySend(Unit)
+        when (intent?.action) {
+            ACTION_OPEN_PLAYER -> openPlayerRequests.trySend(Unit)
+            ACTION_OPEN_ZEN -> openZenRequests.trySend(Unit)
+        }
     }
 
     companion object {

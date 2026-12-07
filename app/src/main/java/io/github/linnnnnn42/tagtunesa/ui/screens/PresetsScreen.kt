@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.automirrored.rounded.ViewList
@@ -26,7 +27,9 @@ import androidx.compose.runtime.snapshotFlow
 import io.github.linnnnnn42.tagtunesa.data.PresetView
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,6 +81,8 @@ fun PresetsScreen(
     onView: (PresetView) -> Unit,
     onOpen: (id: Long, editRule: Boolean) -> Unit,
     onPlay: (List<Song>) -> Unit,
+    zenRunning: Boolean = false,
+    onZen: () -> Unit = {},
 ) {
     val presets by viewModel.presets.collectAsStateWithLifecycle()
     val focus by viewModel.focus.collectAsStateWithLifecycle()
@@ -147,6 +152,19 @@ fun PresetsScreen(
                 else if (presets.isNotEmpty()) goTo(0)
             },
             actions = {
+                // Zen mode; highlighted while a session runs, to go back to it.
+                val zenIcon = @Composable {
+                    Icon(Icons.Rounded.SelfImprovement, contentDescription = stringResource(R.string.zen_title))
+                }
+                if (zenRunning) {
+                    FilledTonalIconButton(onClick = onZen, content = zenIcon)
+                } else {
+                    IconButton(
+                        onClick = onZen,
+                        colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+                        content = zenIcon,
+                    )
+                }
                 if (presets.isNotEmpty()) {
                     val other = if (view == PresetView.Cards) PresetView.List else PresetView.Cards
                     IconButton(onClick = { onView(other) }) {
