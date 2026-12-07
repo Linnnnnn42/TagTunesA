@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.domain.LyricLine
 import io.github.linnnnnn42.tagtunesa.domain.LyricWord
+import kotlin.math.abs
 
 /**
  * A lyric line to light up word by word: the [words] as they are sung, then [rest] (a
@@ -147,6 +148,17 @@ internal fun firstVisibleRow(row: Int, lineCount: Int, maxLines: Int): Int =
 internal fun followRow(sungRow: Int, lastWordRow: Int, restDue: Boolean, lineCount: Int, maxLines: Int): Int =
     if (restDue) firstVisibleRow(lineCount - 1, lineCount, maxLines).coerceAtMost(lastWordRow)
     else firstVisibleRow(sungRow, lineCount, maxLines)
+
+/**
+ * The next value of a playback clock that runs on by itself at [clockMs] when the player reports
+ * [reportedMs]: never back, since the regular reports come a frame or so off the frame clock,
+ * unless the report is a real jump (a seek, a new song).
+ */
+internal fun steadyClock(clockMs: Long, reportedMs: Long): Long =
+    if (abs(reportedMs - clockMs) > RESYNC_MS) reportedMs else maxOf(clockMs, reportedMs)
+
+/** How far the player's position may be off a steady clock before the clock jumps to it. */
+internal const val RESYNC_MS = 300L
 
 /** How far across its space a one-line text being sung is kept: a little before the middle, to see what comes. */
 internal const val FOLLOW_ANCHOR = 0.4f

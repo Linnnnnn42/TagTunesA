@@ -114,6 +114,20 @@ class LyricSweepTest {
     }
 
     @Test
+    fun steadyClockOnlyGoesBackOnARealJump() {
+        // A report a frame behind the clock leaves it be; one ahead moves it on.
+        assertEquals(10_016L, steadyClock(clockMs = 10_016, reportedMs = 10_000))
+        assertEquals(10_020L, steadyClock(clockMs = 10_000, reportedMs = 10_020))
+        // Seeks either way, and a new song, are followed.
+        assertEquals(5_000L, steadyClock(clockMs = 10_000, reportedMs = 5_000))
+        assertEquals(60_000L, steadyClock(clockMs = 10_000, reportedMs = 60_000))
+        assertEquals(0L, steadyClock(clockMs = 10_000, reportedMs = 0))
+        // Just within reach either way.
+        assertEquals(10_000L, steadyClock(clockMs = 10_000, reportedMs = 10_000 - RESYNC_MS))
+        assertEquals(9_699L, steadyClock(clockMs = 10_000, reportedMs = 10_000 - RESYNC_MS - 1))
+    }
+
+    @Test
     fun firstVisibleRowKeepsTheSungRowShown() {
         // Two rows of four: the top two until the third is sung, then the sung row last.
         assertEquals(0, firstVisibleRow(row = 0, lineCount = 4, maxLines = 2))

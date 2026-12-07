@@ -14,7 +14,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +75,40 @@ fun rememberPlaybackClock(positionMs: Long, playing: Boolean, enabled: Boolean):
         val start = withFrameMillis { it }
         while (true) {
             withFrameMillis { now -> clock.longValue = positionMs + (now - start) }
+        }
+    }
+    return remember { { clock.longValue } }
+}
+
+/**
+ * [rememberPlaybackClock] for what moves along with it, such as a [KaraokeLine] scrolling: it runs
+ * on frame by frame and never steps back on the player's regular position reports (see
+ * [steadyClock]), only on a real jump, and when playback stops or starts again.
+ */
+@Composable
+fun rememberSteadyPlaybackClock(positionMs: Long, playing: Boolean, enabled: Boolean): () -> Long {
+    val clock = remember { mutableLongStateOf(positionMs) }
+    val position = rememberUpdatedState(positionMs)
+    LaunchedEffect(playing, enabled) {
+        if (!playing || !enabled) {
+            snapshotFlow { position.value }.collect { clock.longValue = it }
+            return@LaunchedEffect
+        }
+        var reported = position.value
+        var value = reported
+        clock.longValue = value
+        var lastFrame = withFrameMillis { it }
+        while (true) {
+            withFrameMillis { now ->
+                value += now - lastFrame
+                lastFrame = now
+                val latest = position.value
+                if (latest != reported) {
+                    reported = latest
+                    value = steadyClock(value, latest)
+                }
+                clock.longValue = value
+            }
         }
     }
     return remember { { clock.longValue } }

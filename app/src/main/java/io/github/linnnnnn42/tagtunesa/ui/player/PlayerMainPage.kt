@@ -369,7 +369,7 @@ private fun CurrentLyricLine(
             if (sweep != null) {
                 KaraokeLine(
                     line = sweep,
-                    clock = rememberPlaybackClock(playback.positionMs, playback.isPlaying, enabled = onMain),
+                    clock = rememberSteadyPlaybackClock(playback.positionMs, playback.isPlaying, enabled = onMain),
                     color = palette.sweepLit,
                     dimColor = palette.sweepDim,
                     style = LocalTextStyle.current.merge(

@@ -132,7 +132,7 @@ fun MiniPlayer(
                     if (lyricSweep != null) {
                         KaraokeLine(
                             line = lyricSweep,
-                            clock = rememberPlaybackClock(playback.positionMs, playback.isPlaying, enabled = shown),
+                            clock = rememberSteadyPlaybackClock(playback.positionMs, playback.isPlaying, enabled = shown),
                             color = palette.sweepLit,
                             dimColor = palette.sweepDim,
                             style = LocalTextStyle.current.merge(

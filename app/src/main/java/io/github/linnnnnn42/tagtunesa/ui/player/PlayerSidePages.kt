@@ -136,7 +136,7 @@ internal fun SidePages(
                     KaraokeLine(
                         line = sweep,
                         // Only while a side page is shown: the header is hidden on the main page.
-                        clock = rememberPlaybackClock(playback.positionMs, playback.isPlaying, enabled = queueShown || tagsShown),
+                        clock = rememberSteadyPlaybackClock(playback.positionMs, playback.isPlaying, enabled = queueShown || tagsShown),
                         color = palette.sweepLit,
                         dimColor = palette.sweepDim,
                         style = LocalTextStyle.current.merge(
