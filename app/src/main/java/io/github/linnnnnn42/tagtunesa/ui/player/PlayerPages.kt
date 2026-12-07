@@ -172,6 +172,10 @@ internal fun PlayerContent(
     // The title and play button, drawn on top, give way to the lyrics beside the cover.
     val controlsShown by animateFloatAsState(if (lyricsBeside) 0f else 1f, tween(250), label = "controlsShown")
 
+    // The page lines fade away when the player is left alone and come back on any touch; never
+    // while a screen reader explores the screen by touch.
+    val dotsFade = rememberIdleFade(alwaysShown = rememberTouchExplorationEnabled())
+
     val closeLabel = stringResource(R.string.player_close)
     val moreLabel = stringResource(R.string.player_show_more)
     val lyricsLabel = stringResource(
@@ -185,6 +189,7 @@ internal fun PlayerContent(
         Modifier
             .fillMaxSize()
             .onPlaced { anchors.root = it }
+            .idleFadeTouches(dotsFade)
             // Swipes and taps have no buttons any more; screen reader users get them as actions.
             .semantics {
                 customActions = buildList {
@@ -351,7 +356,8 @@ internal fun PlayerContent(
                     Modifier
                         .statusBarsPadding()
                         .fillMaxWidth()
-                        .height(TopBarHeight),
+                        .height(TopBarHeight)
+                        .graphicsLayer { alpha = dotsFade.alpha.value },
                     contentAlignment = Alignment.Center,
                 ) {
                     PageDots(palette, position, currentPage) { goTo(it.toFloat()) }
