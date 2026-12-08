@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
+import io.github.linnnnnn42.tagtunesa.domain.TagFinding
 import io.github.linnnnnn42.tagtunesa.domain.TagTreeRow
 import io.github.linnnnnn42.tagtunesa.ui.TagEvent
 import io.github.linnnnnn42.tagtunesa.ui.TagsViewModel
@@ -382,10 +383,15 @@ fun TagsScreen(
                     folderTagId = tag.id
                 }
             },
-            // For a group, Tagi sorts songs into the tags under it.
-            onFindSongs = {
-                panelId = null
-                onFindSongs(tag.id)
+            // For a group, Tagi sorts songs into the plain tags under it; without any, there is
+            // nothing to find songs for.
+            onFindSongs = if (TagFinding.subtreeTargets(tag.id, graph) { tagsById[it]?.isGroup == true }.isEmpty()) {
+                null
+            } else {
+                {
+                    panelId = null
+                    onFindSongs(tag.id)
+                }
             },
             onNest = {
                 panelId = null

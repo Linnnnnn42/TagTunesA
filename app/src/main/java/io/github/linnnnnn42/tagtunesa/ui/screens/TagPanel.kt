@@ -59,7 +59,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.CoverStack
 /**
  * The panel a tap on a tag opens: the tag with its song count and covers, then what can be done
  * with it. [onByFolder] is null when songs can't carry the tag (a group). [onFindSongs] opens Tagi
- * with the tag and its subtree checked.
+ * with the tag and its subtree checked; null for a group with no plain tag under it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,7 +69,7 @@ internal fun TagPanelSheet(
     childCount: Int,
     covers: List<String>,
     onByFolder: (() -> Unit)?,
-    onFindSongs: () -> Unit,
+    onFindSongs: (() -> Unit)?,
     onNest: () -> Unit,
     onViewSongs: () -> Unit,
     onDismiss: () -> Unit,
@@ -122,12 +122,14 @@ internal fun TagPanelSheet(
                     onByFolder,
                 )
             }
-            PanelAction(
-                Icons.Rounded.AutoAwesome,
-                stringResource(R.string.ai_sweep_action),
-                stringResource(R.string.tag_panel_find_desc),
-                onFindSongs,
-            )
+            if (onFindSongs != null) {
+                PanelAction(
+                    Icons.Rounded.AutoAwesome,
+                    stringResource(R.string.ai_sweep_action),
+                    stringResource(R.string.tag_panel_find_desc),
+                    onFindSongs,
+                )
+            }
             PanelAction(
                 Icons.Rounded.AccountTree,
                 stringResource(R.string.tags_hierarchy),
