@@ -648,9 +648,12 @@
     <string name="zen_rounds_more">增加一轮</string>
     <string name="zen_rounds_unlimited">不限</string>
     <string name="zen_start">开始专注</string>
-    <string name="zen_pause">暂停计时</string>
+    <string name="zen_pause">暂停</string>
+    <string name="zen_pause_description">暂停计时</string>
     <string name="zen_resume">继续</string>
-    <string name="zen_skip">跳过本阶段</string>
+    <string name="zen_resume_description">继续计时</string>
+    <string name="zen_skip">跳过</string>
+    <string name="zen_skip_description">跳过本阶段</string>
     <string name="zen_end">结束</string>
     <string name="zen_end_title">结束禅模式？</string>
     <string name="zen_end_text">出定铃响过后，音乐会渐渐停下。</string>

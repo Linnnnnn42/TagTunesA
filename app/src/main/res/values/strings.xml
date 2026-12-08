@@ -700,9 +700,12 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="zen_rounds_more">More rounds</string>
     <string name="zen_rounds_unlimited">No limit</string>
     <string name="zen_start">Start focusing</string>
-    <string name="zen_pause">Pause timer</string>
-    <string name="zen_resume">Continue</string>
-    <string name="zen_skip">Skip this phase</string>
+    <string name="zen_pause">Pause</string>
+    <string name="zen_pause_description">Pause the timer</string>
+    <string name="zen_resume">Resume</string>
+    <string name="zen_resume_description">Resume the timer</string>
+    <string name="zen_skip">Skip</string>
+    <string name="zen_skip_description">Skip this phase</string>
     <string name="zen_end">End</string>
     <string name="zen_end_title">End Zen mode?</string>
     <string name="zen_end_text">The closing bell rings, then the music fades out.</string>

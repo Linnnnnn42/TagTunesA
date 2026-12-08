@@ -78,6 +78,8 @@ import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -300,16 +302,27 @@ private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions
             ) {
                 Icon(if (state.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
+                // Short on the button, spelled out for TalkBack.
+                val description = stringResource(
+                    if (state.paused) R.string.zen_resume_description else R.string.zen_pause_description,
+                )
                 Text(
                     stringResource(if (state.paused) R.string.zen_resume else R.string.zen_pause),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { contentDescription = description },
                 )
             }
             OutlinedButton(onClick = actions.onSkip, enabled = !busy, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Rounded.SkipNext, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.zen_skip), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val description = stringResource(R.string.zen_skip_description)
+                Text(
+                    stringResource(R.string.zen_skip),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { contentDescription = description },
+                )
             }
         }
         TextButton(
