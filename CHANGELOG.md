@@ -1,68 +1,83 @@
 # Changelog
 
 All notable changes to TagTunes are listed here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), grouped by module rather than by kind, and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The section of a version is also its release notes on
 GitHub.
 
+Within a version, changes come under the modules they touch, in this order, leaving out those without
+changes: Songs, Tags, Mix & presets, Player & lyrics, Floating player, Tagi, Zen mode, Settings & more.
+Each entry starts with its kind: **Added**, **Changed** or **Fixed**. Versions before 1.4.0 are grouped
+by kind.
+
 ## [Unreleased]
 
-### Added
-- Shuffle, a new sort order for the songs, the Mix and the preset pages, last in the sort menu. Each
-  time the app is opened the order is a new one, and it stays put while you listen, even as songs
-  are added or played; choose Shuffle again to reshuffle. The Songs tab starts each new order from
-  the top.
-- A tap on a tag opens its panel: its name, song count and covers, then what can be done with it.
-- Add or remove a tag for whole folders, from the tag's panel: pick folders of your library (each one
-  includes its subfolders and shows how many of its songs have the tag), then add it to all their
-  songs or take it off. Only songs in the library scope are changed. Removing leaves songs that have the tag through a sub-tag as they are. It can be undone.
-- "View this tag's songs" in the tag's panel opens Mix with that tag alone; the combination it
-  replaced can be brought back.
-- Word-by-word highlight for the single lyric lines, each with its own switch, on by default:
-  "Word-by-word highlight on the single line" in the player lyrics settings, for the line under the
-  cover and the one atop the queue and tags pages, and "Word-by-word highlight" in the floating
-  player settings. For lyrics timed word by word, the line lights up as it is sung, like the
+### Songs
+- **Added** Shuffle, a new sort order for the songs, the Mix and the preset pages, last in the sort
+  menu. Each time the app is opened the order is a new one, and it stays put while you listen, even
+  as songs are added or played; choose Shuffle again to reshuffle. The Songs tab starts each new
+  order from the top.
+
+### Tags
+- **Added** A tap on a tag opens its panel: its name, song count and covers, then what can be done
+  with it.
+- **Added** Add or remove a tag for whole folders, from the tag's panel: pick folders of your library
+  (each one includes its subfolders and shows how many of its songs have the tag), then add it to all
+  their songs or take it off. Only songs in the library scope are changed. Removing leaves songs that
+  have the tag through a sub-tag as they are. It can be undone.
+- **Added** "View this tag's songs" in the tag's panel opens Mix with that tag alone; the combination
+  it replaced can be brought back.
+- **Changed** Swiping a tag aside now shows only rename and delete; Tagi's song finding and nesting
+  moved to the tag's panel. A parent tag folds and unfolds by a tap on its folder icon.
+
+### Player & lyrics
+- **Added** Word-by-word highlight for the single lyric lines, each with its own switch, on by
+  default: "Word-by-word highlight on the single line" in the player lyrics settings, for the line
+  under the cover and the one atop the queue and tags pages, and "Word-by-word highlight" in the
+  floating player settings. For lyrics timed word by word, the line lights up as it is sung, like the
   scrolling lyrics; a line too long for its space scrolls along with the singing instead of round
   and round. The floating player sweeps the original only: with "Original and translation" the
   translation shows lit, and the line moves on to it once the original has been sung.
-- Tagi suggests mixes: the sparkle button at the top of Mix asks for three combinations of your own
-  tags, for what you'd like to hear (a rainy day, running…) or just from your library. Each shows its
-  name, tags, why it fits and how many songs it gives; listen to it right away (Mix switches to it and
-  plays it from the first song; the combination it replaces can be brought back) or save it as a
-  preset. "Other ones" asks for three more. Only your
-  tags, their song counts and some titles and artists are sent to the AI. How hard it thinks is set
-  under "Suggesting mixes" in the AI settings (Balanced by default).
+- **Changed** The page lines atop the full player fade out after 3 seconds without a touch and come
+  back as soon as you touch the screen; a tap where they were only brings them back. With TalkBack on
+  they stay.
 
-- Zen mode, a focus timer: the meditation button atop the Presets tab opens it. A round is the
-  opening bell, focus, the closing bell, break; 4 rounds by default, or no limit. Set it up on a timeline of cards:
-  how long focus and break last (50 and 10 minutes by default; − and + go by 5 minutes and keep
-  going when held, a tap on the number lets you type 1 to 180), whether each plays music and from
-  which preset (in your sort order, shuffled with Shuffle), and each bell: on or off, the built-in
-  one (clear for the opening bell, soft for the closing bell, made by the app) or a sound of your phone's. It is all
-  kept for next time. Between phases the music fades out, the bell rings, then the next phase's
-  music starts; a preset played again later goes on from where it was left. You may change songs as
-  you like, the timer goes on. The running page shows the phase and round, the time left in a ring,
-  Tagi sitting calmly and the song, with pause, skip and end; the session ends with the closing bell, then
-  the music fades out. It keeps time with the screen off and the app in the background, shown in a
-  notification of its own ("Break in 18:42") and in the floating player ("Focus 18:42"); tapping that
-  notification or that line of the floating player brings you back to it. On Android 13 and later, the app asks to show notifications the first time. If the system
-  stops a session, the app says so the next time it opens.
+### Tagi
+- **Added** Tagi suggests mixes: the sparkle button at the top of Mix asks for three combinations of
+  your own tags, for what you'd like to hear (a rainy day, running…) or just from your library. Each
+  shows its name, tags, why it fits and how many songs it gives; listen to it right away (Mix
+  switches to it and plays it from the first song; the combination it replaces can be brought back)
+  or save it as a preset. "Other ones" asks for three more. Only your tags, their song counts and
+  some titles and artists are sent to the AI. How hard it thinks is set under "Suggesting mixes" in
+  the AI settings (Balanced by default).
+- **Added** In the songs Tagi suggests tags for, a long press on a tag that changes leaves just that
+  change out, and it can be undone.
+- **Changed** Tagi's songs page picks the songs from a tree: "All songs" at the root; under it this
+  song, now playing and "Untagged", then your tags with their song counts (parents fold away). All
+  songs and Untagged work as before. Check one or more tags, a whole group or parent tag at once, and
+  Tagi sorts your songs into them, each into the most specific tag that fits (a song in two languages
+  may get both); a song carrying a parent tag may be sorted into one of its children, which then
+  takes the parent's place. "When applying" now comes first; finding songs for tags only adds tags.
+  Tagi's song finding in the tag's panel now works for groups too, with the tags under them checked.
 
-### Changed
-- Swiping a tag aside now shows only rename and delete; Tagi's song finding and nesting moved to the
-  tag's panel. A parent tag folds and unfolds by a tap on its folder icon.
-- The page lines atop the full player fade out after 3 seconds without a touch and come back as
-  soon as you touch the screen; a tap where they were only brings them back. With TalkBack on they
-  stay.
-- Tagi's songs page picks the songs from a tree: "All songs" at the root; under it this song, now
-  playing and "Untagged", then your tags with their song counts (parents fold away). All songs and
-  Untagged work as before. Check one or more tags, a whole group or parent tag at once, and Tagi
-  sorts your songs into them, each into the most specific tag that fits (a song in two languages may
-  get both); a song carrying a parent tag may be sorted into one of its children, which then takes
-  the parent's place. "When applying" now comes first; finding songs for tags only adds tags. Tagi's
-  song finding in the tag's panel now works for groups too, with the tags under them checked.
-- In the songs Tagi suggests tags for, a long press on a tag that changes leaves just that change
-  out, and it can be undone.
+### Zen mode
+- **Added** Zen mode, a focus timer: the meditation button atop the Presets tab opens it. A round is
+  the opening bell, focus, the closing bell and a break; 4 rounds by default, or no limit.
+  - Set it up on a timeline of cards: how long focus and break last (50 and 10 minutes by default;
+    − and + go by 5 minutes and keep going when held, a tap on the number lets you type 1 to 180),
+    whether each plays music and from which preset (in your sort order, shuffled with Shuffle), and
+    each bell: on or off, the built-in one (clear for the opening bell, soft for the closing bell,
+    made by the app) or a sound of your phone's. It is all kept for next time.
+  - Between phases the music fades out, the bell rings, then the next phase's music starts; a preset
+    played again later goes on from where it was left. You may change songs as you like, the timer
+    goes on.
+  - The running page shows the phase and round, the time left in a ring, Tagi sitting calmly and the
+    song, with pause, skip and end; the session ends with the closing bell, then the music fades out.
+  - It keeps time with the screen off and the app in the background, shown in a notification of its
+    own ("Break in 18:42") and in the floating player ("Focus 18:42"); tapping that notification or
+    that line of the floating player brings you back to it. On Android 13 and later, the app asks to
+    show notifications the first time. If the system stops a session, the app says so the next time
+    it opens.
 
 ## [1.3.1] - 2026-12-04
 
