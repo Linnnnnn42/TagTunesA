@@ -29,6 +29,10 @@ class PlaybackService : MediaSessionService() {
     private var tracker: PlayTracker? = null
     private var statusBarLyrics: StatusBarLyrics? = null
     private var iconsJob: Job? = null
+    private var zenJob: Job? = null
+
+    /** Zen mode is running: see [onUpdateNotification]. */
+    @Volatile private var zenRunning = false
 
     /** The notification's play controls use the app's rounded icons (a setting). */
     @Volatile private var roundedIcons = true
@@ -84,6 +88,12 @@ class PlaybackService : MediaSessionService() {
                 triggerNotificationUpdate()
             }
         }
+        zenJob = container.appScope.launch {
+            container.zen.state.map { it != null }.distinctUntilChanged().collect {
+                zenRunning = it
+                triggerNotificationUpdate()
+            }
+        }
         if (FlymeTicker.isSupported) {
             val lyrics = StatusBarLyrics(player, container.database.songDao(), container.settings.settings, container.appScope) {
                 triggerNotificationUpdate()
@@ -97,7 +107,20 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
+    /**
+     * While Zen mode runs, the player stays a foreground service through quiet phases and pauses,
+     * however long. Media3 lets it go 10 minutes after playback pauses, and from then on Android
+     * 12+ may refuse to bring it back to the foreground from the background when the next phase's
+     * music starts: the music would play (Zen mode's own service keeps the app alive) without its
+     * notification and lock-screen controls.
+     */
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        super.onUpdateNotification(session, startInForegroundRequired || zenRunning)
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
+        // Zen mode goes on without the app's screens, and its music with it.
+        if (zenRunning) return
         val player = session?.player
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0 ||
             player.playbackState == Player.STATE_ENDED
@@ -113,6 +136,8 @@ class PlaybackService : MediaSessionService() {
         statusBarLyrics = null
         iconsJob?.cancel()
         iconsJob = null
+        zenJob?.cancel()
+        zenJob = null
         session?.run {
             player.release()
             release()

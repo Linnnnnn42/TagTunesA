@@ -82,7 +82,7 @@ internal class ZenEngine(
     /** Runs the session to its end in [scope]; [onState] gets null at the end. */
     fun start(scope: CoroutineScope): Job = scope.launch {
         try {
-            controller = connect()
+            controller = connect().also { prepareForNotification(it) }
             perform(session.start(now()))
             while (!session.finished) {
                 publish()
@@ -129,6 +129,21 @@ internal class ZenEngine(
     private suspend fun connect(): MediaController {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         return MediaController.Builder(context, token).buildAsync().await()
+    }
+
+    /**
+     * Gets the player ready, paused, so that its notification (and with it its foreground service,
+     * see [PlaybackService.onUpdateNotification]) is there from the start, while the app is still
+     * on screen: an empty player gets the songs of the first phase with music. Otherwise a session
+     * that starts quiet would start its first music from the background, which Android 12+ may not
+     * let the player's service do in the foreground.
+     */
+    private fun prepareForNotification(c: MediaController) {
+        if (c.mediaItemCount == 0) {
+            val list = playlistFor(ZenPhaseKind.Focus) ?: playlistFor(ZenPhaseKind.Rest) ?: return
+            c.setMediaItems(list.songs.map { it.toMediaItem() }, 0, 0L)
+        }
+        if (c.playbackState == Player.STATE_IDLE) c.prepare()
     }
 
     private suspend fun perform(step: ZenStep) {
