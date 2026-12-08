@@ -10,7 +10,9 @@ changes: Songs, Tags, Mix & presets, Player & lyrics, Floating player, Tagi, Zen
 Each entry starts with its kind: **Added**, **Changed** or **Fixed**. Versions before 1.4.0 are grouped
 by kind.
 
-## [Unreleased]
+## [1.4.0] - 2026-12-08
+
+Zen mode, Tagi suggesting mixes and sorting songs into your tag tree, and a panel for each tag.
 
 ### Songs
 - **Added** Shuffle, a new sort order for the songs, the Mix and the preset pages, last in the sort

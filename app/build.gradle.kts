@@ -8,7 +8,7 @@ plugins {
 
 // The app's version, following Semantic Versioning (https://semver.org/). The release workflow
 // checks that the pushed tag (v1.2.3) matches it.
-val appVersion = "1.3.1"
+val appVersion = "1.4.0"
 
 /** 1.2.3 -> 10203: grows with every release, as Android needs, while minor and patch stay below 100. */
 fun versionCodeOf(version: String): Int {
