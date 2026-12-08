@@ -71,6 +71,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -92,6 +99,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 class ZenActions(
     val onBack: () -> Unit,
@@ -231,21 +239,27 @@ private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions
                     style = Stroke(stroke, cap = StrokeCap.Round),
                 )
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // The digits sit in the very middle, whatever shows under them.
+            Text(
+                zenClock(remaining),
+                fontSize = CLOCK_SIZE,
+                fontWeight = FontWeight.Light,
+                // Every digit as wide as the others, so the time holds still as it counts.
+                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.centerDigits(CLOCK_SIZE),
+            )
+            val note = when {
+                state.ending -> stringResource(R.string.zen_ending)
+                state.paused -> stringResource(R.string.zen_paused)
+                else -> null
+            }
+            if (note != null) {
                 Text(
-                    zenClock(remaining),
-                    fontSize = 56.sp,
-                    fontWeight = FontWeight.Light,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Text(
-                    when {
-                        state.ending -> stringResource(R.string.zen_ending)
-                        state.paused -> stringResource(R.string.zen_paused)
-                        else -> ""
-                    },
+                    note,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.offset(y = 50.dp),
                 )
             }
         }
@@ -273,28 +287,39 @@ private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions
             )
         }
         Spacer(Modifier.weight(1f))
+        // Pause and skip side by side, sharing the width; End on a line of its own below.
         Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(bottom = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilledTonalButton(onClick = if (state.paused) actions.onResume else actions.onPause, enabled = !busy) {
+            FilledTonalButton(
+                onClick = if (state.paused) actions.onResume else actions.onPause,
+                enabled = !busy,
+                modifier = Modifier.weight(1f),
+            ) {
                 Icon(if (state.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(if (state.paused) R.string.zen_resume else R.string.zen_pause))
+                Text(
+                    stringResource(if (state.paused) R.string.zen_resume else R.string.zen_pause),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            OutlinedButton(onClick = actions.onSkip, enabled = !busy) {
+            OutlinedButton(onClick = actions.onSkip, enabled = !busy, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Rounded.SkipNext, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.zen_skip))
+                Text(stringResource(R.string.zen_skip), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            TextButton(onClick = { confirmEnd = true }, enabled = !state.ending) {
-                Icon(Icons.Rounded.Stop, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.zen_end))
-            }
+        }
+        TextButton(
+            onClick = { confirmEnd = true },
+            enabled = !state.ending,
+            modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
+        ) {
+            Icon(Icons.Rounded.Stop, contentDescription = null)
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.zen_end), maxLines = 1)
         }
     }
     if (confirmEnd) {
@@ -314,6 +339,25 @@ private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions
         )
     }
 }
+
+private val CLOCK_SIZE = 56.sp
+
+/**
+ * Places digits of [fontSize] so that their middle, half their height above the baseline, is the
+ * middle of the text's box: centered in its parent, they look centered.
+ */
+private fun Modifier.centerDigits(fontSize: TextUnit): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val baseline = placeable[FirstBaseline]
+    val shift = if (baseline == AlignmentLine.Unspecified) 0 else {
+        val digitHeight = fontSize.toPx() * DIGIT_HEIGHT
+        (placeable.height / 2f - (baseline - digitHeight / 2f)).roundToInt()
+    }
+    layout(placeable.width, placeable.height) { placeable.place(0, shift) }
+}
+
+/** The height of a digit, in ems (Roboto's and most fonts' digits are as tall as capitals). */
+private const val DIGIT_HEIGHT = 0.71f
 
 /** The time left in a session's phase, counting down on screen; 0 without a session. */
 @Composable
