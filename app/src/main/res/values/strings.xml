@@ -670,7 +670,9 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="zen_round">round %1$d</string>
     <string name="zen_status">%1$s · %2$s</string>
     <string name="zen_paused_left">Paused · %1$s left</string>
-    <string name="zen_notification_left">Time left</string>
+    <string name="zen_until_break">Break in %s</string>
+    <string name="zen_until_focus">Focus in %s</string>
+    <string name="zen_until_end">Ends in %s</string>
     <string name="zen_ending">Ending…</string>
     <string name="zen_mini_status">%1$s %2$s</string>
     <string name="zen_minutes_unit">min</string>

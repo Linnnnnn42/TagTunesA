@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -91,6 +93,7 @@ class ZenService : Service() {
     /** Only what the notification shows: its countdown runs by itself. */
     private fun ZenState.shownDiffersFrom(other: ZenState?): Boolean =
         other == null || phase != other.phase || paused != other.paused || ending != other.ending ||
+            changing != other.changing ||
             // The countdown drifts from the clock only when the phase starts or resumes.
             kotlin.math.abs((atElapsed + remainingMs) - (other.atElapsed + other.remainingMs)) > 1_500
 
@@ -135,23 +138,40 @@ class ZenService : Service() {
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            // The time is in the body, not glued to the app's name in the header (as on Flyme).
+            .setShowWhen(false)
         if (state == null) return builder.setContentTitle(getString(R.string.zen_title)).build()
-        builder.setContentTitle(statusLine(this, state))
-        val left = state.remainingAt(SystemClock.elapsedRealtime())
-        if (state.paused || state.ending) {
-            builder.setContentText(
-                if (state.ending) getString(R.string.zen_ending)
-                else getString(R.string.zen_paused_left, zenClock(left)),
-            )
-            builder.setShowWhen(false)
-        } else {
-            builder.setContentText(getString(R.string.zen_notification_left))
-                .setWhen(System.currentTimeMillis() + left)
-                .setShowWhen(true)
-                .setUsesChronometer(true)
-                .setChronometerCountDown(true)
+        val status = statusLine(this, state)
+        val now = SystemClock.elapsedRealtime()
+        val left = state.remainingAt(now)
+        val until = getString(untilRes(state))
+        // Counting down by itself while the phase runs; still while it is paused, changing or ending.
+        val ticking = !state.paused && !state.ending && !state.changing
+        val note = when {
+            state.ending -> getString(R.string.zen_ending)
+            state.paused -> getString(R.string.zen_paused_left, zenClock(left))
+            else -> getString(untilRes(state), zenClock(left))
         }
-        return builder.build()
+        val views = RemoteViews(packageName, R.layout.notification_zen).apply {
+            setTextViewText(R.id.zen_status, status)
+            if (ticking) {
+                setChronometer(R.id.zen_countdown, now + left, until, true)
+                setChronometerCountDown(R.id.zen_countdown, true)
+                setViewVisibility(R.id.zen_countdown, View.VISIBLE)
+                setViewVisibility(R.id.zen_note, View.GONE)
+            } else {
+                setChronometer(R.id.zen_countdown, now + left, until, false)
+                setViewVisibility(R.id.zen_countdown, View.GONE)
+                setTextViewText(R.id.zen_note, note)
+                setViewVisibility(R.id.zen_note, View.VISIBLE)
+            }
+        }
+        return builder
+            .setContentTitle(status)
+            .setContentText(note)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(views)
+            .build()
     }
 
     override fun onDestroy() {
@@ -163,6 +183,13 @@ class ZenService : Service() {
     }
 
     companion object {
+        /** What the countdown leads to: "%s 后休息", "%s 后专注", or "%s 后结束" in the last focus. */
+        private fun untilRes(state: ZenState): Int = when {
+            state.phase.kind == ZenPhaseKind.Rest -> R.string.zen_until_focus
+            state.rounds != null && state.phase.round >= state.rounds -> R.string.zen_until_end
+            else -> R.string.zen_until_break
+        }
+
         private const val CHANNEL_ID = "zen"
         private const val NOTIFICATION_ID = 2001
         private const val REQUEST_OPEN = 1
