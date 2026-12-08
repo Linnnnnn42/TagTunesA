@@ -26,8 +26,17 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
     /** The running session, null when none runs. */
     val state: StateFlow<ZenState?> = hub.state
 
+    /** The last session was stopped by the system (its process killed): told once, on opening. */
+    private val _interrupted = MutableStateFlow(false)
+    val interrupted: StateFlow<Boolean> = _interrupted.asStateFlow()
+
     init {
         viewModelScope.launch { _config.value = settings.zenConfig.first() }
+        viewModelScope.launch { if (hub.takeInterrupted()) _interrupted.value = true }
+    }
+
+    fun interruptedShown() {
+        _interrupted.value = false
     }
 
     fun update(transform: (ZenConfig) -> ZenConfig) {

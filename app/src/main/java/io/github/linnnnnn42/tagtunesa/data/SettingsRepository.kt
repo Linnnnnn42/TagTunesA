@@ -326,6 +326,9 @@ class SettingsRepository(private val context: Context) {
         /** The number of rounds; 0 for no limit. */
         val zenRounds = intPreferencesKey("zen_rounds")
 
+        /** A Zen session runs: set at its start, cleared at its end (left set if the system kills it). */
+        val zenLive = booleanPreferencesKey("zen_session_live")
+
         /** What "reset to defaults" clears: the options on the settings pages. */
         val resettable: List<Preferences.Key<*>> = listOf(
             onlyMusicDir, libraryScope, libraryFolders, themeMode, themeColorSource, themePreset, songThemeStyle,
@@ -554,6 +557,20 @@ class SettingsRepository(private val context: Context) {
                 else -> rounds.coerceIn(ZenRounds.MIN, ZenRounds.MAX)
             },
         )
+    }
+
+    suspend fun setZenSessionLive(live: Boolean) {
+        context.dataStore.edit { if (live) it[Keys.zenLive] = true else it.remove(Keys.zenLive) }
+    }
+
+    /** Whether a Zen session was running when the app last stopped, forgetting it. */
+    suspend fun takeZenSessionLive(): Boolean {
+        var live = false
+        context.dataStore.edit {
+            live = it[Keys.zenLive] == true
+            it.remove(Keys.zenLive)
+        }
+        return live
     }
 
     suspend fun setZenConfig(config: ZenConfig) {

@@ -656,4 +656,5 @@
     <string name="zen_end_text">下课铃响过后，音乐会渐渐停下。</string>
     <string name="zen_quiet">这一阶段不放音乐</string>
     <string name="zen_paused">已暂停</string>
+    <string name="zen_interrupted">上次的禅模式被系统中断了</string>
 </resources>

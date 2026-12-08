@@ -8,6 +8,8 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenStage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -43,5 +45,14 @@ class ZenSettingsTest {
         // Not one of the settings pages' options.
         repo.resetToDefaults()
         assertEquals(next, repo.zenConfig.first())
+
+        // A session cut off with the app is told once; one that ended isn't.
+        assertFalse(repo.takeZenSessionLive())
+        repo.setZenSessionLive(true)
+        assertTrue(repo.takeZenSessionLive())
+        assertFalse(repo.takeZenSessionLive())
+        repo.setZenSessionLive(true)
+        repo.setZenSessionLive(false)
+        assertFalse(repo.takeZenSessionLive())
     }
 }

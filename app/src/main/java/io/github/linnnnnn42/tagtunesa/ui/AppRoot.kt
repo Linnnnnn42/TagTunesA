@@ -111,6 +111,7 @@ import io.github.linnnnnn42.tagtunesa.ui.screens.TagsScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenScreen
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 private enum class Tab(val label: Int, val icon: ImageVector) {
     Presets(R.string.tab_presets, Icons.Rounded.Layers),
@@ -270,6 +271,11 @@ private fun MainScaffoldContent(
         openPlayerRequests.collect { if (zenVm.state.value != null) zenOpen = true else playerOpen = true }
     }
     LaunchedEffect(Unit) { openZenRequests.collect { zenOpen = true } }
+    LaunchedEffect(Unit) {
+        zenVm.interrupted.first { it }
+        zenVm.interruptedShown()
+        snackbar.showSnackbar(resources.getString(R.string.zen_interrupted), duration = SnackbarDuration.Long)
+    }
     // Back on a secondary tab returns to the first one, the Presets, before leaving the app.
     BackHandler(enabled = tab != Tab.Presets && !playerOpen && !settingsOpen && !aiOpen && !zenOpen) { tab = Tab.Presets }
 

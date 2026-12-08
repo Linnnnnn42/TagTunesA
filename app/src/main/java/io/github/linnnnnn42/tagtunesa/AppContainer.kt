@@ -25,7 +25,7 @@ class AppContainer(app: Application) {
     val presets = PresetRepository(database)
     val playStats = PlayStatsRepository(database)
     val player = PlayerController(app, settings, appScope)
-    val zen = ZenHub(app)
+    val zen = ZenHub(app, settings, appScope)
     val ai = AiTagHelper()
 
     /** Started by the UI the first time it is needed. */

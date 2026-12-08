@@ -7,9 +7,14 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
+import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the app sees of a running Zen session. */
 data class ZenState(
@@ -57,7 +62,7 @@ internal enum class ZenCommand { Pause, Resume, Skip, End }
  * so it keeps time with the app in the background and the screen off, passes the buttons on to
  * it, and shows its [state] (null while no session runs). One per process.
  */
-class ZenHub(context: Context) {
+class ZenHub(context: Context, private val settings: SettingsRepository, private val scope: CoroutineScope) {
     private val context = context.applicationContext
     private val _state = MutableStateFlow<ZenState?>(null)
     val state: StateFlow<ZenState?> = _state.asStateFlow()
@@ -90,13 +95,24 @@ class ZenHub(context: Context) {
 
     internal fun takePending(): ZenRequest? = pending.also { pending = null }
 
+    /**
+     * Whether a session was running when the app's process last died, so it never ended (the
+     * system stopped it). True once: it is forgotten as it is told. False while one runs here.
+     */
+    suspend fun takeInterrupted(): Boolean {
+        if (engine != null || pending != null) return false
+        return settings.takeZenSessionLive()
+    }
+
     internal fun attach(engine: ZenEngine) {
         this.engine = engine
+        scope.launch { settings.setZenSessionLive(true) }
     }
 
     internal fun detach(engine: ZenEngine) {
         if (this.engine !== engine) return
         this.engine = null
+        scope.launch { withContext(NonCancellable) { settings.setZenSessionLive(false) } }
         _state.value = null
     }
 
