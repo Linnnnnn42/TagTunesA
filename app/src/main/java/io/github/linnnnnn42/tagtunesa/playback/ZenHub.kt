@@ -25,7 +25,10 @@ data class ZenState(
     val changing: Boolean,
     /** The session is ending: the last bell, then the music fades out. */
     val ending: Boolean,
-    /** This phase plays no music: it is off, or its preset has no songs. */
+    /**
+     * This phase plays no music of its own: it is off, or its preset is missing or has no songs.
+     * (The user may still play something in it.)
+     */
     val silent: Boolean,
 ) {
     /** The time left at [nowElapsed], counting down while running. */

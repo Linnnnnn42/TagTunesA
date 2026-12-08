@@ -255,7 +255,7 @@ internal class ZenEngine(
             paused = session.paused,
             changing = changing,
             ending = ending,
-            silent = playlist == null,
+            silent = playlistFor(phase.kind) == null,
         )
         val last = published
         val same = last != null &&

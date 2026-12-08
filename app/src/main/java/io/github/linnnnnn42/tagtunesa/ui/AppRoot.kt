@@ -728,6 +728,7 @@ private fun MainScaffoldContent(
                 state = zenState,
                 presets = presets,
                 song = currentSong,
+                isPlaying = playback.isPlaying,
                 actions = remember(zenVm) {
                     ZenActions(
                         onBack = { zenOpen = false },

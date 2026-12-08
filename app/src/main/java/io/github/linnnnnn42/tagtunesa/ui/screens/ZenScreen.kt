@@ -113,6 +113,7 @@ fun ZenScreen(
     state: ZenState?,
     presets: List<PresetCard>,
     song: Song?,
+    isPlaying: Boolean,
     actions: ZenActions,
 ) {
     BackHandler(onBack = actions.onBack)
@@ -143,7 +144,7 @@ fun ZenScreen(
                 modifier = Modifier.weight(1f),
                 label = "zen page",
             ) { shown ->
-                if (shown != null) ZenRunning(shown, song, actions) else ZenSetupPage(config, presets, actions)
+                if (shown != null) ZenRunning(shown, song, isPlaying, actions) else ZenSetupPage(config, presets, actions)
             }
         }
     }
@@ -195,7 +196,7 @@ private fun ZenSetupPage(config: ZenConfig?, presets: List<PresetCard>, actions:
 
 /** A running session: its phase and round, the time left in a ring, Tagi sitting calmly, the song. */
 @Composable
-private fun ZenRunning(state: ZenState, song: Song?, actions: ZenActions) {
+private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions: ZenActions) {
     val context = LocalContext.current
     val remaining = rememberZenRemaining(state)
     var confirmEnd by rememberSaveable { mutableStateOf(false) }
@@ -260,8 +261,10 @@ private fun ZenRunning(state: ZenState, song: Song?, actions: ZenActions) {
                 modifier = Modifier.size(16.dp),
             )
             Spacer(Modifier.width(6.dp))
+            // The song, unless the phase is a quiet one and nothing plays (the user may play
+            // something of their own in it).
             Text(
-                if (state.silent || song == null) stringResource(R.string.zen_quiet)
+                if (song == null || state.silent && !isPlaying) stringResource(R.string.zen_quiet)
                 else listOfNotNull(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
