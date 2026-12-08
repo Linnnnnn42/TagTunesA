@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -143,7 +144,8 @@ fun MiniPlayer(
                     // Tucked up against the title; offset so the title keeps its place.
                     val tucked = Modifier.offset(y = (-2).dp)
                     if (zen != null) {
-                        ZenMiniLine(zen, color = palette.lyrics, onClick = onOpenZen, modifier = tucked)
+                        // Not tucked up against the title: a little room above it and below.
+                        ZenMiniLine(zen, color = palette.lyrics, onClick = onOpenZen)
                     } else if (lyricSweep != null) {
                         KaraokeLine(
                             line = lyricSweep,
@@ -214,8 +216,9 @@ fun MiniPlayer(
 }
 
 /**
- * Zen mode's phase and its time left, counting down: "专注 18:42", in a faint pill that opens Zen
- * mode's page. The pill is as big a target as the floating player's height leaves room for.
+ * Zen mode's phase and its time left, counting down: "专注 18:42", in the lyric line's style and
+ * place. A tap opens Zen mode's page, with a rounded ripple; the target reaches [TOUCH_SLACK]
+ * beyond the line on every side without taking room, so nothing around it moves.
  */
 @Composable
 private fun ZenMiniLine(state: ZenState, color: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -225,10 +228,16 @@ private fun ZenMiniLine(state: ZenState, color: Color, onClick: () -> Unit, modi
     )
     Row(
         modifier
+            .layout { measurable, constraints ->
+                // Laid out as big as the line alone; the slack around it spills over its neighbours.
+                val slack = TOUCH_SLACK.roundToPx()
+                val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                val height = (placeable.height - 2 * slack).coerceAtLeast(0)
+                layout(placeable.width, height) { placeable.place(0, -slack) }
+            }
             .clip(RoundedCornerShape(50))
-            .background(color.copy(alpha = 0.12f))
             .clickable(onClickLabel = stringResource(R.string.zen_title), onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 12.dp, vertical = TOUCH_SLACK),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -250,3 +259,6 @@ private fun ZenMiniLine(state: ZenState, color: Color, onClick: () -> Unit, modi
         )
     }
 }
+
+/** How far the Zen line's touch target and ripple reach above and below the line itself. */
+private val TOUCH_SLACK = 7.dp
