@@ -266,10 +266,7 @@ private fun MainScaffoldContent(
     val tabStates = rememberSaveableStateHolder()
     val palette = animatedPlayerPalette(coverColors, MaterialTheme.colorScheme.surfaceContainerHighest)
 
-    // While Zen mode runs, the player's notification leads to it too.
-    LaunchedEffect(Unit) {
-        openPlayerRequests.collect { if (zenVm.state.value != null) zenOpen = true else playerOpen = true }
-    }
+    LaunchedEffect(Unit) { openPlayerRequests.collect { playerOpen = true } }
     LaunchedEffect(Unit) { openZenRequests.collect { zenOpen = true } }
     LaunchedEffect(Unit) {
         zenVm.interrupted.first { it }
