@@ -33,16 +33,16 @@ GitHub.
   tags, their song counts and some titles and artists are sent to the AI. How hard it thinks is set
   under "Suggesting mixes" in the AI settings (Balanced by default).
 
-- Zen mode, a focus timer: the meditation button atop the Presets tab opens it. A round is start
-  bell, focus, end bell, break; 4 rounds by default, or no limit. Set it up on a timeline of cards:
+- Zen mode, a focus timer: the meditation button atop the Presets tab opens it. A round is the
+  opening bell, focus, the closing bell, break; 4 rounds by default, or no limit. Set it up on a timeline of cards:
   how long focus and break last (50 and 10 minutes by default; − and + go by 5 minutes and keep
   going when held, a tap on the number lets you type 1 to 180), whether each plays music and from
   which preset (in your sort order, shuffled with Shuffle), and each bell: on or off, the built-in
-  one (clear for the start, soft for the end, made by the app) or a sound of your phone's. It is all
+  one (clear for the opening bell, soft for the closing bell, made by the app) or a sound of your phone's. It is all
   kept for next time. Between phases the music fades out, the bell rings, then the next phase's
   music starts; a preset played again later goes on from where it was left. You may change songs as
   you like, the timer goes on. The running page shows the phase and round, the time left in a ring,
-  Tagi sitting calmly and the song, with pause, skip and end; the session ends with the end bell, then
+  Tagi sitting calmly and the song, with pause, skip and end; the session ends with the closing bell, then
   the music fades out. It keeps time with the screen off and the app in the background, shown in a
   notification of its own ("Break in 18:42") and in the floating player ("Focus 18:42"); tapping that
   notification or that line of the floating player brings you back to it. On Android 13 and later, the app asks to show notifications the first time. If the system

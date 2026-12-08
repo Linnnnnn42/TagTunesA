@@ -612,8 +612,8 @@
     <string name="zen_title">禅模式</string>
     <string name="zen_phase_focus">专注</string>
     <string name="zen_phase_rest">休息</string>
-    <string name="zen_bell_start">上课铃</string>
-    <string name="zen_bell_end">下课铃</string>
+    <string name="zen_bell_start">入定</string>
+    <string name="zen_bell_end">出定</string>
     <string name="zen_round_of">第 %1$d / %2$d 轮</string>
     <string name="zen_round">第 %1$d 轮</string>
     <string name="zen_status">%1$s · %2$s</string>
@@ -653,7 +653,7 @@
     <string name="zen_skip">跳过本阶段</string>
     <string name="zen_end">结束</string>
     <string name="zen_end_title">结束禅模式？</string>
-    <string name="zen_end_text">下课铃响过后，音乐会渐渐停下。</string>
+    <string name="zen_end_text">出定铃响过后，音乐会渐渐停下。</string>
     <string name="zen_quiet">这一阶段不放音乐</string>
     <string name="zen_paused">已暂停</string>
     <string name="zen_interrupted">上次的禅模式被系统中断了</string>

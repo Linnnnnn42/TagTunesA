@@ -664,8 +664,8 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="zen_title">Zen mode</string>
     <string name="zen_phase_focus">Focus</string>
     <string name="zen_phase_rest">Break</string>
-    <string name="zen_bell_start">Start bell</string>
-    <string name="zen_bell_end">End bell</string>
+    <string name="zen_bell_start">Into stillness</string>
+    <string name="zen_bell_end">Out of stillness</string>
     <string name="zen_round_of">round %1$d of %2$d</string>
     <string name="zen_round">round %1$d</string>
     <string name="zen_status">%1$s · %2$s</string>
@@ -705,7 +705,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="zen_skip">Skip this phase</string>
     <string name="zen_end">End</string>
     <string name="zen_end_title">End Zen mode?</string>
-    <string name="zen_end_text">The end bell rings, then the music fades out.</string>
+    <string name="zen_end_text">The closing bell rings, then the music fades out.</string>
     <string name="zen_quiet">No music in this phase</string>
     <string name="zen_paused">Paused</string>
     <string name="zen_interrupted">Your last Zen session was stopped by the system</string>
