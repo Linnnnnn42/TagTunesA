@@ -44,9 +44,10 @@ GitHub.
   you like, the timer goes on. The running page shows the phase and round, the time left in a ring,
   Tagi sitting calmly and the song, with pause, skip and end; the session ends with the end bell, then
   the music fades out. It keeps time with the screen off and the app in the background, shown in a
-  notification of its own and in the floating player ("Focus 18:42"); tapping either, or the player's
-  notification, brings you back to it. On Android 13 and later, the app asks to show notifications
-  the first time.
+  notification of its own ("Break in 18:42") and in the floating player ("Focus 18:42"); tapping the
+  notification, the player's notification or that line of the floating player brings you back to
+  it. On Android 13 and later, the app asks to show notifications the first time. If the system
+  stops a session, the app says so the next time it opens.
 
 ### Changed
 - Swiping a tag aside now shows only rename and delete; Tagi's song finding and nesting moved to the
