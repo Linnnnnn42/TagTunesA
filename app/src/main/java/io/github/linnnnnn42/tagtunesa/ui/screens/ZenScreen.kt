@@ -72,6 +72,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
@@ -313,14 +316,19 @@ private fun ZenRunning(state: ZenState, song: Song?, actions: ZenActions) {
 @Composable
 fun rememberZenRemaining(state: ZenState?): Long {
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(state) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(state, lifecycle) {
         now = SystemClock.elapsedRealtime()
         if (state == null || state.paused || state.ending) return@LaunchedEffect
-        while (true) {
-            // On the next whole second of the countdown.
-            val left = state.remainingAt(now)
-            delay(((left - 1) % 1000 + 1).coerceIn(16, 1000))
-            now = SystemClock.elapsedRealtime()
+        // Only while the app is on screen; at 0 it waits for the session's next state.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = SystemClock.elapsedRealtime()
+                val left = state.remainingAt(now)
+                if (left <= 0L) break
+                // On the next whole second of the countdown.
+                delay((left - 1) % 1000 + 1)
+            }
         }
     }
     return state?.remainingAt(now) ?: 0L
