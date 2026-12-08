@@ -49,4 +49,21 @@ object AiTagging {
         AiApplyMode.Merge -> current + suggested
         AiApplyMode.Overwrite -> suggested
     }
+
+    /**
+     * [applied], leaving out the changes the user [dropped] (tag ids): a dropped tag stays as the
+     * song has it now, not added if it doesn't carry it, not removed if it does.
+     */
+    fun applied(current: Set<Long>, suggested: Set<Long>, mode: AiApplyMode, dropped: Set<Long>): Set<Long> {
+        val final = applied(current, suggested, mode)
+        return (final - dropped) + (current intersect dropped)
+    }
+
+    /** Whether the user may drop the change to [tagId], for a song going from [current] to [final]. */
+    fun droppable(tagId: Long, current: Set<Long>, final: Set<Long>, mode: AiApplyMode): Boolean = when {
+        tagId in final && tagId !in current -> true
+        // Only Overwrite takes tags off; then keeping one is a change of its own.
+        tagId in current && tagId !in final -> mode == AiApplyMode.Overwrite
+        else -> false
+    }
 }

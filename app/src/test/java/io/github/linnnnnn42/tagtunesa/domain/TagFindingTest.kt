@@ -113,6 +113,20 @@ class TagFindingTest {
     }
 
     @Test
+    fun `dropping an added child keeps the parent it replaced, and undoing the drop replaces it again`() {
+        // Carries Chinese directly and Rock; found for Cantonese and English.
+        val current = setOf(2L, 9L)
+        val found = setOf(3L, 5L)
+        assertEquals(setOf(3L, 5L, 9L), TagFinding.withFound(current, found, emptySet(), graph))
+        // Cantonese dropped: Chinese stays, English still comes.
+        assertEquals(setOf(2L, 5L, 9L), TagFinding.withFound(current, found, setOf(3L), graph))
+        // English dropped: Cantonese still replaces Chinese.
+        assertEquals(setOf(3L, 9L), TagFinding.withFound(current, found, setOf(5L), graph))
+        // Two children of Chinese: dropping one, the other still replaces it.
+        assertEquals(setOf(4L, 9L), TagFinding.withFound(current, setOf(3L, 4L), setOf(3L), graph))
+    }
+
+    @Test
     fun `a change that changes nothing has an empty delta`() {
         assertTrue(TagFinding.delta(setOf(3L), setOf(3L), graph).isEmpty)
     }

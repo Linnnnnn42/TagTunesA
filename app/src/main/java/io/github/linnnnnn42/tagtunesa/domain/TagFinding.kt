@@ -84,6 +84,14 @@ object TagFinding {
         return (current - above) + added
     }
 
+    /**
+     * A song's tags once the tags [found] for it are added, leaving out those the user [dropped].
+     * A dropped tag doesn't replace anything: a parent it would have replaced stays, unless
+     * another added tag replaces it.
+     */
+    fun withFound(current: Set<Long>, found: Set<Long>, dropped: Set<Long>, graph: TagGraph): Set<Long> =
+        withAdded(current, found - dropped, graph)
+
     /** Tags of [current] that [added] would replace (see [withAdded]). */
     fun replaced(current: Set<Long>, added: Set<Long>, graph: TagGraph): Set<Long> =
         current - withAdded(current, added, graph)

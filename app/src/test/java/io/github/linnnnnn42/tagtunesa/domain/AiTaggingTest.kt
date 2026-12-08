@@ -34,6 +34,28 @@ class AiTaggingTest {
     }
 
     @Test
+    fun `a dropped change leaves that tag as it is`() {
+        val current = setOf(1L, 2L)
+        val suggested = setOf(2L, 3L, 4L)
+        // Merge: 3 is not added, 4 still is.
+        assertEquals(setOf(1L, 2L, 4L), AiTagging.applied(current, suggested, AiApplyMode.Merge, setOf(3L)))
+        // Overwrite: 1 is kept instead of removed, 3 not added.
+        assertEquals(setOf(1L, 2L, 4L), AiTagging.applied(current, suggested, AiApplyMode.Overwrite, setOf(1L, 3L)))
+        // Undoing the drop brings the change back.
+        assertEquals(setOf(2L, 3L, 4L), AiTagging.applied(current, suggested, AiApplyMode.Overwrite, emptySet()))
+    }
+
+    @Test
+    fun `only additions, and removals in Overwrite, can be dropped`() {
+        val current = setOf(1L, 2L)
+        val final = setOf(2L, 3L)
+        assertEquals(true, AiTagging.droppable(3, current, final, AiApplyMode.Overwrite))
+        assertEquals(true, AiTagging.droppable(1, current, final, AiApplyMode.Overwrite))
+        assertEquals(false, AiTagging.droppable(1, current, final, AiApplyMode.Merge))
+        assertEquals(false, AiTagging.droppable(2, current, final, AiApplyMode.Overwrite))
+    }
+
+    @Test
     fun `applied merges or replaces`() {
         assertEquals(setOf(1L, 2L, 3L), AiTagging.applied(setOf(1, 2), setOf(2, 3), AiApplyMode.Merge))
         assertEquals(setOf(2L, 3L), AiTagging.applied(setOf(1, 2), setOf(2, 3), AiApplyMode.Overwrite))
