@@ -144,8 +144,8 @@ fun MiniPlayer(
                     // Tucked up against the title; offset so the title keeps its place.
                     val tucked = Modifier.offset(y = (-2).dp)
                     if (zen != null) {
-                        // Not tucked up against the title: a little room above it and below.
-                        ZenMiniLine(zen, color = palette.lyrics, onClick = onOpenZen)
+                        // Just where the lyric line sits, as tall as it is (the touch slack takes no room).
+                        ZenMiniLine(zen, color = palette.lyrics, onClick = onOpenZen, modifier = tucked)
                     } else if (lyricSweep != null) {
                         KaraokeLine(
                             line = lyricSweep,
