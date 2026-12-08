@@ -7,7 +7,9 @@ import android.util.Log
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import io.github.linnnnnn42.tagtunesa.domain.ZenBellKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
+import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenSession
 import io.github.linnnnnn42.tagtunesa.domain.ZenStep
 import io.github.linnnnnn42.tagtunesa.playback.PlayerController.Companion.toMediaItem
@@ -56,9 +58,24 @@ internal class ZenEngine(
     /** Whether the music was playing when the timer was paused, to go on with it. */
     private var musicWasPlaying = false
 
+    /**
+     * End was asked for. It takes effect at once: a change of phase under way stops before the
+     * next phase's music (and before its bell, if that hasn't rung yet).
+     */
+    private var endRequested = false
+
+    /** The bell of a change of phase cut short by End, so the end doesn't ring the end bell twice. */
+    private var bellBeforeEnd: ZenBellKind? = null
+
     private data class Place(val index: Int, val positionMs: Long)
 
     fun send(command: ZenCommand) {
+        if (command == ZenCommand.End && !endRequested) {
+            endRequested = true
+            // Shown at once, while a change of phase under way winds down.
+            ending = true
+            publish()
+        }
         commands.trySend(command)
     }
 
@@ -117,15 +134,15 @@ internal class ZenEngine(
     private suspend fun perform(step: ZenStep) {
         val c = checkNotNull(controller)
         changing = true
-        ending = step.to == null
+        ending = endRequested || step.to == null
         publish()
         rememberPlace()
         val bell = config.bell(step.bell)
         val next = step.to
         if (next == null) {
             // The last bell over the music turned down, then the music fades out and stops.
-            if (c.isAudible()) fadeTo(c, DUCK_VOLUME, DUCK_MS)
-            bells.ring(step.bell, bell)
+            if (c.isAudible()) fadeTo(c, minOf(c.volume, DUCK_VOLUME), DUCK_MS)
+            if (bellBeforeEnd != ZenBellKind.End) bells.ring(step.bell, bell)
             if (c.isAudible()) fadeTo(c, 0f, FADE_OUT_MS)
             c.pause()
             c.volume = 1f
@@ -137,15 +154,24 @@ internal class ZenEngine(
             c.volume = 1f
             playlist = null
             publish()
-            bells.ring(step.bell, bell)
-            startMusic(c, next)
+            // End stops the change here: its own bell and fade follow (see the branch above).
+            if (!endRequested) {
+                bells.ring(step.bell, bell)
+                if (!endRequested) startMusic(c, next)
+                // Also when End came while the music was coming in: the bell has just rung.
+                if (endRequested) bellBeforeEnd = step.bell
+            }
         }
         musicWasPlaying = false
         changing = false
     }
 
+    /** The songs [kind] plays: null when its music is off, or its preset is missing or empty. */
+    private fun playlistFor(kind: ZenPhaseKind): ZenPlaylist? =
+        request.music.of(kind)?.takeIf { config.stage(kind).music && it.songs.isNotEmpty() }
+
     private suspend fun startMusic(c: MediaController, phase: ZenPhase) {
-        val list = request.music.of(phase.kind)?.takeIf { config.stage(phase.kind).music && it.songs.isNotEmpty() }
+        val list = playlistFor(phase.kind)
         playlist = list
         if (list == null) return
         val place = places[list.presetId]?.takeIf { it.index in list.songs.indices } ?: Place(0, 0L)
@@ -154,7 +180,7 @@ internal class ZenEngine(
         c.prepare()
         c.play()
         publish()
-        fadeTo(c, 1f, FADE_IN_MS)
+        fadeTo(c, 1f, FADE_IN_MS, stopOnEnd = true)
     }
 
     /** Notes where the phase's preset is, while the player still holds its songs. */
@@ -200,12 +226,13 @@ internal class ZenEngine(
     private fun MediaController.isAudible(): Boolean =
         playWhenReady && (playbackState == Player.STATE_READY || playbackState == Player.STATE_BUFFERING)
 
-    /** Moves the volume to [target] over [durationMs], evenly to the ear. */
-    private suspend fun fadeTo(c: MediaController, target: Float, durationMs: Long) {
+    /** Moves the volume to [target] over [durationMs], evenly to the ear; [stopOnEnd]: unless End comes. */
+    private suspend fun fadeTo(c: MediaController, target: Float, durationMs: Long, stopOnEnd: Boolean = false) {
         val from = sqrt(c.volume.coerceIn(0f, 1f))
         val to = sqrt(target)
         val steps = (durationMs / FADE_STEP_MS).toInt().coerceAtLeast(1)
         for (i in 1..steps) {
+            if (stopOnEnd && endRequested) return
             val level = from + (to - from) * i / steps
             c.volume = level * level
             delay(FADE_STEP_MS)
