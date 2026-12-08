@@ -89,7 +89,6 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
 import io.github.linnnnnn42.tagtunesa.domain.ZenBellKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
-import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.domain.zenClock
 import io.github.linnnnnn42.tagtunesa.playback.ZenBellPlayer
 import io.github.linnnnnn42.tagtunesa.playback.ZenService
@@ -226,8 +225,9 @@ private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions
         )
         Spacer(Modifier.height(28.dp))
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(260.dp)) {
-            val color = if (state.phase.kind == ZenPhaseKind.Focus) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.tertiary
+            // The theme's own colour in every phase: the theme follows the song's cover, and the
+            // title tells the phases apart.
+            val color = MaterialTheme.colorScheme.primary
             val track = MaterialTheme.colorScheme.surfaceContainerHighest
             val fraction = if (state.phaseMs > 0) remaining.toFloat() / state.phaseMs else 0f
             val shown by animateFloatAsState(fraction, tween(250, easing = LinearEasing), label = "zen ring")
