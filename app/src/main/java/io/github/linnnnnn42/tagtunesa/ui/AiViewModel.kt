@@ -45,6 +45,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -148,6 +150,13 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         byTag.forEach { (tagId, songIds) -> songIds.forEach { result.getOrPut(it) { LinkedHashSet() } += tagId } }
         result as Map<Long, Set<Long>>
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** Tag id -> songs of the library under it, its sub-tags included; worked out off the main thread. */
+    val treeCounts: StateFlow<Map<Long, Int>> = combine(this.songs, tagsBySong, graph) { songs, bySong, graph ->
+        val direct = HashMap<Long, MutableSet<Long>>()
+        songs.forEach { song -> bySong[song.id].orEmpty().forEach { direct.getOrPut(it) { HashSet() } += song.id } }
+        graph.songIdsByTag(direct).mapValues { it.value.size }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private val _songRun = MutableStateFlow(AiSongRun())
     val songRun: StateFlow<AiSongRun> = _songRun.asStateFlow()

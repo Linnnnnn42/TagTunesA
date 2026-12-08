@@ -103,12 +103,7 @@ internal fun SongsPane(
     val tagCandidates = remember(checkedTags, songs, tagsBySong, tags, graph) {
         if (checkedTags.isEmpty()) emptyMap() else viewModel.findCandidates(checkedTags)
     }
-    // Songs under each tag, its sub-tags included.
-    val counts = remember(songs, tagsBySong, graph) {
-        val direct = HashMap<Long, MutableSet<Long>>()
-        songs.forEach { song -> tagsBySong[song.id].orEmpty().forEach { direct.getOrPut(it) { HashSet() } += song.id } }
-        graph.songIdsByTag(direct).mapValues { it.value.size }
-    }
+    val counts by viewModel.treeCounts.collectAsStateWithLifecycle()
     // What the user unticked lives with the run, so it outlasts leaving this page.
     val untickedFound = run.untickedFound
 

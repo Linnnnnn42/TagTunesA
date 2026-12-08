@@ -69,10 +69,24 @@ internal fun ScopeTree(
     onToggle: (Long) -> Unit,
 ) {
     val byId = remember(tags) { tags.associateBy { it.id } }
-    val isGroup: (Long) -> Boolean = { byId[it]?.isGroup == true }
     var collapsed by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(emptySet<String>()) }
     val rows = remember(graph, collapsed) { graph.rows(collapsed) }
+    // The plain tags under each tag, and each tag's checkbox, worked out once per change.
+    val subtrees = remember(graph, byId) {
+        graph.tagIds.associateWith { id -> TagFinding.subtreeTargets(id, graph) { byId[it]?.isGroup == true } }
+    }
     val tagsChecked = scope == AiSongScope.Tags
+    val states = remember(subtrees, byId, checked, tagsChecked) {
+        subtrees.mapValues { (id, subtree) ->
+            val on = if (tagsChecked) subtree.count { it in checked } else 0
+            when {
+                byId[id]?.isGroup != true -> if (tagsChecked && id in checked) CheckState.On else CheckState.Off
+                on == 0 -> CheckState.Off
+                on == subtree.size -> CheckState.On
+                else -> CheckState.Partial
+            }
+        }
+    }
 
     Column {
         SystemRow(
@@ -95,15 +109,13 @@ internal fun ScopeTree(
         )
         rows.forEach { row ->
             val tag = byId[row.tagId] ?: return@forEach
-            val group = tag.isGroup
-            val state = if (tagsChecked) TagFinding.state(checked, tag.id, graph, isGroup) else CheckState.Off
             TagScopeRow(
                 tag = tag,
                 count = counts[tag.id] ?: 0,
                 depth = row.depth + 1,
-                state = state,
+                state = states[tag.id] ?: CheckState.Off,
                 // A group with no plain tags under it has nothing to check.
-                enabled = !group || TagFinding.subtreeTargets(tag.id, graph, isGroup).isNotEmpty(),
+                enabled = !tag.isGroup || subtrees[tag.id].orEmpty().isNotEmpty(),
                 expandable = row.hasChildren,
                 open = row.key !in collapsed,
                 onOpen = { collapsed = if (row.key in collapsed) collapsed - row.key else collapsed + row.key },
