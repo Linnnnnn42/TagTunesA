@@ -322,7 +322,7 @@ fun rememberZenRemaining(state: ZenState?): Long {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(state, lifecycle) {
         now = SystemClock.elapsedRealtime()
-        if (state == null || state.paused || state.ending) return@LaunchedEffect
+        if (state == null || state.paused || state.ending || state.changing) return@LaunchedEffect
         // Only while the app is on screen; at 0 it waits for the session's next state.
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {

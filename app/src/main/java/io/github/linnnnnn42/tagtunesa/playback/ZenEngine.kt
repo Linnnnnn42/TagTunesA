@@ -64,6 +64,12 @@ internal class ZenEngine(
      */
     private var endRequested = false
 
+    /**
+     * The phase being left, shown until the next one begins (its music starts, or its bell has
+     * rung when it has none), so the whole page changes phase at one moment.
+     */
+    private var leaving: ZenPhase? = null
+
     /** The bell of a change of phase cut short by End, so the end doesn't ring the end bell twice. */
     private var bellBeforeEnd: ZenBellKind? = null
 
@@ -163,6 +169,9 @@ internal class ZenEngine(
             c.volume = 1f
             playlist = null
         } else {
+            // The next phase's clock waits for it to begin, after the fade and the bell.
+            leaving = step.from
+            session.pause(now())
             // Whatever plays, the previous phase's music or what played before Zen mode, fades out.
             if (c.isAudible()) fadeTo(c, 0f, FADE_OUT_MS)
             c.pause()
@@ -172,13 +181,23 @@ internal class ZenEngine(
             // End stops the change here: its own bell and fade follow (see the branch above).
             if (!endRequested) {
                 bells.ring(step.bell, bell)
-                if (!endRequested) startMusic(c, next)
+                if (!endRequested) {
+                    begin()
+                    startMusic(c, next)
+                }
                 // Also when End came while the music was coming in: the bell has just rung.
                 if (endRequested) bellBeforeEnd = step.bell
             }
         }
         musicWasPlaying = false
         changing = false
+    }
+
+    /** The next phase begins: shown from now on, its clock running. */
+    private fun begin() {
+        leaving = null
+        session.resume(now())
+        publish()
     }
 
     /** The songs [kind] plays: null when its music is off, or its preset is missing or empty. */
@@ -259,15 +278,18 @@ internal class ZenEngine(
      * changes (see [ZenState.remainingAt]).
      */
     private fun publish() {
-        val phase = session.phase ?: return
+        val left = leaving
+        val phase = left ?: session.phase ?: return
         val now = now()
         val state = ZenState(
             phase = phase,
             rounds = session.rounds,
-            phaseMs = session.phaseMs,
-            remainingMs = session.remainingMs(now),
+            phaseMs = session.lengthOf(phase),
+            // The phase being left is over; the next one waits, full, for its turn.
+            remainingMs = if (left != null) 0L else session.remainingMs(now),
             atElapsed = now,
-            paused = session.paused,
+            // Its clock held between phases isn't a pause.
+            paused = session.paused && !changing,
             changing = changing,
             ending = ending,
             silent = playlistFor(phase.kind) == null,

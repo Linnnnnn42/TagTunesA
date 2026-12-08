@@ -108,8 +108,8 @@ data class ZenStep(val from: ZenPhase?, val to: ZenPhase?, val bell: ZenBellKind
  * as [now], a monotonic clock in milliseconds (`SystemClock.elapsedRealtime`, which goes on while
  * the phone sleeps), so it can be tested without waiting.
  *
- * A phase starts the moment the one before it ends (or is skipped), so the fade and the bell
- * between them belong to the new phase. Pausing stops the clock; skipping or ending works paused
+ * A phase starts the moment the one before it ends (or is skipped); whoever runs it may hold its
+ * clock (pause it) while the music fades and the bell rings, so it begins after them. Pausing stops the clock; skipping or ending works paused
  * or not, and a phase skipped to starts running.
  */
 class ZenSession(
@@ -139,7 +139,7 @@ class ZenSession(
     val paused: Boolean get() = phase != null && !finished && runningSince == null
 
     /** The length of the current phase. */
-    val phaseMs: Long get() = durationOf(phase)
+    val phaseMs: Long get() = lengthOf(phase)
 
     fun start(now: Long): ZenStep {
         check(!started) { "Already started" }
@@ -211,7 +211,8 @@ class ZenSession(
         elapsedBeforePause = 0L
     }
 
-    private fun durationOf(phase: ZenPhase?): Long = when (phase?.kind) {
+    /** The length of [phase] (0 for none). */
+    fun lengthOf(phase: ZenPhase?): Long = when (phase?.kind) {
         ZenPhaseKind.Focus -> focusMs
         ZenPhaseKind.Rest -> restMs
         null -> 0L

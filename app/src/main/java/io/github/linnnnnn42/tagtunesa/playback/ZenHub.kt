@@ -21,7 +21,10 @@ data class ZenState(
     val remainingMs: Long,
     val atElapsed: Long,
     val paused: Boolean,
-    /** Between two phases (the music fading, the bell ringing): the buttons wait. */
+    /**
+     * Between two phases (the music fading, the bell ringing): the phase being left shows, at 0,
+     * until the next one begins; at the start, the first phase waits, full. The buttons wait.
+     */
     val changing: Boolean,
     /** The session is ending: the last bell, then the music fades out. */
     val ending: Boolean,
@@ -33,7 +36,7 @@ data class ZenState(
 ) {
     /** The time left at [nowElapsed], counting down while running. */
     fun remainingAt(nowElapsed: Long): Long =
-        if (paused || ending) remainingMs
+        if (paused || ending || changing) remainingMs
         else (remainingMs - (nowElapsed - atElapsed)).coerceAtLeast(0L)
 }
 
