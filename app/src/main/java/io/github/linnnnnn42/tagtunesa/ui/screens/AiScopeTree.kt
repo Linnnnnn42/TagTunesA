@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LabelOff
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,9 +53,10 @@ internal val CheckedTagsSaver = Saver<Set<Long>, LongArray>(save = { it.toLongAr
 private val StringSetSaver = Saver<Set<String>, ArrayList<String>>(save = { ArrayList(it) }, restore = { it.toSet() })
 
 /**
- * The songs to work on, as a tree: "All songs" at the root, "Untagged" (a node of the app's own,
- * not a tag) under it, then the user's tag tree. The two system nodes are picked alone; tags are
- * checked together (see [TagFinding.toggle]). [counts]: songs under each tag.
+ * The songs to work on, as a tree: "All songs" at the root; under it, nodes of the app's own (not
+ * tags): [songRows] (this song, now playing) and "Untagged"; then the user's tag tree. The system
+ * nodes are picked alone; tags are checked together (see [TagFinding.toggle]). [counts]: songs
+ * under each tag.
  */
 @Composable
 internal fun ScopeTree(
@@ -63,6 +65,7 @@ internal fun ScopeTree(
     counts: Map<Long, Int>,
     allCount: Int,
     untaggedCount: Int,
+    songRows: List<Pair<AiSongScope, String>>,
     scope: AiSongScope,
     checked: Set<Long>,
     onScope: (AiSongScope) -> Unit,
@@ -98,6 +101,17 @@ internal fun ScopeTree(
             selected = scope == AiSongScope.All,
             onClick = { onScope(AiSongScope.All) },
         )
+        songRows.forEach { (option, label) ->
+            SystemRow(
+                icon = Icons.Rounded.MusicNote,
+                label = label,
+                count = null,
+                depth = 1,
+                muted = true,
+                selected = scope == option,
+                onClick = { onScope(option) },
+            )
+        }
         SystemRow(
             icon = Icons.Rounded.LabelOff,
             label = stringResource(R.string.ai_tree_untagged),
@@ -129,7 +143,7 @@ internal fun ScopeTree(
 private fun SystemRow(
     icon: ImageVector,
     label: String,
-    count: Int,
+    count: Int?,
     depth: Int,
     muted: Boolean,
     selected: Boolean,
@@ -202,7 +216,7 @@ private fun TagScopeRow(
 }
 
 @Composable
-private fun Label(name: String, count: Int, muted: Boolean, modifier: Modifier) {
+private fun Label(name: String, count: Int?, muted: Boolean, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -214,13 +228,15 @@ private fun Label(name: String, count: Int, muted: Boolean, modifier: Modifier) 
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            pluralStringResource(R.plurals.ai_tree_songs, count, count),
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.onSurfaceVariant,
-            maxLines = 1,
-        )
+        if (count != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                pluralStringResource(R.plurals.ai_tree_songs, count, count),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
     }
 }
 

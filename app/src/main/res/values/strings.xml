@@ -336,9 +336,12 @@
         <item quantity="one">Found tags for %d song</item>
         <item quantity="other">Found tags for %d songs</item>
     </plurals>
-    <string name="ai_find_gain">+%1$d</string>
-    <string name="ai_find_apply_group">Apply</string>
-    <string name="ai_find_replaces">Replaces %1$s</string>
+    <string name="ai_mode_tags_add_only">Finding songs for tags only adds tags.</string>
+    <string name="ai_drop_hint">Long-press a tag that changes to leave just that change out.</string>
+    <string name="ai_change_dropped">Removed “%1$s”</string>
+    <string name="ai_change_kept">Kept “%1$s”</string>
+    <string name="ai_change_drop_action">Leave this tag out</string>
+    <string name="ai_change_keep_action">Keep this tag</string>
     <plurals name="ai_apply_all">
         <item quantity="one">Apply all (%d song)</item>
         <item quantity="other">Apply all (%d songs)</item>

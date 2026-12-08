@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +54,7 @@ import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
 import io.github.linnnnnn42.tagtunesa.ui.components.LocalTagiElsewhere
+import kotlinx.coroutines.launch
 
 /** Which songs to ask about; [Tags]: every song, sorted into the tags checked in the tree. */
 internal enum class AiSongScope { Single, Playing, Untagged, All, Tags }
@@ -76,6 +78,7 @@ fun AiAssistantScreen(
     val resources = LocalResources.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var scope by rememberSaveable { mutableStateOf(if (initialSong != null) AiSongScope.Single else AiSongScope.Untagged) }
     var offerTagAll by rememberSaveable { mutableStateOf(false) }
@@ -121,6 +124,20 @@ fun AiAssistantScreen(
                         duration = SnackbarDuration.Long,
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.undoFound(event.deltas)
+                }
+
+                // Not waited for, so a quick run of long presses each replaces the last message.
+                is AiEvent.ChangeDropped -> coroutineScope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result = snackbar.showSnackbar(
+                        resources.getString(
+                            if (event.kept) R.string.ai_change_kept else R.string.ai_change_dropped,
+                            event.tagName,
+                        ),
+                        actionLabel = resources.getString(R.string.alert_undo),
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.restoreChange(event.songId, event.tagId)
                 }
 
                 is AiEvent.LibraryEdited -> {

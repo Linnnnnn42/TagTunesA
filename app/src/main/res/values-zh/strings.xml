@@ -304,9 +304,12 @@
     <plurals name="ai_find_found">
         <item quantity="other">为 %d 首歌曲找到了标签</item>
     </plurals>
-    <string name="ai_find_gain">+%1$d</string>
-    <string name="ai_find_apply_group">应用</string>
-    <string name="ai_find_replaces">替换%1$s</string>
+    <string name="ai_mode_tags_add_only">为标签找歌只会添加标签。</string>
+    <string name="ai_drop_hint">长按有变化的标签，可以单独去掉这一项更改。</string>
+    <string name="ai_change_dropped">已移除“%1$s”</string>
+    <string name="ai_change_kept">已保留“%1$s”</string>
+    <string name="ai_change_drop_action">不添加这个标签</string>
+    <string name="ai_change_keep_action">保留这个标签</string>
     <plurals name="ai_apply_all">
         <item quantity="other">全部应用（%d 首）</item>
     </plurals>

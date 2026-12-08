@@ -76,16 +76,19 @@ data class AiSongRun(
      * each song: then only songs that fit one get a suggestion, always added to their tags.
      */
     val targets: List<Long> = emptyList(),
-    /** Songs the user unticked among per-song suggestions; every other changed song is applied. */
+    /** Songs the user unticked; every other changed song is applied. */
     val unticked: Set<Long> = emptySet(),
-    /** In a run for targets: (tag, song) pairs the user unticked. */
-    val untickedFound: Set<Pair<Long, Long>> = emptySet(),
-    /** In a run for targets: the tags whose songs are shown. */
-    val openGroups: Set<Long> = emptySet(),
+    /** (song, tag) changes the user dropped by a long press: that tag stays as the song has it. */
+    val dropped: Set<Pair<Long, Long>> = emptySet(),
     /** In a run for targets: how many songs got a tag, whether applied since or not. */
     val found: Int = 0,
+    /** How many songs were tagged from this run so far. */
+    val applied: Int = 0,
 ) {
     val isTagRun: Boolean get() = targets.isNotEmpty()
+
+    /** The tags whose change the user dropped for [songId]. */
+    fun droppedFor(songId: Long): Set<Long> = dropped.filterTo(HashSet()) { it.first == songId }.mapTo(HashSet()) { it.second }
 }
 
 /** Changes to the tag library proposed by the AI, for the user to review. */
@@ -127,6 +130,9 @@ sealed interface AiEvent {
 
     /** Tags found for songs were added; [deltas] undo just that. */
     data class TagsAdded(val count: Int, val deltas: Map<Long, TagDelta>) : AiEvent
+
+    /** The user dropped the change to [tagName] for a song; [kept]: it was a removal, so the tag stays. */
+    data class ChangeDropped(val songId: Long, val tagId: Long, val tagName: String, val kept: Boolean) : AiEvent
     /** [offerTagAll]: a tag system was just built, so tagging every song is the next step. */
     data class LibraryEdited(val count: Int, val snapshot: TagLibrarySnapshot, val offerTagAll: Boolean) : AiEvent
     data object ApplyFailed : AiEvent
@@ -402,13 +408,15 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         val run = _songRun.value
         val current = tagsBySong.value
         val changes = run.suggestions.filter { it.song.id in songIds }.associate {
-            it.song.id to AiTagging.applied(current[it.song.id].orEmpty(), it.suggested, mode)
+            it.song.id to AiTagging.applied(current[it.song.id].orEmpty(), it.suggested, mode, run.droppedFor(it.song.id))
         }
         if (changes.isEmpty()) return
         viewModelScope.launch {
             try {
                 val previous = tagRepo.replaceSongTags(changes)
-                _songRun.update { r -> r.copy(suggestions = r.suggestions.filter { it.song.id !in songIds }) }
+                _songRun.update { r ->
+                    r.copy(suggestions = r.suggestions.filter { it.song.id !in songIds }, applied = r.applied + changes.size)
+                }
                 _events.emit(AiEvent.SongsTagged(changes.size, previous))
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
@@ -419,25 +427,26 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     }
 
     /**
-     * In a run for targets, adds the tags found ([added]: song id -> ticked targets) to the songs'
-     * current tags, a child replacing a parent the song carries directly. What is applied leaves
-     * the results; the rest stays to be applied later.
+     * In a run for targets, adds the tags found for [songIds] to their current tags, a child
+     * replacing a parent the song carries directly, leaving out the changes the user dropped.
+     * The songs leave the results.
      */
-    fun applyFound(added: Map<Long, Set<Long>>) {
-        val requested = added.filterValues { it.isNotEmpty() }
+    fun applyFound(songIds: Set<Long>) {
+        val run = _songRun.value
+        val requested = run.suggestions.filter { it.song.id in songIds }
+            .associate { it.song.id to it.suggested - run.droppedFor(it.song.id) }
+            .filterValues { it.isNotEmpty() }
         if (requested.isEmpty()) return
         viewModelScope.launch {
             try {
                 // Worked out from the database as it is, so quick applies in a row build on each other.
                 val deltas = tagRepo.addTagsReplacingAncestors(requested)
-                // What was asked for leaves the results, also where nothing changed (the tag was
-                // put on by hand meanwhile), so no dead Apply is left behind.
+                // The songs leave the results, also where nothing changed (the tag was put on by
+                // hand meanwhile).
                 _songRun.update { r ->
                     r.copy(
-                        suggestions = r.suggestions.mapNotNull { s ->
-                            val left = s.suggested - requested[s.song.id].orEmpty()
-                            if (left.isEmpty()) null else s.copy(suggested = left)
-                        },
+                        suggestions = r.suggestions.filter { it.song.id !in requested },
+                        applied = r.applied + requested.size,
                     )
                 }
                 if (deltas.isNotEmpty()) _events.emit(AiEvent.TagsAdded(deltas.size, deltas))
@@ -454,15 +463,18 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         it.copy(unticked = if (ticked) it.unticked - songId else it.unticked + songId)
     }
 
-    /** Ticks or unticks (tag, song) [pairs] among the songs found for tags. */
-    fun setFoundTicked(pairs: Set<Pair<Long, Long>>, ticked: Boolean) = _songRun.update {
-        it.copy(untickedFound = if (ticked) it.untickedFound - pairs else it.untickedFound + pairs)
+    /**
+     * Leaves the change to [tagId] out of the suggestion for [songId] (a long press on it); [kept]:
+     * it was a removal, so the tag stays. Announced, so it can be undone with [restoreChange].
+     */
+    fun dropChange(songId: Long, tagId: Long, kept: Boolean) {
+        val name = tagNames()[tagId] ?: return
+        _songRun.update { it.copy(dropped = it.dropped + (songId to tagId)) }
+        _events.tryEmit(AiEvent.ChangeDropped(songId, tagId, name, kept))
     }
 
-    /** Shows or hides the songs found for [tagId]. */
-    fun toggleFoundGroup(tagId: Long) = _songRun.update {
-        it.copy(openGroups = if (tagId in it.openGroups) it.openGroups - tagId else it.openGroups + tagId)
-    }
+    /** Brings back a change [dropChange] left out. */
+    fun restoreChange(songId: Long, tagId: Long) = _songRun.update { it.copy(dropped = it.dropped - (songId to tagId)) }
 
     /** Undoes one [applyFound], leaving later changes to the same songs as they are. */
     fun undoFound(deltas: Map<Long, TagDelta>) {
