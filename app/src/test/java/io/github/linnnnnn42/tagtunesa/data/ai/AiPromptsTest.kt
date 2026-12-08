@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.data.ai
 
 import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.AiTagInfo
 import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
 import io.github.linnnnnn42.tagtunesa.domain.LibraryPlanner
@@ -118,6 +119,38 @@ class AiPromptsTest {
             JSONObject("""{"songs":[{"id":3,"tags":["Calm"]},{"id":"7","tags":["Chinese"," English "]},{"id":"x","tags":["Calm"]}]}"""),
         )
         assertEquals(mapOf(3 to listOf("Calm"), 7 to listOf("Chinese", "English")), answer)
+    }
+
+    @Test
+    fun `targets don't repeat each other as siblings or children, and share the examples`() {
+        // 1 Language (group) ── 2 Chinese ── 3 Cantonese
+        //                    └─ 4 English
+        val tags = listOf(
+            TagWithCount(1, "Language", 0, 0, isGroup = true, songCount = 0),
+            TagWithCount(2, "Chinese", 0, 0, isGroup = false, songCount = 0),
+            TagWithCount(3, "Cantonese", 0, 0, isGroup = false, songCount = 0),
+            TagWithCount(4, "English", 0, 0, isGroup = false, songCount = 0),
+        )
+        val graph = TagGraph(listOf(1L, 2L, 3L, 4L), listOf(TagEdge(1, 2), TagEdge(2, 3), TagEdge(1, 4)))
+        val songs = (1L..40L).map { Song(id = it, uri = "content://$it", title = "song $it") }
+        val direct = mapOf(2L to (1L..20L).toSet(), 3L to (21L..30L).toSet(), 4L to (31L..40L).toSet())
+
+        val all = describeTargets(listOf(2L, 3L, 4L, 99L), tags, graph, direct, songs, exampleBudget = 6)
+        assertEquals(listOf("Chinese", "Cantonese", "English"), all.map { it.name })
+        val chinese = all[0]
+        assertEquals(listOf("Language"), chinese.parents)
+        assertTrue(chinese.siblings.isEmpty())
+        assertTrue(chinese.children.isEmpty())
+        assertEquals(listOf("Chinese"), all[1].parents)
+        assertEquals(2, chinese.examples.size)
+
+        // Alone, a target lists its neighbours, and many targets still get one example each.
+        val alone = describeTargets(listOf(2L), tags, graph, direct, songs)
+        assertEquals(listOf("English"), alone.single().siblings)
+        assertEquals(listOf("Cantonese"), alone.single().children)
+        assertEquals(10, alone.single().examples.size)
+        val crowded = describeTargets(listOf(2L, 3L, 4L), tags, graph, direct, songs, exampleBudget = 2)
+        assertTrue(crowded.all { it.examples.size == 1 })
     }
 
     @Test

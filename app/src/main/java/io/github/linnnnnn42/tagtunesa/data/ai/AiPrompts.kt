@@ -2,6 +2,8 @@ package io.github.linnnnnn42.tagtunesa.data.ai
 
 import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
+import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import io.github.linnnnnn42.tagtunesa.domain.DropReason
 import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
 import io.github.linnnnnn42.tagtunesa.domain.LibraryPlan
@@ -31,6 +33,48 @@ data class AiSweepTag(
     val children: List<String>,
     val examples: List<String>,
 )
+
+/**
+ * The [targets] (tag ids, in the order to send) described for the AI. Siblings and children that
+ * are targets themselves are left out of each other's descriptions (their own "parents" show
+ * where they sit), to keep requests small. Examples are songs carrying the tag itself first, then
+ * those of its sub-tags; about [exampleBudget] in all, between 1 and [maxExamples] per target.
+ * [directSongIds]: tag id -> songs carrying it directly. Tags that are gone are skipped.
+ */
+fun describeTargets(
+    targets: List<Long>,
+    tags: List<TagWithCount>,
+    graph: TagGraph,
+    directSongIds: Map<Long, Set<Long>>,
+    songs: List<Song>,
+    exampleBudget: Int = 60,
+    maxExamples: Int = 10,
+): List<AiSweepTag> {
+    val names = tags.associate { it.id to it.name }
+    val byId = songs.associateBy { it.id }
+    val existing = targets.filter { it in names }
+    val targetSet = existing.toSet()
+    val perTarget = (exampleBudget / existing.size.coerceAtLeast(1)).coerceIn(1, maxExamples)
+    return existing.map { tagId ->
+        val name = names.getValue(tagId)
+        val parents = graph.parents(tagId)
+        val siblings = parents.flatMap { graph.children(it) }.distinct() - tagId
+        val direct = directSongIds[tagId].orEmpty()
+        val underIt = graph.songIdsOf(tagId, directSongIds)
+        val examples = (direct.asSequence() + (underIt - direct).asSequence())
+            .mapNotNull(byId::get)
+            .take(perTarget)
+            .map { song -> listOfNotNull(song.title, song.artists ?: song.artist).joinToString(" — ") }
+            .toList()
+        AiSweepTag(
+            name = name,
+            parents = parents.mapNotNull(names::get),
+            siblings = siblings.filter { it !in targetSet }.mapNotNull(names::get),
+            children = graph.children(tagId).filter { it !in targetSet }.mapNotNull(names::get),
+            examples = examples,
+        )
+    }
+}
 
 /** Prompts and answer parsing for the AI tag helper. Answers are JSON objects (JSON mode). */
 object AiPrompts {
@@ -66,7 +110,8 @@ object AiPrompts {
         You get some of the user's tags, the "targets", each with the tags above it ("parents"),
         beside it ("siblings": other tags under the same parents) and below it ("children"), and
         some songs the user has already given it ("examples"), which show what it means to them.
-        Then a list of songs.
+        Siblings and children that are targets themselves are not repeated there: a target's
+        "parents" show where it sits among the others. Then a list of songs.
 
         Sort the songs into the targets, judging from the information given (title, artist,
         album, lyrics, their current tags; some may be missing). Rules:

@@ -16,7 +16,7 @@ import io.github.linnnnnn42.tagtunesa.data.TagLibrarySnapshot
 import io.github.linnnnnn42.tagtunesa.data.ai.AiErrorKind
 import io.github.linnnnnn42.tagtunesa.data.ai.AiException
 import io.github.linnnnnn42.tagtunesa.data.ai.AiSongDescription
-import io.github.linnnnnn42.tagtunesa.data.ai.AiSweepTag
+import io.github.linnnnnn42.tagtunesa.data.ai.describeTargets
 import io.github.linnnnnn42.tagtunesa.data.ai.AiTagDescription
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
@@ -34,6 +34,7 @@ import io.github.linnnnnn42.tagtunesa.domain.TagDelta
 import io.github.linnnnnn42.tagtunesa.domain.TagFinding
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -50,6 +51,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 /**
  * Tags suggested for one song (ids of tags it may carry directly). In a run for [AiSongRun.targets],
@@ -252,31 +254,6 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     private fun plainTags(tagIds: Set<Long>): Set<Long> =
         tags.value.filter { it.id in tagIds && !it.isGroup }.mapTo(HashSet()) { it.id }
 
-    /**
-     * [tagId] described for the AI, with up to [examples] songs that carry it; null when the tag
-     * is gone.
-     */
-    private fun targetDescription(tagId: Long, examples: Int): AiSweepTag? {
-        val tag = tags.value.firstOrNull { it.id == tagId } ?: return null
-        val names = tagNames()
-        val graph = graph.value
-        val parents = graph.parents(tagId)
-        val siblings = parents.flatMap { graph.children(it) }.distinct() - tagId
-        val direct = songIdsByTag.value[tagId].orEmpty()
-        val underIt = graph.songIdsOf(tagId, songIdsByTag.value)
-        val byId = songs.value.associateBy { it.id }
-        // Songs carrying the tag itself say most about it; those of its sub-tags come next.
-        val shown = (direct.toList() + (underIt - direct)).mapNotNull(byId::get).take(examples).map { song ->
-            listOfNotNull(song.title, song.artists ?: song.artist).joinToString(" — ")
-        }
-        return AiSweepTag(
-            name = tag.name,
-            parents = parents.mapNotNull(names::get),
-            siblings = siblings.mapNotNull(names::get),
-            children = graph.children(tagId).mapNotNull(names::get),
-            examples = shown,
-        )
-    }
 
     /**
      * Asks again for the songs that got no answer. Suggestions already received are kept, so
@@ -316,14 +293,20 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     private suspend fun runSongs(songs: List<Song>, token: Any, targets: List<Long>) {
         val settings = settings.value
         val tagInfos = tagInfos()
-        val descriptions = tagDescriptions()
         val names = tagNames()
         val graph = graph.value
         val current = tagsBySong.value
         val open = runOpen
-        // Fewer examples each when there are many targets, to keep requests small.
-        val examples = (SWEEP_EXAMPLE_BUDGET / targets.size.coerceAtLeast(1)).coerceIn(SWEEP_MIN_EXAMPLES, SWEEP_EXAMPLES)
-        val sweep = targets.mapNotNull { targetDescription(it, examples) }
+        val descriptions = if (targets.isEmpty()) tagDescriptions() else emptyList()
+        val sweep = if (targets.isEmpty()) {
+            emptyList()
+        } else {
+            val tagsNow = tags.value
+            val direct = songIdsByTag.value
+            // The whole library, for examples (the parameter is only the songs to ask about).
+            val songsNow = this.songs.value
+            withContext(Dispatchers.Default) { describeTargets(targets, tagsNow, graph, direct, songsNow) }
+        }
         if (targets.isNotEmpty() && sweep.isEmpty()) {
             // The tags are gone.
             updateRun(token) { it.copy(running = false, done = it.total, failed = songs) }
@@ -688,11 +671,6 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         const val BATCH = 10
         const val BATCH_WITH_COVERS = 5
         const val SWEEP_BATCH = 30
-        const val SWEEP_EXAMPLES = 10
-        const val SWEEP_MIN_EXAMPLES = 3
-
-        /** Examples sent per request for all targets together, give or take [SWEEP_MIN_EXAMPLES]. */
-        const val SWEEP_EXAMPLE_BUDGET = 60
         const val CONCURRENT_REQUESTS = 3
         const val SETUP_THRESHOLD = 5
         val FATAL = setOf(AiErrorKind.NoApiKey, AiErrorKind.InvalidApiKey, AiErrorKind.InsufficientBalance)
