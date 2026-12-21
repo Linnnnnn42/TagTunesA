@@ -97,7 +97,6 @@ import io.github.linnnnnn42.tagtunesa.playback.ZenState
 import io.github.linnnnnn42.tagtunesa.ui.PresetCard
 import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
-import io.github.linnnnnn42.tagtunesa.ui.components.rememberSettledPlaying
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -206,14 +205,15 @@ private fun ZenSetupPage(config: ZenConfig?, presets: List<PresetCard>, actions:
 }
 
 /**
- * Tagi in a session: meditating through a focus phase, music or not; in a rest, enjoying the
- * music if any plays. Calm (Idle) while paused, and while the session ends.
+ * Tagi in a session follows the phase only: meditating through a focus phase, enjoying the
+ * music in a rest, whether or not anything plays. The music fades, pauses and changes around a
+ * phase change, and Tagi shouldn't flicker with it: it changes once, when the next phase begins.
+ * Calm (Idle) while paused, and while the session ends.
  */
-internal fun zenTagiMood(state: ZenState, isPlaying: Boolean): TagiMood = when {
+internal fun zenTagiMood(state: ZenState): TagiMood = when {
     state.paused || state.ending -> TagiMood.Idle
     state.phase.kind == ZenPhaseKind.Focus -> TagiMood.Meditating
-    isPlaying -> TagiMood.Grooving
-    else -> TagiMood.Idle
+    else -> TagiMood.Grooving
 }
 
 /** A running session: its phase and round, the time left in a ring, Tagi sitting calmly, the song. */
@@ -223,8 +223,6 @@ private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions
     val remaining = rememberZenRemaining(state)
     var confirmEnd by rememberSaveable { mutableStateOf(false) }
     val busy = state.changing || state.ending
-    // Tagi keeps enjoying the music through a buffering blip.
-    val musicPlaying = rememberSettledPlaying(isPlaying)
     Column(
         Modifier
             .fillMaxSize()
@@ -282,7 +280,7 @@ private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions
         }
         Spacer(Modifier.height(24.dp))
         // The only Tagi on this page, which covers the rest of the app.
-        Tagi(zenTagiMood(state, musicPlaying), size = 44.dp)
+        Tagi(zenTagiMood(state), size = 44.dp)
         Spacer(Modifier.height(20.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(

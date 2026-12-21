@@ -8,29 +8,40 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ZenTagiMoodTest {
-    private fun state(kind: ZenPhaseKind, paused: Boolean = false, ending: Boolean = false, changing: Boolean = false) = ZenState(
+    private fun state(
+        kind: ZenPhaseKind,
+        paused: Boolean = false,
+        ending: Boolean = false,
+        changing: Boolean = false,
+        silent: Boolean = false,
+    ) = ZenState(
         phase = ZenPhase(kind, round = 1), rounds = 4, phaseMs = 60_000, remainingMs = 30_000, atElapsed = 0,
-        paused = paused, changing = changing, ending = ending, silent = false,
+        paused = paused, changing = changing, ending = ending, silent = silent,
     )
 
     @Test
-    fun `focus meditates with or without music`() {
-        assertEquals(TagiMood.Meditating, zenTagiMood(state(ZenPhaseKind.Focus), isPlaying = true))
-        assertEquals(TagiMood.Meditating, zenTagiMood(state(ZenPhaseKind.Focus), isPlaying = false))
-        assertEquals(TagiMood.Meditating, zenTagiMood(state(ZenPhaseKind.Focus, changing = true), isPlaying = false))
+    fun `focus meditates, with or without music of its own`() {
+        assertEquals(TagiMood.Meditating, zenTagiMood(state(ZenPhaseKind.Focus)))
+        assertEquals(TagiMood.Meditating, zenTagiMood(state(ZenPhaseKind.Focus, silent = true)))
     }
 
     @Test
-    fun `a rest enjoys the music only while it plays`() {
-        assertEquals(TagiMood.Grooving, zenTagiMood(state(ZenPhaseKind.Rest), isPlaying = true))
-        assertEquals(TagiMood.Idle, zenTagiMood(state(ZenPhaseKind.Rest), isPlaying = false))
+    fun `a rest grooves, even a quiet one`() {
+        assertEquals(TagiMood.Grooving, zenTagiMood(state(ZenPhaseKind.Rest)))
+        assertEquals(TagiMood.Grooving, zenTagiMood(state(ZenPhaseKind.Rest, silent = true)))
+    }
+
+    @Test
+    fun `between phases the mood of the phase just ended stays`() {
+        assertEquals(TagiMood.Meditating, zenTagiMood(state(ZenPhaseKind.Focus, changing = true)))
+        assertEquals(TagiMood.Grooving, zenTagiMood(state(ZenPhaseKind.Rest, changing = true)))
     }
 
     @Test
     fun `paused or ending is calm`() {
         for (kind in ZenPhaseKind.entries) {
-            assertEquals(TagiMood.Idle, zenTagiMood(state(kind, paused = true), isPlaying = true))
-            assertEquals(TagiMood.Idle, zenTagiMood(state(kind, ending = true), isPlaying = true))
+            assertEquals(TagiMood.Idle, zenTagiMood(state(kind, paused = true)))
+            assertEquals(TagiMood.Idle, zenTagiMood(state(kind, ending = true)))
         }
     }
 }
