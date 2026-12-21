@@ -1,0 +1,118 @@
+package io.github.linnnnnn42.tagtunesa.domain
+
+import kotlin.math.ceil
+import kotlin.math.floor
+
+/**
+ * How the running Zen page shows the time, in the order they are swiped through; the first is the
+ * default. Each style draws one number, the phase's progress (see [ZenProgress]): the same progress
+ * always draws the same picture, so a style needs no clock of its own and stands still while paused.
+ */
+enum class ZenStyle {
+    /** The time in digits, in a ring. */
+    Digits,
+
+    /** A wall of small squares filling up one by one, like a contribution graph. */
+    Wall,
+    ;
+
+    companion object {
+        val DEFAULT = Digits
+
+        /** A stored name; the default for none or one this build doesn't know. */
+        fun fromName(name: String?): ZenStyle = entries.firstOrNull { it.name == name } ?: DEFAULT
+    }
+}
+
+/** What the digits count in a phase: the time left, or the time gone. The phase lasts as long either way. */
+enum class ZenClockMode {
+    Remaining,
+    Elapsed,
+    ;
+
+    companion object {
+        val DEFAULT = Remaining
+
+        fun fromName(name: String?): ZenClockMode = entries.firstOrNull { it.name == name } ?: DEFAULT
+    }
+}
+
+/** How the running Zen page looks, as last left. Not part of the setup: it changes nothing in a session. */
+data class ZenDisplay(
+    val style: ZenStyle = ZenStyle.DEFAULT,
+    val clock: ZenClockMode = ZenClockMode.DEFAULT,
+)
+
+/** A phase's progress: how much of it has gone, from 0 (just begun) to 1 (over). */
+object ZenProgress {
+    /** The progress of a phase of [phaseMs] with [remainingMs] left; 0 for a phase without a length. */
+    fun of(phaseMs: Long, remainingMs: Long): Float {
+        if (phaseMs <= 0L) return 0f
+        val elapsed = (phaseMs - remainingMs).coerceIn(0L, phaseMs)
+        return (elapsed.toDouble() / phaseMs).toFloat()
+    }
+
+    /**
+     * How full unit [index] (from 0) of [units] is at [progress], for a style made of units filling
+     * one after another (a wall's squares, say): 1 for those already full, 0 for those still to
+     * come, and the share of its own time gone for the one filling now.
+     */
+    fun unitFill(progress: Float, units: Int, index: Int): Float {
+        if (units <= 0) return 0f
+        return (progress.coerceIn(0f, 1f).toDouble() * units - index).coerceIn(0.0, 1.0).toFloat()
+    }
+
+    /** The number of units full at [progress]: the one filling now is this one (from 0). */
+    fun fullUnits(progress: Float, units: Int): Int =
+        floor(progress.coerceIn(0f, 1f).toDouble() * units).toInt().coerceIn(0, units)
+
+    /** The fewest milliseconds between two looks at the clock: about a frame. */
+    const val MIN_TICK_MS = 16L
+
+    /** The most: once a second, as the digits change. */
+    const val MAX_TICK_MS = 1_000L
+
+    /**
+     * How often a style's picture should be redrawn for a phase of [phaseMs]: often enough that
+     * [steps] redraws span the phase (so a unit deepens smoothly), between [MIN_TICK_MS] and [MAX_TICK_MS].
+     */
+    fun tickMs(phaseMs: Long, steps: Int): Long =
+        if (steps <= 0) MAX_TICK_MS else (phaseMs / steps).coerceIn(MIN_TICK_MS, MAX_TICK_MS)
+}
+
+/**
+ * A contribution wall's layout: [columns] columns of [ZenWall.ROWS] squares of [cell] pixels,
+ * [gap] pixels apart, [width] by [height] in all.
+ */
+data class ZenWallLayout(val columns: Int, val cell: Float, val gap: Float) {
+    val cells: Int get() = columns * ZenWall.ROWS
+    val width: Float get() = columns * cell + (columns - 1) * gap
+    val height: Float get() = ZenWall.ROWS * cell + (ZenWall.ROWS - 1) * gap
+}
+
+/**
+ * The contribution wall: seven rows of squares, filled down each column, then the next column to
+ * the right, like a contribution graph's weeks. The whole phase fills the whole wall: each square is
+ * an equal share of it, and the last one fills as the phase ends.
+ */
+object ZenWall {
+    const val ROWS = 7
+
+    /**
+     * The wall for a space of [width] by [height] pixels: the fewest columns that span the width
+     * with squares of at most [maxCell] (and no taller than seven rows fit), but at least [minCell]
+     * when the space allows it; squares are whole pixels, so all of them look alike, and the wall
+     * may come out a few pixels narrower than [width].
+     */
+    fun layout(width: Float, height: Float, minCell: Float, maxCell: Float, gap: Float): ZenWallLayout {
+        val fitsHeight = (height - (ROWS - 1) * gap) / ROWS
+        val target = minOf(maxCell, fitsHeight).coerceAtLeast(minCell).coerceAtLeast(1f)
+        var columns = ceil((width + gap) / (target + gap)).toInt().coerceAtLeast(1)
+        fun cellFor(columns: Int) = floor((width - (columns - 1) * gap) / columns)
+        while (columns > 1 && cellFor(columns) < minCell) columns--
+        return ZenWallLayout(columns, cellFor(columns).coerceAtLeast(1f), gap)
+    }
+
+    /** The column and row of square [index], counted down each column first. */
+    fun place(index: Int): Pair<Int, Int> = index / ROWS to index % ROWS
+}

@@ -227,9 +227,12 @@ class ZenSession(
     }
 }
 
-/** "18:42" (or "1:05:00" past an hour) for a time left, rounded up to the second. */
-fun zenClock(ms: Long): String {
-    val total = (ms.coerceAtLeast(0L) + 999L) / 1000L
+/**
+ * "18:42" (or "1:05:00" past an hour) for a time left, rounded up to the second; with [roundUp]
+ * false, for a time gone, rounded down, so that the two always add up to the phase.
+ */
+fun zenClock(ms: Long, roundUp: Boolean = true): String {
+    val total = (ms.coerceAtLeast(0L) + if (roundUp) 999L else 0L) / 1000L
     val h = total / 3600
     val m = (total % 3600) / 60
     val s = total % 60
