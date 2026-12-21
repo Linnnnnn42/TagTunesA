@@ -248,11 +248,14 @@ release:
 
 To release:
 
-1. Set `appVersion` in `app/build.gradle.kts`; `versionCode` follows from it
+1. Run lint on `main` (`./gradlew :app:lintDebug`; it is slow, so it runs before a release rather
+   than for every change). Fix what it finds in one commit, `chore(lint): …`, or ignore a warning
+   where lint is wrong, as above.
+2. Set `appVersion` in `app/build.gradle.kts`; `versionCode` follows from it
    (major × 10000 + minor × 100 + patch, so 1.2.3 is 10203).
-2. Add the version's section, with the date, to [CHANGELOG.md](CHANGELOG.md) and its Chinese
+3. Add the version's section, with the date, to [CHANGELOG.md](CHANGELOG.md) and its Chinese
    counterpart [CHANGELOG-zh.md](CHANGELOG-zh.md); the release notes are both, English first.
-3. Commit as `chore(release): 1.2.3`, tag it `v1.2.3` and push both:
+4. Commit as `chore(release): 1.2.3`, tag it `v1.2.3` and push both:
    `git push origin main v1.2.3`.
 
 Pushing the tag runs the [release workflow](.github/workflows/release.yml): it checks that the tag
