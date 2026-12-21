@@ -12,6 +12,11 @@ by kind.
 
 ## [Unreleased]
 
+### Player & lyrics
+- **Fixed** With the settings, Tagi, a preset's page or another page open, Back on the player shown
+  over it (from the song's notification or the floating player) closed that page underneath and left
+  the player open; Back now closes the player first, then leaves the page as usual.
+
 ### Zen mode
 - **Fixed** In dark mode, the Zen notification's own lines (the phase, the countdown and the note) were
   dark on the dark background on some phones, such as Flyme; they are now light, like other
