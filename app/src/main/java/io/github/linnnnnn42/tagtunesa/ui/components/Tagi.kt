@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +63,21 @@ enum class TagiMood {
 
     /** Sitting through a Zen focus phase: eyes shut, breathing slowly. */
     Meditating,
+}
+
+/**
+ * Whether music plays, for choosing between [TagiMood.Grooving] and [TagiMood.Idle]: true as soon
+ * as [playing] is, false only once it has stayed false for [graceMs]. The player reports a short
+ * pause while it buffers (after a seek, say), and Tagi shouldn't stop dancing for that.
+ */
+@Composable
+fun rememberSettledPlaying(playing: Boolean, graceMs: Long = 500): Boolean {
+    var settled by remember { mutableStateOf(playing) }
+    LaunchedEffect(playing) {
+        if (!playing) delay(graceMs)
+        settled = playing
+    }
+    return playing || settled
 }
 
 /** The look the user picked for Tagi in the settings. */

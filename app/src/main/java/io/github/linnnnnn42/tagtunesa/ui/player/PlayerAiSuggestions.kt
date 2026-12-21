@@ -44,6 +44,7 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.ai.SongSuggestion
 import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
+import io.github.linnnnnn42.tagtunesa.ui.components.rememberSettledPlaying
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberSpinnerVerb
 import io.github.linnnnnn42.tagtunesa.ui.screens.aiErrorMessage
 
@@ -75,6 +76,8 @@ internal fun PlayerAiSuggestions(
     // Tagi wears the player's colors here.
     val scheme = MaterialTheme.colorScheme.copy(primary = palette.title, onPrimary = palette.onTitle)
     val text = palette.title.copy(alpha = 0.8f)
+    // Not for a buffering blip: Tagi keeps dancing through it.
+    val grooving = rememberSettledPlaying(playing)
     MaterialTheme(colorScheme = scheme) {
         AnimatedContent(
             targetState = ai.state,
@@ -84,7 +87,7 @@ internal fun PlayerAiSuggestions(
             modifier = modifier.fillMaxWidth(),
         ) { state ->
             when (state) {
-                SongSuggestion.None -> StatusRow(if (playing) TagiMood.Grooving else TagiMood.Idle) {
+                SongSuggestion.None -> StatusRow(if (grooving) TagiMood.Grooving else TagiMood.Idle) {
                     TextButton(onClick = ai.onAsk) {
                         Text(stringResource(R.string.player_ai_ask), color = palette.title)
                     }

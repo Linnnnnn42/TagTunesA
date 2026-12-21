@@ -97,6 +97,7 @@ import io.github.linnnnnn42.tagtunesa.playback.ZenState
 import io.github.linnnnnn42.tagtunesa.ui.PresetCard
 import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
+import io.github.linnnnnn42.tagtunesa.ui.components.rememberSettledPlaying
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -222,6 +223,8 @@ private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions
     val remaining = rememberZenRemaining(state)
     var confirmEnd by rememberSaveable { mutableStateOf(false) }
     val busy = state.changing || state.ending
+    // Tagi keeps enjoying the music through a buffering blip.
+    val musicPlaying = rememberSettledPlaying(isPlaying)
     Column(
         Modifier
             .fillMaxSize()
@@ -279,7 +282,7 @@ private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions
         }
         Spacer(Modifier.height(24.dp))
         // The only Tagi on this page, which covers the rest of the app.
-        Tagi(zenTagiMood(state, isPlaying), size = 44.dp)
+        Tagi(zenTagiMood(state, musicPlaying), size = 44.dp)
         Spacer(Modifier.height(20.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
