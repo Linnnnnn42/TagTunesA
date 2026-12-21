@@ -14,8 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.LabelOff
-import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material3.Icon
@@ -43,9 +41,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.CheckState
 import io.github.linnnnnn42.tagtunesa.domain.TagFinding
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
+import io.github.linnnnnn42.tagtunesa.ui.components.icon
+import io.github.linnnnnn42.tagtunesa.ui.components.label
 
 /** Saves the tags checked in the tree. */
 internal val CheckedTagsSaver = Saver<Set<Long>, LongArray>(save = { it.toLongArray() }, restore = { it.toSet() })
@@ -54,7 +55,8 @@ private val StringSetSaver = Saver<Set<String>, ArrayList<String>>(save = { Arra
 
 /**
  * The songs to work on, as a tree: "All songs" at the root; under it, nodes of the app's own (not
- * tags): [songRows] (this song, now playing) and "Untagged"; then the user's tag tree. The system
+ * user tags): [songRows] (this song, now playing) and "Untagged"; then the user's tag tree. "All
+ * songs" and "Untagged" are the app's own tags (`AppTag`), with their names and icons. The system
  * nodes are picked alone; tags are checked together (see [TagFinding.toggle]). [counts]: songs
  * under each tag.
  */
@@ -92,9 +94,10 @@ internal fun ScopeTree(
     }
 
     Column {
+        // "All songs" and "Untagged" are the app's own tags, named and drawn as everywhere else.
         SystemRow(
-            icon = Icons.Rounded.LibraryMusic,
-            label = stringResource(R.string.ai_tree_all),
+            icon = AppTag.AllSongs.icon,
+            label = AppTag.AllSongs.label(),
             count = allCount,
             depth = 0,
             muted = false,
@@ -113,8 +116,8 @@ internal fun ScopeTree(
             )
         }
         SystemRow(
-            icon = Icons.Rounded.LabelOff,
-            label = stringResource(R.string.ai_tree_untagged),
+            icon = AppTag.Untagged.icon,
+            label = AppTag.Untagged.label(),
             count = untaggedCount,
             depth = 1,
             muted = true,

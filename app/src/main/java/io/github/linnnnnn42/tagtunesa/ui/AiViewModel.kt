@@ -23,6 +23,8 @@ import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.AiApplyMode
 import io.github.linnnnnn42.tagtunesa.domain.AiTagInfo
 import io.github.linnnnnn42.tagtunesa.domain.AiTagging
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.AppTags
 import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
 import io.github.linnnnnn42.tagtunesa.domain.LibraryPlan
 import io.github.linnnnnn42.tagtunesa.domain.LibraryPlanner
@@ -172,6 +174,18 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
 
     private val songIdsByTag: StateFlow<Map<Long, Set<Long>>> =
         tagRepo.songIdsByTag.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /**
+     * The songs of each of the app's own tags ("All songs", "Untagged"), in library order: the
+     * scope tree's rows of the same names. Never sent to the AI as tags.
+     */
+    val appTagSongs: StateFlow<Map<AppTag, List<Song>>> = combine(this.songs, songIdsByTag) { songs, byTag ->
+        val ids = songs.map { it.id }
+        AppTag.entries.associateWith { tag ->
+            val members = AppTags.songIds(tag, ids, byTag)
+            songs.filter { it.id in members }
+        }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     private val _events = MutableSharedFlow<AiEvent>(extraBufferCapacity = 4)
     val events: SharedFlow<AiEvent> = _events.asSharedFlow()

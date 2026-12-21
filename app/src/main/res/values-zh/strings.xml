@@ -291,8 +291,6 @@
     <string name="ai_scope">歌曲范围</string>
     <string name="ai_scope_single">这首歌：%1$s</string>
     <string name="ai_scope_playing">正在播放：%1$s</string>
-    <string name="ai_tree_all">所有歌曲</string>
-    <string name="ai_tree_untagged">未加标签</string>
     <string name="ai_find_pick">勾选要找歌的标签。勾选分组或上级标签会勾选它下面的标签，Tagi 会把歌分到最合适的那个里。</string>
     <plurals name="ai_find_candidates">
         <item quantity="other">将检查 %d 首还没有全部归入所勾选标签的歌曲，不发送封面。</item>

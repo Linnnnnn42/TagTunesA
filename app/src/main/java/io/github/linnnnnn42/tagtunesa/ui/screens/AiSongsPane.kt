@@ -58,6 +58,7 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.AiApplyMode
 import io.github.linnnnnn42.tagtunesa.domain.AiTagging
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.TagFinding
 import io.github.linnnnnn42.tagtunesa.ui.AiSongRun
 import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
@@ -104,12 +105,15 @@ internal fun SongsPane(
     }
     val counts by viewModel.treeCounts.collectAsStateWithLifecycle()
 
-    val untagged = remember(songs, tagsBySong) { songs.filter { tagsBySong[it.id].isNullOrEmpty() } }
+    // The app's own tags of the same names (see AppTag), worked out the same way as everywhere.
+    val appTagSongs by viewModel.appTagSongs.collectAsStateWithLifecycle()
+    val untagged = appTagSongs[AppTag.Untagged].orEmpty()
+    val allSongs = appTagSongs[AppTag.AllSongs].orEmpty()
     fun songsOf(scope: AiSongScope): List<Song> = when (scope) {
         AiSongScope.Single -> listOfNotNull(initialSong)
         AiSongScope.Playing -> listOfNotNull(currentSong)
         AiSongScope.Untagged -> untagged
-        AiSongScope.All -> songs
+        AiSongScope.All -> allSongs
         AiSongScope.Tags -> songs.filter { it.id in tagCandidates }
     }
 
@@ -187,7 +191,7 @@ internal fun SongsPane(
                                 tags = tags,
                                 graph = graph,
                                 counts = counts,
-                                allCount = songs.size,
+                                allCount = allSongs.size,
                                 untaggedCount = untagged.size,
                                 songRows = songRows,
                                 scope = scope,
