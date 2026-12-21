@@ -43,9 +43,16 @@ internal class ZenPlaces(private val random: Random = Random.Default) {
         places.remove(presetId)
     }
 
-    /** A preset of [size] songs started afresh: from its first song, or a random one with [shuffle]. */
-    fun afresh(size: Int, shuffle: Boolean): ZenStart =
-        ZenStart(if (shuffle && size > 0) random.nextInt(size) else 0, 0L)
+    /**
+     * A preset of [size] songs started afresh: from its first song, or a random one with
+     * [shuffle], other than [after] (the song that just ended) when there is another.
+     */
+    fun afresh(size: Int, shuffle: Boolean, after: Int? = null): ZenStart {
+        if (!shuffle || size <= 0) return ZenStart(0, 0L)
+        if (after == null || after !in 0 until size || size == 1) return ZenStart(random.nextInt(size), 0L)
+        // One of the others: the songs after [after], wrapping round.
+        return ZenStart((after + 1 + random.nextInt(size - 1)) % size, 0L)
+    }
 
     /** Whether this holds each of 0 until [size] once. */
     private fun List<Int>.isOrderOf(size: Int): Boolean =

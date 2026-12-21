@@ -264,7 +264,7 @@ internal class ZenEngine(
         val c = controller ?: return
         if (session.paused || changing || c.playbackState != Player.STATE_ENDED || !c.holds(list)) return
         if (c.shuffleModeEnabled) {
-            val start = places.afresh(list.songs.size, shuffle = true)
+            val start = places.afresh(list.songs.size, shuffle = true, after = c.currentMediaItemIndex)
             c.setMediaItems(list.songs.map { it.toMediaItem() }, start.index, start.positionMs)
             if (c.playbackState == Player.STATE_IDLE) c.prepare()
         } else {

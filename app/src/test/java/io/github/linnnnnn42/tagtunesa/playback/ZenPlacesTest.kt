@@ -102,4 +102,13 @@ class ZenPlacesTest {
         assertTrue((1..100).map { places.afresh(20, shuffle = true).index }.toSet().size > 10)
         assertEquals(ZenStart(0, 0L), places.afresh(0, shuffle = true))
     }
+
+    @Test
+    fun afreshWithShuffleSkipsTheSongThatJustEnded() {
+        val places = ZenPlaces(Random(3))
+        val starts = (1..300).map { places.afresh(5, shuffle = true, after = 2).index }.toSet()
+        assertEquals(setOf(0, 1, 3, 4), starts)
+        assertEquals(ZenStart(0, 0L), places.afresh(1, shuffle = true, after = 0))
+        assertEquals(ZenStart(0, 0L), places.afresh(5, shuffle = false, after = 0))
+    }
 }
