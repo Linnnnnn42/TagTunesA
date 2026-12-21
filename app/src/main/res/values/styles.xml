@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Text of the Zen notification's own body (notification_zen.xml). In light mode the
+         notification text appearances are right as they are; values-night gives the colours for
+         dark mode, since some shades (Flyme) draw these appearances dark on a dark background. -->
+    <style name="TextAppearance.Zen.Notification.Title" parent="TextAppearance.Compat.Notification.Title" />
+
+    <style name="TextAppearance.Zen.Notification" parent="TextAppearance.Compat.Notification" />
+</resources>

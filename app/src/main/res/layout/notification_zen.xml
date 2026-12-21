@@ -8,7 +8,7 @@
 
     <TextView
         android:id="@+id/zen_status"
-        style="@style/TextAppearance.Compat.Notification.Title"
+        style="@style/TextAppearance.Zen.Notification.Title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:ellipsize="end"
@@ -16,14 +16,14 @@
 
     <Chronometer
         android:id="@+id/zen_countdown"
-        style="@style/TextAppearance.Compat.Notification"
+        style="@style/TextAppearance.Zen.Notification"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:maxLines="1" />
 
     <TextView
         android:id="@+id/zen_note"
-        style="@style/TextAppearance.Compat.Notification"
+        style="@style/TextAppearance.Zen.Notification"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:ellipsize="end"

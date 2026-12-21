@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark mode: the platform's dark notification text colours (primary and secondary), given
+         outright. The shade inflates the body with the system's configuration, so these follow its
+         dark mode even where it doesn't apply its own theme to custom views (Flyme). -->
+    <style name="TextAppearance.Zen.Notification.Title" parent="TextAppearance.Compat.Notification.Title">
+        <item name="android:textColor">#FFFFFFFF</item>
+    </style>
+
+    <style name="TextAppearance.Zen.Notification" parent="TextAppearance.Compat.Notification">
+        <item name="android:textColor">#B3FFFFFF</item>
+    </style>
+</resources>
