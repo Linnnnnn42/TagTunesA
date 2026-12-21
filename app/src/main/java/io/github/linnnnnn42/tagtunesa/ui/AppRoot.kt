@@ -267,7 +267,13 @@ private fun MainScaffoldContent(
     val palette = animatedPlayerPalette(coverColors, MaterialTheme.colorScheme.surfaceContainerHighest)
 
     LaunchedEffect(Unit) { openPlayerRequests.collect { playerOpen = true } }
-    LaunchedEffect(Unit) { openZenRequests.collect { zenOpen = true } }
+    // The full player is drawn over the Zen page, so it steps aside for the Zen notification.
+    LaunchedEffect(Unit) {
+        openZenRequests.collect {
+            zenOpen = true
+            playerOpen = false
+        }
+    }
     LaunchedEffect(Unit) {
         zenVm.interrupted.first { it }
         zenVm.interruptedShown()
@@ -276,11 +282,11 @@ private fun MainScaffoldContent(
     // Back on a secondary tab returns to the first one, the Presets, before leaving the app.
     BackHandler(enabled = tab != Tab.Presets && !playerOpen && !settingsOpen && !aiOpen && !zenOpen) { tab = Tab.Presets }
 
-    // Status bar icons: follow the cover color while the full player is open, the theme otherwise.
+    // Status bar icons: follow the cover color while the full player is open (it is drawn over every
+    // other page), the theme otherwise.
     val view = LocalView.current
     val lightTheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val lightStatusBar =
-        if (playerOpen && !settingsOpen && !aiOpen && !zenOpen) palette.background.luminance() > 0.5f else lightTheme
+    val lightStatusBar = if (playerOpen) palette.background.luminance() > 0.5f else lightTheme
     SideEffect {
         (view.context as? Activity)?.window?.let { window ->
             WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = lightStatusBar
@@ -679,6 +685,35 @@ private fun MainScaffoldContent(
             )
         }
 
+        // Under the full player: the song notification opens the player over a running Zen page,
+        // and Back returns to it.
+        AnimatedVisibility(
+            visible = zenOpen,
+            enter = slideInHorizontally { it } + fadeIn(),
+            exit = slideOutHorizontally { it } + fadeOut(),
+        ) {
+            ZenScreen(
+                config = zenVm.config.collectAsStateWithLifecycle().value,
+                state = zenState,
+                presets = presets,
+                song = currentSong,
+                isPlaying = playback.isPlaying,
+                actions = remember(zenVm) {
+                    ZenActions(
+                        onBack = { zenOpen = false },
+                        onUpdate = zenVm::update,
+                        onStart = { zenVm.start(presetsVm.presets.value) },
+                        onPause = zenVm::pause,
+                        onResume = zenVm::resume,
+                        onSkip = zenVm::skip,
+                        onEnd = zenVm::end,
+                    )
+                },
+                // Its Back handler joins after the player's, so it would win while the player shows.
+                covered = playerOpen,
+            )
+        }
+
         FullPlayer(
             visible = playerOpen,
             song = currentSong,
@@ -720,31 +755,6 @@ private fun MainScaffoldContent(
                 )
             },
         )
-
-        AnimatedVisibility(
-            visible = zenOpen,
-            enter = slideInHorizontally { it } + fadeIn(),
-            exit = slideOutHorizontally { it } + fadeOut(),
-        ) {
-            ZenScreen(
-                config = zenVm.config.collectAsStateWithLifecycle().value,
-                state = zenState,
-                presets = presets,
-                song = currentSong,
-                isPlaying = playback.isPlaying,
-                actions = remember(zenVm) {
-                    ZenActions(
-                        onBack = { zenOpen = false },
-                        onUpdate = zenVm::update,
-                        onStart = { zenVm.start(presetsVm.presets.value) },
-                        onPause = zenVm::pause,
-                        onResume = zenVm::resume,
-                        onSkip = zenVm::skip,
-                        onEnd = zenVm::end,
-                    )
-                },
-            )
-        }
     }
 
     editingSong?.let { song ->
