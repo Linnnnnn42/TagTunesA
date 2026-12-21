@@ -96,6 +96,13 @@ class AiAutoSuggester(
     /** Fingerprint of the song-tagging prompt the answers in [states] were made with. */
     private var promptKey: String? = null
 
+    /**
+     * songId -> the request whose Loading [states] shows for it. A request only ever replaces or
+     * clears its own Loading, so one that ends late can't touch a newer one's. Used on the main
+     * thread only, like [scope].
+     */
+    private val loadingOwners = HashMap<Long, Any>()
+
     init {
         scope.launch {
             combine(
@@ -114,6 +121,7 @@ class AiAutoSuggester(
             autoJob?.cancel()
             autoJob = null
             autoSongId = null
+            loadingOwners.clear()
             states.value = emptyMap()
         }
         promptKey = prompt
@@ -170,7 +178,17 @@ class AiAutoSuggester(
         val song = songsById.value[songId] ?: return
         val ai = settings.current().ai
         if (ai.apiKey.isBlank()) return
+        val owner = Any()
+        loadingOwners[songId] = owner
         states.update { it + (songId to SongSuggestion.Loading) }
+
+        // Shows [state] for the song in place of this request's Loading, if it is still this request's.
+        fun settle(state: SongSuggestion?) {
+            if (loadingOwners[songId] !== owner) return
+            loadingOwners.remove(songId)
+            states.update { if (state == null) it - songId else it + (songId to state) }
+        }
+
         val tags = tags.value
         val graph = graph.value
         val names = tags.associate { it.id to it.name }
@@ -190,18 +208,16 @@ class AiAutoSuggester(
         } catch (e: AiException) {
             SongSuggestion.Failed(e.kind)
         } catch (e: CancellationException) {
-            states.update { if (it[songId] == SongSuggestion.Loading) it - songId else it }
+            settle(null)
             throw e
         } catch (t: Throwable) {
             Log.e(TAG, "Suggesting tags for the playing song failed", t)
             SongSuggestion.Failed(AiErrorKind.BadResponse)
         }
-        if (prompt != settings.current().ai.prompts.fingerprint(AiPromptId.SongTags)) {
-            // The prompt changed while asking: the answer (stored under the old key) isn't shown.
-            states.update { if (it[songId] == SongSuggestion.Loading) it - songId else it }
-            return
-        }
-        states.update { it + (songId to result) }
+        // A changed prompt clears the owners, so an answer made with the old one (stored under its
+        // key) isn't shown. Should the request have read a prompt [onPlayback] hasn't seen yet, the
+        // answer waits for it: it is dropped then, or found in the database under the new key.
+        settle(if (prompt == (promptKey ?: prompt)) result else null)
     }
 
     private companion object {
