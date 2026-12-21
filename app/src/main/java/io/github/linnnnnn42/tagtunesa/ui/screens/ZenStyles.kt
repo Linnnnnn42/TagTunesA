@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,17 +36,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.domain.ZenContributions
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenProgress
 import io.github.linnnnnn42.tagtunesa.domain.ZenWall
@@ -97,26 +102,59 @@ internal fun zenStyleColor(kind: ZenPhaseKind): Color =
 @Composable
 internal fun zenStyleEmptyColor(): Color = MaterialTheme.colorScheme.surfaceContainerHighest
 
-// The wall is the page's whole subject: squares as large as a phone's width allows.
-private val WALL_MIN_CELL = 10.dp
-private val WALL_MAX_CELL = 24.dp
+/**
+ * The session's focus so far in whole minutes (see [ZenContributions]), moving on a minute at a
+ * time while a focus phase runs, the app is on screen and [running] (nothing covers the page).
+ */
+@Composable
+internal fun rememberZenFocusMinutes(state: ZenState, running: Boolean): Long {
+    val now = remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(state, lifecycle, running) {
+        now.longValue = SystemClock.elapsedRealtime()
+        if (!running || !state.focusCounting) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now.longValue = SystemClock.elapsedRealtime()
+                if (state.remainingAt(now.longValue) <= 0L) break
+                // On the next whole minute of focus.
+                delay(MINUTE_MS - state.focusAt(now.longValue) % MINUTE_MS)
+            }
+        }
+    }
+    val minutes by remember(state) { derivedStateOf { ZenContributions.of(state.focusAt(now.longValue)) } }
+    return minutes
+}
+
+private const val MINUTE_MS = 60_000L
+
+// The wall is the page's whole subject: large squares, as many as the page takes.
+private val WALL_MIN_CELL = 26.dp
+private val WALL_MAX_CELL = 32.dp
 private val WALL_GAP = 4.dp
 
 /** A square's corners, as a share of its side. */
 private const val WALL_CORNER = 0.2f
 
-/** The legend under the wall: its squares, their gap, and the room it takes with the space above it. */
+/** The space between the wall and the caption over it, and the legend under it. */
+private val WALL_SPACE = 8.dp
+
+/** The room the caption and the legend take, each with its space next to the wall. */
+private val CAPTION_ROOM = WALL_SPACE + 24.dp
+private val LEGEND_ROOM = WALL_SPACE + 20.dp
+
+/** The legend's squares and their gap. */
 private val LEGEND_SWATCH = 12.dp
 private val LEGEND_GAP = 3.dp
-private val LEGEND_SPACE = 8.dp
-private val LEGEND_ROOM = LEGEND_SPACE + 20.dp
 
 /** The depths the legend shows, from empty to full, as on a contribution graph. */
 private val LEGEND_FILLS = listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
 
 /**
- * The wall style's page: only the wall, as wide as the page, and its legend. Nothing on it is
- * written out, so screen readers hear the phase and round with the wall.
+ * The wall style's page: only the wall, filling the page, with a contribution graph's caption over
+ * it (the session's focus minutes, the phase and round) and its legend under it, written in English
+ * whatever the app's language, as on a contribution graph. Screen readers hear the same in the
+ * app's language with the wall.
  */
 @Composable
 internal fun ZenWallPage(state: ZenState, covered: Boolean, modifier: Modifier = Modifier) {
@@ -128,25 +166,44 @@ internal fun ZenWallPage(state: ZenState, covered: Boolean, modifier: Modifier =
         tickMs = ZenProgress.tickMsForUnits(state.phaseMs, squares),
         running = !covered,
     )
+    val minutes = rememberZenFocusMinutes(state, running = !covered)
+    val caption = if (minutes == 1L) {
+        stringResource(R.string.zen_wall_caption_one)
+    } else {
+        stringResource(R.string.zen_wall_caption, ZenContributions.format(minutes))
+    }
+    val phase = stringResource(
+        if (state.phase.kind == ZenPhaseKind.Focus) R.string.zen_wall_phase_focus else R.string.zen_wall_phase_rest,
+        state.phase.round,
+    )
+    val description = stringResource(
+        R.string.zen_wall_description,
+        ZenService.statusLine(context, state),
+        pluralStringResource(R.plurals.zen_wall_focus_minutes, minutes.toInt(), minutes.toInt()),
+    )
     ZenWallStyle(
         progress = { progress.value },
         kind = state.phase.kind,
-        description = stringResource(R.string.zen_wall_description, ZenService.statusLine(context, state)),
+        caption = caption,
+        phase = phase,
+        description = description,
         onUnits = { squares = it },
         modifier = modifier,
     )
 }
 
 /**
- * The contribution wall: seven rows of small rounded squares, as many columns as the width takes,
- * filled down each column and then the next to the right, with a "less ... more" legend under its
- * right end. Squares already filled are the phase's colour, the one filling deepens to it, the rest
- * are faint; the wall is full as the phase ends. [onUnits] hears how many squares it has.
+ * The contribution wall: rows of large rounded squares filling the space, filled along each row,
+ * then the next row down; [caption] and [phase] over it, a "Less ... More" legend under its right
+ * end. Squares already filled are the phase's colour, the one filling deepens to it, the rest are
+ * faint; the wall is full as the phase ends. [onUnits] hears how many squares it has.
  */
 @Composable
 internal fun ZenWallStyle(
     progress: () -> Float,
     kind: ZenPhaseKind,
+    caption: String,
+    phase: String,
     description: String,
     onUnits: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -161,7 +218,7 @@ internal fun ZenWallStyle(
             with(density) {
                 ZenWall.layout(
                     width = constraints.maxWidth.toFloat(),
-                    height = (constraints.maxHeight - LEGEND_ROOM.toPx()).coerceAtLeast(0f),
+                    height = (constraints.maxHeight - CAPTION_ROOM.toPx() - LEGEND_ROOM.toPx()).coerceAtLeast(0f),
                     minCell = WALL_MIN_CELL.toPx(),
                     maxCell = WALL_MAX_CELL.toPx(),
                     gap = WALL_GAP.roundToPx().toFloat(),
@@ -174,6 +231,8 @@ internal fun ZenWallStyle(
         val shownPercent = percent
         val wallWidth = with(density) { layout.width.toDp() }
         Column(Modifier.width(wallWidth), horizontalAlignment = Alignment.End) {
+            ZenWallCaption(caption, phase)
+            Spacer(Modifier.height(WALL_SPACE))
             Canvas(
                 Modifier
                     .size(wallWidth, with(density) { layout.height.toDp() })
@@ -187,7 +246,7 @@ internal fun ZenWallStyle(
                 val corner = CornerRadius(layout.cell * WALL_CORNER)
                 val cellSize = Size(layout.cell, layout.cell)
                 for (index in 0 until cells) {
-                    val (column, row) = ZenWall.place(index)
+                    val (column, row) = layout.place(index)
                     val fill = ZenProgress.unitFill(shown, cells, index)
                     drawRoundRect(
                         color = if (fill >= 1f) full else if (fill <= 0f) empty else lerp(empty, full, fill),
@@ -197,9 +256,43 @@ internal fun ZenWallStyle(
                     )
                 }
             }
-            Spacer(Modifier.height(LEGEND_SPACE))
+            Spacer(Modifier.height(WALL_SPACE))
             ZenWallLegend(empty, full)
         }
+    }
+}
+
+/**
+ * "25 contributions in this session" on the left, the phase and round small and grey on the right,
+ * as over a contribution graph. Only for the eye: the wall tells screen readers the same.
+ */
+@Composable
+private fun ZenWallCaption(caption: String, phase: String) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics {},
+    ) {
+        // The caption takes what the phase leaves it, the phase keeps to the right end.
+        Text(
+            caption,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .alignByBaseline(),
+        )
+        Text(
+            phase,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .alignByBaseline(),
+        )
     }
 }
 

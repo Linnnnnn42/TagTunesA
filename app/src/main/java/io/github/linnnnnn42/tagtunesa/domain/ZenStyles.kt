@@ -1,5 +1,7 @@
 package io.github.linnnnnn42.tagtunesa.domain
 
+import java.text.NumberFormat
+import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -90,38 +92,58 @@ object ZenProgress {
 }
 
 /**
- * A contribution wall's layout: [columns] columns of [ZenWall.ROWS] squares of [cell] pixels,
- * [gap] pixels apart, [width] by [height] in all.
+ * A contribution wall's layout: [rows] rows of [columns] squares of [cell] pixels, [gap] pixels
+ * apart, [width] by [height] in all.
  */
-data class ZenWallLayout(val columns: Int, val cell: Float, val gap: Float) {
-    val cells: Int get() = columns * ZenWall.ROWS
+data class ZenWallLayout(val columns: Int, val rows: Int, val cell: Float, val gap: Float) {
+    val cells: Int get() = columns * rows
     val width: Float get() = columns * cell + (columns - 1) * gap
-    val height: Float get() = ZenWall.ROWS * cell + (ZenWall.ROWS - 1) * gap
+    val height: Float get() = rows * cell + (rows - 1) * gap
+
+    /** The column and row of square [index], counted along each row first, top row first. */
+    fun place(index: Int): Pair<Int, Int> = index % columns to index / columns
 }
 
 /**
- * The contribution wall: seven rows of squares, filled down each column, then the next column to
- * the right, like a contribution graph's weeks. The whole phase fills the whole wall: each square is
- * an equal share of it, and the last one fills as the phase ends.
+ * The contribution wall: rows of squares filling the space they are given, filled along each row,
+ * left to right, then the next row down. The whole phase fills the whole wall: each square is an
+ * equal share of it, and the last one fills as the phase ends.
  */
 object ZenWall {
-    const val ROWS = 7
+    /** The fewest rows a wall has: in a low space the squares get smaller for them. */
+    const val MIN_ROWS = 3
 
     /**
      * The wall for a space of [width] by [height] pixels: the fewest columns that span the width
-     * with squares of at most [maxCell] (and no taller than seven rows fit), but at least [minCell]
-     * when the space allows it; squares are whole pixels, so all of them look alike, and the wall
-     * may come out a few pixels narrower than [width].
+     * with squares of at most [maxCell], but at least [minCell] when the width allows it, and as
+     * many rows of them as the height takes. Upright that is a tall wall filling the space. Where
+     * fewer than [MIN_ROWS] rows would fit (a phone sideways), the squares shrink until they do,
+     * and as many columns as fit span the width. Squares are whole pixels, so all of them look
+     * alike, and the wall may come out a few pixels smaller than the space.
      */
     fun layout(width: Float, height: Float, minCell: Float, maxCell: Float, gap: Float): ZenWallLayout {
-        val fitsHeight = (height - (ROWS - 1) * gap) / ROWS
-        val target = minOf(maxCell, fitsHeight).coerceAtLeast(minCell).coerceAtLeast(1f)
-        var columns = ceil((width + gap) / (target + gap)).toInt().coerceAtLeast(1)
+        fun fit(space: Float, cell: Float) = floor((space + gap) / (cell + gap)).toInt()
         fun cellFor(columns: Int) = floor((width - (columns - 1) * gap) / columns)
+        var columns = ceil((width + gap) / (maxCell + gap)).toInt().coerceAtLeast(1)
         while (columns > 1 && cellFor(columns) < minCell) columns--
-        return ZenWallLayout(columns, cellFor(columns).coerceAtLeast(1f), gap)
+        var cell = cellFor(columns).coerceAtLeast(1f)
+        var rows = fit(height, cell)
+        if (rows < MIN_ROWS) {
+            cell = floor((height - (MIN_ROWS - 1) * gap) / MIN_ROWS).coerceAtLeast(1f)
+            rows = MIN_ROWS
+            columns = fit(width, cell).coerceAtLeast(1)
+        }
+        return ZenWallLayout(columns, rows, cell, gap)
     }
+}
 
-    /** The column and row of square [index], counted down each column first. */
-    fun place(index: Int): Pair<Int, Int> = index / ROWS to index % ROWS
+/**
+ * The wall's caption counts a session's focus as contributions, one for each whole minute of it,
+ * like a contribution graph's "1,006 contributions in the last year".
+ */
+object ZenContributions {
+    fun of(focusMs: Long): Long = focusMs.coerceAtLeast(0L) / 60_000L
+
+    /** "1,006": written the English way, as the whole caption is, whatever the app's language. */
+    fun format(count: Long): String = NumberFormat.getIntegerInstance(Locale.US).format(count)
 }

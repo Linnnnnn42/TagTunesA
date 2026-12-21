@@ -78,49 +78,61 @@ class ZenProgressTest {
 }
 
 class ZenWallTest {
-    // As the page lays it out, in dp at 1x: squares of 10 to 16 with a gap of 4.
-    private fun wall(width: Float, height: Float = 260f) = ZenWall.layout(width, height, 10f, 16f, 4f)
+    // As the page lays it out, in dp at 1x: squares of 26 to 32 with a gap of 4.
+    private fun wall(width: Float, height: Float) = ZenWall.layout(width, height, 26f, 32f, 4f)
 
     @Test
-    fun aPhoneUprightGetsAWallOfSmallSquares() {
-        val layout = wall(312f)
-        assertEquals(16, layout.columns)
-        assertEquals(112, layout.cells)
-        assertTrue(layout.cell in 10f..16f)
-        assertTrue(layout.width <= 312f)
-        // Whole pixels: at most one square's worth narrower than the space.
+    fun aPhoneUprightGetsATallWallFillingItsSpace() {
+        val layout = wall(312f, 470f)
+        assertEquals(9, layout.columns)
+        assertEquals(13, layout.rows)
+        assertEquals(117, layout.cells)
+        assertTrue(layout.cell in 26f..32f)
+        assertTrue(layout.height > layout.width)
+        assertTrue(layout.width <= 312f && layout.height <= 470f)
+        // Whole pixels: at most a square's worth smaller than the space.
         assertTrue(312f - layout.width < layout.columns)
+        assertTrue(470f - layout.height < layout.cell + layout.gap)
     }
 
     @Test
-    fun widerSpacesGetMoreColumnsNotBiggerSquares() {
-        val upright = wall(312f)
-        val sideways = wall(760f)
-        assertTrue(sideways.columns > upright.columns)
-        assertTrue(sideways.cell <= 16f)
-        assertTrue(sideways.width <= 760f)
+    fun aWiderPhoneGetsAFewMoreSquaresARow() {
+        val layout = wall(380f, 470f)
+        assertEquals(11, layout.columns)
+        assertTrue(layout.cell in 26f..32f)
     }
 
     @Test
-    fun squaresShrinkToFitALowSpace() {
-        val layout = wall(600f, height = 100f)
-        assertTrue(layout.height <= 100f)
-        assertTrue(layout.cell >= 10f)
+    fun sidewaysTheWallSpansTheWidthInFewerRows() {
+        val layout = wall(752f, 150f)
+        assertEquals(4, layout.rows)
+        assertTrue(layout.cell in 26f..32f)
+        assertTrue(layout.width <= 752f && layout.height <= 150f)
+    }
+
+    @Test
+    fun aLowSpaceGetsSmallerSquaresInAFewRows() {
+        val layout = wall(752f, 60f)
+        assertEquals(ZenWall.MIN_ROWS, layout.rows)
+        assertTrue(layout.height <= 60f)
+        assertTrue(layout.width <= 752f)
+        assertTrue(layout.columns > 20)
     }
 
     @Test
     fun aNarrowSpaceStillGetsAColumn() {
-        val layout = wall(5f)
+        val layout = wall(5f, 470f)
         assertEquals(1, layout.columns)
-        assertEquals(7, layout.cells)
+        assertTrue(layout.rows >= ZenWall.MIN_ROWS)
     }
 
     @Test
-    fun squaresFillDownEachColumnFirst() {
-        assertEquals(0 to 0, ZenWall.place(0))
-        assertEquals(0 to 6, ZenWall.place(6))
-        assertEquals(1 to 0, ZenWall.place(7))
-        assertEquals(15 to 6, ZenWall.place(111))
+    fun squaresFillAlongEachRowFirst() {
+        val layout = wall(312f, 470f)
+        assertEquals(0 to 0, layout.place(0))
+        assertEquals(8 to 0, layout.place(8))
+        assertEquals(0 to 1, layout.place(9))
+        assertEquals(8 to 12, layout.place(116))
     }
 }
 
@@ -143,5 +155,21 @@ class ZenDisplayTest {
         assertEquals("31:18", zenClock(phase - remaining, roundUp = false))
         assertEquals("00:00", zenClock(0, roundUp = false))
         assertEquals("50:00", zenClock(phase, roundUp = false))
+    }
+}
+
+class ZenContributionsTest {
+    @Test
+    fun eachWholeMinuteOfFocusIsAContribution() {
+        assertEquals(0L, ZenContributions.of(59_999))
+        assertEquals(1L, ZenContributions.of(60_000))
+        assertEquals(25L, ZenContributions.of(25 * 60_000L + 59_000))
+        assertEquals(0L, ZenContributions.of(-5))
+    }
+
+    @Test
+    fun countsAreWrittenTheEnglishWay() {
+        assertEquals("7", ZenContributions.format(7))
+        assertEquals("1,006", ZenContributions.format(1_006))
     }
 }

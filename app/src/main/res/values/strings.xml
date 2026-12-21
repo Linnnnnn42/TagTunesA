@@ -786,9 +786,18 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="zen_paused">Paused</string>
     <string name="zen_style_digits">Digits</string>
     <string name="zen_style_wall">Wall of squares</string>
-    <string name="zen_wall_description">%1$s, this phase so far</string>
-    <string name="zen_wall_less">Less</string>
-    <string name="zen_wall_more">More</string>
+    <string name="zen_wall_description">%1$s, %2$s, this phase so far</string>
+    <plurals name="zen_wall_focus_minutes">
+        <item quantity="one">%d minute of focus in this session</item>
+        <item quantity="other">%d minutes of focus in this session</item>
+    </plurals>
+    <!-- The wall's caption and legend are English in every language, like a contribution graph's. -->
+    <string name="zen_wall_caption_one" translatable="false">1 contribution in this session</string>
+    <string name="zen_wall_caption" translatable="false">%1$s contributions in this session</string>
+    <string name="zen_wall_phase_focus" translatable="false">Focus / Round %1$d</string>
+    <string name="zen_wall_phase_rest" translatable="false">Rest / Round %1$d</string>
+    <string name="zen_wall_less" translatable="false">Less</string>
+    <string name="zen_wall_more" translatable="false">More</string>
     <string name="zen_clock_remaining">Time left</string>
     <string name="zen_clock_elapsed">Time gone</string>
     <string name="zen_clock_show_remaining">Show the time left</string>
