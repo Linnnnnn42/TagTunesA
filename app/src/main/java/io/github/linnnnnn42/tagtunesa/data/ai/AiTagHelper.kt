@@ -10,6 +10,7 @@ import io.github.linnnnnn42.tagtunesa.data.AiTask
 import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
 import io.github.linnnnnn42.tagtunesa.domain.LibraryPlan
 import io.github.linnnnnn42.tagtunesa.domain.MixAnswer
+import io.github.linnnnnn42.tagtunesa.domain.MixSuggestions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -116,7 +117,8 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
     /**
      * Combinations of [tags] to listen to, for the user's [request] (may be blank), different
      * from those already suggested ([seen]). [language] is the name of the app language, in
-     * English. The answer is unchecked: see `MixSuggestions.validate`.
+     * English. It asks for `settings.mixCount` of them. The answer is unchecked: see
+     * `MixSuggestions.validate`.
      */
     suspend fun suggestMixes(
         settings: AiSettings,
@@ -127,13 +129,17 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
         seen: List<AiMixSeen>,
     ): List<MixAnswer> {
         val effort = settings.speed(AiTask.Mix).reasoningEffort
+        val count = settings.mixCount
+        // About 400 tokens a combination, a Chinese name and reason and a few tags included, with
+        // room to spare: 2,000 for the default three, as before.
+        val extra = 400 * (count - MixSuggestions.DEFAULT_COUNT)
         val answer = client.chatJson(
             apiKey = settings.apiKey,
             model = settings.model.id,
             reasoningEffort = effort,
-            system = settings.prompts.system(AiPromptId.Mix, language),
+            system = settings.prompts.system(AiPromptId.Mix, language, count),
             user = AiMixPrompts.user(tags, librarySongs, request, seen),
-            maxTokens = if (effort != null) 16_000 else 2_000,
+            maxTokens = (if (effort != null) 16_000 else 2_000) + extra,
         )
         return AiMixPrompts.parse(answer)
     }

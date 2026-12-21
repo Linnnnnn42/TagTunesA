@@ -1,6 +1,5 @@
 package io.github.linnnnnn42.tagtunesa.data.ai
 
-import io.github.linnnnnn42.tagtunesa.domain.MixSuggestions
 import io.github.linnnnnn42.tagtunesa.domain.TagNameValidator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -132,7 +131,7 @@ private object Legacy {
         - "exclude": songs under any of these are left out.
         Each tag at most once, and at least one in "include" or "require".
 
-        Suggest ${MixSuggestions.COUNT} combinations worth listening to: for the user's request
+        Suggest 3 combinations worth listening to: for the user's request
         ("userRequest") when there is one, otherwise from what the library holds. Rules:
         - Only the user's tags, written exactly as listed. Never invent tags.
         - Go by what each tag means to this user: its examples and its place in the tree.
@@ -185,7 +184,9 @@ class AiPromptTemplatesTest {
     fun `the user's text replaces the editable part only, and placeholders are filled in`() {
         val set = factory.with(AiPromptId.Mix, mapOf(AiPromptTemplates.RULES to "推荐 {mix_count} 个组合，名字用 {language}。"))
         val system = set.system(AiPromptId.Mix, "Chinese")
-        assertTrue(system.contains("推荐 ${MixSuggestions.COUNT} 个组合，名字用 Chinese。"))
+        assertTrue(system.contains("推荐 3 个组合，名字用 Chinese。"))
+        assertTrue(set.system(AiPromptId.Mix, "Chinese", mixCount = 8).contains("推荐 8 个组合"))
+        assertTrue(factory.system(AiPromptId.Mix, "Chinese", mixCount = 5).contains("Suggest 5 combinations"))
         assertTrue(system.startsWith(factory.text(AiPromptId.Mix, AiPromptTemplates.ROLE)))
         assertTrue(system.endsWith(AiPromptTemplates.of(AiPromptId.Mix).parts.last().let { (it as PromptPart.Fixed).text }))
         assertFalse(system.contains("Only the user's tags"))

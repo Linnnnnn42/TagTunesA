@@ -226,6 +226,8 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     fun savePrompt(id: AiPromptId, texts: Map<String, String>) =
         viewModelScope.launch { container.settings.setAiPrompt(id, texts) }
 
+    fun setMixCount(count: Int) = viewModelScope.launch { container.settings.setAiMixCount(count) }
+
     fun restorePrompt(id: AiPromptId) = viewModelScope.launch { container.settings.resetAiPrompts(listOf(id)) }
 
     fun restoreAllPrompts() = viewModelScope.launch { container.settings.resetAiPrompts() }

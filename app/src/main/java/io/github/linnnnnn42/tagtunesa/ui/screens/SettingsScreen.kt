@@ -236,7 +236,9 @@ fun SettingsScreen(
                         openPrompt = it
                         page = SettingsPage.AiPrompt
                     }
-                    SettingsPage.AiPrompt -> AiPromptEditor(openPrompt, settings.ai.prompts, aiActions) { promptDirty = it }
+                    SettingsPage.AiPrompt -> AiPromptEditor(openPrompt, settings.ai.prompts, settings.ai.mixCount, aiActions) {
+                        promptDirty = it
+                    }
                     else -> AiSettingsPage(settings.ai, aiActions) { page = SettingsPage.AiPrompts }
                 }
                 Spacer(Modifier.padding(bottom = 16.dp))

@@ -43,6 +43,8 @@ by kind.
   player's suggestions made with the old one are dropped: the song is asked about again while it
   plays when "Suggest while playing" applies to it, or when you tap the button. Resetting all
   settings keeps your prompts.
+- **Added** Tagi can suggest 3, 5 or 8 mixes at a time: choose how many on the page of the
+  "Suggesting mixes" prompt. The default is 3, as before.
 - **Added** Tagi enjoys the music: on the player's tags page, while a song plays and the AI has nothing
   to show, Tagi sways and bobs to the music, and a note floats up now and then. When the music
   pauses it goes back to waiting calmly. Both shapes and both motions have it.

@@ -329,11 +329,14 @@ object AiPromptTemplates {
         AiPromptId.Mix -> mix
     }
 
-    /** The values of the placeholders, for a request in [language] (the app language, in English). */
-    fun values(language: String): Map<PromptPlaceholder, String> = mapOf(
+    /**
+     * The values of the placeholders, for a request in [language] (the app language, in English)
+     * asking for [mixCount] combinations.
+     */
+    fun values(language: String, mixCount: Int = MixSuggestions.DEFAULT_COUNT): Map<PromptPlaceholder, String> = mapOf(
         PromptPlaceholder.Language to language,
         PromptPlaceholder.NameLimit to TagNameValidator.LENGTH_LIMIT.toString(),
-        PromptPlaceholder.MixCount to MixSuggestions.COUNT.toString(),
+        PromptPlaceholder.MixCount to mixCount.toString(),
     )
 }
 
@@ -355,9 +358,9 @@ class AiPromptSet private constructor(val custom: Map<AiPromptId, Map<String, St
 
     val anyCustom: Boolean get() = custom.isNotEmpty()
 
-    /** The system prompt for [id], with the placeholders filled in for [language]. */
-    fun system(id: AiPromptId, language: String = ""): String =
-        AiPromptTemplates.of(id).render(custom[id].orEmpty(), AiPromptTemplates.values(language))
+    /** The system prompt for [id], with the placeholders filled in for [language] and [mixCount]. */
+    fun system(id: AiPromptId, language: String = "", mixCount: Int = MixSuggestions.DEFAULT_COUNT): String =
+        AiPromptTemplates.of(id).render(custom[id].orEmpty(), AiPromptTemplates.values(language, mixCount))
 
     /**
      * Fingerprint of [id]'s editable texts: empty while it is the factory prompt, so answers kept

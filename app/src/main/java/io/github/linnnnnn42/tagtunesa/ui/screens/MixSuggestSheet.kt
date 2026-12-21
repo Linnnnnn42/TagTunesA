@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.PresetResult
-import io.github.linnnnnn42.tagtunesa.domain.MixSuggestions
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.ui.MixCard
 import io.github.linnnnnn42.tagtunesa.ui.MixSuggestState
@@ -241,7 +240,7 @@ private fun Results(
         if (error != null) ErrorLine(error)
         // From the answer itself: the cards are worked out again each time the sheet opens.
         val found = state.suggestions.size
-        if (state.answered && !running && error == null && found < MixSuggestions.COUNT) {
+        if (state.answered && !running && error == null && found < state.asked) {
             Text(
                 if (found == 0) {
                     stringResource(R.string.mix_suggest_none)

@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptId
 import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptSet
+import io.github.linnnnnn42.tagtunesa.domain.MixSuggestions
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
 import io.github.linnnnnn42.tagtunesa.domain.SortOrder
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
@@ -230,6 +231,8 @@ data class AiSettings(
     val autoSuggestUntaggedOnly: Boolean = true,
     /** The system prompts, as the user edited them. */
     val prompts: AiPromptSet = AiPromptSet.Factory,
+    /** How many combinations one Mix suggestion asks for: one of `MixSuggestions.COUNTS`. */
+    val mixCount: Int = MixSuggestions.DEFAULT_COUNT,
 ) {
     fun speed(task: AiTask): AiSpeed = speeds[task] ?: task.defaultSpeed
 
@@ -321,6 +324,7 @@ class SettingsRepository(private val context: Context) {
          * factory prompt. Not reset with the options: the user wrote them.
          */
         fun aiPrompt(id: AiPromptId) = stringPreferencesKey("ai_prompt_${id.key}")
+        val aiMixCount = intPreferencesKey("ai_mix_count")
         val queue = stringPreferencesKey("session_queue")
         val index = intPreferencesKey("session_index")
         val position = longPreferencesKey("session_position")
@@ -347,7 +351,7 @@ class SettingsRepository(private val context: Context) {
             miniLyricsMode, miniLyricsWordByWord, lyricsWordByWord, lineLyricsWordByWord, lyricsPronunciation, statusBarLyrics,
             roundedNotificationIcons, locateFallback, presetView,
             aiModel, aiSongFields, aiLibraryFields, legacyTagiStyle, tagiShape, tagiMotion,
-            aiAutoSuggest, aiAutoUntaggedOnly,
+            aiAutoSuggest, aiAutoUntaggedOnly, aiMixCount,
         ) + AiTask.entries.map { aiSpeed(it) }
     }
 
@@ -400,6 +404,7 @@ class SettingsRepository(private val context: Context) {
             autoSuggest = this[Keys.aiAutoSuggest] ?: true,
             autoSuggestUntaggedOnly = this[Keys.aiAutoUntaggedOnly] ?: true,
             prompts = aiPrompts(),
+            mixCount = MixSuggestions.count(this[Keys.aiMixCount]),
         ),
         lyricsWordByWord = this[Keys.lyricsWordByWord] ?: true,
         lineLyricsWordByWord = this[Keys.lineLyricsWordByWord] ?: true,
@@ -442,6 +447,10 @@ class SettingsRepository(private val context: Context) {
                 if (parts.isEmpty()) prefs.remove(Keys.aiPrompt(id)) else prefs[Keys.aiPrompt(id)] = JSONObject(parts).toString()
             }
         }
+    }
+
+    suspend fun setAiMixCount(count: Int) {
+        context.dataStore.edit { it[Keys.aiMixCount] = MixSuggestions.count(count) }
     }
 
     /** Puts [ids] back to their factory prompts. */

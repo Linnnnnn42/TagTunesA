@@ -39,6 +39,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -81,6 +84,7 @@ import io.github.linnnnnn42.tagtunesa.data.ai.PromptFileProblem
 import io.github.linnnnnn42.tagtunesa.data.ai.PromptFileResult
 import io.github.linnnnnn42.tagtunesa.data.ai.PromptPart
 import io.github.linnnnnn42.tagtunesa.data.ai.PromptPlaceholder
+import io.github.linnnnnn42.tagtunesa.domain.MixSuggestions
 import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -372,13 +376,15 @@ private fun tokenStyle() = SpanStyle(
 /**
  * One prompt, editable where the user may change it: each editable part is a text field, and the
  * fixed parts are chips in their place that show their text when tapped. Changes are kept only
- * when saved; [onDirtyChange] says whether there are unsaved ones, for leaving the page.
+ * when saved; [onDirtyChange] says whether there are unsaved ones, for leaving the page. The Mix
+ * prompt's page also has the number of combinations to ask for, [mixCount].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AiPromptEditor(
     id: AiPromptId,
     prompts: AiPromptSet,
+    mixCount: Int,
     actions: AiSettingsActions,
     onDirtyChange: (Boolean) -> Unit,
 ) {
@@ -408,6 +414,34 @@ fun AiPromptEditor(
     val tokens = template.placeholders.map { it.token }
     val style = tokenStyle()
     val transformation = remember(tokens, style) { TokenHighlight(tokens, style) }
+
+    if (id == AiPromptId.Mix) {
+        // A setting of its own, not part of the prompt (nor of the prompt files): it also decides
+        // how many combinations the app keeps from the answer.
+        SettingsSection(stringResource(R.string.ai_mix_count_section)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Text(stringResource(R.string.ai_mix_count), style = MaterialTheme.typography.bodyLarge)
+                SingleChoiceSegmentedButtonRow(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                ) {
+                    MixSuggestions.COUNTS.forEachIndexed { i, count ->
+                        SegmentedButton(
+                            selected = count == mixCount,
+                            onClick = { actions.onMixCount(count) },
+                            shape = SegmentedButtonDefaults.itemShape(i, MixSuggestions.COUNTS.size),
+                            label = { Text(count.toString()) },
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(

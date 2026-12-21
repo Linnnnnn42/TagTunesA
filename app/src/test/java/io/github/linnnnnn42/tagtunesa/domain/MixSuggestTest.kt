@@ -164,17 +164,25 @@ class MixSuggestTest {
     }
 
     @Test
-    fun `at most three are kept`() {
-        val result = MixSuggestions.validate(
-            listOf(
-                answer("1", include = listOf("Chinese")),
-                answer("2", include = listOf("Rain")),
-                answer("3", include = listOf("Rock")),
-                answer("4", require = listOf("Rock")),
-            ),
-            tagIds,
-            ::count,
+    fun `at most as many as asked for are kept, three by default`() {
+        val answers = listOf(
+            answer("1", include = listOf("Chinese")),
+            answer("2", include = listOf("Rain")),
+            answer("3", include = listOf("Rock")),
+            answer("4", require = listOf("Rock")),
+            answer("5", require = listOf("Rain")),
         )
-        assertEquals(listOf("1", "2", "3"), result.map { it.name })
+        assertEquals(listOf("1", "2", "3"), MixSuggestions.validate(answers, tagIds, ::count).map { it.name })
+        assertEquals(listOf("1", "2", "3", "4"), MixSuggestions.validate(answers.take(4), tagIds, ::count, count = 5).map { it.name })
+        assertEquals(listOf("1", "2", "3", "4", "5"), MixSuggestions.validate(answers, tagIds, ::count, count = 5).map { it.name })
+    }
+
+    @Test
+    fun `the count is one of the allowed ones`() {
+        assertEquals(listOf(3, 5, 8), MixSuggestions.COUNTS)
+        assertEquals(3, MixSuggestions.count(null))
+        assertEquals(5, MixSuggestions.count(5))
+        assertEquals(8, MixSuggestions.count(8))
+        assertEquals(3, MixSuggestions.count(4))
     }
 }

@@ -53,11 +53,13 @@ data class MixSuggestState(
     val suggestions: List<MixSuggestion> = emptyList(),
     /** An answer came for [request]: an empty [suggestions] then means none could be used. */
     val answered: Boolean = false,
+    /** How many combinations the answer was asked for. */
+    val asked: Int = MixSuggestions.DEFAULT_COUNT,
     val error: AiErrorKind? = null,
 )
 
 /**
- * Tagi's suggestions of tag combinations for the Mix tab: three at a time, for an optional
+ * Tagi's suggestions of tag combinations for the Mix tab: a few at a time (a setting), for an optional
  * request, each checked against the library (only existing tags, at least one song).
  */
 class MixSuggestViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewModel() {
@@ -138,9 +140,10 @@ class MixSuggestViewModel(container: AppContainer, songs: Flow<List<Song>>) : Vi
         }
         job = viewModelScope.launch {
             try {
-                val found = suggest(request, language)
+                val ai = settings.value
+                val found = suggest(ai, request, language)
                 seen += found
-                _state.value = MixSuggestState(request = request, suggestions = found, answered = true)
+                _state.value = MixSuggestState(request = request, suggestions = found, answered = true, asked = ai.mixCount)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AiException) {
@@ -150,7 +153,7 @@ class MixSuggestViewModel(container: AppContainer, songs: Flow<List<Song>>) : Vi
         }
     }
 
-    private suspend fun suggest(request: String, language: String): List<MixSuggestion> {
+    private suspend fun suggest(ai: AiSettings, request: String, language: String): List<MixSuggestion> {
         // Read afresh: the flows above are only kept up to date while the sheet is shown.
         val library = songs.value
         val tagList = tagRepo.tags.first()
@@ -164,13 +167,14 @@ class MixSuggestViewModel(container: AppContainer, songs: Flow<List<Song>>) : Vi
             fun named(state: TagFilterState) = s.rule.filterValues { it == state }.keys.mapNotNull(names::get)
             AiMixSeen(s.name, named(TagFilterState.Include), named(TagFilterState.Require), named(TagFilterState.Exclude))
         }
-        val answers = helper.suggestMixes(settings.value, language, described, library.size, request, seenNow)
+        val answers = helper.suggestMixes(ai, language, described, library.size, request, seenNow)
         return withContext(Dispatchers.Default) {
             MixSuggestions.validate(
                 answers,
                 tagIds = tagList.associate { it.name to it.id },
                 countSongs = { rule -> TagFilter.apply(library, { it.id }, direct, rule, graph).size },
                 seen = seen.map { it.rule },
+                count = ai.mixCount,
             )
         }
     }

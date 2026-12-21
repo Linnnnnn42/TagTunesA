@@ -495,7 +495,7 @@
     <string name="ai_task_sweep">为标签找歌</string>
     <string name="ai_task_sweep_desc">为勾选的标签遍历整个曲库</string>
     <string name="ai_task_mix">推荐组合</string>
-    <string name="ai_task_mix_desc">一次给出 3 个组合</string>
+    <string name="ai_task_mix_desc">一次给出几个组合</string>
     <string name="settings_ai_entry">%1$s · 已设置 API Key</string>
     <string name="settings_ai_entry_no_key">还没有设置 API Key</string>
     <string name="settings_ai_connection">连接</string>
@@ -562,6 +562,8 @@
     <string name="ai_prompt_fixed_reply_format">回复格式</string>
     <string name="ai_prompt_fixed_note">应用依赖这一部分，所以不能修改。</string>
     <string name="ai_prompt_placeholders">由应用填入；点按即在光标处插入</string>
+    <string name="ai_mix_count_section">推荐</string>
+    <string name="ai_mix_count">每次推荐的组合数</string>
     <string name="ai_prompt_no_placeholders">这条提示词里没有由应用填入的值。</string>
     <string name="ai_prompt_library_rules_note">建议保留操作数量上限和标签名长度的规则：去掉后，回答可能过长而失败。</string>
     <string name="ai_prompt_length">%1$d / %2$d 个字符</string>

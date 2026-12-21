@@ -82,6 +82,8 @@ class AiSettingsActions(
     val onRestoreAllPrompts: () -> Unit,
     /** Replaces the prompts read from a file. */
     val onImportPrompts: (Map<AiPromptId, Map<String, String>>) -> Unit,
+    /** How many combinations a Mix suggestion asks for. */
+    val onMixCount: (Int) -> Unit,
 )
 
 val AiField.label: Int

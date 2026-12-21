@@ -699,6 +699,7 @@ private fun MainScaffoldContent(
                             onRestorePrompt = { aiVm.restorePrompt(it) },
                             onRestoreAllPrompts = { aiVm.restoreAllPrompts() },
                             onImportPrompts = { aiVm.importPrompts(it) },
+                            onMixCount = { aiVm.setMixCount(it) },
                         )
                     },
                 )

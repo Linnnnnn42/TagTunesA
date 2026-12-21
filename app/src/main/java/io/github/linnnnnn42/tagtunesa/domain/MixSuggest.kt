@@ -96,11 +96,17 @@ data class MixAnswer(
 data class MixSuggestion(val name: String, val reason: String, val rule: Map<Long, TagFilterState>)
 
 object MixSuggestions {
-    /** How many combinations one request asks for. */
-    const val COUNT = 3
+    /** How many combinations one request may ask for, a setting; the first is the default. */
+    val COUNTS = listOf(3, 5, 8)
+
+    /** How many combinations one request asks for unless the user chose otherwise. */
+    const val DEFAULT_COUNT = 3
+
+    /** [count] if it is one of [COUNTS], otherwise the default. */
+    fun count(count: Int?): Int = count?.takeIf { it in COUNTS } ?: DEFAULT_COUNT
 
     /**
-     * The combinations of an answer that can be used, at most [COUNT]. Dropped are those naming a
+     * The combinations of an answer that can be used, at most [count]. Dropped are those naming a
      * tag that doesn't exist ([tagIds]: tag name -> id; names match ignoring case and spaces
      * around them), putting a tag in two places, without a tag to include or require, without a
      * name, giving no songs ([countSongs]), and those already suggested ([seen]) or repeated.
@@ -110,12 +116,13 @@ object MixSuggestions {
         tagIds: Map<String, Long>,
         countSongs: (Map<Long, TagFilterState>) -> Int,
         seen: Collection<Map<Long, TagFilterState>> = emptyList(),
+        count: Int = DEFAULT_COUNT,
     ): List<MixSuggestion> {
         val byName = tagIds.entries.associate { it.key.trim().lowercase() to it.value }
         val taken = seen.toMutableSet()
         val result = ArrayList<MixSuggestion>()
         for (answer in answers) {
-            if (result.size == COUNT) break
+            if (result.size == count) break
             val name = answer.name.trim()
             if (name.isEmpty()) continue
             val rule = ruleOf(answer, byName) ?: continue
