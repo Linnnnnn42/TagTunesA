@@ -51,12 +51,12 @@ by kind.
   notifications.
 - **Fixed** With the Zen page open, tapping the song's notification now shows the player over it;
   Back returns to the Zen page.
-- **Fixed** A phase's preset no longer replays its first song every time. The first time in a session it
-  starts from the first song, or from a random one with shuffle on, as playing a preset does; when it
-  comes back later in the session it goes on from the song and the moment it was left. With shuffle
-  on it keeps the same shuffled order, so the songs you have heard don't come back until the preset
-  has played through, and a preset that runs out during a phase starts again from a random song,
-  shuffled anew. Each session starts fresh.
+- **Fixed** With shuffle on, a phase's preset now starts from a random song the first time in a session,
+  as playing a preset does, rather than from its first song. When it comes back later in the session
+  it goes on in the same shuffled order, so the songs you have heard don't come back until the preset
+  has played through, and a preset that runs out during a phase is reshuffled and starts again from
+  another random song. With shuffle off it starts from the first song and goes on where it was left,
+  as before.
 
 ## [1.4.0] - 2026-12-08
 
