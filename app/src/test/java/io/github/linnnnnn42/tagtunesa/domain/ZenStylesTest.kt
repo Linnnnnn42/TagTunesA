@@ -63,6 +63,18 @@ class ZenProgressTest {
         assertEquals(16L, ZenProgress.tickMs(min, 100_000))
         assertEquals(1_000L, ZenProgress.tickMs(min, 0))
     }
+
+    @Test
+    fun eachUnitGetsAboutThirtyTwoRedrawsAsItFills() {
+        // A wall of 112 squares: a 25-minute phase gives each square 13.4 s, redrawn every 418 ms.
+        assertEquals(418L, ZenProgress.tickMsForUnits(25 * min, 112))
+        assertEquals(837L, ZenProgress.tickMsForUnits(50 * min, 112))
+        // Long phases no less than once a second, short ones no more than about once a frame.
+        assertEquals(1_000L, ZenProgress.tickMsForUnits(180 * min, 112))
+        assertEquals(16L, ZenProgress.tickMsForUnits(min, 112))
+        // Before the style has told how many units it draws.
+        assertEquals(1_000L, ZenProgress.tickMsForUnits(25 * min, 0))
+    }
 }
 
 class ZenWallTest {

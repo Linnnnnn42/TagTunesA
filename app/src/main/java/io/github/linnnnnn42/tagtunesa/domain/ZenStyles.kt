@@ -78,6 +78,15 @@ object ZenProgress {
      */
     fun tickMs(phaseMs: Long, steps: Int): Long =
         if (steps <= 0) MAX_TICK_MS else (phaseMs / steps).coerceIn(MIN_TICK_MS, MAX_TICK_MS)
+
+    /** The steps each unit of a style gets as it fills: enough that its deepening looks smooth. */
+    const val STEPS_PER_UNIT = 32
+
+    /**
+     * How often a style of [units] units should be redrawn in a phase of [phaseMs]: [STEPS_PER_UNIT]
+     * times per unit, within the bounds of [tickMs]; once a second while the units aren't known yet.
+     */
+    fun tickMsForUnits(phaseMs: Long, units: Int): Long = tickMs(phaseMs, units * STEPS_PER_UNIT)
 }
 
 /**
