@@ -17,7 +17,14 @@ by kind.
   over it (from the song's notification or the floating player) closed that page underneath and left
   the player open; Back now closes the player first, then leaves the page as usual.
 
+### Tagi
+- **Added** Tagi enjoys the music: on the player's tags page, while a song plays and the AI has nothing
+  to show, Tagi shuts its eyes happily, sways and bobs to the music, and a note floats up now and
+  then. When the music pauses it goes back to waiting calmly. Both shapes and both motions have it.
+
 ### Zen mode
+- **Added** Tagi meditates through a focus phase, eyes shut, breathing slowly, with or without music.
+  In a rest it enjoys the music if any plays, and while the session is paused it waits calmly.
 - **Fixed** In dark mode, the Zen notification's own lines (the phase, the countdown and the note) were
   dark on the dark background on some phones, such as Flyme; they are now light, like other
   notifications.
