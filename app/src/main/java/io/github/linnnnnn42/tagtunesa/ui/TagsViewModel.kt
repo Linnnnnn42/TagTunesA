@@ -8,6 +8,8 @@ import io.github.linnnnnn42.tagtunesa.data.LinkResult
 import io.github.linnnnnn42.tagtunesa.data.TagResult
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.AppTags
 import io.github.linnnnnn42.tagtunesa.domain.FolderNode
 import io.github.linnnnnn42.tagtunesa.domain.FolderTagCount
 import io.github.linnnnnn42.tagtunesa.domain.FolderTagging
@@ -53,6 +55,9 @@ data class FolderTagData(
     val viaSubTags: Set<Long>,
     val counts: Map<String, FolderTagCount>,
 )
+
+/** One of the app's own tags as the Tags tab shows it. */
+data class AppTagSummary(val tag: AppTag, val songCount: Int, val covers: List<String>)
 
 class TagsViewModel(container: AppContainer, private val songs: Flow<List<Song>>) : ViewModel() {
     private val repo = container.tags
@@ -133,6 +138,20 @@ class TagsViewModel(container: AppContainer, private val songs: Flow<List<Song>>
             graph.songIdsByTag(direct).mapValues { (_, ids) -> ids.count { it in visible } }
         }.flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /**
+     * The app's own tags, shown above the user's: how many songs of the library scope each one
+     * has, and covers of a few of them.
+     */
+    val appTags: StateFlow<List<AppTagSummary>> =
+        combine(repo.songIdsByTag, songs) { direct, songs ->
+            val byId = songs.associateBy { it.id }
+            AppTag.shown.map { tag ->
+                val ids = AppTags.songIds(tag, byId.keys, direct)
+                AppTagSummary(tag, ids.size, TagCovers.pick(ids, byId, coverSeed, tag.id))
+            }
+        }.flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, AppTag.shown.map { AppTagSummary(it, 0, emptyList()) })
 
     private val _events = MutableSharedFlow<TagEvent>(extraBufferCapacity = 4)
     val events: SharedFlow<TagEvent> = _events.asSharedFlow()

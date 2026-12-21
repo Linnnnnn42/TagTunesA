@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,7 +54,10 @@ import androidx.compose.ui.unit.dp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.TagTreeRow
+import io.github.linnnnnn42.tagtunesa.ui.AppTagSummary
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverStack
+import io.github.linnnnnn42.tagtunesa.ui.components.icon
+import io.github.linnnnnn42.tagtunesa.ui.components.label
 import io.github.linnnnnn42.tagtunesa.ui.components.SwipeRevealItem
 
 /** Horizontal step between a tag and its sub-tags. */
@@ -304,6 +308,76 @@ private fun TagRowContent(
                 // Read while drawing only, so the fade doesn't recompose the row.
                 modifier = Modifier.graphicsLayer { alpha = coverAlpha },
             )
+        }
+    }
+}
+
+/**
+ * One of the app's own tags at the top of the Tags tab, in a card of their own like a tag tree's.
+ * Read-only: no swipe actions, selection or panel; a tap shows its songs. While the user's tags
+ * are being selected it is dimmed and can't be tapped.
+ */
+@Composable
+internal fun AppTagRow(
+    summary: AppTagSummary,
+    firstInCard: Boolean,
+    lastInCard: Boolean,
+    coverPhaseMs: Long,
+    coversPaused: () -> Boolean,
+    enabled: Boolean,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(
+        topStart = if (firstInCard) CardCorner else 0.dp,
+        topEnd = if (firstInCard) CardCorner else 0.dp,
+        bottomStart = if (lastInCard) CardCorner else 0.dp,
+        bottomEnd = if (lastInCard) CardCorner else 0.dp,
+    )
+    Row(
+        modifier = modifier
+            .padding(start = 12.dp, end = 12.dp, top = if (firstInCard) 10.dp else 0.dp)
+            .clip(shape)
+            .background(colors.surfaceContainerLow)
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.tag_panel_view_songs),
+                onClick = onOpen,
+            )
+            .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
+            .padding(top = if (firstInCard) 4.dp else 0.dp, bottom = if (lastInCard) 4.dp else 0.dp)
+            .padding(start = RowStartPadding, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(IconSize)
+                .background(colors.primaryContainer, RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(summary.tag.icon, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                summary.tag.label(),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                pluralStringResource(R.plurals.tags_song_count, summary.songCount, summary.songCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (summary.covers.isNotEmpty()) {
+            Spacer(Modifier.width(12.dp))
+            CoverStack(summary.covers, phaseMs = coverPhaseMs, paused = coversPaused)
         }
     }
 }

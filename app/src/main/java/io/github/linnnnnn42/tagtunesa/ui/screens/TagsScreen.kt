@@ -85,6 +85,7 @@ fun TagsScreen(
     val graph by viewModel.graph.collectAsStateWithLifecycle()
     val totals by viewModel.totalSongCounts.collectAsStateWithLifecycle()
     val covers by viewModel.covers.collectAsStateWithLifecycle()
+    val appTags by viewModel.appTags.collectAsStateWithLifecycle()
     val tagsById = remember(tags) { tags.associateBy { it.id } }
 
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -232,6 +233,21 @@ fun TagsScreen(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(bottom = bottomInset + 16.dp),
         ) {
+            // The app's own tags first, read-only: a tap shows their songs.
+            itemsIndexed(appTags, key = { _, summary -> "app/" + summary.tag.key }) { index, summary ->
+                AppTagRow(
+                    summary = summary,
+                    firstInCard = index == 0,
+                    lastInCard = index == appTags.lastIndex,
+                    coverPhaseMs = index % 4 * 700L,
+                    coversPaused = coversPaused,
+                    enabled = !selecting,
+                    onOpen = {
+                        openKey = null
+                        onViewSongs(summary.tag.id)
+                    },
+                )
+            }
             if (tags.isEmpty()) {
                 item {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
