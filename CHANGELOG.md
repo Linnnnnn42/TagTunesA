@@ -10,6 +10,13 @@ changes: Songs, Tags, Mix & presets, Player & lyrics, Floating player, Tagi, Zen
 Each entry starts with its kind: **Added**, **Changed** or **Fixed**. Versions before 1.4.0 are grouped
 by kind.
 
+## [Unreleased]
+
+### Zen mode
+- **Fixed** In dark mode, the Zen notification's own lines (the phase, the countdown and the note) were
+  dark on the dark background on some phones, such as Flyme; they are now light, like other
+  notifications.
+
 ## [1.4.0] - 2026-12-08
 
 Zen mode, Tagi suggesting mixes and sorting songs into your tag tree, and a panel for each tag.
