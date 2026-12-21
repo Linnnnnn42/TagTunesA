@@ -47,20 +47,26 @@ abstract class AppDatabase : RoomDatabase() {
         override fun onPostMigrate(connection: SQLiteConnection) = insertAppTags(connection)
     }
 
-    /** Gives a new database the rows of the app's own tags; every builder of it needs this. */
-    object CreateAppTags : Callback() {
+    /**
+     * Gives a new database the rows of the app's own tags, and puts back any that went missing each
+     * time it opens: presets and the filter write to them, which a missing row would make fail.
+     * Every builder of the database needs this.
+     */
+    object AppTagRows : Callback() {
         override fun onCreate(connection: SQLiteConnection) = insertAppTags(connection)
+
+        override fun onOpen(connection: SQLiteConnection) = insertAppTags(connection)
     }
 
     companion object {
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "tagtunes.db")
-                .addCallback(CreateAppTags)
+                .addCallback(AppTagRows)
                 .build()
 
         /**
-         * Adds the rows of the app's own tags (see [AppTag]) that are missing. Run when the
-         * database is created and when an upgrade brings new ones.
+         * Adds the rows of the app's own tags (see [AppTag]) that are missing: when the database
+         * is created or opened, and when an upgrade brings new ones. Does nothing when they are there.
          */
         internal fun insertAppTags(connection: SQLiteConnection) {
             for (tag in AppTag.entries) {

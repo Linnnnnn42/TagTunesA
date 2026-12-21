@@ -123,6 +123,29 @@ class MigrationTest {
         assertRoomOpens("from-8")
     }
 
+    @Test
+    fun missingAppTagRowsComeBackWhenTheDatabaseOpens() {
+        // A database of the current version made from its schema alone has none of the rows.
+        helper("reopen").createDatabase(latest).use { db -> db.insertSong(1, "Song A") }
+
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, context.getDatabasePath("reopen").path)
+            .setDriver(AndroidSQLiteDriver())
+            .addCallback(AppDatabase.AppTagRows)
+            .build()
+        try {
+            val keys = runBlocking {
+                db.useReaderConnection { connection ->
+                    connection.usePrepared("SELECT appKey FROM tags WHERE appKey IS NOT NULL ORDER BY id") { statement ->
+                        buildList { while (statement.step()) add(statement.getText(0)) }
+                    }
+                }
+            }
+            assertEquals(listOf("all_songs", "untagged"), keys)
+        } finally {
+            db.close()
+        }
+    }
+
     /** The app's own database class accepts the upgraded file, its schema identity included. */
     private fun assertRoomOpens(name: String) {
         val db = Room.databaseBuilder(context, AppDatabase::class.java, context.getDatabasePath(name).path)

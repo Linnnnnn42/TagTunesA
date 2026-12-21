@@ -33,7 +33,7 @@ class TagRepositoryTest {
     fun setUp() = runBlocking {
         db = Room.inMemoryDatabaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, AppDatabase::class.java)
             .allowMainThreadQueries()
-            .addCallback(AppDatabase.CreateAppTags)
+            .addCallback(AppDatabase.AppTagRows)
             .build()
         repo = TagRepository(db)
         db.songDao().upsert((1L..5L).map { Song(id = it, uri = "content://$it", title = "song $it") })
