@@ -145,28 +145,45 @@ private object Legacy {
         {"mixes": [{"name": "...", "include": ["Tag A"], "require": [], "exclude": ["Tag B"], "reason": "..."}]}
     """.trimIndent()
 
-    /**
-     * The tag list interpolated into these two prompts kept `trimIndent` from taking off their
-     * indent, so they were sent with 8 spaces before most lines. The factory prompts drop it.
-     */
-    fun withoutStrayIndent(text: String): String = text.lines().joinToString("\n") { it.removePrefix(" ".repeat(8)) }
+    /** The words, with every run of whitespace as one space. */
+    fun words(text: String): String = text.trim().split(Regex("\\s+")).joinToString(" ")
 }
 
 class AiPromptTemplatesTest {
     private val factory = AiPromptSet.Factory
 
+    /**
+     * [new] says what [old] said, only no longer wrapped: the same words and the same blank lines
+     * and list items, with each paragraph and list item on a line of its own and nothing indented.
+     * (The song tagging and library edit prompts were also sent indented by mistake.)
+     */
+    private fun assertUnwrapped(old: String, new: String) {
+        assertEquals(Legacy.words(old), Legacy.words(new))
+        assertEquals(old.lines().count { it.isBlank() }, new.lines().count { it.isEmpty() })
+        assertEquals(old.lines().count { it.trimStart().startsWith("- ") }, new.lines().count { it.startsWith("- ") })
+        assertTrue(new.lines().none { it.startsWith(" ") || it != it.trimEnd() })
+        // Every line but the blank ones, the list items and the JSON examples starts a paragraph.
+        new.lines().zipWithNext().forEach { (a, b) ->
+            if (a.isNotEmpty() && b.isNotEmpty() && !b.startsWith("- ") && !b.startsWith("{")) {
+                assertTrue("\"$b\" goes on from \"$a\"", a.startsWith("- ") || a.startsWith("{") || a.endsWith(":") || a.endsWith("."))
+            }
+            // The example answer stays on a line of its own.
+            if (a.startsWith("Reply with json")) assertTrue(a.endsWith("like:") && b.startsWith("{"))
+        }
+    }
+
     @Test
-    fun `the factory prompts are the prompts the app sent before they could be edited`() {
-        assertEquals(Legacy.tagSweepSystem(), factory.system(AiPromptId.TagSweep))
-        assertEquals(Legacy.mixSystem("Chinese"), factory.system(AiPromptId.Mix, "Chinese"))
-        assertEquals(Legacy.mixSystem("English"), factory.system(AiPromptId.Mix, "English"))
-        // These two only lose the indent they were sent with by mistake.
-        assertEquals(Legacy.withoutStrayIndent(Legacy.songTagsSystem()), factory.system(AiPromptId.SongTags))
-        assertEquals(
-            Legacy.withoutStrayIndent(Legacy.libraryEditSystem("Chinese")),
-            factory.system(AiPromptId.LibraryEdit, "Chinese"),
-        )
-        assertNotEquals(Legacy.songTagsSystem(), factory.system(AiPromptId.SongTags))
+    fun `the factory prompts are the prompts the app sent before they could be edited, unwrapped`() {
+        assertUnwrapped(Legacy.tagSweepSystem(), factory.system(AiPromptId.TagSweep))
+        assertUnwrapped(Legacy.mixSystem("Chinese"), factory.system(AiPromptId.Mix, "Chinese"))
+        assertUnwrapped(Legacy.mixSystem("English"), factory.system(AiPromptId.Mix, "English"))
+        assertUnwrapped(Legacy.songTagsSystem(), factory.system(AiPromptId.SongTags))
+        assertUnwrapped(Legacy.libraryEditSystem("Chinese"), factory.system(AiPromptId.LibraryEdit, "Chinese"))
+    }
+
+    @Test
+    fun `the factory song tagging prompt keeps the cached suggestions' key`() {
+        assertEquals("", factory.fingerprint(AiPromptId.SongTags))
     }
 
     @Test
