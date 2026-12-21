@@ -48,17 +48,31 @@ sealed interface TagResult {
 
 enum class LinkResult { Ok, WouldCycle, Failed }
 
+/** The user's [tags] and the app's own tags' filter states, as read together. */
+data class TagTable(val tags: List<TagWithCount>, val appStates: Map<AppTag, TagFilterState>)
+
 class TagRepository(private val db: AppDatabase) {
     private val dao = db.tagDao()
     private val presetDao = db.presetDao()
 
+    /**
+     * The user's tags and the filter state of each of the app's own, from one read of the tags
+     * table: a change to both (setting or resetting the whole filter) arrives at once.
+     */
+    val tagTable: Flow<TagTable> = dao.observeTagRows().map { rows ->
+        val (app, user) = rows.partition { it.appKey != null }
+        TagTable(
+            tags = user,
+            appStates = app.mapNotNull { row -> AppTag.of(row.id)?.let { it to TagFilterState.fromCode(row.filterState) } }
+                .toMap(),
+        )
+    }
+
     /** The user's tags; the app's own ([AppTag]) are never among them. */
-    val tags: Flow<List<TagWithCount>> = dao.observeTagsWithCount()
+    val tags: Flow<List<TagWithCount>> = tagTable.map { it.tags }
 
     /** The filter state of each of the app's own tags. */
-    val appTagStates: Flow<Map<AppTag, TagFilterState>> = dao.observeAppTagStates().map { rows ->
-        rows.mapNotNull { row -> AppTag.of(row.id)?.let { it to TagFilterState.fromCode(row.filterState) } }.toMap()
-    }
+    val appTagStates: Flow<Map<AppTag, TagFilterState>> = tagTable.map { it.appStates }
 
     /** The tag hierarchy, in the same order as [tags]. */
     val graph: Flow<TagGraph> = combine(tags, dao.observeTagEdges()) { tags, edges ->

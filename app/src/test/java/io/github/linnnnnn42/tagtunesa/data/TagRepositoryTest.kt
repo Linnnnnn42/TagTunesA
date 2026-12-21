@@ -109,6 +109,11 @@ class TagRepositoryTest {
         repo.setFilterState(AppTag.Untagged.id, TagFilterState.Exclude)
         val previous = repo.setFilter(mapOf(AppTag.AllSongs.id to TagFilterState.Include, night to TagFilterState.Exclude))
         assertEquals(mapOf(AppTag.Untagged.id to TagFilterState.Exclude), previous)
+        // One read gives both kinds of rows, in the same state of the table.
+        val table = repo.tagTable.first()
+        assertEquals(TagFilterState.Include, table.appStates[AppTag.AllSongs])
+        assertEquals(TagFilterState.Exclude.code, table.tags.single { it.id == night }.filterState)
+        assertEquals(listOf(night, rain, group), table.tags.map { it.id })
         assertEquals(
             mapOf(AppTag.AllSongs to TagFilterState.Include, AppTag.Untagged to TagFilterState.Neutral),
             repo.appTagStates.first(),

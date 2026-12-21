@@ -46,24 +46,35 @@ class PlayingViewModel(container: AppContainer, private val songs: Flow<List<Son
     private val graph: StateFlow<TagGraph> =
         repo.graph.stateIn(viewModelScope, SharingStarted.Eagerly, TagGraph(emptyList()))
 
-    /** Filter tags in tree order, so sub-tags follow their parent. */
-    val filterTags: StateFlow<List<FilterTag>> = combine(repo.tags, graph) { tags, graph ->
+    /** The app's own tags and the user's, worked out together from one read of the tags table. */
+    private class Filter(val appTags: List<FilterTag>, val tags: List<FilterTag>) {
+        val states: Map<Long, TagFilterState> = (appTags + tags).associate { it.id to it.state }
+    }
+
+    // Setting or resetting the whole filter changes both kinds of rows at once: reading them in
+    // one emission keeps the list from passing through a mix of old and new states.
+    private val filter: StateFlow<Filter> = combine(repo.tagTable, graph) { table, graph ->
+        val tags = table.tags
         val byId = tags.associateBy { it.id }
         val ordered = graph.preorder().mapNotNull(byId::get)
         // The graph may lag one emission behind the tag list; never drop a tag meanwhile.
-        (ordered + tags.filter { it.id !in graph }).map {
+        val userTags = (ordered + tags.filter { it.id !in graph }).map {
             FilterTag(it.id, it.name, TagFilterState.fromCode(it.filterState), isGroup = it.isGroup)
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        Filter(appFilterTags(table.appStates::get), userTags)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, Filter(appFilterTags { null }, emptyList()))
+
+    /** Filter tags in tree order, so sub-tags follow their parent. */
+    val filterTags: StateFlow<List<FilterTag>> =
+        filter.map { it.tags }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** The app's own tags ("All songs", "Untagged"), shown in a row of their own before [filterTags]. */
-    val appTags: StateFlow<List<FilterTag>> = repo.appTagStates.map { states -> appFilterTags(states::get) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, appFilterTags { null })
+    val appTags: StateFlow<List<FilterTag>> =
+        filter.map { it.appTags }.stateIn(viewModelScope, SharingStarted.Eagerly, appFilterTags { null })
 
     /** The whole filter, the app's own tags included: tag id -> state. */
-    val states: StateFlow<Map<Long, TagFilterState>> = combine(appTags, filterTags) { app, tags ->
-        (app + tags).associate { it.id to it.state }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    val states: StateFlow<Map<Long, TagFilterState>> =
+        filter.map { it.states }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     val playlist: StateFlow<List<Song>> =
         combine(songs, repo.songIdsByTag, states, graph) { songList, byTag, states, graph ->

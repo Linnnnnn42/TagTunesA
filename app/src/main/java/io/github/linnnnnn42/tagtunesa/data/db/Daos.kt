@@ -61,21 +61,25 @@ interface PlayDao {
 data class TagFilterRow(val id: Long, val filterState: Int)
 
 /**
- * Tags. Apart from the filter states, every query here covers only the user's own tags: the
- * app's own (`Tag.appKey`) can't be listed, renamed, deleted, nested or attached through them.
+ * Tags. Apart from the filter states and [observeTagRows], every query here covers only the user's
+ * own tags: the app's own (`Tag.appKey`) can't be listed, renamed, deleted, nested or attached
+ * through them.
  */
 @Dao
 interface TagDao {
+    /**
+     * Every row, the app's own tags included (with [TagWithCount.appKey] set), so the user's tags
+     * and the app's filter states come in one read: `TagRepository` splits them.
+     */
     @Query(
         """
-        SELECT t.id, t.name, t.filterState, t.createdAt, t.isGroup, COUNT(st.songId) AS songCount
+        SELECT t.id, t.name, t.filterState, t.createdAt, t.isGroup, t.appKey, COUNT(st.songId) AS songCount
         FROM tags t LEFT JOIN song_tag st ON st.tagId = t.id
-        WHERE t.appKey IS NULL
         GROUP BY t.id
         ORDER BY t.createdAt, t.id
         """,
     )
-    fun observeTagsWithCount(): Flow<List<TagWithCount>>
+    fun observeTagRows(): Flow<List<TagWithCount>>
 
     @Query("SELECT * FROM song_tag")
     fun observeLinks(): Flow<List<SongTag>>
@@ -128,10 +132,6 @@ interface TagDao {
 
     @Query("DELETE FROM song_tag WHERE tagId = :tagId")
     suspend fun deleteLinksOfTag(tagId: Long)
-
-    /** The filter states of the app's own tags. */
-    @Query("SELECT id, filterState FROM tags WHERE appKey IS NOT NULL")
-    fun observeAppTagStates(): Flow<List<TagFilterRow>>
 
     /** The tags whose filter state isn't neutral, the app's own tags included. */
     @Query("SELECT id, filterState FROM tags WHERE filterState != 0")

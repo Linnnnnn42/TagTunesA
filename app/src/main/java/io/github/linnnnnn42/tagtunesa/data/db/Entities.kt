@@ -164,6 +164,8 @@ data class TagWithCount(
     val createdAt: Long,
     val isGroup: Boolean,
     val songCount: Int,
+    /** Set only on the app's own tags, which `TagRepository.tags` leaves out. */
+    val appKey: String? = null,
 )
 
 /** Lightweight projection used to diff the database against MediaStore. */
