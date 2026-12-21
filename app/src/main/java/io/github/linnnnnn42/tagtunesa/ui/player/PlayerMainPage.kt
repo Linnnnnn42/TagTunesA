@@ -52,6 +52,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
+import io.github.linnnnnn42.tagtunesa.ui.components.IdleFade
 import io.github.linnnnnn42.tagtunesa.ui.components.MarqueeLine
 
 /**

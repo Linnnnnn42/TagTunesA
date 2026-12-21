@@ -1,4 +1,4 @@
-package io.github.linnnnnn42.tagtunesa.ui.player
+package io.github.linnnnnn42.tagtunesa.ui.components
 
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.Animatable

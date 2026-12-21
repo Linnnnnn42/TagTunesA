@@ -9,7 +9,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -18,11 +17,9 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -50,20 +47,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
@@ -73,6 +66,10 @@ import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
+import io.github.linnnnnn42.tagtunesa.ui.components.PageLines
+import io.github.linnnnnn42.tagtunesa.ui.components.idleFadeTouches
+import io.github.linnnnnn42.tagtunesa.ui.components.rememberIdleFade
+import io.github.linnnnnn42.tagtunesa.ui.components.rememberTouchExplorationEnabled
 import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 import kotlinx.coroutines.CoroutineStart
@@ -361,49 +358,18 @@ internal fun PlayerContent(
                         .graphicsLayer { alpha = dotsFade.alpha.value },
                     contentAlignment = Alignment.Center,
                 ) {
-                    // A tap on the hidden lines only brings them back.
-                    PageDots(palette, position, currentPage) { if (!dotsFade.pressedWhileHidden) goTo(it.toFloat()) }
+                    // Three lines, for the queue, main and tags pages. A tap on the hidden lines only
+                    // brings them back.
+                    PageLines(
+                        names = listOf(R.string.player_page_queue, R.string.player_page_main, R.string.player_page_tags)
+                            .map { stringResource(it) },
+                        color = palette.title,
+                        position = { position() + 1f },
+                        current = currentPage + 1,
+                        onSelect = { if (!dotsFade.pressedWhileHidden) goTo(it - 1f) },
+                    )
                 }
             }
-        }
-    }
-}
-
-/**
- * Three short lines at the top, for the queue, main and tags pages: the current page's is long.
- * Tap one to go to its page.
- */
-@Composable
-private fun PageDots(palette: PlayerPalette, position: () -> Float, current: Int, onSelect: (Int) -> Unit) {
-    val names = listOf(R.string.player_page_queue, R.string.player_page_main, R.string.player_page_tags)
-        .map { stringResource(it) }
-    Row(
-        Modifier
-            .semantics { stateDescription = names[current + 1] }
-            .padding(horizontal = 9.dp),
-    ) {
-        // Short lines; the current page's one is long. They stretch as the pages are swiped.
-        names.forEachIndexed { index, name ->
-            val target = index - 1
-            Box(
-                Modifier
-                    .clickable(role = Role.Button, onClickLabel = name, interactionSource = null, indication = null) {
-                        onSelect(target)
-                    }
-                    .padding(horizontal = 3.dp, vertical = 8.dp)
-                    .layout { measurable, _ ->
-                        val active = (1f - abs(position() - target)).coerceIn(0f, 1f)
-                        val width = lerp(8.dp.toPx(), 24.dp.toPx(), active).roundToInt()
-                        val height = 4.dp.roundToPx()
-                        val placeable = measurable.measure(Constraints.fixed(width, height))
-                        layout(width, height) { placeable.place(0, 0) }
-                    }
-                    .graphicsLayer {
-                        val active = (1f - abs(position() - target)).coerceIn(0f, 1f)
-                        alpha = lerp(0.3f, 0.75f, active)
-                    }
-                    .background(palette.title, CircleShape),
-            )
         }
     }
 }
