@@ -16,6 +16,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,10 +26,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -44,6 +48,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -60,27 +65,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.offset
-import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -89,15 +95,22 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
 import io.github.linnnnnn42.tagtunesa.domain.ZenBellKind
+import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
+import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
+import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.domain.zenClock
 import io.github.linnnnnn42.tagtunesa.playback.ZenBellPlayer
 import io.github.linnnnnn42.tagtunesa.playback.ZenService
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
 import io.github.linnnnnn42.tagtunesa.ui.PresetCard
+import io.github.linnnnnn42.tagtunesa.ui.components.PageLines
 import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
+import io.github.linnnnnn42.tagtunesa.ui.components.idleFadeTouches
+import io.github.linnnnnn42.tagtunesa.ui.components.rememberIdleFade
+import io.github.linnnnnn42.tagtunesa.ui.components.rememberTouchExplorationEnabled
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -112,6 +125,8 @@ class ZenActions(
     val onResume: () -> Unit,
     val onSkip: () -> Unit,
     val onEnd: () -> Unit,
+    val onStyle: (ZenStyle) -> Unit,
+    val onClock: (ZenClockMode) -> Unit,
 )
 
 /**
@@ -122,6 +137,7 @@ class ZenActions(
 fun ZenScreen(
     config: ZenConfig?,
     state: ZenState?,
+    display: ZenDisplay,
     presets: List<PresetCard>,
     song: Song?,
     isPlaying: Boolean,
@@ -155,7 +171,7 @@ fun ZenScreen(
                 modifier = Modifier.weight(1f),
                 label = "zen page",
             ) { shown ->
-                if (shown != null) ZenRunning(shown, song, isPlaying, actions) else ZenSetupPage(config, presets, actions)
+                if (shown != null) ZenRunning(shown, display, song, isPlaying, actions) else ZenSetupPage(config, presets, actions)
             }
         }
     }
@@ -223,17 +239,22 @@ internal fun zenTagiMood(state: ZenState, beforeChange: TagiMood? = null): TagiM
 /** Holds the mood Tagi showed outside a change of phase, see [zenTagiMood]. */
 private class SteadyMood(var mood: TagiMood? = null)
 
-/** A running session: its phase and round, the time left in a ring, Tagi sitting calmly, the song. */
+/**
+ * A running session: its phase and round, the time in one of the [ZenStyle]s (swiped through
+ * sideways, with page lines under them), Tagi sitting calmly, the song.
+ */
 @Composable
-private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions: ZenActions) {
+private fun ZenRunning(state: ZenState, display: ZenDisplay, song: Song?, isPlaying: Boolean, actions: ZenActions) {
     val context = LocalContext.current
-    val remaining = rememberZenRemaining(state)
     var confirmEnd by rememberSaveable { mutableStateOf(false) }
     val busy = state.changing || state.ending
+    // The page lines fade away when the page is left alone and come back on any touch, as in the
+    // full player; never while a screen reader explores the screen by touch.
+    val linesFade = rememberIdleFade(alwaysShown = rememberTouchExplorationEnabled())
     Column(
         Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp),
+            .idleFadeTouches(linesFade),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.weight(0.6f))
@@ -242,57 +263,64 @@ private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = SIDE_PADDING),
         )
         Spacer(Modifier.height(28.dp))
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(260.dp)) {
-            // The theme's own colour in every phase: the theme follows the song's cover, and the
-            // title tells the phases apart.
-            val color = MaterialTheme.colorScheme.primary
-            val track = MaterialTheme.colorScheme.surfaceContainerHighest
-            val fraction = if (state.phaseMs > 0) remaining.toFloat() / state.phaseMs else 0f
-            val shown by animateFloatAsState(fraction, tween(250, easing = LinearEasing), label = "zen ring")
-            Canvas(Modifier.fillMaxSize()) {
-                val stroke = 10.dp.toPx()
-                val inset = stroke / 2
-                val arcSize = Size(size.width - stroke, size.height - stroke)
-                drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-                drawArc(
-                    color, -90f, 360f * shown.coerceIn(0f, 1f), false, Offset(inset, inset), arcSize,
-                    style = Stroke(stroke, cap = StrokeCap.Round),
-                )
-            }
-            // The digits sit in the very middle, whatever shows under them.
-            Text(
-                zenClock(remaining),
-                fontSize = CLOCK_SIZE,
-                fontWeight = FontWeight.Light,
-                // Every digit as wide as the others, so the time holds still as it counts.
-                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.centerDigits(CLOCK_SIZE),
-            )
-            val note = when {
-                state.ending -> stringResource(R.string.zen_ending)
-                state.paused -> stringResource(R.string.zen_paused)
-                else -> null
-            }
-            if (note != null) {
-                Text(
-                    note,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.offset(y = 50.dp),
-                )
+        val styles = ZenStyle.entries
+        val pager = rememberPagerState(initialPage = display.style.ordinal) { styles.size }
+        // The style swiped to is kept for next time; one kept but not yet shown (still loading when
+        // the page opened) is turned to.
+        LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { actions.onStyle(styles[it]) } }
+        LaunchedEffect(pager, display.style) {
+            if (!pager.isScrollInProgress && pager.settledPage != display.style.ordinal) {
+                pager.scrollToPage(display.style.ordinal)
             }
         }
-        Spacer(Modifier.height(24.dp))
+        // Edge to edge, so a swipe can start anywhere across the page.
+        HorizontalPager(
+            state = pager,
+            key = { styles[it].name },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(STYLE_HEIGHT),
+        ) { page ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                when (styles[page]) {
+                    ZenStyle.Digits -> ZenDigits(state, display.clock, actions.onClock)
+                    ZenStyle.Wall -> ZenWallStyle(
+                        progress = rememberZenProgress(state),
+                        kind = state.phase.kind,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = SIDE_PADDING),
+                    )
+                }
+            }
+        }
+        // The lines take the place of the gap that was under the ring, so nothing below moves.
+        Box(
+            Modifier
+                .height(24.dp)
+                .graphicsLayer { alpha = linesFade.alpha.value },
+            contentAlignment = Alignment.Center,
+        ) {
+            val scope = rememberCoroutineScope()
+            PageLines(
+                names = styles.map { stringResource(it.label) },
+                color = MaterialTheme.colorScheme.onBackground,
+                position = { pager.currentPage + pager.currentPageOffsetFraction },
+                current = pager.settledPage,
+                // A tap on the hidden lines only brings them back.
+                onSelect = { if (!linesFade.pressedWhileHidden) scope.launch { pager.animateScrollToPage(it) } },
+            )
+        }
         // The only Tagi on this page, which covers the rest of the app.
         val steady = remember { SteadyMood() }
         val mood = zenTagiMood(state, steady.mood)
         SideEffect { if (!state.changing) steady.mood = mood }
         Tagi(mood, size = 44.dp)
         Spacer(Modifier.height(20.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = SIDE_PADDING), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Rounded.MusicNote,
                 contentDescription = null,
@@ -314,7 +342,9 @@ private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions
         Spacer(Modifier.weight(1f))
         // Pause and skip side by side, sharing the width; End on a line of its own below.
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = SIDE_PADDING),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -373,6 +403,84 @@ private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions
                 TextButton(onClick = { confirmEnd = false }) { Text(stringResource(R.string.alert_cancel)) }
             },
         )
+    }
+}
+
+private val SIDE_PADDING = 24.dp
+
+/** The height of the styles' area, the ring's size. */
+private val STYLE_HEIGHT = 260.dp
+
+private val ZenStyle.label: Int
+    get() = when (this) {
+        ZenStyle.Digits -> R.string.zen_style_digits
+        ZenStyle.Wall -> R.string.zen_style_wall
+    }
+
+/**
+ * The digits style: the time in a ring, as left or gone as [clock] says; a tap on it switches
+ * between the two. The ring shows the same as the digits, emptying as the time left runs out or
+ * filling as the time gone grows.
+ */
+@Composable
+private fun ZenDigits(state: ZenState, clock: ZenClockMode, onClock: (ZenClockMode) -> Unit) {
+    val remaining = rememberZenRemaining(state)
+    val elapsed = clock == ZenClockMode.Elapsed
+    val other = if (elapsed) ZenClockMode.Remaining else ZenClockMode.Elapsed
+    val clockState = stringResource(if (elapsed) R.string.zen_clock_elapsed else R.string.zen_clock_remaining)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(STYLE_HEIGHT)
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                onClickLabel = stringResource(
+                    if (elapsed) R.string.zen_clock_show_remaining else R.string.zen_clock_show_elapsed,
+                ),
+            ) { onClock(other) }
+            .semantics { stateDescription = clockState },
+    ) {
+        // The theme's own colour in every phase: the theme follows the song's cover, and the
+        // title tells the phases apart.
+        val color = MaterialTheme.colorScheme.primary
+        val track = MaterialTheme.colorScheme.surfaceContainerHighest
+        val gone = (state.phaseMs - remaining).coerceAtLeast(0L)
+        val fraction = if (state.phaseMs > 0) (if (elapsed) gone else remaining).toFloat() / state.phaseMs else 0f
+        val shown by animateFloatAsState(fraction, tween(250, easing = LinearEasing), label = "zen ring")
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 10.dp.toPx()
+            val inset = stroke / 2
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+            drawArc(
+                color, -90f, 360f * shown.coerceIn(0f, 1f), false, Offset(inset, inset), arcSize,
+                style = Stroke(stroke, cap = StrokeCap.Round),
+            )
+        }
+        // The digits sit in the very middle, whatever shows under them.
+        Text(
+            if (elapsed) zenClock(gone, roundUp = false) else zenClock(remaining),
+            fontSize = CLOCK_SIZE,
+            fontWeight = FontWeight.Light,
+            // Every digit as wide as the others, so the time holds still as it counts.
+            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.centerDigits(CLOCK_SIZE),
+        )
+        val note = when {
+            state.ending -> stringResource(R.string.zen_ending)
+            state.paused -> stringResource(R.string.zen_paused)
+            else -> null
+        }
+        if (note != null) {
+            Text(
+                note,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.offset(y = 50.dp),
+            )
+        }
     }
 }
 

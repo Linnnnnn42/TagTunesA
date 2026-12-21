@@ -715,6 +715,7 @@ private fun MainScaffoldContent(
                 ZenScreen(
                     config = zenVm.config.collectAsStateWithLifecycle().value,
                     state = zenState,
+                    display = zenVm.display.collectAsStateWithLifecycle().value,
                     presets = presets,
                     song = currentSong,
                     isPlaying = playback.isPlaying,
@@ -727,6 +728,8 @@ private fun MainScaffoldContent(
                             onResume = zenVm::resume,
                             onSkip = zenVm::skip,
                             onEnd = zenVm::end,
+                            onStyle = zenVm::setStyle,
+                            onClock = zenVm::setClock,
                         )
                     },
                 )
