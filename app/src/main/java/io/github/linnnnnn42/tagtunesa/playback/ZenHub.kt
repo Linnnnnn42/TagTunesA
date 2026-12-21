@@ -38,11 +38,22 @@ data class ZenState(
      * (The user may still play something in it.)
      */
     val silent: Boolean,
+    /** The time spent in focus in the session so far, as of [atElapsed] (see `ZenSession.focusMs`). */
+    val focusMs: Long = 0L,
 ) {
     /** The time left at [nowElapsed], counting down while running. */
     fun remainingAt(nowElapsed: Long): Long =
         if (paused || ending || changing) remainingMs
         else (remainingMs - (nowElapsed - atElapsed)).coerceAtLeast(0L)
+
+    /** Whether the focus time grows now: in a focus phase that runs. */
+    val focusCounting: Boolean
+        get() = phase.kind == ZenPhaseKind.Focus && !paused && !ending && !changing
+
+    /** The time spent in focus at [nowElapsed], growing while a focus phase runs, until it ends. */
+    fun focusAt(nowElapsed: Long): Long =
+        if (!focusCounting) focusMs
+        else focusMs + (nowElapsed - atElapsed).coerceIn(0L, remainingMs)
 }
 
 /** A phase's songs in play order, taken from its preset when the session starts. */

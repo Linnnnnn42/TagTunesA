@@ -342,11 +342,13 @@ internal class ZenEngine(
             changing = changing,
             ending = ending,
             silent = playlistFor(phase.kind) == null,
+            focusMs = session.focusMs(now),
         )
         val last = published
         val same = last != null &&
-            last.copy(remainingMs = state.remainingMs, atElapsed = now) == state &&
-            abs(last.remainingAt(now) - state.remainingMs) < CLOCK_DRIFT_MS
+            last.copy(remainingMs = state.remainingMs, focusMs = state.focusMs, atElapsed = now) == state &&
+            abs(last.remainingAt(now) - state.remainingMs) < CLOCK_DRIFT_MS &&
+            abs(last.focusAt(now) - state.focusMs) < CLOCK_DRIFT_MS
         if (same) return
         published = state
         onState(state)
