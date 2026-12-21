@@ -33,6 +33,14 @@ by kind.
   only brings it back; a swipe up still opens "more". While "more" is open, its down arrow stays.
 
 ### Tagi
+- **Added** Tagi's prompts can be edited: Settings → AI tag helper → Advanced → Prompts lists what
+  Tagi is told for tagging songs (the player's suggestions included), finding songs for tags, tidying
+  up tags and suggesting mixes. Change its role and rules in your own words, in any language; the
+  parts the app needs to read Tagi's answers stay fixed and show as chips (tap one to read it), and
+  values the app fills in, such as `{language}`, are marked. Each prompt can be restored to the
+  factory text, which you can also look at, and a button restores them all. Export your prompts to a
+  file and import them again, on this phone or another. After the tagging prompt changes, the player
+  asks about the song again. Resetting all settings keeps your prompts.
 - **Added** Tagi enjoys the music: on the player's tags page, while a song plays and the AI has nothing
   to show, Tagi sways and bobs to the music, and a note floats up now and then. When the music
   pauses it goes back to waiting calmly. Both shapes and both motions have it.
