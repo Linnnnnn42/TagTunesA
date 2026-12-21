@@ -26,6 +26,9 @@ by kind.
 - **Added** Tagi meditates through a focus phase, eyes shut, breathing slowly, with or without music.
   In a rest it sways to the music, even when none plays, and while the session is paused it waits
   calmly. It changes once a new phase begins, not with the music fading around it.
+- **Fixed** At a change of phase the page no longer flashes the next phase for a moment before the
+  fade and the bell: the phase, the ring and Tagi stay on the phase being left until the next one
+  begins.
 - **Fixed** In dark mode, the Zen notification's own lines (the phase, the countdown and the note) were
   dark on the dark background on some phones, such as Flyme; they are now light, like other
   notifications.
