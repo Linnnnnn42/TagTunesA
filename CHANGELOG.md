@@ -28,6 +28,9 @@ by kind.
 - **Fixed** With the settings, Tagi, a preset's page or another page open, Back on the player shown
   over it (from the song's notification or the floating player) closed that page underneath and left
   the player open; Back now closes the player first, then leaves the page as usual.
+- **Changed** Upright, the small up arrow at the bottom of the player now fades away with the page lines
+  at the top, 3 s after the last touch, and comes back with them on any touch. A tap on the hidden arrow
+  only brings it back; a swipe up still opens "more". While "more" is open, its down arrow stays.
 
 ### Tagi
 - **Added** Tagi enjoys the music: on the player's tags page, while a song plays and the AI has nothing
