@@ -21,6 +21,8 @@ by kind.
 - **Added** Tagi enjoys the music: on the player's tags page, while a song plays and the AI has nothing
   to show, Tagi sways and bobs to the music, and a note floats up now and then. When the music
   pauses it goes back to waiting calmly. Both shapes and both motions have it.
+- **Changed** The kaomoji Tagi's face, its z's and its notes now look the same on every phone: they
+  are drawn in a font bundled with the app rather than the phone's own.
 
 ### Zen mode
 - **Added** Tagi meditates through a focus phase, eyes shut, breathing slowly, with or without music.
