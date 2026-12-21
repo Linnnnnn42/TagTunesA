@@ -101,7 +101,6 @@ internal class ZenEngine(
                     withTimeoutOrNull(wait) { commands.receive() }
                 }
                 rememberPlace()
-                keepMusicGoing()
                 val step = when (command) {
                     null -> session.tick(now())
                     ZenCommand.Pause -> {
@@ -117,7 +116,9 @@ internal class ZenEngine(
                     ZenCommand.Skip -> session.skip(now())
                     ZenCommand.End -> session.end()
                 }
-                if (step != null) perform(step)
+                // A preset that ran out starts over only if its phase goes on: music about to fade
+                // out isn't restarted, and the place just noted (played through) still holds.
+                if (step != null) perform(step) else keepMusicGoing()
             }
         } catch (t: Exception) {
             if (t is kotlinx.coroutines.CancellationException) throw t
@@ -217,9 +218,11 @@ internal class ZenEngine(
         playlist = list
         if (list == null) return
         val start = places.startOf(list.presetId, list.songs.size, c.shuffleModeEnabled)
-        c.volume = 0f
         // Planned first: the player takes the order when the songs are set.
         start.order?.let { planShuffleOrder(c, it) }
+        // End came while it was being planned: no music after all.
+        if (endRequested) return
+        c.volume = 0f
         c.setMediaItems(list.songs.map { it.toMediaItem() }, start.index, start.positionMs)
         c.prepare()
         c.play()
