@@ -8,6 +8,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.AiTagRef
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.LibraryStep
 import io.github.linnnnnn42.tagtunesa.domain.PresetRules
 import io.github.linnnnnn42.tagtunesa.domain.TagDelta
@@ -51,7 +52,13 @@ class TagRepository(private val db: AppDatabase) {
     private val dao = db.tagDao()
     private val presetDao = db.presetDao()
 
+    /** The user's tags; the app's own ([AppTag]) are never among them. */
     val tags: Flow<List<TagWithCount>> = dao.observeTagsWithCount()
+
+    /** The filter state of each of the app's own tags. */
+    val appTagStates: Flow<Map<AppTag, TagFilterState>> = dao.observeAppTagStates().map { rows ->
+        rows.mapNotNull { row -> AppTag.of(row.id)?.let { it to TagFilterState.fromCode(row.filterState) } }.toMap()
+    }
 
     /** The tag hierarchy, in the same order as [tags]. */
     val graph: Flow<TagGraph> = combine(tags, dao.observeTagEdges()) { tags, edges ->
@@ -173,9 +180,7 @@ class TagRepository(private val db: AppDatabase) {
      * states that weren't neutral before, for [restoreFilterStates]. Gone tags are skipped.
      */
     suspend fun setFilter(states: Map<Long, TagFilterState>): Map<Long, TagFilterState> = db.withTransaction {
-        val previous = dao.getAllTags()
-            .filter { it.filterState != TagFilterState.Neutral.code }
-            .associate { it.id to TagFilterState.fromCode(it.filterState) }
+        val previous = dao.getActiveFilterStates().associate { it.id to TagFilterState.fromCode(it.filterState) }
         dao.resetFilterStates()
         states.forEach { (tagId, state) -> dao.setFilterState(tagId, state.code) }
         previous

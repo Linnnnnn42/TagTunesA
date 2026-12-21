@@ -8,7 +8,9 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -31,6 +33,7 @@ class TagRepositoryTest {
     fun setUp() = runBlocking {
         db = Room.inMemoryDatabaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, AppDatabase::class.java)
             .allowMainThreadQueries()
+            .addCallback(AppDatabase.CreateAppTags)
             .build()
         repo = TagRepository(db)
         db.songDao().upsert((1L..5L).map { Song(id = it, uri = "content://$it", title = "song $it") })
@@ -99,6 +102,47 @@ class TagRepositoryTest {
             mapOf(night to TagFilterState.Include.code, rain to 0, group to TagFilterState.Exclude.code),
             dao.getAllTags().associate { it.id to it.filterState },
         )
+    }
+
+    @Test
+    fun `the app's own tags take part in the filter and come back on undo`() = runBlocking {
+        repo.setFilterState(AppTag.Untagged.id, TagFilterState.Exclude)
+        val previous = repo.setFilter(mapOf(AppTag.AllSongs.id to TagFilterState.Include, night to TagFilterState.Exclude))
+        assertEquals(mapOf(AppTag.Untagged.id to TagFilterState.Exclude), previous)
+        assertEquals(
+            mapOf(AppTag.AllSongs to TagFilterState.Include, AppTag.Untagged to TagFilterState.Neutral),
+            repo.appTagStates.first(),
+        )
+
+        repo.restoreFilterStates(previous)
+        assertEquals(
+            mapOf(AppTag.AllSongs to TagFilterState.Neutral, AppTag.Untagged to TagFilterState.Exclude),
+            repo.appTagStates.first(),
+        )
+        repo.resetFilterStates()
+        assertEquals(TagFilterState.Neutral, repo.appTagStates.first()[AppTag.Untagged])
+    }
+
+    @Test
+    fun `the app's own tags are never listed, edited or put on songs`() = runBlocking {
+        val untagged = AppTag.Untagged.id
+        assertEquals(listOf("night", "rain", "mood"), repo.tags.first().map { it.name })
+        assertEquals(listOf(night, rain, group), dao.getAllTags().map { it.id })
+        assertEquals(listOf(night, rain, group), repo.graph.first().tagIds)
+
+        // A user tag may have the same name as one shown for the app's own.
+        assertEquals(TagResult.Ok, repo.addTag("Untagged"))
+        assertEquals(TagResult.Ok, repo.renameTag(untagged, "mine"))
+        repo.setTagOnSong(1, untagged, attached = true)
+        assertEquals(emptySet<Long>(), repo.setTagOnSongs(untagged, listOf(1L, 2L), attached = true))
+        repo.replaceSongTags(mapOf(3L to setOf(untagged, night)))
+        assertEquals(LinkResult.WouldCycle, repo.setTagParent(night, untagged, linked = true))
+        assertEquals(emptyList<Any>(), repo.deleteTags(listOf(untagged)))
+
+        assertEquals(emptyList<Long>(), dao.getSongIdsOfTag(untagged))
+        assertEquals(setOf(night), tagsOf(3))
+        assertEquals(emptyList<TagParent>(), dao.getTagEdges().filter { untagged in listOf(it.parentId, it.childId) })
+        assertEquals(AppTag.entries.map { it.id }.toSet(), repo.appTagStates.first().keys.map { it.id }.toSet())
     }
 
     private suspend fun tagsOf(songId: Long) = dao.getTagIdsOfSong(songId).toSet()

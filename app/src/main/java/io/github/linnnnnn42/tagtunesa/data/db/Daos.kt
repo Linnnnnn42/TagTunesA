@@ -58,12 +58,19 @@ interface PlayDao {
     fun observeStats(): Flow<List<SongPlayStats>>
 }
 
+data class TagFilterRow(val id: Long, val filterState: Int)
+
+/**
+ * Tags. Apart from the filter states, every query here covers only the user's own tags: the
+ * app's own (`Tag.appKey`) can't be listed, renamed, deleted, nested or attached through them.
+ */
 @Dao
 interface TagDao {
     @Query(
         """
         SELECT t.id, t.name, t.filterState, t.createdAt, t.isGroup, COUNT(st.songId) AS songCount
         FROM tags t LEFT JOIN song_tag st ON st.tagId = t.id
+        WHERE t.appKey IS NULL
         GROUP BY t.id
         ORDER BY t.createdAt, t.id
         """,
@@ -82,26 +89,26 @@ interface TagDao {
     @Query("DELETE FROM song_tag WHERE songId = :songId")
     suspend fun deleteLinksOfSong(songId: Long)
 
-    @Query("SELECT id FROM tags WHERE isGroup = 1")
+    @Query("SELECT id FROM tags WHERE isGroup = 1 AND appKey IS NULL")
     suspend fun getGroupIds(): List<Long>
 
-    @Query("SELECT * FROM tags WHERE id = :id")
+    @Query("SELECT * FROM tags WHERE id = :id AND appKey IS NULL")
     suspend fun getTag(id: Long): Tag?
 
-    @Query("SELECT * FROM tags")
+    @Query("SELECT * FROM tags WHERE appKey IS NULL")
     suspend fun getAllTags(): List<Tag>
 
     @Query("SELECT * FROM song_tag")
     suspend fun getAllLinks(): List<SongTag>
 
     /** Also drops every song and hierarchy link (cascade). */
-    @Query("DELETE FROM tags")
+    @Query("DELETE FROM tags WHERE appKey IS NULL")
     suspend fun deleteAllTags()
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertTags(tags: List<Tag>)
 
-    @Query("SELECT name FROM tags")
+    @Query("SELECT name FROM tags WHERE appKey IS NULL")
     suspend fun getAllNames(): List<String>
 
     @Query("SELECT songId FROM song_tag WHERE tagId = :tagId")
@@ -110,22 +117,31 @@ interface TagDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertTag(tag: Tag): Long
 
-    @Query("UPDATE tags SET name = :name WHERE id = :id")
+    @Query("UPDATE tags SET name = :name WHERE id = :id AND appKey IS NULL")
     suspend fun renameTag(id: Long, name: String)
 
     @Query("UPDATE tags SET filterState = :state WHERE id = :id")
     suspend fun setFilterState(id: Long, state: Int)
 
-    @Query("UPDATE tags SET isGroup = :isGroup WHERE id = :id")
+    @Query("UPDATE tags SET isGroup = :isGroup WHERE id = :id AND appKey IS NULL")
     suspend fun setGroup(id: Long, isGroup: Boolean)
 
     @Query("DELETE FROM song_tag WHERE tagId = :tagId")
     suspend fun deleteLinksOfTag(tagId: Long)
 
+    /** The filter states of the app's own tags. */
+    @Query("SELECT id, filterState FROM tags WHERE appKey IS NOT NULL")
+    fun observeAppTagStates(): Flow<List<TagFilterRow>>
+
+    /** The tags whose filter state isn't neutral, the app's own tags included. */
+    @Query("SELECT id, filterState FROM tags WHERE filterState != 0")
+    suspend fun getActiveFilterStates(): List<TagFilterRow>
+
+    /** Resets every tag, the app's own tags included. */
     @Query("UPDATE tags SET filterState = 0")
     suspend fun resetFilterStates()
 
-    @Query("DELETE FROM tags WHERE id = :id")
+    @Query("DELETE FROM tags WHERE id = :id AND appKey IS NULL")
     suspend fun deleteTag(id: Long)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -134,11 +150,16 @@ interface TagDao {
     @Query("DELETE FROM song_tag WHERE songId = :songId AND tagId = :tagId")
     suspend fun deleteLink(songId: Long, tagId: Long)
 
-    /** Re-links [songIds] to a tag, skipping songs that no longer exist. */
-    @Query("INSERT OR IGNORE INTO song_tag (songId, tagId) SELECT id, :tagId FROM songs WHERE id IN (:songIds)")
+    /** Re-links [songIds] to a tag, skipping songs that no longer exist; never to an app tag. */
+    @Query(
+        """
+        INSERT OR IGNORE INTO song_tag (songId, tagId) SELECT id, :tagId FROM songs
+        WHERE id IN (:songIds) AND EXISTS (SELECT 1 FROM tags WHERE id = :tagId AND appKey IS NULL)
+        """,
+    )
     suspend fun linkExistingSongs(tagId: Long, songIds: List<Long>)
 
-    @Query("SELECT id FROM tags ORDER BY createdAt, id")
+    @Query("SELECT id FROM tags WHERE appKey IS NULL ORDER BY createdAt, id")
     suspend fun getAllTagIds(): List<Long>
 
     @Query("SELECT * FROM tag_parent")

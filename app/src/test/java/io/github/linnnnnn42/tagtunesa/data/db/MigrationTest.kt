@@ -62,10 +62,11 @@ class MigrationTest {
 
         helper.runMigrationsAndValidate(latest).use { db ->
             assertEquals(listOf("1:Song A", "2:Song B"), db.rows("SELECT id || ':' || title FROM songs ORDER BY id"))
-            // Tags gained isGroup (version 4), which old tags start without.
+            // Tags gained isGroup (version 4), which old tags start without, and the app's own
+            // tags (version 9), apart from the user's.
             assertEquals(
                 listOf("1:Calm:0:0", "2:Rain:1:0"),
-                db.rows("SELECT id || ':' || name || ':' || filterState || ':' || isGroup FROM tags ORDER BY id"),
+                db.rows("SELECT id || ':' || name || ':' || filterState || ':' || isGroup FROM tags WHERE appKey IS NULL ORDER BY id"),
             )
             assertEquals(
                 listOf("1-1", "1-2", "2-2"),
@@ -94,6 +95,32 @@ class MigrationTest {
             assertEquals(listOf("1-1-1"), db.rows("SELECT presetId || '-' || tagId || '-' || state FROM preset_tag"))
         }
         assertRoomOpens("from-6")
+    }
+
+    @Test
+    fun theAppsOwnTagsJoinTheUsersTags() {
+        val helper = helper("from-8")
+        helper.createDatabase(8).use { db ->
+            db.insertSong(1, "Song A")
+            // A user tag may well be called like one of the app's own: its row is apart.
+            db.execSQL("INSERT INTO tags (id, name, filterState, createdAt, isGroup) VALUES (1, 'Untagged', 1, 100, 0)")
+            db.execSQL("INSERT INTO song_tag (songId, tagId) VALUES (1, 1)")
+            db.execSQL("INSERT INTO presets (id, name, createdAt, pinned) VALUES (1, 'Evening', 300, 1)")
+            db.execSQL("INSERT INTO preset_tag (presetId, tagId, state) VALUES (1, 1, 2)")
+        }
+
+        helper.runMigrationsAndValidate(latest).use { db ->
+            assertEquals(
+                listOf("-2:all_songs:0", "-1:untagged:0", "1:null:1"),
+                db.rows("SELECT id || ':' || ifnull(appKey, 'null') || ':' || filterState FROM tags ORDER BY id"),
+            )
+            assertEquals(listOf("Untagged"), db.rows("SELECT name FROM tags WHERE appKey IS NULL"))
+            assertEquals(listOf("1-1"), db.rows("SELECT songId || '-' || tagId FROM song_tag"))
+            assertEquals(listOf("1-1-2"), db.rows("SELECT presetId || '-' || tagId || '-' || state FROM preset_tag"))
+            // Presets can use them like any tag.
+            db.execSQL("INSERT INTO preset_tag (presetId, tagId, state) VALUES (1, -1, 1)")
+        }
+        assertRoomOpens("from-8")
     }
 
     /** The app's own database class accepts the upgraded file, its schema identity included. */

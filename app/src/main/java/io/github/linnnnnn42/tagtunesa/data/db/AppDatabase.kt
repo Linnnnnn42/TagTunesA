@@ -5,13 +5,17 @@ import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
 
 @Database(
     entities = [
         Song::class, Tag::class, SongTag::class, TagParent::class, PlayRecord::class, AiSuggestionCache::class,
         Preset::class, PresetTag::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
     autoMigrations = [
         // 2: tag_parent (nested tags)
@@ -28,6 +32,8 @@ import androidx.room.RoomDatabase
         AutoMigration(from = 6, to = 7),
         // 8: presets.pinned
         AutoMigration(from = 7, to = 8),
+        // 9: tags.appKey and the rows of the app's own tags ("Untagged", "All songs")
+        AutoMigration(from = 8, to = 9, spec = AppDatabase.AddAppTags::class),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -37,8 +43,33 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun aiSuggestionDao(): AiSuggestionDao
     abstract fun presetDao(): PresetDao
 
+    class AddAppTags : AutoMigrationSpec {
+        override fun onPostMigrate(connection: SQLiteConnection) = insertAppTags(connection)
+    }
+
+    /** Gives a new database the rows of the app's own tags; every builder of it needs this. */
+    object CreateAppTags : Callback() {
+        override fun onCreate(connection: SQLiteConnection) = insertAppTags(connection)
+    }
+
     companion object {
         fun build(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "tagtunes.db").build()
+            Room.databaseBuilder(context, AppDatabase::class.java, "tagtunes.db")
+                .addCallback(CreateAppTags)
+                .build()
+
+        /**
+         * Adds the rows of the app's own tags (see [AppTag]) that are missing. Run when the
+         * database is created and when an upgrade brings new ones.
+         */
+        internal fun insertAppTags(connection: SQLiteConnection) {
+            for (tag in AppTag.entries) {
+                // Fixed ids and names that no user tag can have, so nothing clashes.
+                connection.execSQL(
+                    "INSERT OR IGNORE INTO tags (id, name, filterState, createdAt, isGroup, appKey) " +
+                        "VALUES (${tag.id}, '${AppTag.storedName(tag)}', 0, 0, 0, '${tag.key}')",
+                )
+            }
+        }
     }
 }

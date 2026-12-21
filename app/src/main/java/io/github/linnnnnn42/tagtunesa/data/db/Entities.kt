@@ -60,6 +60,11 @@ data class Tag(
      * can't carry it directly.
      */
     @ColumnInfo(defaultValue = "0") val isGroup: Boolean = false,
+    /**
+     * Set on the tags the app maintains itself (`AppTag.key`), null on the user's own. Those rows
+     * only hold a filter state and preset rules: their songs are worked out, never linked.
+     */
+    @ColumnInfo(defaultValue = "NULL") val appKey: String? = null,
 )
 
 /** Many-to-many link between songs and tags. Removed automatically with either side. */
