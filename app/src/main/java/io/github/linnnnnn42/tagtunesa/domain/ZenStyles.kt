@@ -81,14 +81,47 @@ object ZenProgress {
     fun tickMs(phaseMs: Long, steps: Int): Long =
         if (steps <= 0) MAX_TICK_MS else (phaseMs / steps).coerceIn(MIN_TICK_MS, MAX_TICK_MS)
 
-    /** The steps each unit of a style gets as it fills: enough that its deepening looks smooth. */
-    const val STEPS_PER_UNIT = 32
+    /**
+     * The steps each unit of a style gets as it fills: each changes its colour by a 128th of the
+     * way, too little to see, so its deepening looks smooth.
+     */
+    const val STEPS_PER_UNIT = 128
+
+    /**
+     * Below this a style is redrawn on every frame instead: a unit that fills in a few seconds
+     * deepens most smoothly in step with the screen, not at a rate of its own that beats against it.
+     */
+    const val FRAME_TICK_MS = 50L
+
+    /** Whether a style of [units] units in a phase of [phaseMs] is best redrawn on every frame. */
+    fun everyFrame(phaseMs: Long, units: Int): Boolean =
+        units > 0 && phaseMs / (units.toLong() * STEPS_PER_UNIT) < FRAME_TICK_MS
 
     /**
      * How often a style of [units] units should be redrawn in a phase of [phaseMs]: [STEPS_PER_UNIT]
      * times per unit, within the bounds of [tickMs]; once a second while the units aren't known yet.
      */
     fun tickMsForUnits(phaseMs: Long, units: Int): Long = tickMs(phaseMs, units * STEPS_PER_UNIT)
+}
+
+/**
+ * The progress a style shows, held so that it never goes back within a phase: a new look at the
+ * clock (a new state from the session, say) that lands a little earlier than the last one can't
+ * lighten the unit filling. A new phase starts afresh.
+ */
+class ZenProgressHold {
+    private var phase: ZenPhase? = null
+
+    /** The progress shown last. */
+    var shown: Float = 0f
+        private set
+
+    /** Shows [progress] of [phase]: no less than before, if it is the same phase. */
+    fun show(phase: ZenPhase, progress: Float): Float {
+        shown = if (phase == this.phase) maxOf(shown, progress) else progress
+        this.phase = phase
+        return shown
+    }
 }
 
 /**

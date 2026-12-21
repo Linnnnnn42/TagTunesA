@@ -1,6 +1,7 @@
 package io.github.linnnnnn42.tagtunesa.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -65,15 +66,37 @@ class ZenProgressTest {
     }
 
     @Test
-    fun eachUnitGetsAboutThirtyTwoRedrawsAsItFills() {
-        // A wall of 112 squares: a 25-minute phase gives each square 13.4 s, redrawn every 418 ms.
-        assertEquals(418L, ZenProgress.tickMsForUnits(25 * min, 112))
-        assertEquals(837L, ZenProgress.tickMsForUnits(50 * min, 112))
-        // Long phases no less than once a second, short ones no more than about once a frame.
-        assertEquals(1_000L, ZenProgress.tickMsForUnits(180 * min, 112))
-        assertEquals(16L, ZenProgress.tickMsForUnits(min, 112))
+    fun eachUnitGetsAHundredAndTwentyEightRedrawsAsItFills() {
+        // A wall of 112 squares: a 25-minute phase gives each square 13.4 s, redrawn every 104 ms.
+        assertEquals(104L, ZenProgress.tickMsForUnits(25 * min, 112))
+        assertEquals(209L, ZenProgress.tickMsForUnits(50 * min, 112))
+        assertEquals(753L, ZenProgress.tickMsForUnits(180 * min, 112))
         // Before the style has told how many units it draws.
         assertEquals(1_000L, ZenProgress.tickMsForUnits(25 * min, 0))
+    }
+
+    @Test
+    fun shortSquaresAreRedrawnOnEveryFrame() {
+        // 126 squares: about a second each in 2 minutes, 4.8 s in 10 minutes.
+        assertTrue(ZenProgress.everyFrame(2 * min, 126))
+        assertTrue(ZenProgress.everyFrame(10 * min, 126))
+        assertFalse(ZenProgress.everyFrame(25 * min, 126))
+        assertFalse(ZenProgress.everyFrame(2 * min, 0))
+    }
+
+    @Test
+    fun theProgressShownNeverGoesBackWithinAPhase() {
+        val focus = ZenPhase(ZenPhaseKind.Focus, 1)
+        val hold = ZenProgressHold()
+        assertEquals(0.40f, hold.show(focus, 0.40f), 0f)
+        // A new state from the session lands a little earlier: the wall stays where it was.
+        assertEquals(0.40f, hold.show(focus, 0.396f), 0f)
+        assertEquals(0.41f, hold.show(focus, 0.41f), 0f)
+        // The next phase starts from its own beginning.
+        assertEquals(0f, hold.show(ZenPhase(ZenPhaseKind.Rest, 1), 0f), 0f)
+        assertEquals(0.02f, hold.show(ZenPhase(ZenPhaseKind.Rest, 1), 0.02f), 0f)
+        // So does the next focus, though it is a focus again.
+        assertEquals(0f, hold.show(ZenPhase(ZenPhaseKind.Focus, 2), 0f), 0f)
     }
 }
 
