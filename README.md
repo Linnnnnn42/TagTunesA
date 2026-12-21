@@ -286,9 +286,16 @@ TagTunes is built on these libraries, under their own licenses:
 | [Jetpack Compose](https://developer.android.com/compose), [Room](https://developer.android.com/training/data-storage/room), [DataStore](https://developer.android.com/topic/libraries/architecture/datastore), [Palette](https://developer.android.com/develop/ui/views/graphics/palette-colors) and other AndroidX libraries | UI, database, settings, cover colors | Apache-2.0 |
 | [MaterialKolor's Material Color Utilities](https://github.com/jordond/materialkolor) | Theme colors from covers | MIT |
 | [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) | Concurrency | Apache-2.0 |
+| [Noto Sans CJK](https://github.com/notofonts/noto-cjk) (font) | Tagi's kaomoji face | OFL-1.1 |
 
 jaudiotagger is used unmodified, as published on Maven Central; its source is available from
 the link above.
+
+Tagi's kaomoji are drawn in TagiFace, a subset of Noto Sans CJK SC Bold reduced to the few
+characters they use and renamed, © 2014-2021 Adobe (http://www.adobe.com/). It remains under
+the SIL Open Font License 1.1, whose text is in [licenses/OFL-TagiFace.txt](licenses/OFL-TagiFace.txt)
+and in the font itself; [tools/tagi_face_font.py](tools/tagi_face_font.py) rebuilds it from the
+original font.
 
 ## License
 

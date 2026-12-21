@@ -229,8 +229,14 @@ git config core.hooksPath .githooks
 | [Jetpack Compose](https://developer.android.com/compose)、[Room](https://developer.android.com/training/data-storage/room)、[DataStore](https://developer.android.com/topic/libraries/architecture/datastore)、[Palette](https://developer.android.com/develop/ui/views/graphics/palette-colors) 等 AndroidX 库 | 界面、数据库、设置、封面取色 | Apache-2.0 |
 | [MaterialKolor 的 Material Color Utilities](https://github.com/jordond/materialkolor) | 从封面生成主题色 | MIT |
 | [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) | 并发 | Apache-2.0 |
+| [Noto Sans CJK](https://github.com/notofonts/noto-cjk)（字体） | Tagi 的颜文字表情 | OFL-1.1 |
 
 jaudiotagger 未经修改，直接使用 Maven Central 上发布的版本，源码可从上面的链接获取。
+
+Tagi 的颜文字用 TagiFace 字体绘制。它是 Noto Sans CJK SC Bold 的子集，只保留了颜文字用到的几个字符，并改了名，
+版权归 © 2014-2021 Adobe (http://www.adobe.com/)。它仍遵循 SIL Open Font License 1.1，许可证全文见
+[licenses/OFL-TagiFace.txt](licenses/OFL-TagiFace.txt)，字体文件内也附有一份；
+[tools/tagi_face_font.py](tools/tagi_face_font.py) 可以从原字体重新生成它。
 
 ## 许可证
 
