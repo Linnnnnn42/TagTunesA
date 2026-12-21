@@ -5,12 +5,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,13 +26,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -44,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -56,6 +55,7 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenWall
 import io.github.linnnnnn42.tagtunesa.playback.ZenService
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
 import kotlinx.coroutines.delay
+import kotlin.math.ceil
 
 /*
  * The running Zen page's styles that draw a picture of the phase. Each is a composable taking the
@@ -139,10 +139,6 @@ private const val WALL_CORNER = 0.2f
 /** The space between the wall and the caption over it, and the legend under it. */
 private val WALL_SPACE = 8.dp
 
-/** The room the caption and the legend take, each with its space next to the wall. */
-private val CAPTION_ROOM = WALL_SPACE + 24.dp
-private val LEGEND_ROOM = WALL_SPACE + 20.dp
-
 /** The legend's squares and their gap. */
 private val LEGEND_SWATCH = 12.dp
 private val LEGEND_GAP = 3.dp
@@ -192,11 +188,17 @@ internal fun ZenWallPage(state: ZenState, covered: Boolean, modifier: Modifier =
     )
 }
 
+/** The parts of the wall style, laid out together. */
+private enum class WallPart { Caption, Legend, Wall }
+
 /**
  * The contribution wall: rows of large rounded squares filling the space, filled along each row,
  * then the next row down; [caption] and [phase] over it, a "Less ... More" legend under its right
  * end. Squares already filled are the phase's colour, the one filling deepens to it, the rest are
  * faint; the wall is full as the phase ends. [onUnits] hears how many squares it has.
+ *
+ * The caption and the legend are measured first, at whatever size the text is set to, and the
+ * wall takes the height they leave.
  */
 @Composable
 internal fun ZenWallStyle(
@@ -212,41 +214,41 @@ internal fun ZenWallStyle(
     val empty = zenStyleEmptyColor()
     // In whole percent: a screen reader needn't hear of every redraw, nor the wall recompose for it.
     val percent by remember(progress) { derivedStateOf { (progress() * 100).toInt() } }
-    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val density = LocalDensity.current
-        val layout = remember(constraints, density) {
-            with(density) {
-                ZenWall.layout(
-                    width = constraints.maxWidth.toFloat(),
-                    height = (constraints.maxHeight - CAPTION_ROOM.toPx() - LEGEND_ROOM.toPx()).coerceAtLeast(0f),
-                    minCell = WALL_MIN_CELL.toPx(),
-                    maxCell = WALL_MAX_CELL.toPx(),
-                    gap = WALL_GAP.roundToPx().toFloat(),
-                )
-            }
-        }
-        val cells = layout.cells
-        val currentOnUnits by rememberUpdatedState(onUnits)
-        LaunchedEffect(cells) { currentOnUnits(cells) }
-        val shownPercent = percent
-        val wallWidth = with(density) { layout.width.toDp() }
-        Column(Modifier.width(wallWidth), horizontalAlignment = Alignment.End) {
-            ZenWallCaption(caption, phase)
-            Spacer(Modifier.height(WALL_SPACE))
+    val currentOnUnits by rememberUpdatedState(onUnits)
+    SubcomposeLayout(modifier) { constraints ->
+        val gap = WALL_SPACE.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val captionPart = subcompose(WallPart.Caption) { ZenWallCaption(caption, phase) }.single()
+        // One line, whatever its width: its height is known before the wall's width is.
+        val captionHeight = captionPart.maxIntrinsicHeight(constraints.maxWidth)
+        val legend = subcompose(WallPart.Legend) { ZenWallLegend(empty, full) }.single().measure(loose)
+        val wallLayout = ZenWall.layout(
+            width = constraints.maxWidth.toFloat(),
+            height = (constraints.maxHeight - captionHeight - legend.height - 2 * gap).toFloat().coerceAtLeast(0f),
+            minCell = WALL_MIN_CELL.toPx(),
+            maxCell = WALL_MAX_CELL.toPx(),
+            gap = WALL_GAP.roundToPx().toFloat(),
+        )
+        val wallWidth = ceil(wallLayout.width).toInt()
+        val wallHeight = ceil(wallLayout.height).toInt()
+        val wall = subcompose(WallPart.Wall) {
+            val cells = wallLayout.cells
+            LaunchedEffect(cells) { currentOnUnits(cells) }
+            val shownPercent = percent
             Canvas(
                 Modifier
-                    .size(wallWidth, with(density) { layout.height.toDp() })
+                    .clipToBounds()
                     .semantics {
                         contentDescription = description
                         progressBarRangeInfo = ProgressBarRangeInfo(shownPercent / 100f, 0f..1f)
                     },
             ) {
                 val shown = progress()
-                val step = layout.cell + layout.gap
-                val corner = CornerRadius(layout.cell * WALL_CORNER)
-                val cellSize = Size(layout.cell, layout.cell)
+                val step = wallLayout.cell + wallLayout.gap
+                val corner = CornerRadius(wallLayout.cell * WALL_CORNER)
+                val cellSize = Size(wallLayout.cell, wallLayout.cell)
                 for (index in 0 until cells) {
-                    val (column, row) = layout.place(index)
+                    val (column, row) = wallLayout.place(index)
                     val fill = ZenProgress.unitFill(shown, cells, index)
                     drawRoundRect(
                         color = if (fill >= 1f) full else if (fill <= 0f) empty else lerp(empty, full, fill),
@@ -256,8 +258,18 @@ internal fun ZenWallStyle(
                     )
                 }
             }
-            Spacer(Modifier.height(WALL_SPACE))
-            ZenWallLegend(empty, full)
+        }.single().measure(Constraints.fixed(wallWidth, wallHeight))
+        val top = captionPart.measure(Constraints(minWidth = wallWidth, maxWidth = wallWidth))
+        val total = top.height + gap + wall.height + gap + legend.height
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            // The whole of it in the middle of the space; the legend under the wall's right end.
+            val x = (constraints.maxWidth - wallWidth) / 2
+            var y = ((constraints.maxHeight - total) / 2).coerceAtLeast(0)
+            top.place(x, y)
+            y += top.height + gap
+            wall.place(x, y)
+            y += wall.height + gap
+            legend.place(x + wallWidth - legend.width, y)
         }
     }
 }
