@@ -156,10 +156,15 @@ internal fun TagiCanvas(
             var blinking by remember { mutableStateOf(false) }
             if (mood == TagiMood.Idle) {
                 LaunchedEffect(Unit) {
-                    while (true) {
-                        delay(Random.nextLong(2_500, 5_000))
-                        blinking = true
-                        delay(150)
+                    // A mood change mid-blink cancels this; open the eyes again however it ends.
+                    try {
+                        while (true) {
+                            delay(Random.nextLong(2_500, 5_000))
+                            blinking = true
+                            delay(150)
+                            blinking = false
+                        }
+                    } finally {
                         blinking = false
                     }
                 }
