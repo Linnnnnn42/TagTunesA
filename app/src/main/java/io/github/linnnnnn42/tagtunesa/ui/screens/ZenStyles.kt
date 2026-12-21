@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -162,7 +161,7 @@ private val LEGEND_FILLS = listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
 
 /**
  * The wall style's page: only the wall, filling the page, with a contribution graph's caption over
- * it (the session's focus minutes, the phase and round) and its legend under it, written in English
+ * it (the session's focus minutes) and the phase and round and a legend under it, written in English
  * whatever the app's language, as on a contribution graph. Screen readers hear the same in the
  * app's language with the wall.
  */
@@ -199,16 +198,16 @@ internal fun ZenWallPage(state: ZenState, covered: Boolean, modifier: Modifier =
 }
 
 /** The parts of the wall style, laid out together. */
-private enum class WallPart { Caption, Legend, Wall }
+private enum class WallPart { Caption, Phase, Legend, Wall }
 
 /**
  * The contribution wall: rows of large rounded squares filling the space, filled along each row,
- * then the next row down; [caption] and [phase] over it, a "Less ... More" legend under its right
- * end. Squares already filled are the phase's colour, the one filling deepens to it, the rest are
+ * then the next row down; [caption] over it, [phase] under its left end and a "Less ... More" legend
+ * under its right end, on one line where they fit side by side and the legend first otherwise. Squares already filled are the phase's colour, the one filling deepens to it, the rest are
  * faint; the wall is full as the phase ends. [onUnits] hears how many squares it has.
  *
- * The caption and the legend are measured first, at whatever size the text is set to, and the
- * wall takes the height they leave.
+ * The caption, the phase and the legend are measured first, at whatever size the text is set to,
+ * and the wall takes the height they leave.
  */
 @Composable
 internal fun ZenWallStyle(
@@ -228,17 +227,24 @@ internal fun ZenWallStyle(
     SubcomposeLayout(modifier) { constraints ->
         val gap = WALL_SPACE.roundToPx()
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val captionPart = subcompose(WallPart.Caption) { ZenWallCaption(caption, phase) }.single()
+        val captionPart = subcompose(WallPart.Caption) { ZenWallCaption(caption) }.single()
         // One line, whatever its width: its height is known before the wall's width is.
         val captionHeight = captionPart.maxIntrinsicHeight(constraints.maxWidth)
+        val label = subcompose(WallPart.Phase) { ZenWallPhase(phase) }.single().measure(loose)
         val legend = subcompose(WallPart.Legend) { ZenWallLegend(empty, full) }.single().measure(loose)
-        val wallLayout = ZenWall.layout(
+        fun wallFor(bottom: Int) = ZenWall.layout(
             width = constraints.maxWidth.toFloat(),
-            height = (constraints.maxHeight - captionHeight - legend.height - 2 * gap).toFloat().coerceAtLeast(0f),
+            height = (constraints.maxHeight - captionHeight - bottom - 2 * gap).toFloat().coerceAtLeast(0f),
             minCell = WALL_MIN_CELL.toPx(),
             maxCell = WALL_MAX_CELL.toPx(),
             gap = WALL_GAP.roundToPx().toFloat(),
         )
+        // The phase and the legend side by side under the wall, or, where they don't fit beside
+        // each other (large text, a narrow wall), the legend and then the phase under it.
+        val besideGap = LABEL_GAP.roundToPx()
+        var wallLayout = wallFor(maxOf(label.height, legend.height))
+        val beside = label.width + besideGap + legend.width <= ceil(wallLayout.width).toInt()
+        if (!beside) wallLayout = wallFor(legend.height + besideGap + label.height)
         val wallWidth = ceil(wallLayout.width).toInt()
         val wallHeight = ceil(wallLayout.height).toInt()
         val wall = subcompose(WallPart.Wall) {
@@ -270,52 +276,63 @@ internal fun ZenWallStyle(
             }
         }.single().measure(Constraints.fixed(wallWidth, wallHeight))
         val top = captionPart.measure(Constraints(minWidth = wallWidth, maxWidth = wallWidth))
-        val total = top.height + gap + wall.height + gap + legend.height
+        val bottom = if (beside) maxOf(label.height, legend.height) else legend.height + besideGap + label.height
+        val total = top.height + gap + wall.height + gap + bottom
         layout(constraints.maxWidth, constraints.maxHeight) {
-            // The whole of it in the middle of the space; the legend under the wall's right end.
+            // The whole of it in the middle of the space: the phase under the wall's left end, the
+            // legend under its right end.
             val x = (constraints.maxWidth - wallWidth) / 2
             var y = ((constraints.maxHeight - total) / 2).coerceAtLeast(0)
             top.place(x, y)
             y += top.height + gap
             wall.place(x, y)
             y += wall.height + gap
-            legend.place(x + wallWidth - legend.width, y)
+            val legendX = x + wallWidth - legend.width
+            if (beside) {
+                legend.place(legendX, y + (bottom - legend.height) / 2)
+                label.place(x, y + (bottom - label.height) / 2)
+            } else {
+                legend.place(legendX, y)
+                label.place(x, y + legend.height + besideGap)
+            }
         }
     }
 }
 
 /**
- * "25 contributions in this session" on the left, the phase and round small and grey on the right,
- * as over a contribution graph. Only for the eye: the wall tells screen readers the same.
+ * "25 contributions in this session", over the wall as over a contribution graph. Only for the eye:
+ * the wall tells screen readers the same.
  */
 @Composable
-private fun ZenWallCaption(caption: String, phase: String) {
-    Row(
-        Modifier
+private fun ZenWallCaption(caption: String) {
+    Text(
+        caption,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onBackground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
             .fillMaxWidth()
             .clearAndSetSemantics {},
-    ) {
-        // The caption takes what the phase leaves it, the phase keeps to the right end.
-        Text(
-            caption,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .alignByBaseline(),
-        )
-        Text(
-            phase,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            modifier = Modifier
-                .padding(start = 8.dp)
-                .alignByBaseline(),
-        )
-    }
+    )
+}
+
+/** The gap between the phase and the legend under the wall. */
+private val LABEL_GAP = 8.dp
+
+/**
+ * "Focus / Round 2", small and grey under the wall's left end, where a contribution graph says how
+ * it counts. Only for the eye: the wall tells screen readers the same.
+ */
+@Composable
+private fun ZenWallPhase(phase: String) {
+    Text(
+        phase,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        modifier = Modifier.clearAndSetSemantics {},
+    )
 }
 
 /** "Less ▢▢▢■ More": the depths a square goes through, from [empty] to [full]. Only for the eye. */
