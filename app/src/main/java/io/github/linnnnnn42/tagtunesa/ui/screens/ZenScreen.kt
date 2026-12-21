@@ -124,10 +124,8 @@ fun ZenScreen(
     song: Song?,
     isPlaying: Boolean,
     actions: ZenActions,
-    /** True while a page drawn over this one (the full player) is showing: Back is then that page's. */
-    covered: Boolean = false,
 ) {
-    BackHandler(enabled = !covered, onBack = actions.onBack)
+    BackHandler(onBack = actions.onBack)
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(
             Modifier

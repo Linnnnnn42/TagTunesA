@@ -6,6 +6,9 @@ import android.Manifest
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -469,249 +472,254 @@ private fun MainScaffoldContent(
     var lastPresetCard by remember { mutableStateOf<PresetCard?>(null) }
     SideEffect { if (openPresetCard != null) lastPresetCard = openPresetCard }
 
+    // The pages under the full player handle Back through their own dispatcher, switched off while the
+    // player shows over them: Back then reaches the player first, however late a page joined. The
+    // player itself stays on the activity's dispatcher.
+    val underPlayerBack = rememberNavigationEventDispatcherOwner(enabled = !playerOpen)
+
     Box(Modifier.fillMaxSize()) {
-        Scaffold(
-            contentWindowInsets = WindowInsets(0),
-            bottomBar = {
-                NavigationBar(tonalElevation = 0.dp, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Tab.entries.forEach { item ->
-                        NavigationBarItem(
-                            selected = tab == item,
-                            onClick = { tab = item },
-                            icon = { Icon(item.icon, contentDescription = null) },
-                            label = { Text(stringResource(item.label), fontWeight = FontWeight.Bold) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                            ),
-                        )
+        CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides underPlayerBack) {
+            Scaffold(
+                contentWindowInsets = WindowInsets(0),
+                bottomBar = {
+                    NavigationBar(tonalElevation = 0.dp, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Tab.entries.forEach { item ->
+                            NavigationBarItem(
+                                selected = tab == item,
+                                onClick = { tab = item },
+                                icon = { Icon(item.icon, contentDescription = null) },
+                                label = { Text(stringResource(item.label), fontWeight = FontWeight.Bold) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                ),
+                            )
+                        }
                     }
-                }
-            },
-        ) { padding ->
-            Box(
-                Modifier
-                    .padding(padding)
-                    .fillMaxSize(),
-            ) {
-                tabStates.SaveableStateProvider(tab) {
-                    when (tab) {
-                        Tab.Presets -> PresetsScreen(
-                            viewModel = presetsVm,
-                            view = settings.presetView,
-                            bottomInset = MiniPlayerSpace,
-                            onView = libraryVm::setPresetView,
-                            onOpen = ::openPreset,
-                            onPlay = playerVm::playAll,
-                            zenRunning = zenState != null,
-                            onZen = { zenOpen = true },
-                        )
-
-                        Tab.Playing -> PlayingScreen(
-                            viewModel = playingVm,
-                            currentSongId = playback.currentSongId,
-                            isPlaying = playback.isPlaying,
-                            bottomInset = MiniPlayerSpace,
-                            onPlay = onPlay,
-                            onEditTags = onEditTags,
-                            locate = playingLocate,
-                            onLocated = { playingLocate = null },
-                            presetName = mixPreset?.name,
-                            onSavePreset = ::saveMixAsPreset,
-                            suggestSheet = { onDismiss ->
-                                MixSuggestSheet(mixSuggestVm, mixSuggestActions, onDismiss)
-                            },
-                        )
-
-                        Tab.Tags -> TagsScreen(
-                            tagsVm,
-                            snackbar,
-                            bottomInset = MiniPlayerSpace,
-                            onOpenAi = {
-                                aiSong = null
-                                aiTag = null
-                                aiOpen = true
-                            },
-                            onFindSongs = { tagId ->
-                                aiSong = null
-                                aiTag = tagId
-                                aiOpen = true
-                            },
-                            onViewSongs = ::viewTagInMix,
-                        )
-
-                        Tab.Songs -> SongsScreen(
-                            viewModel = songsVm,
-                            totalSongs = songs.size,
-                            settings = settings,
-                            scanState = scanState,
-                            currentSongId = playback.currentSongId,
-                            isPlaying = playback.isPlaying,
-                            bottomInset = MiniPlayerSpace,
-                            onPlay = onPlay,
-                            onEditTags = onEditTags,
-                            onSortOrder = libraryVm::setSortOrder,
-                            onOpenSettings = { settingsOpen = true },
-                            locate = songsLocate,
-                            onLocated = { songsLocate = null },
-                            searchRequest = searchRequest,
-                            onSearchShown = { searchRequest = null },
-                            reshuffled = libraryVm.reshuffled,
-                        )
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = tab == Tab.Presets && openPresetId != null && openPresetCard != null,
-                    enter = slideInHorizontally { it } + fadeIn(),
-                    exit = slideOutHorizontally { it } + fadeOut(),
+                },
+            ) { padding ->
+                Box(
+                    Modifier
+                        .padding(padding)
+                        .fillMaxSize(),
                 ) {
-                    val preset = openPresetCard ?: lastPresetCard
-                    if (preset != null) {
-                        PresetDetailScreen(
-                            preset = preset,
-                            tags = mixTags,
-                            currentSongId = playback.currentSongId,
-                            isPlaying = playback.isPlaying,
-                            bottomInset = MiniPlayerSpace,
-                            editRule = openPresetEdit,
-                            actions = remember(preset.id) {
-                                PresetDetailActions(
-                                    onBack = { openPresetId = null },
-                                    onPlay = { list, index -> if (list.isNotEmpty()) playerVm.playQueue(list, index) },
-                                    onPlayAll = playerVm::playAll,
-                                    onEditTags = { editingSong = it },
-                                    onCycle = { presetsVm.cycle(preset.id, it) },
-                                    onLongPress = { presetsVm.longPress(preset.id, it) },
-                                    onClearRule = { presetsVm.clearRule(preset.id) },
-                                    onPinned = { presetsVm.setPinned(preset.id, it) },
-                                    onRename = { name, onResult -> presetsVm.rename(preset.id, name, onResult) },
-                                    onDelete = {
-                                        openPresetId = null
-                                        presetsVm.delete(preset.id)
-                                    },
-                                )
-                            },
-                        )
+                    tabStates.SaveableStateProvider(tab) {
+                        when (tab) {
+                            Tab.Presets -> PresetsScreen(
+                                viewModel = presetsVm,
+                                view = settings.presetView,
+                                bottomInset = MiniPlayerSpace,
+                                onView = libraryVm::setPresetView,
+                                onOpen = ::openPreset,
+                                onPlay = playerVm::playAll,
+                                zenRunning = zenState != null,
+                                onZen = { zenOpen = true },
+                            )
+
+                            Tab.Playing -> PlayingScreen(
+                                viewModel = playingVm,
+                                currentSongId = playback.currentSongId,
+                                isPlaying = playback.isPlaying,
+                                bottomInset = MiniPlayerSpace,
+                                onPlay = onPlay,
+                                onEditTags = onEditTags,
+                                locate = playingLocate,
+                                onLocated = { playingLocate = null },
+                                presetName = mixPreset?.name,
+                                onSavePreset = ::saveMixAsPreset,
+                                suggestSheet = { onDismiss ->
+                                    MixSuggestSheet(mixSuggestVm, mixSuggestActions, onDismiss)
+                                },
+                            )
+
+                            Tab.Tags -> TagsScreen(
+                                tagsVm,
+                                snackbar,
+                                bottomInset = MiniPlayerSpace,
+                                onOpenAi = {
+                                    aiSong = null
+                                    aiTag = null
+                                    aiOpen = true
+                                },
+                                onFindSongs = { tagId ->
+                                    aiSong = null
+                                    aiTag = tagId
+                                    aiOpen = true
+                                },
+                                onViewSongs = ::viewTagInMix,
+                            )
+
+                            Tab.Songs -> SongsScreen(
+                                viewModel = songsVm,
+                                totalSongs = songs.size,
+                                settings = settings,
+                                scanState = scanState,
+                                currentSongId = playback.currentSongId,
+                                isPlaying = playback.isPlaying,
+                                bottomInset = MiniPlayerSpace,
+                                onPlay = onPlay,
+                                onEditTags = onEditTags,
+                                onSortOrder = libraryVm::setSortOrder,
+                                onOpenSettings = { settingsOpen = true },
+                                locate = songsLocate,
+                                onLocated = { songsLocate = null },
+                                searchRequest = searchRequest,
+                                onSearchShown = { searchRequest = null },
+                                reshuffled = libraryVm.reshuffled,
+                            )
+                        }
                     }
+
+                    AnimatedVisibility(
+                        visible = tab == Tab.Presets && openPresetId != null && openPresetCard != null,
+                        enter = slideInHorizontally { it } + fadeIn(),
+                        exit = slideOutHorizontally { it } + fadeOut(),
+                    ) {
+                        val preset = openPresetCard ?: lastPresetCard
+                        if (preset != null) {
+                            PresetDetailScreen(
+                                preset = preset,
+                                tags = mixTags,
+                                currentSongId = playback.currentSongId,
+                                isPlaying = playback.isPlaying,
+                                bottomInset = MiniPlayerSpace,
+                                editRule = openPresetEdit,
+                                actions = remember(preset.id) {
+                                    PresetDetailActions(
+                                        onBack = { openPresetId = null },
+                                        onPlay = { list, index -> if (list.isNotEmpty()) playerVm.playQueue(list, index) },
+                                        onPlayAll = playerVm::playAll,
+                                        onEditTags = { editingSong = it },
+                                        onCycle = { presetsVm.cycle(preset.id, it) },
+                                        onLongPress = { presetsVm.longPress(preset.id, it) },
+                                        onClearRule = { presetsVm.clearRule(preset.id) },
+                                        onPinned = { presetsVm.setPinned(preset.id, it) },
+                                        onRename = { name, onResult -> presetsVm.rename(preset.id, name, onResult) },
+                                        onDelete = {
+                                            openPresetId = null
+                                            presetsVm.delete(preset.id)
+                                        },
+                                    )
+                                },
+                            )
+                        }
+                    }
+
+                    SnackbarHost(
+                        hostState = snackbar,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = MiniPlayerSpace),
+                    )
+
+                    MiniPlayer(
+                        song = currentSong,
+                        playback = playback,
+                        lyricLine = miniLyricText(currentLyricLine(lyrics, playback.positionMs), settings.miniLyricsMode),
+                        lyricSweep = currentSyncedLine(lyrics, playback.positionMs)
+                            ?.takeIf { settings.miniLyricsWordByWord }
+                            .let { line -> remember(line, settings.miniLyricsMode) { miniLineSweep(line, settings.miniLyricsMode) } },
+                        // Covered by the full player and the full-screen pages.
+                        shown = !playerOpen && !settingsOpen && !aiOpen && !zenOpen,
+                        palette = palette,
+                        onOpen = { playerOpen = true },
+                        onLocate = ::locatePlaying,
+                        onPlayPause = playerVm::togglePlayPause,
+                        onNext = playerVm::next,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        zen = zenState,
+                        onOpenZen = { zenOpen = true },
+                    )
                 }
+            }
 
-                SnackbarHost(
-                    hostState = snackbar,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = MiniPlayerSpace),
-                )
-
-                MiniPlayer(
-                    song = currentSong,
-                    playback = playback,
-                    lyricLine = miniLyricText(currentLyricLine(lyrics, playback.positionMs), settings.miniLyricsMode),
-                    lyricSweep = currentSyncedLine(lyrics, playback.positionMs)
-                        ?.takeIf { settings.miniLyricsWordByWord }
-                        .let { line -> remember(line, settings.miniLyricsMode) { miniLineSweep(line, settings.miniLyricsMode) } },
-                    // Covered by the full player and the full-screen pages.
-                    shown = !playerOpen && !settingsOpen && !aiOpen && !zenOpen,
-                    palette = palette,
-                    onOpen = { playerOpen = true },
-                    onLocate = ::locatePlaying,
-                    onPlayPause = playerVm::togglePlayPause,
-                    onNext = playerVm::next,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    zen = zenState,
-                    onOpenZen = { zenOpen = true },
+            AnimatedVisibility(
+                visible = aiOpen,
+                enter = slideInHorizontally { it } + fadeIn(),
+                exit = slideOutHorizontally { it } + fadeOut(),
+            ) {
+                AiAssistantScreen(
+                    viewModel = aiVm,
+                    initialSong = aiSong,
+                    initialTag = aiTag,
+                    currentSong = currentSong,
+                    onBack = { aiOpen = false },
+                    onOpenSettings = { settingsOpen = true },
                 )
             }
-        }
 
-        AnimatedVisibility(
-            visible = aiOpen,
-            enter = slideInHorizontally { it } + fadeIn(),
-            exit = slideOutHorizontally { it } + fadeOut(),
-        ) {
-            AiAssistantScreen(
-                viewModel = aiVm,
-                initialSong = aiSong,
-                initialTag = aiTag,
-                currentSong = currentSong,
-                onBack = { aiOpen = false },
-                onOpenSettings = { settingsOpen = true },
-            )
-        }
+            AnimatedVisibility(
+                visible = settingsOpen,
+                enter = slideInHorizontally { it } + fadeIn(),
+                exit = slideOutHorizontally { it } + fadeOut(),
+            ) {
+                SettingsScreen(
+                    settings = settings,
+                    songCount = songs.size,
+                    scanState = scanState,
+                    onBack = { settingsOpen = false },
+                    // Collected only while the settings are open: the tree goes through every song.
+                    folderTree = libraryVm.folderTree.collectAsStateWithLifecycle().value,
+                    onLibraryScope = libraryVm::setLibraryScope,
+                    onLibraryFolders = libraryVm::setLibraryFolders,
+                    onRescan = libraryVm::rescan,
+                    onThemeMode = libraryVm::setThemeMode,
+                    onThemeColorSource = libraryVm::setThemeColorSource,
+                    onThemePreset = libraryVm::setThemePreset,
+                    onSongThemeStyle = libraryVm::setSongThemeStyle,
+                    onMiniLyricsMode = libraryVm::setMiniLyricsMode,
+                    onMiniLyricsWordByWord = libraryVm::setMiniLyricsWordByWord,
+                    onLyricsWordByWord = libraryVm::setLyricsWordByWord,
+                    onLineLyricsWordByWord = libraryVm::setLineLyricsWordByWord,
+                    onLyricsPronunciation = libraryVm::setLyricsPronunciation,
+                    onStatusBarLyrics = libraryVm::setStatusBarLyrics,
+                    onRoundedNotificationIcons = libraryVm::setRoundedNotificationIcons,
+                    onResetSettings = libraryVm::resetSettings,
+                    onLocateFallback = libraryVm::setLocateFallback,
+                    onPresetView = libraryVm::setPresetView,
+                    aiActions = remember(aiVm) {
+                        AiSettingsActions(
+                            onApiKey = { aiVm.setApiKey(it) },
+                            onModel = { aiVm.setModel(it) },
+                            onSpeed = { task, speed -> aiVm.setSpeed(task, speed) },
+                            onTagiStyle = { aiVm.setTagiStyle(it) },
+                            onAutoSuggest = { aiVm.setAutoSuggest(it) },
+                            onAutoSuggestUntaggedOnly = { aiVm.setAutoSuggestUntaggedOnly(it) },
+                            onToggleSongField = { aiVm.toggleSongField(it) },
+                            onToggleLibraryField = { aiVm.toggleLibraryField(it) },
+                        )
+                    },
+                )
+            }
 
-        AnimatedVisibility(
-            visible = settingsOpen,
-            enter = slideInHorizontally { it } + fadeIn(),
-            exit = slideOutHorizontally { it } + fadeOut(),
-        ) {
-            SettingsScreen(
-                settings = settings,
-                songCount = songs.size,
-                scanState = scanState,
-                onBack = { settingsOpen = false },
-                // Collected only while the settings are open: the tree goes through every song.
-                folderTree = libraryVm.folderTree.collectAsStateWithLifecycle().value,
-                onLibraryScope = libraryVm::setLibraryScope,
-                onLibraryFolders = libraryVm::setLibraryFolders,
-                onRescan = libraryVm::rescan,
-                onThemeMode = libraryVm::setThemeMode,
-                onThemeColorSource = libraryVm::setThemeColorSource,
-                onThemePreset = libraryVm::setThemePreset,
-                onSongThemeStyle = libraryVm::setSongThemeStyle,
-                onMiniLyricsMode = libraryVm::setMiniLyricsMode,
-                onMiniLyricsWordByWord = libraryVm::setMiniLyricsWordByWord,
-                onLyricsWordByWord = libraryVm::setLyricsWordByWord,
-                onLineLyricsWordByWord = libraryVm::setLineLyricsWordByWord,
-                onLyricsPronunciation = libraryVm::setLyricsPronunciation,
-                onStatusBarLyrics = libraryVm::setStatusBarLyrics,
-                onRoundedNotificationIcons = libraryVm::setRoundedNotificationIcons,
-                onResetSettings = libraryVm::resetSettings,
-                onLocateFallback = libraryVm::setLocateFallback,
-                onPresetView = libraryVm::setPresetView,
-                aiActions = remember(aiVm) {
-                    AiSettingsActions(
-                        onApiKey = { aiVm.setApiKey(it) },
-                        onModel = { aiVm.setModel(it) },
-                        onSpeed = { task, speed -> aiVm.setSpeed(task, speed) },
-                        onTagiStyle = { aiVm.setTagiStyle(it) },
-                        onAutoSuggest = { aiVm.setAutoSuggest(it) },
-                        onAutoSuggestUntaggedOnly = { aiVm.setAutoSuggestUntaggedOnly(it) },
-                        onToggleSongField = { aiVm.toggleSongField(it) },
-                        onToggleLibraryField = { aiVm.toggleLibraryField(it) },
-                    )
-                },
-            )
-        }
-
-        // Under the full player: the song notification opens the player over a running Zen page,
-        // and Back returns to it.
-        AnimatedVisibility(
-            visible = zenOpen,
-            enter = slideInHorizontally { it } + fadeIn(),
-            exit = slideOutHorizontally { it } + fadeOut(),
-        ) {
-            ZenScreen(
-                config = zenVm.config.collectAsStateWithLifecycle().value,
-                state = zenState,
-                presets = presets,
-                song = currentSong,
-                isPlaying = playback.isPlaying,
-                actions = remember(zenVm) {
-                    ZenActions(
-                        onBack = { zenOpen = false },
-                        onUpdate = zenVm::update,
-                        onStart = { zenVm.start(presetsVm.presets.value) },
-                        onPause = zenVm::pause,
-                        onResume = zenVm::resume,
-                        onSkip = zenVm::skip,
-                        onEnd = zenVm::end,
-                    )
-                },
-                // Its Back handler joins after the player's, so it would win while the player shows.
-                covered = playerOpen,
-            )
+            // Under the full player: the song notification opens the player over a running Zen page,
+            // and Back returns to it.
+            AnimatedVisibility(
+                visible = zenOpen,
+                enter = slideInHorizontally { it } + fadeIn(),
+                exit = slideOutHorizontally { it } + fadeOut(),
+            ) {
+                ZenScreen(
+                    config = zenVm.config.collectAsStateWithLifecycle().value,
+                    state = zenState,
+                    presets = presets,
+                    song = currentSong,
+                    isPlaying = playback.isPlaying,
+                    actions = remember(zenVm) {
+                        ZenActions(
+                            onBack = { zenOpen = false },
+                            onUpdate = zenVm::update,
+                            onStart = { zenVm.start(presetsVm.presets.value) },
+                            onPause = zenVm::pause,
+                            onResume = zenVm::resume,
+                            onSkip = zenVm::skip,
+                            onEnd = zenVm::end,
+                        )
+                    },
+                )
+            }
         }
 
         FullPlayer(
