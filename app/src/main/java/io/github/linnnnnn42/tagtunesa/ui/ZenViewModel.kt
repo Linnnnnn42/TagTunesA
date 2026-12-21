@@ -26,9 +26,9 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
     private val _config = MutableStateFlow<ZenConfig?>(null)
     val config: StateFlow<ZenConfig?> = _config.asStateFlow()
 
-    /** How the running session's page looks; the defaults until it is loaded. Saved behind, like the setup. */
-    private val _display = MutableStateFlow(ZenDisplay())
-    val display: StateFlow<ZenDisplay> = _display.asStateFlow()
+    /** How the running session's page looks; null until it is loaded. Saved behind, like the setup. */
+    private val _display = MutableStateFlow<ZenDisplay?>(null)
+    val display: StateFlow<ZenDisplay?> = _display.asStateFlow()
 
     /** The running session, null when none runs. */
     val state: StateFlow<ZenState?> = hub.state
@@ -60,8 +60,9 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
     fun setClock(clock: ZenClockMode) = updateDisplay { it.copy(clock = clock) }
 
     private fun updateDisplay(transform: (ZenDisplay) -> ZenDisplay) {
-        val next = transform(_display.value)
-        if (next == _display.value) return
+        val current = _display.value ?: return
+        val next = transform(current)
+        if (next == current) return
         _display.value = next
         viewModelScope.launch { settings.setZenDisplay(next) }
     }

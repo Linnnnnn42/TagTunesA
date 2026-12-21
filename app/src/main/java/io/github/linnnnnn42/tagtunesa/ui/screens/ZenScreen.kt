@@ -59,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -99,12 +100,14 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
+import io.github.linnnnnn42.tagtunesa.domain.ZenProgress
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.domain.zenClock
 import io.github.linnnnnn42.tagtunesa.playback.ZenBellPlayer
 import io.github.linnnnnn42.tagtunesa.playback.ZenService
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
 import io.github.linnnnnn42.tagtunesa.ui.PresetCard
+import io.github.linnnnnn42.tagtunesa.ui.components.IdleFade
 import io.github.linnnnnn42.tagtunesa.ui.components.PageLines
 import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
@@ -114,6 +117,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.rememberTouchExplorationEnab
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -137,10 +141,13 @@ class ZenActions(
 fun ZenScreen(
     config: ZenConfig?,
     state: ZenState?,
-    display: ZenDisplay,
+    /** How the running page looks; null until it is loaded. */
+    display: ZenDisplay?,
     presets: List<PresetCard>,
     song: Song?,
     isPlaying: Boolean,
+    /** The full player shows over the page: what only moves for the eye can rest. */
+    covered: Boolean,
     actions: ZenActions,
 ) {
     BackHandler(onBack = actions.onBack)
@@ -171,7 +178,7 @@ fun ZenScreen(
                 modifier = Modifier.weight(1f),
                 label = "zen page",
             ) { shown ->
-                if (shown != null) ZenRunning(shown, display, song, isPlaying, actions) else ZenSetupPage(config, presets, actions)
+                if (shown != null) ZenRunning(shown, display, song, isPlaying, covered, actions) else ZenSetupPage(config, presets, actions)
             }
         }
     }
@@ -244,7 +251,14 @@ private class SteadyMood(var mood: TagiMood? = null)
  * sideways, with page lines under them), Tagi sitting calmly, the song.
  */
 @Composable
-private fun ZenRunning(state: ZenState, display: ZenDisplay, song: Song?, isPlaying: Boolean, actions: ZenActions) {
+private fun ZenRunning(
+    state: ZenState,
+    display: ZenDisplay?,
+    song: Song?,
+    isPlaying: Boolean,
+    covered: Boolean,
+    actions: ZenActions,
+) {
     val context = LocalContext.current
     var confirmEnd by rememberSaveable { mutableStateOf(false) }
     val busy = state.changing || state.ending
@@ -266,53 +280,11 @@ private fun ZenRunning(state: ZenState, display: ZenDisplay, song: Song?, isPlay
             modifier = Modifier.padding(horizontal = SIDE_PADDING),
         )
         Spacer(Modifier.height(28.dp))
-        val styles = ZenStyle.entries
-        val pager = rememberPagerState(initialPage = display.style.ordinal) { styles.size }
-        // The style swiped to is kept for next time; one kept but not yet shown (still loading when
-        // the page opened) is turned to.
-        LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { actions.onStyle(styles[it]) } }
-        LaunchedEffect(pager, display.style) {
-            if (!pager.isScrollInProgress && pager.settledPage != display.style.ordinal) {
-                pager.scrollToPage(display.style.ordinal)
-            }
-        }
-        // Edge to edge, so a swipe can start anywhere across the page.
-        HorizontalPager(
-            state = pager,
-            key = { styles[it].name },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(STYLE_HEIGHT),
-        ) { page ->
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                when (styles[page]) {
-                    ZenStyle.Digits -> ZenDigits(state, display.clock, actions.onClock)
-                    ZenStyle.Wall -> ZenWallStyle(
-                        progress = rememberZenProgress(state),
-                        kind = state.phase.kind,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = SIDE_PADDING),
-                    )
-                }
-            }
-        }
-        // The lines take the place of the gap that was under the ring, so nothing below moves.
-        Box(
-            Modifier
-                .height(24.dp)
-                .graphicsLayer { alpha = linesFade.alpha.value },
-            contentAlignment = Alignment.Center,
-        ) {
-            val scope = rememberCoroutineScope()
-            PageLines(
-                names = styles.map { stringResource(it.label) },
-                color = MaterialTheme.colorScheme.onBackground,
-                position = { pager.currentPage + pager.currentPageOffsetFraction },
-                current = pager.settledPage,
-                // A tap on the hidden lines only brings them back.
-                onSelect = { if (!linesFade.pressedWhileHidden) scope.launch { pager.animateScrollToPage(it) } },
-            )
+        // Nothing until the look last left is known, so the page never flashes another.
+        if (display != null) {
+            ZenStyleArea(state, display, covered, linesFade, actions)
+        } else {
+            Spacer(Modifier.height(STYLE_HEIGHT + LINES_HEIGHT))
         }
         // The only Tagi on this page, which covers the rest of the app.
         val steady = remember { SteadyMood() }
@@ -407,6 +379,77 @@ private fun ZenRunning(state: ZenState, display: ZenDisplay, song: Song?, isPlay
 }
 
 private val SIDE_PADDING = 24.dp
+
+/** The height of the page lines' row, under the styles. */
+private val LINES_HEIGHT = 24.dp
+
+/**
+ * The styles, swiped through sideways and starting at the one in [display], with page lines under
+ * them that fade with [linesFade].
+ */
+@Composable
+private fun ZenStyleArea(
+    state: ZenState,
+    display: ZenDisplay,
+    covered: Boolean,
+    linesFade: IdleFade,
+    actions: ZenActions,
+) {
+    val styles = ZenStyle.entries
+    val pager = rememberPagerState(initialPage = display.style.ordinal) { styles.size }
+    // The style swiped to is kept for next time; the one the page opens on is already kept.
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { actions.onStyle(styles[it]) } }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Edge to edge, so a swipe can start anywhere across the page.
+        HorizontalPager(
+            state = pager,
+            key = { styles[it].name },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(STYLE_HEIGHT),
+        ) { page ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                when (styles[page]) {
+                    ZenStyle.Digits -> ZenDigits(state, display.clock, actions.onClock)
+                    ZenStyle.Wall -> {
+                        // Redrawn often enough for its squares, as many as fit, to deepen smoothly.
+                        var squares by remember { mutableIntStateOf(0) }
+                        val progress = rememberZenProgress(
+                            state = state,
+                            tickMs = ZenProgress.tickMsForUnits(state.phaseMs, squares),
+                            running = !covered,
+                        )
+                        ZenWallStyle(
+                            progress = { progress.value },
+                            kind = state.phase.kind,
+                            onUnits = { squares = it },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = SIDE_PADDING),
+                        )
+                    }
+                }
+            }
+        }
+        // The lines take the place of the gap that was under the ring, so nothing below moves.
+        Box(
+            Modifier
+                .height(LINES_HEIGHT)
+                .graphicsLayer { alpha = linesFade.alpha.value },
+            contentAlignment = Alignment.Center,
+        ) {
+            val scope = rememberCoroutineScope()
+            PageLines(
+                names = styles.map { stringResource(it.label) },
+                color = MaterialTheme.colorScheme.onBackground,
+                position = { pager.currentPage + pager.currentPageOffsetFraction },
+                current = pager.settledPage,
+                // A tap on the hidden lines only brings them back.
+                onSelect = { if (!linesFade.pressedWhileHidden) scope.launch { pager.animateScrollToPage(it) } },
+            )
+        }
+    }
+}
 
 /** The height of the styles' area, the ring's size. */
 private val STYLE_HEIGHT = 260.dp
