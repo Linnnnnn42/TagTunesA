@@ -549,6 +549,8 @@
     <string name="ai_prompts_import_empty">文件里没有提示词。</string>
     <string name="ai_prompts_import_unknown_prompt">文件里有这个版本不认识的提示词：「%1$s」。</string>
     <string name="ai_prompts_import_bad_part">提示词「%1$s」里有这个版本不认识或不是文字的部分：「%2$s」。</string>
+    <string name="ai_prompts_import_bad_prompt">提示词「%1$s」的格式不对：没有按部分写出它的内容。</string>
+    <string name="ai_prompts_import_too_long">提示词「%1$s」的「%2$s」部分超过了 %3$d 个字符。</string>
     <string name="ai_prompt_part_role">角色</string>
     <string name="ai_prompt_part_rules">规则</string>
     <string name="ai_prompt_fixed_tag_list">标签列表</string>

@@ -19,8 +19,8 @@ class AiPromptFileTest {
         val read = AiPromptFile.read(text) as PromptFileResult.Read
         assertEquals(listOf(AiPromptId.SongTags, AiPromptId.Mix), read.prompts.keys.toList())
         assertEquals(custom, AiPromptSet.of(read.prompts))
-        // Every editable part is written, so the file stands for the whole prompt.
-        assertEquals(custom.texts(AiPromptId.SongTags), read.prompts[AiPromptId.SongTags])
+        // Only the parts the user changed: the others follow the factory text of the app reading it.
+        assertEquals(mapOf(AiPromptTemplates.ROLE to "你是一个懂音乐的助手。"), read.prompts[AiPromptId.SongTags])
     }
 
     @Test
@@ -53,6 +53,28 @@ class AiPromptFileTest {
         assertEquals(PromptFileProblem.NotPromptFile, rejected("""{"format": "tagtunes-ai-prompts", "version": 1, "prompts": []}"""))
         assertEquals(PromptFileProblem.NewerVersion(2), rejected("""{"format": "tagtunes-ai-prompts", "version": 2, "prompts": {}}"""))
         assertEquals(PromptFileProblem.Empty, rejected("""{"format": "tagtunes-ai-prompts", "version": 1, "prompts": {}}"""))
+        // Something after the object.
+        assertEquals(PromptFileProblem.NotJson, rejected(AiPromptFile.export(custom) + "{}"))
+        // Nested too deeply to parse.
+        assertEquals(PromptFileProblem.NotJson, rejected("[".repeat(200_000)))
+    }
+
+    @Test
+    fun `a part longer than the limit is rejected`() {
+        val ok = "a".repeat(AiPromptSet.MAX_PART_LENGTH)
+        assertTrue(
+            AiPromptFile.read("""{"format": "tagtunes-ai-prompts", "version": 1, "prompts": {"mix": {"rules": "$ok"}}}""")
+                is PromptFileResult.Read,
+        )
+        assertEquals(
+            PromptFileProblem.TooLong(AiPromptId.Mix, "rules"),
+            rejected("""{"format": "tagtunes-ai-prompts", "version": 1, "prompts": {"mix": {"rules": "${ok}a"}}}"""),
+        )
+        // The longest prompts fit within the size a file may have.
+        val longest = AiPromptSet.of(
+            AiPromptId.entries.associateWith { id -> AiPromptTemplates.of(id).editable.associate { it.key to "长".repeat(AiPromptSet.MAX_PART_LENGTH) } },
+        )
+        assertTrue(AiPromptFile.export(longest).toByteArray().size < AiPromptFile.MAX_BYTES)
     }
 
     @Test
@@ -70,7 +92,7 @@ class AiPromptFileTest {
             rejected("""{"format": "tagtunes-ai-prompts", "version": 1, "prompts": {"mix": {"role": 3}}}"""),
         )
         assertEquals(
-            PromptFileProblem.BadPart(AiPromptId.Mix, ""),
+            PromptFileProblem.BadPrompt(AiPromptId.Mix),
             rejected("""{"format": "tagtunes-ai-prompts", "version": 1, "prompts": {"mix": "x"}}"""),
         )
     }

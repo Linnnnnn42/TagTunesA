@@ -391,12 +391,19 @@ class AiPromptSet private constructor(val custom: Map<AiPromptId, Map<String, St
             texts.entries.fold(Factory) { set, (id, parts) -> set.with(id, parts) }
 
         /**
-         * The parts of [texts] that differ from [id]'s factory texts, normalized. Unknown part
-         * keys are dropped.
+         * How long one editable part may be, in characters. The parts are kept with the settings,
+         * sent with every request and held in the editor's saved state, so they stay small; the
+         * editor and imports keep to it, and longer text is cut here as a last guard.
+         */
+        const val MAX_PART_LENGTH = 20_000
+
+        /**
+         * The parts of [texts] that differ from [id]'s factory texts, normalized and at most
+         * [MAX_PART_LENGTH] long. Unknown part keys are dropped.
          */
         fun customParts(id: AiPromptId, texts: Map<String, String>): Map<String, String> =
             AiPromptTemplates.of(id).editable.mapNotNull { part ->
-                val text = texts[part.key]?.let(::normalize) ?: return@mapNotNull null
+                val text = texts[part.key]?.let { normalize(it.take(MAX_PART_LENGTH)) } ?: return@mapNotNull null
                 if (text == part.factory) null else part.key to text
             }.toMap()
 

@@ -216,6 +216,12 @@ class AiPromptTemplatesTest {
     }
 
     @Test
+    fun `a part is cut at the length limit`() {
+        val set = factory.with(AiPromptId.Mix, mapOf(AiPromptTemplates.RULES to "x".repeat(AiPromptSet.MAX_PART_LENGTH + 5)))
+        assertEquals(AiPromptSet.MAX_PART_LENGTH, set.text(AiPromptId.Mix, AiPromptTemplates.RULES).length)
+    }
+
+    @Test
     fun `unknown parts are dropped`() {
         val set = AiPromptSet.of(mapOf(AiPromptId.Mix to mapOf("reply" to "anything")))
         assertFalse(set.anyCustom)

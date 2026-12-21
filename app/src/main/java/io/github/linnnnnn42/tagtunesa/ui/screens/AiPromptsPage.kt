@@ -179,7 +179,14 @@ private fun problemText(problem: PromptFileProblem): String = when (problem) {
     is PromptFileProblem.NewerVersion -> stringResource(R.string.ai_prompts_import_newer, problem.version)
     PromptFileProblem.Empty -> stringResource(R.string.ai_prompts_import_empty)
     is PromptFileProblem.UnknownPrompt -> stringResource(R.string.ai_prompts_import_unknown_prompt, problem.key)
+    is PromptFileProblem.BadPrompt -> stringResource(R.string.ai_prompts_import_bad_prompt, stringResource(problem.prompt.title))
     is PromptFileProblem.BadPart -> stringResource(R.string.ai_prompts_import_bad_part, stringResource(problem.prompt.title), problem.key)
+    is PromptFileProblem.TooLong -> stringResource(
+        R.string.ai_prompts_import_too_long,
+        stringResource(problem.prompt.title),
+        problem.key,
+        AiPromptSet.MAX_PART_LENGTH,
+    )
 }
 
 /** The prompts Tagi is given, each opening its editor, with import, export and a reset of all. */
