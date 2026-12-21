@@ -31,15 +31,28 @@ object TagCovers {
         skipping: Collection<Song> = emptyList(),
     ): List<Song> {
         if (limit <= 0) return emptyList()
-        val drawn = songIds.mapNotNull { id -> songsById[id]?.takeIf { it.coverPath != null } }
-            .sortedWith(compareBy<Song> { mix(seed, salt, it.id) }.thenBy { it.id })
-        val albums = skipping.mapTo(HashSet()) { albumOf(it) }
-        val picked = ArrayList<Song>(limit)
-        for (song in drawn) {
-            // Songs of one album usually share artwork; show different albums instead.
-            if (!albums.add(albumOf(song))) continue
-            picked += song
-            if (picked.size == limit) break
+        // The draw: songs in a pseudo-random order, the first song of each album standing for it
+        // (songs of one album usually share artwork; show different albums instead), and the
+        // first [limit] albums taken. Worked out without sorting every song, as a tag such as
+        // "All songs" holds the whole library.
+        val order = compareBy<Song> { mix(seed, salt, it.id) }.thenBy { it.id }
+        val skipped = skipping.mapTo(HashSet()) { albumOf(it) }
+        val firstOfAlbum = HashMap<Any, Song>()
+        for (id in songIds) {
+            val song = songsById[id]?.takeIf { it.coverPath != null } ?: continue
+            val album = albumOf(song)
+            if (album in skipped) continue
+            val first = firstOfAlbum[album]
+            if (first == null || order.compare(song, first) < 0) firstOfAlbum[album] = song
+        }
+        // The albums drawn first, kept in a short sorted list.
+        val picked = ArrayList<Song>(limit + 1)
+        for (song in firstOfAlbum.values) {
+            val found = picked.binarySearch(song, order)
+            val at = if (found >= 0) found else -(found + 1)
+            if (at >= limit) continue
+            picked.add(at, song)
+            if (picked.size > limit) picked.removeAt(limit)
         }
         return picked
     }

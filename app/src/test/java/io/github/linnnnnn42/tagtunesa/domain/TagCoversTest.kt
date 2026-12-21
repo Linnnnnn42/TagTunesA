@@ -22,6 +22,25 @@ class TagCoversTest {
     }
 
     @Test
+    fun `drawing several covers is drawing one at a time from the albums not drawn yet`() {
+        val random = kotlin.random.Random(42)
+        repeat(20) { round ->
+            // Albums of a few songs each, some songs without a cover.
+            val library = (1L..200L).map { id ->
+                song(id, album = random.nextLong(1, 40), cover = if (random.nextInt(5) == 0) null else "c$id")
+            }.associateBy { it.id }
+            val seed = random.nextLong()
+            val drawn = TagCovers.pickSongs(library.keys, library, seed, salt = round.toLong(), limit = 5)
+            val oneByOne = ArrayList<Song>()
+            repeat(5) {
+                TagCovers.pickSongs(library.keys, library, seed, salt = round.toLong(), limit = 1, skipping = oneByOne)
+                    .firstOrNull()?.let { oneByOne += it }
+            }
+            assertEquals(oneByOne, drawn)
+        }
+    }
+
+    @Test
     fun `skips songs without covers and repeats of an album`() {
         val few = mapOf(
             1L to song(1),
