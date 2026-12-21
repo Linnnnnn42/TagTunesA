@@ -65,16 +65,33 @@ internal fun KaomojiTagi(mood: TagiMood, motion: TagiMotion, modifier: Modifier,
             drawFace(mood.kaomoji(), pose, cell, measurer, faceStyle)
         }
         for (i in 0 until pose.zCount) {
-            val fontSize = pose.zScale[i] * 5f * cell
-            val z = measurer.measure("z", zStyle.copy(fontSize = fontSize.toSp()))
-            drawText(z, topLeft = Offset(pose.zX[i] * cell, pose.zY[i] * cell - fontSize * 0.35f), alpha = pose.zAlpha[i])
+            drawGlyph("z", pose.zX[i], pose.zY[i], pose.zScale[i], pose.zAlpha[i], cell, measurer, zStyle)
         }
         for (i in 0 until pose.noteCount) {
-            val fontSize = pose.noteScale[i] * 5f * cell
-            val note = measurer.measure("♪", noteStyle.copy(fontSize = fontSize.toSp()))
-            drawText(note, topLeft = Offset(pose.noteX[i] * cell, pose.noteY[i] * cell - fontSize * 0.35f), alpha = pose.noteAlpha[i])
+            drawGlyph("♪", pose.noteX[i], pose.noteY[i], pose.noteScale[i], pose.noteAlpha[i], cell, measurer, noteStyle)
         }
     }
+}
+
+/**
+ * A small [glyph] ("z", music note) at [size] (1 = five cells tall) with its top-left near cell
+ * ([x], [y]). It is laid out once at full size and scaled down while drawing, so a growing glyph
+ * reuses the measurer's cached layout instead of laying out again every frame.
+ */
+private fun DrawScope.drawGlyph(
+    glyph: String,
+    x: Float,
+    y: Float,
+    size: Float,
+    alpha: Float,
+    cell: Float,
+    measurer: TextMeasurer,
+    style: TextStyle,
+) {
+    val full = 5f * cell
+    val layout = measurer.measure(glyph, style.copy(fontSize = full.toSp()))
+    val topLeft = Offset(x * cell, y * cell - full * size * 0.35f)
+    scale(size, pivot = topLeft) { drawText(layout, topLeft = topLeft, alpha = alpha) }
 }
 
 /**
