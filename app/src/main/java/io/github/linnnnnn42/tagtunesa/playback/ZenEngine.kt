@@ -156,10 +156,17 @@ internal class ZenEngine(
         val c = checkNotNull(controller)
         changing = true
         ending = endRequested || step.to == null
+        val next = step.to
+        if (next != null) {
+            // The session has already entered the next phase; until it begins (after the fade and
+            // the bell) the page shows the phase being left, and the next one's clock waits.
+            // Set before the first publish, so no state of the change shows the next phase early.
+            leaving = step.from
+            session.pause(now())
+        }
         publish()
         rememberPlace()
         val bell = config.bell(step.bell)
-        val next = step.to
         if (next == null) {
             // The last bell over the music turned down, then the music fades out and stops.
             if (c.isAudible()) fadeTo(c, minOf(c.volume, DUCK_VOLUME), DUCK_MS)
@@ -169,9 +176,6 @@ internal class ZenEngine(
             c.volume = 1f
             playlist = null
         } else {
-            // The next phase's clock waits for it to begin, after the fade and the bell.
-            leaving = step.from
-            session.pause(now())
             // Whatever plays, the previous phase's music or what played before Zen mode, fades out.
             if (c.isAudible()) fadeTo(c, 0f, FADE_OUT_MS)
             c.pause()
