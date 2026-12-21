@@ -39,8 +39,10 @@ by kind.
   parts the app needs to read Tagi's answers stay fixed and show as chips (tap one to read it), and
   values the app fills in, such as `{language}`, are marked. Each prompt can be restored to the
   factory text, which you can also look at, and a button restores them all. Export your prompts to a
-  file and import them again, on this phone or another. After the tagging prompt changes, the player
-  asks about the song again. Resetting all settings keeps your prompts.
+  file and import them again, on this phone or another. After the tagging prompt changes, the
+  player's suggestions made with the old one are dropped: the song is asked about again while it
+  plays when "Suggest while playing" applies to it, or when you tap the button. Resetting all
+  settings keeps your prompts.
 - **Added** Tagi enjoys the music: on the player's tags page, while a song plays and the AI has nothing
   to show, Tagi sways and bobs to the music, and a note floats up now and then. When the music
   pauses it goes back to waiting calmly. Both shapes and both motions have it.
