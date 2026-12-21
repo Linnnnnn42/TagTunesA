@@ -19,8 +19,8 @@ by kind.
 
 ### Tagi
 - **Added** Tagi enjoys the music: on the player's tags page, while a song plays and the AI has nothing
-  to show, Tagi shuts its eyes happily, sways and bobs to the music, and a note floats up now and
-  then. When the music pauses it goes back to waiting calmly. Both shapes and both motions have it.
+  to show, Tagi sways and bobs to the music, and a note floats up now and then. When the music
+  pauses it goes back to waiting calmly. Both shapes and both motions have it.
 
 ### Zen mode
 - **Added** Tagi meditates through a focus phase, eyes shut, breathing slowly, with or without music.
