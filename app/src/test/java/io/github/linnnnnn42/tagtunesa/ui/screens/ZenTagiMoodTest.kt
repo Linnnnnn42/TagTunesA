@@ -38,6 +38,20 @@ class ZenTagiMoodTest {
     }
 
     @Test
+    fun `during a change the mood shown before it stays, whatever phase is published`() {
+        assertEquals(TagiMood.Meditating, zenTagiMood(state(ZenPhaseKind.Rest, changing = true), TagiMood.Meditating))
+        assertEquals(TagiMood.Grooving, zenTagiMood(state(ZenPhaseKind.Focus, changing = true), TagiMood.Grooving))
+        assertEquals(TagiMood.Idle, zenTagiMood(state(ZenPhaseKind.Focus, changing = true), TagiMood.Idle))
+        // Once the change is over, the phase decides again.
+        assertEquals(TagiMood.Grooving, zenTagiMood(state(ZenPhaseKind.Rest), TagiMood.Meditating))
+    }
+
+    @Test
+    fun `ending during a change is calm`() {
+        assertEquals(TagiMood.Idle, zenTagiMood(state(ZenPhaseKind.Rest, changing = true, ending = true), TagiMood.Meditating))
+    }
+
+    @Test
     fun `paused or ending is calm`() {
         for (kind in ZenPhaseKind.entries) {
             assertEquals(TagiMood.Idle, zenTagiMood(state(kind, paused = true)))

@@ -51,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -208,13 +209,19 @@ private fun ZenSetupPage(config: ZenConfig?, presets: List<PresetCard>, actions:
  * Tagi in a session follows the phase only: meditating through a focus phase, enjoying the
  * music in a rest, whether or not anything plays. The music fades, pauses and changes around a
  * phase change, and Tagi shouldn't flicker with it: it changes once, when the next phase begins.
- * Calm (Idle) while paused, and while the session ends.
+ * While a change is under way it keeps [beforeChange], the mood shown just before the change
+ * began, whatever the change publishes meanwhile. Calm (Idle) while paused, and while the
+ * session ends.
  */
-internal fun zenTagiMood(state: ZenState): TagiMood = when {
+internal fun zenTagiMood(state: ZenState, beforeChange: TagiMood? = null): TagiMood = when {
     state.paused || state.ending -> TagiMood.Idle
+    state.changing && beforeChange != null -> beforeChange
     state.phase.kind == ZenPhaseKind.Focus -> TagiMood.Meditating
     else -> TagiMood.Grooving
 }
+
+/** Holds the mood Tagi showed outside a change of phase, see [zenTagiMood]. */
+private class SteadyMood(var mood: TagiMood? = null)
 
 /** A running session: its phase and round, the time left in a ring, Tagi sitting calmly, the song. */
 @Composable
@@ -280,7 +287,10 @@ private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions
         }
         Spacer(Modifier.height(24.dp))
         // The only Tagi on this page, which covers the rest of the app.
-        Tagi(zenTagiMood(state), size = 44.dp)
+        val steady = remember { SteadyMood() }
+        val mood = zenTagiMood(state, steady.mood)
+        SideEffect { if (!state.changing) steady.mood = mood }
+        Tagi(mood, size = 44.dp)
         Spacer(Modifier.height(20.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
