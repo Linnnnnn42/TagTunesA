@@ -59,7 +59,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,7 +99,6 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
-import io.github.linnnnnn42.tagtunesa.domain.ZenProgress
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.domain.zenClock
 import io.github.linnnnnn42.tagtunesa.playback.ZenBellPlayer
@@ -247,8 +245,8 @@ internal fun zenTagiMood(state: ZenState, beforeChange: TagiMood? = null): TagiM
 private class SteadyMood(var mood: TagiMood? = null)
 
 /**
- * A running session: its phase and round, the time in one of the [ZenStyle]s (swiped through
- * sideways, with page lines under them), Tagi sitting calmly, the song.
+ * A running session: one of the [ZenStyle]s' pages, swiped through sideways with page lines under
+ * them, and the buttons, which stay.
  */
 @Composable
 private fun ZenRunning(
@@ -259,7 +257,6 @@ private fun ZenRunning(
     covered: Boolean,
     actions: ZenActions,
 ) {
-    val context = LocalContext.current
     var confirmEnd by rememberSaveable { mutableStateOf(false) }
     val busy = state.changing || state.ending
     // The page lines fade away when the page is left alone and come back on any touch, as in the
@@ -271,47 +268,12 @@ private fun ZenRunning(
             .idleFadeTouches(linesFade),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.weight(0.6f))
-        Text(
-            ZenService.statusLine(context, state),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = SIDE_PADDING),
-        )
-        Spacer(Modifier.height(28.dp))
         // Nothing until the look last left is known, so the page never flashes another.
         if (display != null) {
-            ZenStyleArea(state, display, covered, linesFade, actions)
+            ZenStylePages(state, display, song, isPlaying, covered, linesFade, actions, Modifier.weight(1f))
         } else {
-            Spacer(Modifier.height(STYLE_HEIGHT + LINES_HEIGHT))
+            Spacer(Modifier.weight(1f))
         }
-        // The only Tagi on this page, which covers the rest of the app.
-        val steady = remember { SteadyMood() }
-        val mood = zenTagiMood(state, steady.mood)
-        SideEffect { if (!state.changing) steady.mood = mood }
-        Tagi(mood, size = 44.dp)
-        Spacer(Modifier.height(20.dp))
-        Row(Modifier.padding(horizontal = SIDE_PADDING), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Rounded.MusicNote,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            // The song, unless the phase is a quiet one and nothing plays (the user may play
-            // something of their own in it).
-            Text(
-                if (song == null || state.silent && !isPlaying) stringResource(R.string.zen_quiet)
-                else listOfNotNull(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
-            )
-        }
-        Spacer(Modifier.weight(1f))
         // Pause and skip side by side, sharing the width; End on a line of its own below.
         Row(
             Modifier
@@ -380,58 +342,50 @@ private fun ZenRunning(
 
 private val SIDE_PADDING = 24.dp
 
-/** The height of the page lines' row, under the styles. */
+/** The height of the page lines' row, under the pages. */
 private val LINES_HEIGHT = 24.dp
 
 /**
- * The styles, swiped through sideways and starting at the one in [display], with page lines under
- * them that fade with [linesFade].
+ * The styles' pages, swiped through sideways and starting at the one in [display], with page lines
+ * under them that fade with [linesFade]. Each style owns its whole page: what it shows of the
+ * session (the phase, Tagi, the song) is up to it.
  */
 @Composable
-private fun ZenStyleArea(
+private fun ZenStylePages(
     state: ZenState,
     display: ZenDisplay,
+    song: Song?,
+    isPlaying: Boolean,
     covered: Boolean,
     linesFade: IdleFade,
     actions: ZenActions,
+    modifier: Modifier = Modifier,
 ) {
     val styles = ZenStyle.entries
     val pager = rememberPagerState(initialPage = display.style.ordinal) { styles.size }
     // The style swiped to is kept for next time; the one the page opens on is already kept.
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { actions.onStyle(styles[it]) } }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         // Edge to edge, so a swipe can start anywhere across the page.
         HorizontalPager(
             state = pager,
             key = { styles[it].name },
             modifier = Modifier
-                .fillMaxWidth()
-                .height(STYLE_HEIGHT),
+                .weight(1f)
+                .fillMaxWidth(),
         ) { page ->
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                when (styles[page]) {
-                    ZenStyle.Digits -> ZenDigits(state, display.clock, actions.onClock)
-                    ZenStyle.Wall -> {
-                        // Redrawn often enough for its squares, as many as fit, to deepen smoothly.
-                        var squares by remember { mutableIntStateOf(0) }
-                        val progress = rememberZenProgress(
-                            state = state,
-                            tickMs = ZenProgress.tickMsForUnits(state.phaseMs, squares),
-                            running = !covered,
-                        )
-                        ZenWallStyle(
-                            progress = { progress.value },
-                            kind = state.phase.kind,
-                            onUnits = { squares = it },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = SIDE_PADDING),
-                        )
-                    }
-                }
+            when (styles[page]) {
+                ZenStyle.Digits -> ZenDigitsPage(state, song, isPlaying, display.clock, actions.onClock)
+                ZenStyle.Wall -> ZenWallPage(
+                    state = state,
+                    covered = covered,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = SIDE_PADDING),
+                )
             }
         }
-        // The lines take the place of the gap that was under the ring, so nothing below moves.
+        // At the foot of the pages, just above the buttons.
         Box(
             Modifier
                 .height(LINES_HEIGHT)
@@ -451,8 +405,62 @@ private fun ZenStyleArea(
     }
 }
 
-/** The height of the styles' area, the ring's size. */
-private val STYLE_HEIGHT = 260.dp
+/**
+ * The digits style's page: the phase and round, the time in a ring (see [ZenDigits]), Tagi sitting
+ * calmly, the song.
+ */
+@Composable
+private fun ZenDigitsPage(
+    state: ZenState,
+    song: Song?,
+    isPlaying: Boolean,
+    clock: ZenClockMode,
+    onClock: (ZenClockMode) -> Unit,
+) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.weight(0.6f))
+        Text(
+            ZenService.statusLine(context, state),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = SIDE_PADDING),
+        )
+        Spacer(Modifier.height(28.dp))
+        ZenDigits(state, clock, onClock)
+        Spacer(Modifier.height(24.dp))
+        // The only Tagi on this page, which covers the rest of the app.
+        val steady = remember { SteadyMood() }
+        val mood = zenTagiMood(state, steady.mood)
+        SideEffect { if (!state.changing) steady.mood = mood }
+        Tagi(mood, size = 44.dp)
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.padding(horizontal = SIDE_PADDING), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Rounded.MusicNote,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            // The song, unless the phase is a quiet one and nothing plays (the user may play
+            // something of their own in it).
+            Text(
+                if (song == null || state.silent && !isPlaying) stringResource(R.string.zen_quiet)
+                else listOfNotNull(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
+            )
+        }
+        Spacer(Modifier.weight(1f))
+    }
+}
+
+/** The ring's size. */
+private val RING_SIZE = 260.dp
 
 private val ZenStyle.label: Int
     get() = when (this) {
@@ -474,7 +482,7 @@ private fun ZenDigits(state: ZenState, clock: ZenClockMode, onClock: (ZenClockMo
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(STYLE_HEIGHT)
+            .size(RING_SIZE)
             .clickable(
                 interactionSource = null,
                 indication = null,
