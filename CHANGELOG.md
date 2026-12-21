@@ -56,7 +56,7 @@ by kind.
   ring, Tagi and the song as before, or nothing but a wall of squares like a contribution graph,
   filling the page and filled row by row. Each square is an equal share of the phase: the filled ones
   take the theme's colour (another one in a break), the one filling deepens to it, and the wall is
-  full as the phase ends. Over the wall, "25 contributions in this session" counts your minutes of
+  full as the phase ends; skip one and the rest of it fills in quickly. Over the wall, "25 contributions in this session" counts your minutes of
   focus so far; under it, the phase and round and a "Less … More" legend. That text is in
   English whatever the app's language, as on a contribution graph; TalkBack reads it in yours. The
   buttons stay put; lines above them show which page is on and fade away when left alone, as in the

@@ -102,6 +102,24 @@ object ZenProgress {
      * times per unit, within the bounds of [tickMs]; once a second while the units aren't known yet.
      */
     fun tickMsForUnits(phaseMs: Long, units: Int): Long = tickMs(phaseMs, units * STEPS_PER_UNIT)
+
+    /**
+     * How long a phase cut short (skipped) takes to fill the rest of its way, quickly, like
+     * fast-forward: a style shows it filling rather than jumping to full.
+     */
+    const val SWEEP_MS = 800L
+
+    /** Less than this left to fill isn't worth a sweep: a phase that ran out jumps its last bit. */
+    const val SWEEP_MIN = 0.01f
+
+    /**
+     * The progress [t] (0 to 1) of the way through a sweep from [from] to [to]: fast at first,
+     * easing out, so the unit filling finishes and the ones after it follow ever more gently.
+     */
+    fun sweep(from: Float, to: Float, t: Float): Float {
+        val left = 1f - t.coerceIn(0f, 1f)
+        return from + (to - from) * (1f - left * left * left)
+    }
 }
 
 /**
@@ -115,6 +133,9 @@ class ZenProgressHold {
     /** The progress shown last. */
     var shown: Float = 0f
         private set
+
+    /** What was shown last of [phase]; null if that was another phase, or nothing yet. */
+    fun shownIn(phase: ZenPhase): Float? = if (phase == this.phase) shown else null
 
     /** Shows [progress] of [phase]: no less than before, if it is the same phase. */
     fun show(phase: ZenPhase, progress: Float): Float {

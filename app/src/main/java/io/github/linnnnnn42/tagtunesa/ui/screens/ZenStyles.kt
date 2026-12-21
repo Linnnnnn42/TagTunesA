@@ -1,6 +1,7 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -73,10 +74,11 @@ import kotlin.math.ceil
  * phase runs, the app is on screen and [running] (nothing covers the page), on every frame when a
  * unit fills in a few seconds and in steps too small to see otherwise (see [ZenProgress.everyFrame]),
  * and never back within a phase (see [ZenProgressHold]). It stands still while paused and between
- * phases.
+ * phases, except that a phase cut short (skipped) sweeps quickly to full (see [ZenProgress.sweep]).
  */
 @Composable
 internal fun rememberZenProgress(state: ZenState, units: Int, running: Boolean): State<Float> {
+    val context = LocalContext.current
     val hold = remember { ZenProgressHold() }
     val shown = remember { mutableFloatStateOf(0f) }
     fun look(): Long {
@@ -84,10 +86,42 @@ internal fun rememberZenProgress(state: ZenState, units: Int, running: Boolean):
         shown.floatValue = hold.show(state.phase, ZenProgress.of(state.phaseMs, left))
         return left
     }
-    // A new state shows in the frame it arrives in, before any tick.
-    SideEffect { look() }
+
+    /**
+     * How long a phase cut short takes to fill (see [ZenProgress.SWEEP_MS]); null when it jumps:
+     * it isn't one (a phase that ran out, the session ending), nothing is to be seen (covered), the
+     * style wasn't showing the phase before, or the system's animations are off.
+     */
+    fun sweepMs(): Long? {
+        if (!running || !state.changing || state.ending) return null
+        val target = ZenProgress.of(state.phaseMs, state.remainingAt(SystemClock.elapsedRealtime()))
+        // Only a phase the style was showing: one first seen as it is left just shows full.
+        val from = hold.shownIn(state.phase) ?: return null
+        if (target - from < ZenProgress.SWEEP_MIN) return null
+        val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        return if (scale > 0f) (ZenProgress.SWEEP_MS * scale).toLong().coerceAtLeast(1L) else null
+    }
+    // A new state shows in the frame it arrives in, before any tick; a skip sweeps instead.
+    SideEffect { if (sweepMs() == null) look() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(state, lifecycle, units, running) {
+        val sweep = sweepMs()
+        if (sweep != null) {
+            // The rest of the phase fills fast while the music fades and the bell rings. The next
+            // phase, whenever it begins, starts afresh; covering the page ends it at full (the
+            // recomposition's look above), and coming back to the app carries on from where it was.
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val from = hold.shownIn(state.phase) ?: 0f
+                val target = ZenProgress.of(state.phaseMs, state.remainingAt(SystemClock.elapsedRealtime()))
+                val start = withFrameMillis { it }
+                while (true) {
+                    val t = (withFrameMillis { it } - start).toFloat() / sweep
+                    shown.floatValue = hold.show(state.phase, ZenProgress.sweep(from, target, t))
+                    if (t >= 1f) break
+                }
+            }
+            return@LaunchedEffect
+        }
         if (!running || state.paused || state.ending || state.changing) return@LaunchedEffect
         val everyFrame = ZenProgress.everyFrame(state.phaseMs, units)
         val tick = ZenProgress.tickMsForUnits(state.phaseMs, units)

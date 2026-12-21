@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -82,6 +83,29 @@ class ZenProgressTest {
         assertTrue(ZenProgress.everyFrame(10 * min, 126))
         assertFalse(ZenProgress.everyFrame(25 * min, 126))
         assertFalse(ZenProgress.everyFrame(2 * min, 0))
+    }
+
+    @Test
+    fun aSkippedPhaseSweepsToFullEasingOut() {
+        assertEquals(0.3f, ZenProgress.sweep(0.3f, 1f, 0f), 0f)
+        assertEquals(1f, ZenProgress.sweep(0.3f, 1f, 1f), 1e-6f)
+        // Out of range stays at the ends.
+        assertEquals(0.3f, ZenProgress.sweep(0.3f, 1f, -1f), 0f)
+        assertEquals(1f, ZenProgress.sweep(0.3f, 1f, 2f), 1e-6f)
+        // Fast at first: past half the way at a fifth of the time, and never back.
+        assertTrue(ZenProgress.sweep(0f, 1f, 0.2f) > 0.45f)
+        val curve = (0..100).map { ZenProgress.sweep(0.3f, 1f, it / 100f) }
+        assertTrue(curve.zipWithNext().all { (a, b) -> b >= a })
+    }
+
+    @Test
+    fun theHoldTellsWhatItShowedOfAPhase() {
+        val focus = ZenPhase(ZenPhaseKind.Focus, 1)
+        val hold = ZenProgressHold()
+        assertNull(hold.shownIn(focus))
+        hold.show(focus, 0.6f)
+        assertEquals(0.6f, hold.shownIn(focus))
+        assertNull(hold.shownIn(ZenPhase(ZenPhaseKind.Rest, 1)))
     }
 
     @Test
