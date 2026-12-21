@@ -4,7 +4,6 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.MixAnswer
 import io.github.linnnnnn42.tagtunesa.domain.MixSampling
-import io.github.linnnnnn42.tagtunesa.domain.MixSuggestions
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import org.json.JSONArray
 import org.json.JSONObject
@@ -28,7 +27,8 @@ data class AiMixSeen(val name: String, val include: List<String>, val require: L
 
 /**
  * Prompts and answer parsing for suggesting tag combinations to listen to. Only the tag tree, the
- * songs' counts and some songs' titles and artists are sent: no play data, covers or lyrics.
+ * songs' counts and some songs' titles and artists are sent: no play data, covers or lyrics. The
+ * system prompt is in [AiPromptTemplates].
  */
 object AiMixPrompts {
     /** A song as the AI sees it: "Title — Artist", or the title alone when the artist is unknown. */
@@ -63,38 +63,6 @@ object AiMixPrompts {
             )
         }
     }
-
-    fun system(language: String): String = """
-        You help someone choose what to listen to from their personal music library, which they
-        organize with their own tags.
-
-        The tags come as a list. Each has a "name"; "parents" (a tag may have several), and a
-        song under a tag also counts under all of the tag's ancestors; "group": true for a tag
-        that only organizes its sub-tags; "songs": how many songs count under it, its sub-tags'
-        songs included; "examples": songs carrying the tag itself (not through a sub-tag), as
-        "Title — Artist" (for a larger tag, only some of them). "librarySongs" is how many songs
-        the library has.
-
-        A combination picks songs by tags:
-        - "include": the songs under any of these tags make up the list ("or");
-        - "require": a song must be under every one of these ("and"); with nothing in
-          "include", the whole library is where they come from;
-        - "exclude": songs under any of these are left out.
-        Each tag at most once, and at least one in "include" or "require".
-
-        Suggest ${MixSuggestions.COUNT} combinations worth listening to: for the user's request
-        ("userRequest") when there is one, otherwise from what the library holds. Rules:
-        - Only the user's tags, written exactly as listed. Never invent tags.
-        - Go by what each tag means to this user: its examples and its place in the tree.
-        - Each combination should give a fair number of songs, and they should differ clearly
-          from each other and from those in "alreadySuggested" (when given): don't repeat those
-          or make small variations of them.
-        - "name": a short name in $language, like a playlist title (under 20 characters).
-        - "reason": one short sentence in $language saying why it is worth listening to.
-
-        Reply with json only, like:
-        {"mixes": [{"name": "...", "include": ["Tag A"], "require": [], "exclude": ["Tag B"], "reason": "..."}]}
-    """.trimIndent()
 
     fun user(tags: List<AiMixTag>, librarySongs: Int, request: String, seen: List<AiMixSeen>): String = JSONObject()
         .put("librarySongs", librarySongs)

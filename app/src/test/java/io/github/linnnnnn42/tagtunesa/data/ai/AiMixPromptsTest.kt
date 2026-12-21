@@ -71,7 +71,7 @@ class AiMixPromptsTest {
 
     @Test
     fun `the system prompt is in the app language`() {
-        val system = AiMixPrompts.system("Chinese")
+        val system = AiPromptSet.Factory.system(AiPromptId.Mix, "Chinese")
         assertTrue(system.contains("in Chinese"))
     }
 

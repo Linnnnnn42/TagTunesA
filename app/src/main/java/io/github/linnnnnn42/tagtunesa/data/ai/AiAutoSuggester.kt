@@ -93,6 +93,9 @@ class AiAutoSuggester(
     private var autoJob: Job? = null
     private var autoSongId: Long? = null
 
+    /** Fingerprint of the song-tagging prompt the answers in [states] were made with. */
+    private var promptKey: String? = null
+
     init {
         scope.launch {
             combine(
@@ -104,6 +107,16 @@ class AiAutoSuggester(
     }
 
     private suspend fun onPlayback(songId: Long?, isPlaying: Boolean, ai: AiSettings) {
+        val prompt = ai.prompts.fingerprint(AiPromptId.SongTags)
+        if (promptKey != null && prompt != promptKey) {
+            // The user changed the prompt: answers made with the old one go, so the playing song
+            // is asked about again. Those kept in the database no longer match its key.
+            autoJob?.cancel()
+            autoJob = null
+            autoSongId = null
+            states.value = emptyMap()
+        }
+        promptKey = prompt
         if (autoSongId != null && songId != autoSongId) {
             // Dropped: [ask] clears its Loading state, so the song is asked about next time.
             autoJob?.cancel()
@@ -111,7 +124,7 @@ class AiAutoSuggester(
             autoSongId = null
         }
         if (songId == null) return
-        loadCached(songId)
+        loadCached(songId, prompt)
         if (!isPlaying || !ai.autoSuggest || ai.apiKey.isBlank()) return
         if (states.value[songId] != null && states.value[songId] != SongSuggestion.None) return
         if (ai.autoSuggestUntaggedOnly && tagIdsOf(songId).isNotEmpty()) return
@@ -141,11 +154,14 @@ class AiAutoSuggester(
 
     private fun infos(): List<AiTagInfo> = tags.value.map { AiTagInfo(it.id, it.name, it.isGroup) }
 
-    /** Shows the stored answer for [songId] if it was made for the current tag library. */
-    private suspend fun loadCached(songId: Long) {
+    /**
+     * Shows the stored answer for [songId] if it was made for the current tag library and with
+     * the prompt whose fingerprint is [prompt].
+     */
+    private suspend fun loadCached(songId: Long, prompt: String) {
         if (states.value[songId] is SongSuggestion.Ready) return
         val cached = runCatching { dao.get(songId) }.getOrNull() ?: return
-        if (cached.libraryKey != AiTagging.libraryKey(infos(), graph.value)) return
+        if (cached.libraryKey != AiTagging.libraryKey(infos(), graph.value, prompt)) return
         val ids = cached.tagIds.split(',').mapNotNullTo(LinkedHashSet()) { it.toLongOrNull() }
         states.update { it + (songId to SongSuggestion.Ready(ids)) }
     }
@@ -159,7 +175,8 @@ class AiAutoSuggester(
         val graph = graph.value
         val names = tags.associate { it.id to it.name }
         val infos = infos()
-        val key = AiTagging.libraryKey(infos, graph)
+        val prompt = ai.prompts.fingerprint(AiPromptId.SongTags)
+        val key = AiTagging.libraryKey(infos, graph, prompt)
         val result = try {
             val described = listOf(AiSongDescription(1, song, tagIdsOf(songId).mapNotNull(names::get)))
             val answer = helper.suggestSongTags(ai, describeTags(tags, graph), described, AiTask.Playing)[1]
@@ -178,6 +195,11 @@ class AiAutoSuggester(
         } catch (t: Throwable) {
             Log.e(TAG, "Suggesting tags for the playing song failed", t)
             SongSuggestion.Failed(AiErrorKind.BadResponse)
+        }
+        if (prompt != settings.current().ai.prompts.fingerprint(AiPromptId.SongTags)) {
+            // The prompt changed while asking: the answer (stored under the old key) isn't shown.
+            states.update { if (it[songId] == SongSuggestion.Loading) it - songId else it }
+            return
         }
         states.update { it + (songId to result) }
     }

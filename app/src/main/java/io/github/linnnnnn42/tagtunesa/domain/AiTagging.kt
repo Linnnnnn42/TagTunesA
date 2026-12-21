@@ -35,11 +35,13 @@ object AiTagging {
     /**
      * Fingerprint of the tag library as the AI sees it (names, groups and nesting). Suggestions
      * made for another fingerprint may name tags that changed, so they are asked for again.
+     * [prompt] is the fingerprint of the prompt the suggestions are asked with, empty for the
+     * factory one (which leaves the key as it was before prompts could be edited).
      */
-    fun libraryKey(tags: List<AiTagInfo>, graph: TagGraph): String {
+    fun libraryKey(tags: List<AiTagInfo>, graph: TagGraph, prompt: String = ""): String {
         val text = tags.sortedBy { it.id }.joinToString("\n") { tag ->
             "${tag.id}|${tag.name}|${tag.isGroup}|${graph.parents(tag.id).sorted().joinToString(",")}"
-        }
+        } + if (prompt.isEmpty()) "" else "\nprompt|$prompt"
         val digest = java.security.MessageDigest.getInstance("SHA-1").digest(text.toByteArray())
         return digest.joinToString("") { "%02x".format(it) }
     }

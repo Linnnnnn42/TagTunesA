@@ -24,6 +24,16 @@ class AiTaggingTest {
     }
 
     @Test
+    fun `libraryKey changes with the prompt, and the factory prompt keeps the old key`() {
+        val key = AiTagging.libraryKey(tags, graph)
+        assertEquals(key, AiTagging.libraryKey(tags, graph, prompt = ""))
+        val edited = AiTagging.libraryKey(tags, graph, prompt = "abc")
+        assertNotEquals(key, edited)
+        assertNotEquals(edited, AiTagging.libraryKey(tags, graph, prompt = "abd"))
+        assertEquals(edited, AiTagging.libraryKey(tags.reversed(), graph, prompt = "abc"))
+    }
+
+    @Test
     fun `resolveSongTags matches names loosely and drops unknown, group and ancestor tags`() {
         val ids = AiTagging.resolveSongTags(
             listOf(" rock ", "Jazz", "By language", "Chinese", "CANTONESE"),

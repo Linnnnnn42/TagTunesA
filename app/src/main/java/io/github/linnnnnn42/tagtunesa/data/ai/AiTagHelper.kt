@@ -36,7 +36,7 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
             apiKey = settings.apiKey,
             model = settings.model.id,
             reasoningEffort = effort,
-            system = AiPrompts.songTagsSystem(),
+            system = settings.prompts.system(AiPromptId.SongTags),
             user = AiPrompts.songTagsUser(tags, songs, fields, covers),
             // Thinking tokens count towards the limit too.
             maxTokens = if (effort != null) 16_000 else 1_000 + 120 * songs.size,
@@ -58,7 +58,7 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
             apiKey = settings.apiKey,
             model = settings.model.id,
             reasoningEffort = effort,
-            system = AiPrompts.tagSweepSystem(),
+            system = settings.prompts.system(AiPromptId.TagSweep),
             user = AiPrompts.tagSweepUser(targets, songs, settings.songFields),
             maxTokens = if (effort != null) 16_000 else 300 + 30 * songs.size,
         )
@@ -106,7 +106,7 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
             apiKey = settings.apiKey,
             model = settings.model.id,
             reasoningEffort = settings.speed(AiTask.Library).reasoningEffort,
-            system = AiPrompts.libraryEditSystem(language),
+            system = settings.prompts.system(AiPromptId.LibraryEdit, language),
             user = user,
             maxTokens = if (settings.speed(AiTask.Library).reasoningEffort != null) 32_000 else 8_000,
         )
@@ -131,7 +131,7 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
             apiKey = settings.apiKey,
             model = settings.model.id,
             reasoningEffort = effort,
-            system = AiMixPrompts.system(language),
+            system = settings.prompts.system(AiPromptId.Mix, language),
             user = AiMixPrompts.user(tags, librarySongs, request, seen),
             maxTokens = if (effort != null) 16_000 else 2_000,
         )

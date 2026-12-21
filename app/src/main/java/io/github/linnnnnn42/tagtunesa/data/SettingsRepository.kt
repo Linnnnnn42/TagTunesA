@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptId
+import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptSet
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
 import io.github.linnnnnn42.tagtunesa.domain.SortOrder
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
@@ -21,6 +23,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.json.JSONException
+import org.json.JSONObject
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
@@ -224,6 +228,8 @@ data class AiSettings(
     val autoSuggest: Boolean = true,
     /** Only do that for songs without tags. */
     val autoSuggestUntaggedOnly: Boolean = true,
+    /** The system prompts, as the user edited them. */
+    val prompts: AiPromptSet = AiPromptSet.Factory,
 ) {
     fun speed(task: AiTask): AiSpeed = speeds[task] ?: task.defaultSpeed
 
@@ -309,6 +315,12 @@ class SettingsRepository(private val context: Context) {
         val tagiMotion = stringPreferencesKey("tagi_motion")
         val aiAutoSuggest = booleanPreferencesKey("ai_auto_suggest")
         val aiAutoUntaggedOnly = booleanPreferencesKey("ai_auto_untagged_only")
+
+        /**
+         * A prompt's customised parts, as a JSON object (part key -> text); absent while it is the
+         * factory prompt. Not reset with the options: the user wrote them.
+         */
+        fun aiPrompt(id: AiPromptId) = stringPreferencesKey("ai_prompt_${id.key}")
         val queue = stringPreferencesKey("session_queue")
         val index = intPreferencesKey("session_index")
         val position = longPreferencesKey("session_position")
@@ -387,6 +399,7 @@ class SettingsRepository(private val context: Context) {
             tagiStyle = tagiStyle(),
             autoSuggest = this[Keys.aiAutoSuggest] ?: true,
             autoSuggestUntaggedOnly = this[Keys.aiAutoUntaggedOnly] ?: true,
+            prompts = aiPrompts(),
         ),
         lyricsWordByWord = this[Keys.lyricsWordByWord] ?: true,
         lineLyricsWordByWord = this[Keys.lineLyricsWordByWord] ?: true,
@@ -403,6 +416,38 @@ class SettingsRepository(private val context: Context) {
 
     private fun Preferences.tagiStyle(): TagiStyle =
         TagiStyle.from(this[Keys.tagiShape], this[Keys.tagiMotion], this[Keys.legacyTagiStyle])
+
+    private fun Preferences.aiPrompts(): AiPromptSet = AiPromptSet.of(
+        AiPromptId.entries.mapNotNull { id ->
+            val stored = this[Keys.aiPrompt(id)] ?: return@mapNotNull null
+            val json = try {
+                JSONObject(stored)
+            } catch (_: JSONException) {
+                return@mapNotNull null
+            }
+            id to json.keys().asSequence().mapNotNull { key -> json.optString(key, null)?.let { key to it } }.toMap()
+        }.toMap(),
+    )
+
+    /** Sets [id]'s editable parts to [texts] (part key -> text); factory texts aren't stored. */
+    suspend fun setAiPrompt(id: AiPromptId, texts: Map<String, String>) {
+        setAiPrompts(mapOf(id to texts))
+    }
+
+    /** Sets each prompt in [prompts] as [setAiPrompt] does, in one go. */
+    suspend fun setAiPrompts(prompts: Map<AiPromptId, Map<String, String>>) {
+        context.dataStore.edit { prefs ->
+            prompts.forEach { (id, texts) ->
+                val parts = AiPromptSet.customParts(id, texts)
+                if (parts.isEmpty()) prefs.remove(Keys.aiPrompt(id)) else prefs[Keys.aiPrompt(id)] = JSONObject(parts).toString()
+            }
+        }
+    }
+
+    /** Puts [ids] back to their factory prompts. */
+    suspend fun resetAiPrompts(ids: Collection<AiPromptId> = AiPromptId.entries) {
+        context.dataStore.edit { prefs -> ids.forEach { prefs.remove(Keys.aiPrompt(it)) } }
+    }
 
     private fun Set<String>.toAiFields(): Set<AiField> =
         mapNotNullTo(HashSet()) { name -> AiField.entries.firstOrNull { it.name == name } }
@@ -445,8 +490,8 @@ class SettingsRepository(private val context: Context) {
 
     /**
      * Puts every option on the settings pages (the AI helper's included) back to its default.
-     * The API key, the playback session, the sort order and search fields, and the library itself
-     * are kept.
+     * The API key, the AI's prompts (they have their own reset), the playback session, the sort
+     * order and search fields, and the library itself are kept.
      */
     suspend fun resetToDefaults() {
         context.dataStore.edit { prefs -> Keys.resettable.forEach { prefs.remove(it) } }
