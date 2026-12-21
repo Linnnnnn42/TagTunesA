@@ -52,6 +52,13 @@ by kind.
   are drawn in a font bundled with the app rather than the phone's own.
 
 ### Zen mode
+- **Added** Swipe sideways on the timer for another look: the digits in their ring, or a wall of small
+  squares like a contribution graph, seven rows filling down one column after another. Each square is
+  an equal share of the phase: the filled ones take the theme's colour (another one in a break), the
+  one filling deepens to it, and the wall is full as the phase ends. Lines under the timer show which
+  look is on and fade away when left alone, as in the player. The look you leave stays for next time.
+- **Added** Tap the digits to count up instead: the time gone in the phase rather than the time left,
+  with the ring filling instead of emptying. Phases last as long either way, and your choice is kept.
 - **Added** Tagi meditates through a focus phase, eyes shut, breathing slowly, with or without music.
   In a rest it sways to the music, even when none plays, and while the session is paused it waits
   calmly. It changes once a new phase begins, not with the music fading around it.
