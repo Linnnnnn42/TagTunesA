@@ -16,14 +16,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -51,6 +54,7 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.domain.ZenContributions
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenProgress
+import io.github.linnnnnn42.tagtunesa.domain.ZenProgressHold
 import io.github.linnnnnn42.tagtunesa.domain.ZenWall
 import io.github.linnnnnn42.tagtunesa.playback.ZenService
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
@@ -66,28 +70,38 @@ import kotlin.math.ceil
  */
 
 /**
- * The progress of a session's phase, from 0 to 1, moving on a step every [tickMs] while the phase
- * runs, the app is on screen and [running] (nothing covers the page); it stands still while paused
- * and between phases.
+ * The progress of a session's phase, from 0 to 1, for a style of [units] units: moving on while the
+ * phase runs, the app is on screen and [running] (nothing covers the page), on every frame when a
+ * unit fills in a few seconds and in steps too small to see otherwise (see [ZenProgress.everyFrame]),
+ * and never back within a phase (see [ZenProgressHold]). It stands still while paused and between
+ * phases.
  */
 @Composable
-internal fun rememberZenProgress(state: ZenState, tickMs: Long, running: Boolean): State<Float> {
-    val now = remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+internal fun rememberZenProgress(state: ZenState, units: Int, running: Boolean): State<Float> {
+    val hold = remember { ZenProgressHold() }
+    val shown = remember { mutableFloatStateOf(0f) }
+    fun look(): Long {
+        val left = state.remainingAt(SystemClock.elapsedRealtime())
+        shown.floatValue = hold.show(state.phase, ZenProgress.of(state.phaseMs, left))
+        return left
+    }
+    // A new state shows in the frame it arrives in, before any tick.
+    SideEffect { look() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(state, lifecycle, tickMs, running) {
-        now.longValue = SystemClock.elapsedRealtime()
+    LaunchedEffect(state, lifecycle, units, running) {
         if (!running || state.paused || state.ending || state.changing) return@LaunchedEffect
+        val everyFrame = ZenProgress.everyFrame(state.phaseMs, units)
+        val tick = ZenProgress.tickMsForUnits(state.phaseMs, units)
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                now.longValue = SystemClock.elapsedRealtime()
-                val left = state.remainingAt(now.longValue)
+                val left = look()
                 if (left <= 0L) break
-                // On the next step of the phase.
-                delay(tickMs - (state.phaseMs - left) % tickMs)
+                // In step with the screen, or on the next step of the phase.
+                if (everyFrame) withFrameMillis { } else delay(tick - (state.phaseMs - left) % tick)
             }
         }
     }
-    return remember(state) { derivedStateOf { ZenProgress.of(state.phaseMs, state.remainingAt(now.longValue)) } }
+    return shown
 }
 
 /**
@@ -157,11 +171,7 @@ internal fun ZenWallPage(state: ZenState, covered: Boolean, modifier: Modifier =
     val context = LocalContext.current
     // Redrawn often enough for its squares, as many as fit, to deepen smoothly.
     var squares by remember { mutableIntStateOf(0) }
-    val progress = rememberZenProgress(
-        state = state,
-        tickMs = ZenProgress.tickMsForUnits(state.phaseMs, squares),
-        running = !covered,
-    )
+    val progress = rememberZenProgress(state = state, units = squares, running = !covered)
     val minutes = rememberZenFocusMinutes(state, running = !covered)
     val caption = if (minutes == 1L) {
         stringResource(R.string.zen_wall_caption_one)
