@@ -30,6 +30,8 @@ private val HAPPY = Kaomoji(">", "▽", "<")
 private val OOPS = Kaomoji(">", "_", "<")
 private val PUZZLED = Kaomoji("|", "_", "－")
 private val SLEEPY = Kaomoji("－", "_", "－")
+private val GROOVING = Kaomoji("^", "o", "^")
+private val MEDITATING = Kaomoji("︶", "◡", "︶")
 private const val SHUT_EYE = "－"
 
 private fun TagiMood.kaomoji(): Kaomoji = when (this) {
@@ -38,6 +40,8 @@ private fun TagiMood.kaomoji(): Kaomoji = when (this) {
     TagiMood.Oops -> OOPS
     TagiMood.Puzzled -> PUZZLED
     TagiMood.Sleepy -> SLEEPY
+    TagiMood.Grooving -> GROOVING
+    TagiMood.Meditating -> MEDITATING
 }
 
 /** The face's center on the body, in cells: the middle of the part left of the hole. */
@@ -52,6 +56,8 @@ internal fun KaomojiTagi(mood: TagiMood, motion: TagiMotion, modifier: Modifier,
     val measurer = rememberTextMeasurer()
     val faceStyle = remember(faceColor) { TextStyle(color = faceColor, fontWeight = FontWeight.Bold, fontSize = 100.sp) }
     val zStyle = remember(zColor) { TextStyle(color = zColor, fontWeight = FontWeight.Bold, fontSize = 100.sp) }
+    // Notes in Tagi's own color: it is the one singing.
+    val noteStyle = remember(body) { TextStyle(color = body, fontWeight = FontWeight.Bold, fontSize = 100.sp) }
 
     TagiCanvas(mood, motion, size, modifier) { pose, cell ->
         withPose(pose, cell) {
@@ -62,6 +68,11 @@ internal fun KaomojiTagi(mood: TagiMood, motion: TagiMotion, modifier: Modifier,
             val fontSize = pose.zScale[i] * 5f * cell
             val z = measurer.measure("z", zStyle.copy(fontSize = fontSize.toSp()))
             drawText(z, topLeft = Offset(pose.zX[i] * cell, pose.zY[i] * cell - fontSize * 0.35f), alpha = pose.zAlpha[i])
+        }
+        for (i in 0 until pose.noteCount) {
+            val fontSize = pose.noteScale[i] * 5f * cell
+            val note = measurer.measure("♪", noteStyle.copy(fontSize = fontSize.toSp()))
+            drawText(note, topLeft = Offset(pose.noteX[i] * cell, pose.noteY[i] * cell - fontSize * 0.35f), alpha = pose.noteAlpha[i])
         }
     }
 }

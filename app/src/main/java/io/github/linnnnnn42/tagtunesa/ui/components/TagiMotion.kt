@@ -29,7 +29,7 @@ import kotlin.random.Random
 //
 // 26 x 12 cells: two spare rows on top (room to hop, and for the "z" of a nap), then a 10-row
 // tag body, 23 cells wide, its point reaching out to the right, and three spare columns for the
-// z's. Both shapes share it, so they move the same way and take the same room.
+// z's and music notes. Both shapes share it, so they move the same way and take the same room.
 
 internal const val TAGI_COLS = 26
 internal const val TAGI_ROWS = 12
@@ -65,13 +65,29 @@ internal class TagiPose {
     val zScale = FloatArray(3)
     val zAlpha = FloatArray(3)
 
+    /**
+     * The music notes of [TagiMood.Grooving], placed like the z's: top-left (cells), size (1 = a
+     * pixel note three cells wide and four tall) and opacity.
+     */
+    var noteCount = 0
+    val noteX = FloatArray(2)
+    val noteY = FloatArray(2)
+    val noteScale = FloatArray(2)
+    val noteAlpha = FloatArray(2)
+
     fun reset() {
         dx = 0f; dy = 0f; rotation = 0f; squash = 1f; eyeDx = 0f; eyeOpen = 1f; eyesShut = false; zCount = 0
+        noteCount = 0
     }
 
     fun addZ(x: Float, y: Float, scale: Float, alpha: Float) {
         zX[zCount] = x; zY[zCount] = y; zScale[zCount] = scale; zAlpha[zCount] = alpha
         zCount++
+    }
+
+    fun addNote(x: Float, y: Float, scale: Float, alpha: Float) {
+        noteX[noteCount] = x; noteY[noteCount] = y; noteScale[noteCount] = scale; noteAlpha[noteCount] = alpha
+        noteCount++
     }
 }
 
@@ -232,8 +248,45 @@ private fun TagiPose.smooth(mood: TagiMood, t: Float, blinkAge: Float) {
                 )
             }
         }
+
+        TagiMood.Grooving -> {
+            // A steady groove at about 100 bpm: a sway every two beats, a bob on every beat.
+            val sway = sin(2 * pi * t / (2 * GROOVE_BEAT))
+            val bob = abs(sin(pi * t / GROOVE_BEAT))
+            rotation = 5f * sway
+            dx = 0.4f * sway
+            dy = -0.5f * bob
+            squash = 1f - 0.05f * (1f - bob)
+            // Two notes drift up from above the point, one after the other, then a short rest.
+            for (i in 0 until 2) {
+                val age = ((t - i * 2 * GROOVE_BEAT) % NOTE_CYCLE + NOTE_CYCLE) % NOTE_CYCLE
+                if (age < NOTE_LIFE) {
+                    val f = age / NOTE_LIFE
+                    addNote(
+                        x = 20.5f + 1.2f * i + 1.5f * f + 0.4f * sin(2 * pi * f),
+                        y = 2f - 2.8f * f,
+                        scale = 0.55f + 0.15f * f,
+                        alpha = sin(pi * f),
+                    )
+                }
+            }
+        }
+
+        TagiMood.Meditating -> {
+            // One slow breath every four seconds: rises and fills out a little, then settles.
+            val b = breath(t, 4f)
+            dy = -0.45f * b
+            squash = 1f + 0.04f * b
+        }
     }
 }
+
+/** One beat of the groove, in seconds: about 100 bpm. */
+private const val GROOVE_BEAT = 0.6f
+
+/** A note floats for [NOTE_LIFE] seconds; the pair repeats every [NOTE_CYCLE] (eight beats). */
+private const val NOTE_LIFE = 4 * GROOVE_BEAT
+private const val NOTE_CYCLE = 8 * GROOVE_BEAT
 
 // ---- Stepped: whole cells, a few frames a second ------------------------------------------
 
@@ -241,11 +294,18 @@ private val THINK_GLANCE = intArrayOf(0, 0, -1, -1, -1, -1, 0, 0, 1, 1, 1, 1)
 private val HAPPY_HOP = intArrayOf(-1, -2, -2, -1, 0, -1, 0)
 private val OOPS_SHAKE = intArrayOf(-1, 1, -1, 1, -1, 0)
 
+/** Two ticks a beat: right and up, back, left and up, back. */
+private val GROOVE_DX = intArrayOf(0, 1, 0, -1)
+private val GROOVE_DY = intArrayOf(0, -1, 0, -1)
+
 private fun tickMs(mood: TagiMood): Long = when (mood) {
     TagiMood.Thinking -> 180
     TagiMood.Happy -> 90
     TagiMood.Oops -> 70
     TagiMood.Sleepy -> 600
+    TagiMood.Grooving -> 300
+    // A breath is four ticks: two in, two out.
+    TagiMood.Meditating -> 1_000
     else -> 1_000
 }
 
@@ -267,5 +327,13 @@ private fun TagiPose.stepped(mood: TagiMood, tick: Int, blinking: Boolean) {
             dy = if (tick % 4 < 2) 0f else -1f
             if (step < 3) addZ(TAGI_COLS - 3f, -step.toFloat(), 0.5f, 1f)
         }
+        TagiMood.Grooving -> {
+            dx = GROOVE_DX[tick % GROOVE_DX.size].toFloat()
+            dy = GROOVE_DY[tick % GROOVE_DY.size].toFloat()
+            // A note rises a cell a tick for three ticks, then a rest; the next one starts a bit to the side.
+            val step = tick % 8
+            if (step < 3) addNote(if ((tick / 8) % 2 == 0) 21f else 22.5f, 1f - step, 0.5f, 1f)
+        }
+        TagiMood.Meditating -> dy = if (tick % 4 < 2) 0f else -1f
     }
 }

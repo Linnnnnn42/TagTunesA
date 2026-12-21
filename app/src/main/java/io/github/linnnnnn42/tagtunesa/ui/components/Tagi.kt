@@ -10,6 +10,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +53,15 @@ enum class TagiMood {
 
     /** Can't work yet (no API key); dozes. */
     Sleepy,
+
+    /**
+     * Calm while music plays: eyes shut happily, sways and bobs to a steady mid-tempo groove (not
+     * the song's own beat), and a music note floats up now and then. Takes Idle's place.
+     */
+    Grooving,
+
+    /** Sitting through a Zen focus phase: eyes shut, breathing slowly. */
+    Meditating,
 }
 
 /** The look the user picked for Tagi in the settings. */
@@ -110,6 +121,8 @@ private val TagiMood.icon: ImageVector
         TagiMood.Oops -> Icons.Rounded.Error
         TagiMood.Puzzled -> Icons.Rounded.Info
         TagiMood.Sleepy -> Icons.Rounded.Bedtime
+        TagiMood.Grooving -> Icons.Rounded.MusicNote
+        TagiMood.Meditating -> Icons.Rounded.SelfImprovement
     }
 
 /** Tagi, or an icon for its mood where [LocalTagiElsewhere] says another Tagi is on screen. */

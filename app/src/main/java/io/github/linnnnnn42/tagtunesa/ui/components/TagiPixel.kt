@@ -81,7 +81,27 @@ private val FACE_SLEEPY = sprite(
     ".............",
     ".....###.....",
 )
+/** Eyes shut in happy arches, mouth open in a little "o", humming along. */
+private val FACE_GROOVING = sprite(
+    ".............",
+    "..#.......#..",
+    ".#.#.....#.#.",
+    "......#......",
+    ".....#.#.....",
+    "......#......",
+)
+
+/** Eyes shut in calm downward curves, a faint smile. */
+private val FACE_MEDITATING = sprite(
+    ".............",
+    ".#.#.....#.#.",
+    "..#.......#..",
+    ".............",
+    "....#...#....",
+    ".....###.....",
+)
 private val Z = sprite("###", ".#.", "###")
+private val NOTE = sprite(".##", ".#.", "##.", "##.")
 
 private fun faceOf(mood: TagiMood): List<Cell> = when (mood) {
     TagiMood.Idle, TagiMood.Thinking -> FACE_OPEN
@@ -89,6 +109,8 @@ private fun faceOf(mood: TagiMood): List<Cell> = when (mood) {
     TagiMood.Oops -> FACE_OOPS
     TagiMood.Puzzled -> FACE_PUZZLED
     TagiMood.Sleepy -> FACE_SLEEPY
+    TagiMood.Grooving -> FACE_GROOVING
+    TagiMood.Meditating -> FACE_MEDITATING
 }
 
 /** Fills one grid cell; a hair larger than the cell so neighbours leave no seams. */
@@ -96,10 +118,10 @@ private fun DrawScope.pixel(x: Float, y: Float, cell: Float, color: Color, heigh
     drawRect(color, topLeft = Offset(x * cell, y * cell), size = Size(cell + 0.5f, cell * height + 0.5f))
 }
 
-/** A small "z" of [scale]-size pixels with its top-left at grid cell ([x], [y]). */
-private fun DrawScope.drawZ(x: Float, y: Float, cell: Float, color: Color, scale: Float, alpha: Float) {
+/** A small [glyph] ("z", music note) of [scale]-size pixels with its top-left at grid cell ([x], [y]). */
+private fun DrawScope.drawGlyph(glyph: List<Cell>, x: Float, y: Float, cell: Float, color: Color, scale: Float, alpha: Float) {
     val p = cell * scale
-    Z.forEach {
+    glyph.forEach {
         drawRect(color, Offset(x * cell + it.x * p, y * cell + it.y * p), Size(p + 0.5f, p + 0.5f), alpha = alpha)
     }
 }
@@ -128,7 +150,11 @@ internal fun PixelTagi(mood: TagiMood, motion: TagiMotion, modifier: Modifier, s
             if (pose.eyesShut) SHUT_EYES.forEach { pixel(FACE_COL + it.x + pose.eyeDx, faceTop + it.y, cell, ink) }
         }
         for (i in 0 until pose.zCount) {
-            drawZ(pose.zX[i], pose.zY[i], cell, zColor, pose.zScale[i], pose.zAlpha[i])
+            drawGlyph(Z, pose.zX[i], pose.zY[i], cell, zColor, pose.zScale[i], pose.zAlpha[i])
+        }
+        // Notes in Tagi's own color: it is the one singing.
+        for (i in 0 until pose.noteCount) {
+            drawGlyph(NOTE, pose.noteX[i], pose.noteY[i], cell, body, pose.noteScale[i], pose.noteAlpha[i])
         }
     }
 }
