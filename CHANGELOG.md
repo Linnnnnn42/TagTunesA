@@ -16,6 +16,8 @@ by kind.
 - **Fixed** In dark mode, the Zen notification's own lines (the phase, the countdown and the note) were
   dark on the dark background on some phones, such as Flyme; they are now light, like other
   notifications.
+- **Fixed** With the Zen page open, tapping the song's notification now shows the player over it;
+  Back returns to the Zen page.
 
 ## [1.4.0] - 2026-12-08
 
