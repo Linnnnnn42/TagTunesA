@@ -3,8 +3,11 @@ package io.github.linnnnnn42.tagtunesa.data
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
+import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
+import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenStage
+import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -44,6 +47,16 @@ class ZenSettingsTest {
 
         // Not one of the settings pages' options.
         repo.resetToDefaults()
+        assertEquals(next, repo.zenConfig.first())
+
+        // How the running page looks: digits counting down until changed, then as left, and not
+        // reset with the options either.
+        assertEquals(ZenDisplay(ZenStyle.Digits, ZenClockMode.Remaining), repo.zenDisplay.first())
+        val display = ZenDisplay(ZenStyle.Wall, ZenClockMode.Elapsed)
+        repo.setZenDisplay(display)
+        assertEquals(display, repo.zenDisplay.first())
+        repo.resetToDefaults()
+        assertEquals(display, repo.zenDisplay.first())
         assertEquals(next, repo.zenConfig.first())
 
         // A session cut off with the app is told once; one that ended isn't.

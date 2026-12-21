@@ -16,10 +16,13 @@ import io.github.linnnnnn42.tagtunesa.domain.MixSuggestions
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
 import io.github.linnnnnn42.tagtunesa.domain.SortOrder
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
+import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
+import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenDurations
 import io.github.linnnnnn42.tagtunesa.domain.ZenRounds
 import io.github.linnnnnn42.tagtunesa.domain.ZenStage
+import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -342,6 +345,10 @@ class SettingsRepository(private val context: Context) {
         /** The number of rounds; 0 for no limit. */
         val zenRounds = intPreferencesKey("zen_rounds")
 
+        /** How the running Zen page shows the time: a [ZenStyle] and a [ZenClockMode], by name. */
+        val zenStyle = stringPreferencesKey("zen_style")
+        val zenClock = stringPreferencesKey("zen_clock")
+
         /** A Zen session runs: set at its start, cleared at its end (left set if the system kills it). */
         val zenLive = booleanPreferencesKey("zen_session_live")
 
@@ -611,6 +618,18 @@ class SettingsRepository(private val context: Context) {
                 else -> rounds.coerceIn(ZenRounds.MIN, ZenRounds.MAX)
             },
         )
+    }
+
+    /** How the running Zen page looks, as last left (not a settings-page option either). */
+    val zenDisplay: Flow<ZenDisplay> = context.dataStore.data.map {
+        ZenDisplay(style = ZenStyle.fromName(it[Keys.zenStyle]), clock = ZenClockMode.fromName(it[Keys.zenClock]))
+    }
+
+    suspend fun setZenDisplay(display: ZenDisplay) {
+        context.dataStore.edit {
+            it[Keys.zenStyle] = display.style.name
+            it[Keys.zenClock] = display.clock.name
+        }
     }
 
     suspend fun setZenSessionLive(live: Boolean) {

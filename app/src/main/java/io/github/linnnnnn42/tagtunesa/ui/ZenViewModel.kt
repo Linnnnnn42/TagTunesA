@@ -3,8 +3,11 @@ package io.github.linnnnnn42.tagtunesa.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.AppContainer
+import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
+import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenStage
+import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.playback.ZenMusic
 import io.github.linnnnnn42.tagtunesa.playback.ZenPlaylist
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
@@ -23,6 +26,10 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
     private val _config = MutableStateFlow<ZenConfig?>(null)
     val config: StateFlow<ZenConfig?> = _config.asStateFlow()
 
+    /** How the running session's page looks; the defaults until it is loaded. Saved behind, like the setup. */
+    private val _display = MutableStateFlow(ZenDisplay())
+    val display: StateFlow<ZenDisplay> = _display.asStateFlow()
+
     /** The running session, null when none runs. */
     val state: StateFlow<ZenState?> = hub.state
 
@@ -32,6 +39,7 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
 
     init {
         viewModelScope.launch { _config.value = settings.zenConfig.first() }
+        viewModelScope.launch { _display.value = settings.zenDisplay.first() }
         viewModelScope.launch { if (hub.takeInterrupted()) _interrupted.value = true }
     }
 
@@ -45,6 +53,17 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
         if (next == current) return
         _config.value = next
         viewModelScope.launch { settings.setZenConfig(next) }
+    }
+
+    fun setStyle(style: ZenStyle) = updateDisplay { it.copy(style = style) }
+
+    fun setClock(clock: ZenClockMode) = updateDisplay { it.copy(clock = clock) }
+
+    private fun updateDisplay(transform: (ZenDisplay) -> ZenDisplay) {
+        val next = transform(_display.value)
+        if (next == _display.value) return
+        _display.value = next
+        viewModelScope.launch { settings.setZenDisplay(next) }
     }
 
     /**
