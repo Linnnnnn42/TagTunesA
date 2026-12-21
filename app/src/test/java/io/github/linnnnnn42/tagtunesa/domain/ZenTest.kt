@@ -97,7 +97,7 @@ class ZenSessionTest {
         assertTrue(s.finished)
         assertNull(s.tick(now + min))
         assertNull(s.skip(now + min))
-        assertNull(s.end())
+        assertNull(s.end(0))
     }
 
     @Test
@@ -169,6 +169,60 @@ class ZenSessionTest {
     }
 
     @Test
+    fun focusTimeCountsTheFocusThatRan() {
+        val s = session(rounds = 3)
+        s.start(0)
+        assertEquals(0L, s.focusMs(0))
+        assertEquals(3 * min, s.focusMs(3 * min))
+        // A whole focus phase, then its rest adds nothing.
+        s.tick(10 * min)
+        assertEquals(10 * min, s.focusMs(10 * min))
+        assertEquals(10 * min, s.focusMs(11 * min))
+        s.tick(12 * min)
+        // The second focus is skipped after 4 minutes: only those count.
+        assertEquals(12 * min, s.focusMs(14 * min))
+        s.skip(16 * min)
+        assertEquals(14 * min, s.focusMs(16 * min))
+        // A rest skipped at once, then the third focus.
+        s.skip(16 * min)
+        assertEquals(14 * min + 30_000, s.focusMs(16 * min + 30_000))
+    }
+
+    @Test
+    fun focusTimeStopsWhilePaused() {
+        val s = session()
+        s.start(0)
+        s.pause(2 * min)
+        assertEquals(2 * min, s.focusMs(9 * min))
+        s.resume(9 * min)
+        assertEquals(3 * min, s.focusMs(10 * min))
+    }
+
+    @Test
+    fun theLastFocusCountsInFullAndNoMoreOnceOver() {
+        val s = session(rounds = 1)
+        s.start(0)
+        // Looked at a little late: the phase ended at 10 minutes.
+        assertEquals(ZenStep(focus, null, ZenBellKind.End), s.tick(10 * min + 700))
+        assertEquals(10 * min, s.focusMs(10 * min + 700))
+        assertEquals(10 * min, s.focusMs(20 * min))
+    }
+
+    @Test
+    fun endingInFocusKeepsWhatRan() {
+        val s = session()
+        s.start(0)
+        s.end(7 * min)
+        assertEquals(7 * min, s.focusMs(9 * min))
+        // Ended in a rest: the focus before it, nothing more.
+        val t = session()
+        t.start(0)
+        t.tick(10 * min)
+        t.end(11 * min)
+        assertEquals(10 * min, t.focusMs(12 * min))
+    }
+
+    @Test
     fun skippingTheLastFocusEndsTheSession() {
         val s = session(rounds = 1)
         s.start(0)
@@ -181,7 +235,7 @@ class ZenSessionTest {
         val s = session()
         s.start(0)
         s.skip(min)
-        assertEquals(ZenStep(ZenPhase(ZenPhaseKind.Rest, 1), null, ZenBellKind.End), s.end())
+        assertEquals(ZenStep(ZenPhase(ZenPhaseKind.Rest, 1), null, ZenBellKind.End), s.end(0))
         assertTrue(s.finished)
         assertFalse(s.paused)
         assertEquals(0L, s.remainingMs(2 * min))
@@ -192,7 +246,7 @@ class ZenSessionTest {
         val s = session()
         s.start(0)
         s.pause(min)
-        assertEquals(ZenStep(focus, null, ZenBellKind.End), s.end())
+        assertEquals(ZenStep(focus, null, ZenBellKind.End), s.end(0))
         assertTrue(s.finished)
     }
 

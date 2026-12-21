@@ -114,7 +114,7 @@ internal class ZenEngine(
                         null
                     }
                     ZenCommand.Skip -> session.skip(now())
-                    ZenCommand.End -> session.end()
+                    ZenCommand.End -> session.end(now())
                 }
                 // A preset that ran out starts over only if its phase goes on: music about to fade
                 // out isn't restarted, and the place just noted (played through) still holds.

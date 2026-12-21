@@ -134,6 +134,9 @@ class ZenSession(
     /** Time the phase had run up to its last pause. */
     private var elapsedBeforePause = 0L
 
+    /** Focus time that ran in the focus phases already left (skipped ones only as far as they ran). */
+    private var focusBeforeMs = 0L
+
     val started: Boolean get() = phase != null || finished
 
     val paused: Boolean get() = phase != null && !finished && runningSince == null
@@ -152,6 +155,12 @@ class ZenSession(
         val since = runningSince
         return if (since == null) elapsedBeforePause else elapsedBeforePause + (now - since).coerceAtLeast(0L)
     }
+
+    /**
+     * The time spent in focus in this session at [now]: every focus phase so far as far as it ran,
+     * the current one included; time paused, and rests, don't count.
+     */
+    fun focusMs(now: Long): Long = focusBeforeMs + if (phase?.kind == ZenPhaseKind.Focus) ranMs(now) else 0L
 
     fun remainingMs(now: Long): Long =
         if (phase == null || finished) 0L else (phaseMs - elapsedMs(now)).coerceAtLeast(0L)
@@ -180,16 +189,18 @@ class ZenSession(
         return advance(now)
     }
 
-    /** Ends the session now; null if it already ended. */
-    fun end(): ZenStep? {
+    /** Ends the session at [now]; null if it already ended. */
+    fun end(now: Long): ZenStep? {
         val from = phase ?: return null
         if (finished) return null
+        leave(now)
         finish()
         return ZenStep(from, null, ZenBellKind.End)
     }
 
     private fun advance(now: Long): ZenStep {
         val from = checkNotNull(phase)
+        leave(now)
         val next = ZenSchedule.next(from, rounds)
         if (next == null) {
             finish()
@@ -197,6 +208,14 @@ class ZenSession(
         }
         enter(next, now)
         return ZenStep(from, next, ZenSchedule.bellBefore(next))
+    }
+
+    /** How long the current phase has run, at most its length. */
+    private fun ranMs(now: Long): Long = elapsedMs(now).coerceAtMost(phaseMs)
+
+    /** The current phase is left at [now]: a focus phase adds the time it ran to the session's focus. */
+    private fun leave(now: Long) {
+        if (phase?.kind == ZenPhaseKind.Focus && !finished) focusBeforeMs += ranMs(now)
     }
 
     private fun enter(next: ZenPhase, now: Long) {
