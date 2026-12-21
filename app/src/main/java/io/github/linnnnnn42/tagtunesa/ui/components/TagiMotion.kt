@@ -138,7 +138,8 @@ internal fun TagiCanvas(
             }
             Canvas(sized) {
                 val t = clock.floatValue
-                val blinks = mood == TagiMood.Idle || mood == TagiMood.Thinking || mood == TagiMood.Puzzled
+                val blinks = mood == TagiMood.Idle || mood == TagiMood.Thinking || mood == TagiMood.Puzzled ||
+                    mood == TagiMood.Grooving
                 pose.smooth(mood, t, if (blinks) t - blink[0] else -1f)
                 draw(pose, this.size.height / TAGI_ROWS)
             }
@@ -154,7 +155,7 @@ internal fun TagiCanvas(
                 }
             }
             var blinking by remember { mutableStateOf(false) }
-            if (mood == TagiMood.Idle) {
+            if (mood == TagiMood.Idle || mood == TagiMood.Grooving) {
                 LaunchedEffect(Unit) {
                     // A mood change mid-blink cancels this; open the eyes again however it ends.
                     try {
@@ -333,6 +334,7 @@ private fun TagiPose.stepped(mood: TagiMood, tick: Int, blinking: Boolean) {
             if (step < 3) addZ(TAGI_COLS - 3f, -step.toFloat(), 0.5f, 1f)
         }
         TagiMood.Grooving -> {
+            eyesShut = blinking
             dx = GROOVE_DX[tick % GROOVE_DX.size].toFloat()
             dy = GROOVE_DY[tick % GROOVE_DY.size].toFloat()
             // A note rises a cell a tick for three ticks, then a rest; the next one starts a bit to the side.

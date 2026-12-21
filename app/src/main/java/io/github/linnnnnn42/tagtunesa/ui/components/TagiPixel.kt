@@ -81,36 +81,15 @@ private val FACE_SLEEPY = sprite(
     ".............",
     ".....###.....",
 )
-/** Eyes shut in happy arches, mouth open in a little "o", humming along. */
-private val FACE_GROOVING = sprite(
-    ".............",
-    "..#.......#..",
-    ".#.#.....#.#.",
-    "......#......",
-    ".....#.#.....",
-    "......#......",
-)
-
-/** Eyes shut in calm downward curves, a faint smile. */
-private val FACE_MEDITATING = sprite(
-    ".............",
-    ".#.#.....#.#.",
-    "..#.......#..",
-    ".............",
-    "....#...#....",
-    ".....###.....",
-)
 private val Z = sprite("###", ".#.", "###")
 private val NOTE = sprite(".##", ".#.", "##.", "##.")
 
 private fun faceOf(mood: TagiMood): List<Cell> = when (mood) {
-    TagiMood.Idle, TagiMood.Thinking -> FACE_OPEN
+    TagiMood.Idle, TagiMood.Thinking, TagiMood.Grooving -> FACE_OPEN
     TagiMood.Happy -> FACE_HAPPY
     TagiMood.Oops -> FACE_OOPS
     TagiMood.Puzzled -> FACE_PUZZLED
-    TagiMood.Sleepy -> FACE_SLEEPY
-    TagiMood.Grooving -> FACE_GROOVING
-    TagiMood.Meditating -> FACE_MEDITATING
+    TagiMood.Sleepy, TagiMood.Meditating -> FACE_SLEEPY
 }
 
 /** Fills one grid cell; a hair larger than the cell so neighbours leave no seams. */

@@ -30,18 +30,14 @@ private val HAPPY = Kaomoji(">", "▽", "<")
 private val OOPS = Kaomoji(">", "_", "<")
 private val PUZZLED = Kaomoji("|", "_", "－")
 private val SLEEPY = Kaomoji("－", "_", "－")
-private val GROOVING = Kaomoji("^", "o", "^")
-private val MEDITATING = Kaomoji("︶", "◡", "︶")
 private const val SHUT_EYE = "－"
 
 private fun TagiMood.kaomoji(): Kaomoji = when (this) {
-    TagiMood.Idle, TagiMood.Thinking -> OPEN
+    TagiMood.Idle, TagiMood.Thinking, TagiMood.Grooving -> OPEN
     TagiMood.Happy -> HAPPY
     TagiMood.Oops -> OOPS
     TagiMood.Puzzled -> PUZZLED
-    TagiMood.Sleepy -> SLEEPY
-    TagiMood.Grooving -> GROOVING
-    TagiMood.Meditating -> MEDITATING
+    TagiMood.Sleepy, TagiMood.Meditating -> SLEEPY
 }
 
 /** The face's center on the body, in cells: the middle of the part left of the hole. */

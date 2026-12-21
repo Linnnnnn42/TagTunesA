@@ -56,12 +56,12 @@ enum class TagiMood {
     Sleepy,
 
     /**
-     * Calm while music plays: eyes shut happily, sways and bobs to a steady mid-tempo groove (not
+     * Calm while music plays: Idle's face, swaying and bobbing to a steady mid-tempo groove (not
      * the song's own beat), and a music note floats up now and then. Takes Idle's place.
      */
     Grooving,
 
-    /** Sitting through a Zen focus phase: eyes shut, breathing slowly. */
+    /** Sitting through a Zen focus phase: Sleepy's shut eyes, but awake (no z's), breathing slowly. */
     Meditating,
 }
 
