@@ -46,6 +46,7 @@ private val libraries = listOf(
     Library("Jetpack Compose, Room, DataStore, Palette & AndroidX", "Apache-2.0", "https://developer.android.com/jetpack/androidx"),
     Library("MaterialKolor Material Color Utilities", "MIT", "https://github.com/jordond/materialkolor"),
     Library("kotlinx.coroutines", "Apache-2.0", "https://github.com/Kotlin/kotlinx.coroutines"),
+    Library("Noto Sans CJK (subset as TagiFace)", "OFL-1.1", "https://github.com/notofonts/noto-cjk"),
 )
 
 private fun Context.openUrl(url: String) {
