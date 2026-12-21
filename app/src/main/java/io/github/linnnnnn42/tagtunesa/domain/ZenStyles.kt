@@ -120,6 +120,43 @@ object ZenProgress {
         val left = 1f - t.coerceIn(0f, 1f)
         return from + (to - from) * (1f - left * left * left)
     }
+
+    /**
+     * How long a full wall (or any style) takes to clear itself for the next phase, like a rewind:
+     * clearly quicker than [SWEEP_MS].
+     */
+    const val CLEAR_MS = 400L
+
+    /** The way through a clearing at [t] (0 to 1): from 1 down to 0, easing in and out. */
+    fun clear(t: Float): Float {
+        val x = t.coerceIn(0f, 1f)
+        val eased = if (x < 0.5f) 4f * x * x * x else 1f - (2f - 2f * x).let { it * it * it } / 2f
+        return 1f - eased
+    }
+
+    /**
+     * How long the change from one phase to the next takes on screen for a phase left at [from]:
+     * a sweep to full if it was cut short, then, if [clears] (another phase follows), a clearing;
+     * times stretched by the system's animation [scale].
+     */
+    fun changeMs(from: Float, clears: Boolean, scale: Float): Long {
+        val sweep = if (1f - from >= SWEEP_MIN) SWEEP_MS else 0L
+        val clear = if (clears) CLEAR_MS else 0L
+        return ((sweep + clear) * scale).toLong()
+    }
+
+    /**
+     * The progress shown [elapsedMs] into the change from a phase left at [from] (see [changeMs]):
+     * sweeping up to full, then clearing down to empty if [clears], and staying there.
+     */
+    fun change(from: Float, elapsedMs: Long, clears: Boolean, scale: Float): Float {
+        if (scale <= 0f) return if (clears) 0f else 1f
+        val sweep = (if (1f - from >= SWEEP_MIN) SWEEP_MS else 0L) * scale
+        val t = elapsedMs.coerceAtLeast(0L).toFloat()
+        if (t < sweep) return sweep(from, 1f, t / sweep)
+        if (!clears) return 1f
+        return clear((t - sweep) / (CLEAR_MS * scale))
+    }
 }
 
 /**
@@ -136,6 +173,16 @@ class ZenProgressHold {
 
     /** What was shown last of [phase]; null if that was another phase, or nothing yet. */
     fun shownIn(phase: ZenPhase): Float? = if (phase == this.phase) shown else null
+
+    /**
+     * Shows [progress] of [phase] as it is, even if less than before: for the change to the next
+     * phase, which clears the wall on purpose. The hold holds only within a running phase.
+     */
+    fun place(phase: ZenPhase, progress: Float): Float {
+        shown = progress
+        this.phase = phase
+        return shown
+    }
 
     /** Shows [progress] of [phase]: no less than before, if it is the same phase. */
     fun show(phase: ZenPhase, progress: Float): Float {

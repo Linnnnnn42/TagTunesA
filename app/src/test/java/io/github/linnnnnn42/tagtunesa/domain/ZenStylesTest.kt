@@ -99,6 +99,48 @@ class ZenProgressTest {
     }
 
     @Test
+    fun aFullWallClearsDownInReverseQuickerThanItSweeps() {
+        assertEquals(1f, ZenProgress.clear(0f), 0f)
+        assertEquals(0.5f, ZenProgress.clear(0.5f), 1e-6f)
+        assertEquals(0f, ZenProgress.clear(1f), 1e-6f)
+        // Easing in and out: slow at both ends, and only ever down.
+        assertTrue(ZenProgress.clear(0.1f) > 0.99f)
+        assertTrue(ZenProgress.clear(0.9f) < 0.01f)
+        val curve = (0..100).map { ZenProgress.clear(it / 100f) }
+        assertTrue(curve.zipWithNext().all { (a, b) -> b <= a })
+        assertTrue(ZenProgress.CLEAR_MS * 2 <= ZenProgress.SWEEP_MS)
+    }
+
+    @Test
+    fun aChangeSweepsThenClears() {
+        // Skipped at 0.3: sweeps up for 0.8 s, then clears for 0.4 s.
+        assertEquals(1_200L, ZenProgress.changeMs(0.3f, clears = true, scale = 1f))
+        assertEquals(0.3f, ZenProgress.change(0.3f, 0, clears = true, scale = 1f), 1e-6f)
+        assertTrue(ZenProgress.change(0.3f, 400, clears = true, scale = 1f) in 0.3f..1f)
+        assertEquals(1f, ZenProgress.change(0.3f, 800, clears = true, scale = 1f), 1e-6f)
+        assertEquals(0.5f, ZenProgress.change(0.3f, 1_000, clears = true, scale = 1f), 1e-6f)
+        assertEquals(0f, ZenProgress.change(0.3f, 1_200, clears = true, scale = 1f), 1e-6f)
+        assertEquals(0f, ZenProgress.change(0.3f, 5_000, clears = true, scale = 1f), 0f)
+        // A phase that ran out only clears.
+        assertEquals(400L, ZenProgress.changeMs(1f, clears = true, scale = 1f))
+        assertEquals(0.5f, ZenProgress.change(1f, 200, clears = true, scale = 1f), 1e-6f)
+        // The last phase stays full; a slower system stretches it all; none at all jumps.
+        assertEquals(1f, ZenProgress.change(0.3f, 5_000, clears = false, scale = 1f), 1e-6f)
+        assertEquals(2_400L, ZenProgress.changeMs(0.3f, clears = true, scale = 2f))
+        assertEquals(0f, ZenProgress.change(0.3f, 0, clears = true, scale = 0f), 0f)
+        assertEquals(1f, ZenProgress.change(0.3f, 0, clears = false, scale = 0f), 0f)
+    }
+
+    @Test
+    fun theHoldLetsTheChangeClearThePhase() {
+        val focus = ZenPhase(ZenPhaseKind.Focus, 1)
+        val hold = ZenProgressHold()
+        hold.show(focus, 1f)
+        assertEquals(0.2f, hold.place(focus, 0.2f), 0f)
+        assertEquals(0.2f, hold.shownIn(focus))
+    }
+
+    @Test
     fun theHoldTellsWhatItShowedOfAPhase() {
         val focus = ZenPhase(ZenPhaseKind.Focus, 1)
         val hold = ZenProgressHold()

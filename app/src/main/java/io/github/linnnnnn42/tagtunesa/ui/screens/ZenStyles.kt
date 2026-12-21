@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.domain.ZenContributions
+import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenProgress
 import io.github.linnnnnn42.tagtunesa.domain.ZenProgressHold
@@ -70,54 +71,69 @@ import kotlin.math.ceil
  */
 
 /**
+ * The change from a phase to the next as a style shows it: the phase it leaves, the progress it was
+ * left at, and the frame time it began on screen (null until its first frame).
+ */
+private class ZenChangeShown(val phase: ZenPhase, val from: Float) {
+    var start: Long? = null
+}
+
+/** The last change a style showed, kept across the states of the change. */
+private class ZenChangeSlot {
+    var change: ZenChangeShown? = null
+}
+
+/**
  * The progress of a session's phase, from 0 to 1, for a style of [units] units: moving on while the
  * phase runs, the app is on screen and [running] (nothing covers the page), on every frame when a
  * unit fills in a few seconds and in steps too small to see otherwise (see [ZenProgress.everyFrame]),
- * and never back within a phase (see [ZenProgressHold]). It stands still while paused and between
- * phases, except that a phase cut short (skipped) sweeps quickly to full (see [ZenProgress.sweep]).
+ * and never back within a running phase (see [ZenProgressHold]). It stands still while paused.
+ *
+ * Between two phases, while the music fades and the bell rings, the phase left fills up quickly if
+ * it was cut short and then clears down for the next (see [ZenProgress.change]), so the next phase
+ * begins on an empty style in its own colour. It jumps instead at the end of the session (it stays
+ * full), while covered, for a phase it wasn't showing, and with the system's animations off.
  */
 @Composable
 internal fun rememberZenProgress(state: ZenState, units: Int, running: Boolean): State<Float> {
     val context = LocalContext.current
     val hold = remember { ZenProgressHold() }
     val shown = remember { mutableFloatStateOf(0f) }
+    val changes = remember { ZenChangeSlot() }
+    fun raw(): Float = ZenProgress.of(state.phaseMs, state.remainingAt(SystemClock.elapsedRealtime()))
     fun look(): Long {
         val left = state.remainingAt(SystemClock.elapsedRealtime())
         shown.floatValue = hold.show(state.phase, ZenProgress.of(state.phaseMs, left))
         return left
     }
+    fun animationScale(): Float =
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
 
-    /**
-     * How long a phase cut short takes to fill (see [ZenProgress.SWEEP_MS]); null when it jumps:
-     * it isn't one (a phase that ran out, the session ending), nothing is to be seen (covered), the
-     * style wasn't showing the phase before, or the system's animations are off.
-     */
-    fun sweepMs(): Long? {
-        if (!running || !state.changing || state.ending) return null
-        val target = ZenProgress.of(state.phaseMs, state.remainingAt(SystemClock.elapsedRealtime()))
-        // Only a phase the style was showing: one first seen as it is left just shows full.
+    /** The change shown now, starting it if this state is one to show; null when it jumps. */
+    fun change(): ZenChangeShown? {
+        if (!running || !state.changing || state.ending || animationScale() <= 0f) return null
+        changes.change?.takeIf { it.phase == state.phase }?.let { return it }
+        // Only a phase left (the next one, waiting at the start, is at 0), and one it was showing.
+        if (raw() < 1f) return null
         val from = hold.shownIn(state.phase) ?: return null
-        if (target - from < ZenProgress.SWEEP_MIN) return null
-        val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        return if (scale > 0f) (ZenProgress.SWEEP_MS * scale).toLong().coerceAtLeast(1L) else null
+        return ZenChangeShown(state.phase, from).also { changes.change = it }
     }
-    // A new state shows in the frame it arrives in, before any tick; a skip sweeps instead.
-    SideEffect { if (sweepMs() == null) look() }
+    // A new state shows in the frame it arrives in, before any tick; a change animates instead.
+    SideEffect { if (change() == null) look() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(state, lifecycle, units, running) {
-        val sweep = sweepMs()
-        if (sweep != null) {
-            // The rest of the phase fills fast while the music fades and the bell rings. The next
-            // phase, whenever it begins, starts afresh; covering the page ends it at full (the
-            // recomposition's look above), and coming back to the app carries on from where it was.
+        val change = change()
+        if (change != null) {
+            val scale = animationScale()
+            val length = ZenProgress.changeMs(change.from, clears = true, scale = scale)
+            // Carries on from where it was if the app was away meanwhile.
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                val from = hold.shownIn(state.phase) ?: 0f
-                val target = ZenProgress.of(state.phaseMs, state.remainingAt(SystemClock.elapsedRealtime()))
-                val start = withFrameMillis { it }
                 while (true) {
-                    val t = (withFrameMillis { it } - start).toFloat() / sweep
-                    shown.floatValue = hold.show(state.phase, ZenProgress.sweep(from, target, t))
-                    if (t >= 1f) break
+                    val frame = withFrameMillis { it }
+                    val elapsed = frame - (change.start ?: frame.also { change.start = it })
+                    val progress = ZenProgress.change(change.from, elapsed, clears = true, scale = scale)
+                    shown.floatValue = hold.place(change.phase, progress)
+                    if (elapsed >= length) break
                 }
             }
             return@LaunchedEffect
