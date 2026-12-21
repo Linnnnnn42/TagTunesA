@@ -47,6 +47,7 @@ private val libraries = listOf(
     Library("MaterialKolor Material Color Utilities", "MIT", "https://github.com/jordond/materialkolor"),
     Library("kotlinx.coroutines", "Apache-2.0", "https://github.com/Kotlin/kotlinx.coroutines"),
     Library("Noto Sans CJK (subset as TagiFace)", "OFL-1.1", "https://github.com/notofonts/noto-cjk"),
+    Library("Source Han Serif (subset as TagiXiaohan)", "OFL-1.1", "https://github.com/adobe-fonts/source-han-serif"),
 )
 
 private fun Context.openUrl(url: String) {

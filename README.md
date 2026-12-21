@@ -287,6 +287,7 @@ TagTunes is built on these libraries, under their own licenses:
 | [MaterialKolor's Material Color Utilities](https://github.com/jordond/materialkolor) | Theme colors from covers | MIT |
 | [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) | Concurrency | Apache-2.0 |
 | [Noto Sans CJK](https://github.com/notofonts/noto-cjk) (font) | Tagi's kaomoji face | OFL-1.1 |
+| [Source Han Serif](https://github.com/adobe-fonts/source-han-serif) (font) | The characters of Zen mode's nine-nines winter chart | OFL-1.1 |
 
 jaudiotagger is used unmodified, as published on Maven Central; its source is available from
 the link above.
@@ -295,6 +296,13 @@ Tagi's kaomoji are drawn in TagiFace, a subset of Noto Sans CJK SC Bold reduced 
 characters they use and renamed, © 2014-2021 Adobe (http://www.adobe.com/). It remains under
 the SIL Open Font License 1.1, whose text is in [licenses/OFL-TagiFace.txt](licenses/OFL-TagiFace.txt)
 and in the font itself; [tools/tagi_face_font.py](tools/tagi_face_font.py) rebuilds it from the
+original font.
+
+The characters of Zen mode's nine-nines winter chart (九九消寒图) are drawn in TagiXiaohan, a
+subset of Source Han Serif TW SemiBold reduced to the chart's nine characters and renamed,
+© 2017-2024 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. It remains under the
+SIL Open Font License 1.1, whose text is in [licenses/OFL-TagiXiaohan.txt](licenses/OFL-TagiXiaohan.txt)
+and in the font itself; [tools/xiaohan_font.py](tools/xiaohan_font.py) rebuilds it from the
 original font.
 
 ## License
