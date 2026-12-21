@@ -38,6 +38,7 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -60,6 +61,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,13 +69,16 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.TagResult
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import io.github.linnnnnn42.tagtunesa.ui.FilterTag
 
 /**
  * Tag button of the Playing-tab filter. A tap cycles neutral -> include -> require -> exclude;
  * a long press ([onLongClick]) requires an unused tag and resets any other.
  * The state is conveyed by icon and style, not by color alone. A group tag ([isGroup]) keeps a
- * tertiary border and a group icon in every state, like groups in the Tags tab.
+ * tertiary border and a group icon in every state, like groups in the Tags tab. One of the app's
+ * own tags ([appTag]) leads with its icon; it is never required.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -84,6 +89,7 @@ fun TriStateTagChip(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     isGroup: Boolean = false,
+    appTag: AppTag? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
@@ -100,9 +106,12 @@ fun TriStateTagChip(
         TagFilterState.Require -> stringResource(R.string.tag_state_require, spokenName)
         TagFilterState.Exclude -> stringResource(R.string.tag_state_exclude, spokenName)
     }
-    val longClickLabel = stringResource(
-        if (state == TagFilterState.Neutral) R.string.tag_state_to_require else R.string.tag_state_reset,
-    )
+    val longClickLabel = when {
+        state != TagFilterState.Neutral -> stringResource(R.string.tag_state_reset)
+        // A long press on an unused app tag does what a tap does.
+        appTag != null -> null
+        else -> stringResource(R.string.tag_state_to_require)
+    }
     Surface(
         shape = RoundedCornerShape(50),
         color = container,
@@ -125,6 +134,16 @@ fun TriStateTagChip(
                 .padding(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (appTag != null) {
+                Icon(
+                    appTag.icon,
+                    contentDescription = null,
+                    // The accent on the plain chip; on a filled chip, the chip's own content color.
+                    tint = if (state == TagFilterState.Neutral) colors.primary else content,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+            }
             Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(
@@ -150,6 +169,67 @@ fun TriStateTagChip(
     }
 }
 
+/**
+ * The tag buttons of a filter, the Mix tab's or a preset's rule: the app's own tags ([appTags])
+ * in a row of their own, then the user's [tags], or a note when there are none.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TagFilterChips(
+    appTags: List<FilterTag>,
+    tags: List<FilterTag>,
+    onCycle: (FilterTag) -> Unit,
+    onLongPress: (FilterTag) -> Unit,
+) {
+    @Composable
+    fun chip(tag: FilterTag) = TriStateTagChip(
+        name = tag.label(),
+        state = tag.state,
+        isGroup = tag.isGroup,
+        appTag = tag.app,
+        onClick = { onCycle(tag) },
+        onLongClick = { onLongPress(tag) },
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(12.dp),
+    ) {
+        if (appTags.isNotEmpty()) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                appTags.forEach { chip(it) }
+            }
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.padding(horizontal = 32.dp, vertical = 10.dp),
+            )
+        }
+        if (tags.isEmpty()) {
+            Text(
+                text = stringResource(R.string.songs_edit_tags_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+            )
+        } else {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                tags.forEach { chip(it) }
+            }
+        }
+    }
+}
+
 /** Container color, content color and icon of a tag in a filter state. */
 @Composable
 private fun tagStateStyle(state: TagFilterState): Triple<Color, Color, ImageVector> {
@@ -167,7 +247,13 @@ private fun tagStateStyle(state: TagFilterState): Triple<Color, Color, ImageVect
  * the rule reads at a glance: included, required, excluded.
  */
 @Composable
-fun TagRuleChip(name: String, state: TagFilterState, isGroup: Boolean, modifier: Modifier = Modifier) {
+fun TagRuleChip(
+    name: String,
+    state: TagFilterState,
+    isGroup: Boolean,
+    modifier: Modifier = Modifier,
+    appTag: AppTag? = null,
+) {
     val (container, content, icon) = tagStateStyle(state)
     val spokenName = if (isGroup) stringResource(R.string.tag_group_name, name) else name
     val description = when (state) {
@@ -185,6 +271,10 @@ fun TagRuleChip(name: String, state: TagFilterState, isGroup: Boolean, modifier:
             .padding(start = 7.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (appTag != null) {
+            Icon(appTag.icon, contentDescription = null, tint = content, modifier = Modifier.size(13.dp))
+            Spacer(Modifier.width(3.dp))
+        }
         Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(13.dp))
         Spacer(Modifier.width(4.dp))
         Text(

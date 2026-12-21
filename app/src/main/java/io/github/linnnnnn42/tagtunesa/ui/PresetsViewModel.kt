@@ -9,6 +9,8 @@ import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.DeletedPreset
 import io.github.linnnnnn42.tagtunesa.data.PresetResult
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.AppTags
 import io.github.linnnnnn42.tagtunesa.domain.PresetIndex
 import io.github.linnnnnn42.tagtunesa.domain.PresetRules
 import io.github.linnnnnn42.tagtunesa.domain.TagFilter
@@ -72,11 +74,13 @@ class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewM
                     name = preset.name,
                     letter = if (preset.pinned) PresetIndex.PINNED else PresetAlphabet.letterOf(preset.name),
                     rule = preset.rule,
-                    ruleTags = treeOrder.mapNotNull { id ->
-                        val state = preset.rule[id] ?: return@mapNotNull null
-                        val tag = tagsById[id] ?: return@mapNotNull null
-                        FilterTag(id, tag.name, state, tag.isGroup)
-                    },
+                    // The app's own tags first, as in the filter panel.
+                    ruleTags = appFilterTags { preset.rule[it.id] }.filter { it.state != TagFilterState.Neutral } +
+                        treeOrder.mapNotNull { id ->
+                            val state = preset.rule[id] ?: return@mapNotNull null
+                            val tag = tagsById[id] ?: return@mapNotNull null
+                            FilterTag(id, tag.name, state, tag.isGroup)
+                        },
                     songs = TagFilter.apply(songList, { it.id }, byTag, preset.rule, graph),
                     coverSongId = preset.coverSongId,
                     pinned = preset.pinned,
@@ -119,15 +123,17 @@ class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewM
         }
     }
 
-    /** A tap on a tag of a preset's rule: neutral -> include -> require -> exclude -> neutral. */
+    /**
+     * A tap on a tag of a preset's rule: neutral -> include -> require -> exclude -> neutral (the
+     * app's own tags go through fewer states, see [AppTag]).
+     */
     fun cycle(presetId: Long, tag: FilterTag) {
-        viewModelScope.launch { repo.setTagState(presetId, tag.id, tag.state.next()) }
+        viewModelScope.launch { repo.setTagState(presetId, tag.id, AppTags.nextState(tag.id, tag.state)) }
     }
 
     /** Long press: an unused tag becomes required right away, any other goes back to unused. */
     fun longPress(presetId: Long, tag: FilterTag) {
-        val next = if (tag.state == TagFilterState.Neutral) TagFilterState.Require else TagFilterState.Neutral
-        viewModelScope.launch { repo.setTagState(presetId, tag.id, next) }
+        viewModelScope.launch { repo.setTagState(presetId, tag.id, AppTags.longPressState(tag.id, tag.state)) }
     }
 
     /** Puts the cover of [songId] on top of the preset's stack from now on. */

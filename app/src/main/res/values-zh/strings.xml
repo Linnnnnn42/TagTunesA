@@ -154,6 +154,8 @@
     <string name="tag_panel_view_songs">查看这个标签的歌</string>
     <string name="tag_panel_view_songs_desc">在组合里只选这一个标签</string>
     <string name="tag_view_songs_replaced">组合已换成只有「%1$s」</string>
+    <string name="app_tag_untagged">未加标签</string>
+    <string name="app_tag_all_songs">所有歌曲</string>
     <string name="folder_tag_title">按文件夹设置「%1$s」</string>
     <string name="folder_tag_hint">选中的文件夹包括它的子文件夹。</string>
     <plurals name="folder_tag_count">

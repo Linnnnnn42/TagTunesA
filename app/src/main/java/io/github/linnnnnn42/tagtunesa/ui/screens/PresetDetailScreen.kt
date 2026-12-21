@@ -1,11 +1,8 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,7 +44,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -56,12 +52,13 @@ import io.github.linnnnnn42.tagtunesa.data.PresetResult
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.ui.FilterTag
+import io.github.linnnnnn42.tagtunesa.ui.appFilterTags
 import io.github.linnnnnn42.tagtunesa.ui.PresetCard
 import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
 import io.github.linnnnnn42.tagtunesa.ui.components.PullDownPanel
 import io.github.linnnnnn42.tagtunesa.ui.components.SongList
-import io.github.linnnnnn42.tagtunesa.ui.components.TriStateTagChip
+import io.github.linnnnnn42.tagtunesa.ui.components.TagFilterChips
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberPullDownPanelState
 
 /** What can be done to a preset from its page. */
@@ -81,9 +78,9 @@ class PresetDetailActions(
 /**
  * A preset's page, like a playlist's: its songs, to play from any of them. Its rule is edited in
  * the pull-down panel, with the same tag buttons as the Mix tab; changes apply right away.
- * [tags] are all the tags in tree order; their states here are the preset's.
+ * [tags] are all the user's tags in tree order, shown after the app's own; their states here are
+ * the preset's.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PresetDetailScreen(
     preset: PresetCard,
@@ -103,6 +100,7 @@ fun PresetDetailScreen(
     var clearing by rememberSaveable { mutableStateOf(false) }
     // A new preset opens with its tags to pick.
     LaunchedEffect(preset.id, editRule) { if (editRule) panel.open() }
+    val ruleAppTags = remember(preset.rule) { appFilterTags { preset.rule[it.id] } }
     val ruleTags = remember(tags, preset.rule) {
         tags.map { it.copy(state = preset.rule[it.id] ?: TagFilterState.Neutral) }
     }
@@ -191,35 +189,7 @@ fun PresetDetailScreen(
             }
 
             PullDownPanel(panel, maxContentHeight = 240.dp) {
-                if (ruleTags.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.songs_edit_tags_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                    )
-                } else {
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ruleTags.forEach { tag ->
-                            TriStateTagChip(
-                                name = tag.name,
-                                state = tag.state,
-                                isGroup = tag.isGroup,
-                                onClick = { actions.onCycle(tag) },
-                                onLongClick = { actions.onLongPress(tag) },
-                            )
-                        }
-                    }
-                }
+                TagFilterChips(ruleAppTags, ruleTags, onCycle = actions.onCycle, onLongPress = actions.onLongPress)
             }
 
             SongList(

@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import io.github.linnnnnn42.tagtunesa.ui.theme.seededColorScheme
 import io.github.linnnnnn42.tagtunesa.ui.theme.colorScheme
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
 import io.github.linnnnnn42.tagtunesa.domain.SongSearch
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
@@ -47,6 +48,7 @@ import io.github.linnnnnn42.tagtunesa.data.ThemeColorSource
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import io.github.linnnnnn42.tagtunesa.ui.components.LocateRequest
+import io.github.linnnnnn42.tagtunesa.ui.components.nameRes
 import io.github.linnnnnn42.tagtunesa.data.LocateFallback
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarDuration
@@ -249,8 +251,10 @@ private fun MainScaffoldContent(
     val playingSuggestion by aiVm.playingSuggestion.collectAsStateWithLifecycle()
     val presets by presetsVm.presets.collectAsStateWithLifecycle()
     val mixTags by playingVm.filterTags.collectAsStateWithLifecycle()
+    // The Mix tab's whole filter, the app's own tags included.
+    val mixStates by playingVm.states.collectAsStateWithLifecycle()
     // The preset the Mix tab's filter is, if any.
-    val mixPreset = remember(mixTags, presets) { presetsVm.matching(mixTags.associate { it.id to it.state }) }
+    val mixPreset = remember(mixStates, presets) { presetsVm.matching(mixStates) }
 
     var tab by rememberSaveable { mutableStateOf(Tab.Presets) }
     // The preset whose page is open over the Presets tab; [openPresetEdit] opens its tags too.
@@ -420,7 +424,7 @@ private fun MainScaffoldContent(
     }
     // Saves the Mix tab's filter as a preset, with a way to go and see it.
     fun saveMixAsPreset(name: String, onResult: (PresetResult) -> Unit) {
-        presetsVm.create(name, mixTags.associate { it.id to it.state }) { result ->
+        presetsVm.create(name, mixStates) { result ->
             onResult(result)
             if (result is PresetResult.Created) {
                 scope.launch {
@@ -453,9 +457,11 @@ private fun MainScaffoldContent(
             }
         }
     }
-    // From a tag's panel: the Mix tab with this tag alone.
+    // From a tag's panel, or a tap on one of the app's own tags: the Mix tab with this tag alone.
     fun viewTagInMix(tagId: Long) {
-        val name = tags.firstOrNull { it.id == tagId }?.name ?: return
+        val name = AppTag.of(tagId)?.let { resources.getString(it.nameRes) }
+            ?: tags.firstOrNull { it.id == tagId }?.name
+            ?: return
         replaceMix(mapOf(tagId to TagFilterState.Include), resources.getString(R.string.tag_view_songs_replaced, name))
     }
     val mixSuggestActions = remember(presetsVm, presets) {

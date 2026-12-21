@@ -69,6 +69,7 @@ import io.github.linnnnnn42.tagtunesa.ui.PresetCard
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverStack
 import io.github.linnnnnn42.tagtunesa.ui.components.TagRuleChip
+import io.github.linnnnnn42.tagtunesa.ui.components.label
 
 private val RowCoverSize = 52.dp
 private val SwipeThreshold = 96.dp
@@ -350,7 +351,9 @@ private fun PresetRow(
                         .padding(top = 4.dp)
                         .clipToBounds(),
                 ) {
-                    preset.ruleTags.take(ROW_RULE_TAGS).forEach { TagRuleChip(it.name, it.state, it.isGroup) }
+                    preset.ruleTags.take(ROW_RULE_TAGS).forEach {
+                        TagRuleChip(it.label(), it.state, it.isGroup, appTag = it.app)
+                    }
                 }
             }
         }

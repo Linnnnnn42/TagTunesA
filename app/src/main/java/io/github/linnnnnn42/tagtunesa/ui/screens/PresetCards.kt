@@ -79,6 +79,7 @@ import io.github.linnnnnn42.tagtunesa.domain.TagCovers
 import io.github.linnnnnn42.tagtunesa.ui.PresetCard
 import io.github.linnnnnn42.tagtunesa.ui.components.ScatterCoverStack
 import io.github.linnnnnn42.tagtunesa.ui.components.TagRuleChip
+import io.github.linnnnnn42.tagtunesa.ui.components.label
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -330,7 +331,7 @@ private fun RuleTags(preset: PresetCard) {
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        preset.ruleTags.take(RULE_TAGS_SHOWN).forEach { TagRuleChip(it.name, it.state, it.isGroup) }
+        preset.ruleTags.take(RULE_TAGS_SHOWN).forEach { TagRuleChip(it.label(), it.state, it.isGroup, appTag = it.app) }
         val more = preset.ruleTags.size - RULE_TAGS_SHOWN
         if (more > 0) {
             Text(

@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.AppTags
 import io.github.linnnnnn42.tagtunesa.domain.TagFilter
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
@@ -13,11 +15,26 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class FilterTag(val id: Long, val name: String, val state: TagFilterState, val isGroup: Boolean = false)
+/**
+ * A tag of a filter or a preset's rule. For one of the app's own tags [app] is set and [name] is
+ * empty: show [label] instead.
+ */
+data class FilterTag(
+    val id: Long,
+    val name: String,
+    val state: TagFilterState,
+    val isGroup: Boolean = false,
+    val app: AppTag? = null,
+)
+
+/** The app's own tags in the order they are shown, in their [states] (missing ones neutral). */
+fun appFilterTags(states: (AppTag) -> TagFilterState?): List<FilterTag> =
+    AppTag.shown.map { FilterTag(it.id, "", states(it) ?: TagFilterState.Neutral, app = it) }
 
 /**
  * The "Playing" tab: a playlist built from tag filters. Filter states are stored with the tags in
@@ -39,25 +56,33 @@ class PlayingViewModel(container: AppContainer, private val songs: Flow<List<Son
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** The app's own tags ("All songs", "Untagged"), shown in a row of their own before [filterTags]. */
+    val appTags: StateFlow<List<FilterTag>> = repo.appTagStates.map { states -> appFilterTags(states::get) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, appFilterTags { null })
+
+    /** The whole filter, the app's own tags included: tag id -> state. */
+    val states: StateFlow<Map<Long, TagFilterState>> = combine(appTags, filterTags) { app, tags ->
+        (app + tags).associate { it.id to it.state }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
     val playlist: StateFlow<List<Song>> =
-        combine(songs, repo.songIdsByTag, filterTags, graph) { songList, byTag, tags, graph ->
+        combine(songs, repo.songIdsByTag, states, graph) { songList, byTag, states, graph ->
             TagFilter.apply(
                 songs = songList,
                 songId = { it.id },
                 songIdsByTag = byTag,
-                states = tags.associate { it.id to it.state },
+                states = states,
                 graph = graph,
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     fun cycle(tag: FilterTag) {
-        viewModelScope.launch { repo.setFilterState(tag.id, tag.state.next()) }
+        viewModelScope.launch { repo.setFilterState(tag.id, AppTags.nextState(tag.id, tag.state)) }
     }
 
     /** Long press: an unused tag becomes required right away, any other goes back to unused. */
     fun longPress(tag: FilterTag) {
-        val next = if (tag.state == TagFilterState.Neutral) TagFilterState.Require else TagFilterState.Neutral
-        viewModelScope.launch { repo.setFilterState(tag.id, next) }
+        viewModelScope.launch { repo.setFilterState(tag.id, AppTags.longPressState(tag.id, tag.state)) }
     }
 
     fun resetFilters() {
@@ -78,7 +103,8 @@ class PlayingViewModel(container: AppContainer, private val songs: Flow<List<Son
             val graph = repo.graph.first()
             // Tags deleted meanwhile were skipped, as the tab skips them.
             val list = withContext(Dispatchers.Default) {
-                TagFilter.apply(songs.first(), { it.id }, repo.songIdsByTag.first(), states.filterKeys { it in graph }, graph)
+                val kept = states.filterKeys { it in graph || AppTag.of(it) != null }
+                TagFilter.apply(songs.first(), { it.id }, repo.songIdsByTag.first(), kept, graph)
             }
             onDone(previous, list)
         }

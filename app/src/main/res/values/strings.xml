@@ -170,6 +170,9 @@
     <string name="tag_panel_view_songs">View this tag\'s songs</string>
     <string name="tag_panel_view_songs_desc">In Mix, with this tag alone</string>
     <string name="tag_view_songs_replaced">Mix now shows \"%1$s\" alone</string>
+    <!-- Tags the app keeps itself: their songs are worked out, not tagged by hand. -->
+    <string name="app_tag_untagged">Untagged</string>
+    <string name="app_tag_all_songs">All songs</string>
     <string name="folder_tag_title">\"%1$s\" by folder</string>
     <string name="folder_tag_hint">A folder includes its subfolders.</string>
     <plurals name="folder_tag_count">
