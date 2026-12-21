@@ -119,7 +119,8 @@ internal fun ZenWallStyle(progress: Float, kind: ZenPhaseKind, modifier: Modifie
                 .size(with(density) { layout.width.toDp() }, with(density) { layout.height.toDp() })
                 .semantics {
                     contentDescription = description
-                    progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+                    // In whole percent: a screen reader needn't hear of every redraw.
+                    progressBarRangeInfo = ProgressBarRangeInfo((progress * 100).toInt() / 100f, 0f..1f)
                 },
         ) {
             val step = layout.cell + layout.gap
