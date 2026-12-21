@@ -695,6 +695,10 @@ private fun MainScaffoldContent(
                             onAutoSuggestUntaggedOnly = { aiVm.setAutoSuggestUntaggedOnly(it) },
                             onToggleSongField = { aiVm.toggleSongField(it) },
                             onToggleLibraryField = { aiVm.toggleLibraryField(it) },
+                            onSavePrompt = { id, texts -> aiVm.savePrompt(id, texts) },
+                            onRestorePrompt = { aiVm.restorePrompt(it) },
+                            onRestoreAllPrompts = { aiVm.restoreAllPrompts() },
+                            onImportPrompts = { aiVm.importPrompts(it) },
                         )
                     },
                 )

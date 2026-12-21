@@ -14,6 +14,7 @@ import io.github.linnnnnn42.tagtunesa.data.ai.PlayingSuggestion
 import io.github.linnnnnn42.tagtunesa.data.ai.describeTags
 import io.github.linnnnnn42.tagtunesa.data.TagLibrarySnapshot
 import io.github.linnnnnn42.tagtunesa.data.ai.AiErrorKind
+import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptId
 import io.github.linnnnnn42.tagtunesa.data.ai.AiException
 import io.github.linnnnnn42.tagtunesa.data.ai.AiSongDescription
 import io.github.linnnnnn42.tagtunesa.data.ai.describeTargets
@@ -221,6 +222,17 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         val next = if (field in current) current - field else current + field
         if (next.isNotEmpty()) container.settings.setAiLibraryFields(next)
     }
+
+    fun savePrompt(id: AiPromptId, texts: Map<String, String>) =
+        viewModelScope.launch { container.settings.setAiPrompt(id, texts) }
+
+    fun restorePrompt(id: AiPromptId) = viewModelScope.launch { container.settings.resetAiPrompts(listOf(id)) }
+
+    fun restoreAllPrompts() = viewModelScope.launch { container.settings.resetAiPrompts() }
+
+    /** Replaces the prompts read from a file; a part the file leaves out goes back to the factory text. */
+    fun importPrompts(prompts: Map<AiPromptId, Map<String, String>>) =
+        viewModelScope.launch { container.settings.setAiPrompts(prompts) }
 
     // ---- Tags for songs ------------------------------------------------------------------
 

@@ -105,9 +105,20 @@ import androidx.compose.material.icons.automirrored.rounded.ViewList
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.data.ThemeMode
 import io.github.linnnnnn42.tagtunesa.data.library.ScanState
+import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptId
 
-/** The pages of the settings: the main one and those opened from it. */
-private enum class SettingsPage { Main, Library, Ai }
+/** The pages of the settings: the main one and those opened from it, [depth] steps down. */
+private enum class SettingsPage(val depth: Int) {
+    Main(0),
+    Library(1),
+    Ai(1),
+
+    /** The AI's prompts, opened from [Ai]. */
+    AiPrompts(2),
+
+    /** One prompt's editor, opened from [AiPrompts]. */
+    AiPrompt(3),
+}
 
 @Composable
 fun SettingsScreen(
@@ -139,8 +150,33 @@ fun SettingsScreen(
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     // The library scope and the AI helper's settings are pages of their own, opened from the main one.
     var page by rememberSaveable { mutableStateOf(SettingsPage.Main) }
-    val back = { if (page != SettingsPage.Main) page = SettingsPage.Main else onBack() }
+    var openPrompt by rememberSaveable { mutableStateOf(AiPromptId.SongTags) }
+    // The prompt editor has unsaved changes: leaving it asks first.
+    var promptDirty by remember { mutableStateOf(false) }
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    val back: () -> Unit = {
+        when (page) {
+            SettingsPage.Main -> onBack()
+            SettingsPage.Library, SettingsPage.Ai -> page = SettingsPage.Main
+            SettingsPage.AiPrompts -> page = SettingsPage.Ai
+            SettingsPage.AiPrompt -> if (promptDirty) confirmDiscard = true else page = SettingsPage.AiPrompts
+        }
+    }
     BackHandler(onBack = back)
+    if (confirmDiscard) {
+        ConfirmDialog(
+            icon = Icons.Rounded.EditNote,
+            title = stringResource(R.string.ai_prompt_discard_title),
+            text = stringResource(R.string.ai_prompt_discard_text),
+            confirmLabel = stringResource(R.string.ai_prompt_discard),
+            onConfirm = {
+                promptDirty = false
+                page = SettingsPage.AiPrompts
+            },
+            onDismiss = { confirmDiscard = false },
+            destructive = true,
+        )
+    }
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
     Column(
@@ -164,6 +200,8 @@ fun SettingsScreen(
                         SettingsPage.Main -> R.string.settings
                         SettingsPage.Library -> R.string.library_scope
                         SettingsPage.Ai -> R.string.settings_ai
+                        SettingsPage.AiPrompts -> R.string.ai_prompts
+                        SettingsPage.AiPrompt -> openPrompt.title
                     },
                 ),
                 style = MaterialTheme.typography.titleLarge,
@@ -174,7 +212,7 @@ fun SettingsScreen(
             targetState = page,
             transitionSpec = {
                 // Deeper pages come in from the right, like the tags page of the player.
-                val forward = targetState != SettingsPage.Main
+                val forward = targetState.depth > initialState.depth
                 (slideInHorizontally { if (forward) it / 4 else -it / 4 } + fadeIn()) togetherWith
                     (slideOutHorizontally { if (forward) -it / 4 else it / 4 } + fadeOut())
             },
@@ -191,7 +229,12 @@ fun SettingsScreen(
             ) {
                 when (shown) {
                     SettingsPage.Library -> LibraryScopePage(settings, folderTree, onLibraryScope, onLibraryFolders)
-                    else -> AiSettingsPage(settings.ai, aiActions)
+                    SettingsPage.AiPrompts -> AiPromptsPage(settings.ai.prompts, aiActions) {
+                        openPrompt = it
+                        page = SettingsPage.AiPrompt
+                    }
+                    SettingsPage.AiPrompt -> AiPromptEditor(openPrompt, settings.ai.prompts, aiActions) { promptDirty = it }
+                    else -> AiSettingsPage(settings.ai, aiActions) { page = SettingsPage.AiPrompts }
                 }
                 Spacer(Modifier.padding(bottom = 16.dp))
             }

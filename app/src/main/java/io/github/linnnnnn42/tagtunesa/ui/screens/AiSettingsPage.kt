@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.NewLabel
 import androidx.compose.material.icons.rounded.Visibility
@@ -61,6 +62,7 @@ import io.github.linnnnnn42.tagtunesa.data.AiTask
 import io.github.linnnnnn42.tagtunesa.data.TagiMotion
 import io.github.linnnnnn42.tagtunesa.data.TagiShape
 import io.github.linnnnnn42.tagtunesa.data.TagiStyle
+import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptId
 import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
 
@@ -74,6 +76,12 @@ class AiSettingsActions(
     val onAutoSuggestUntaggedOnly: (Boolean) -> Unit,
     val onToggleSongField: (AiField) -> Unit,
     val onToggleLibraryField: (AiField) -> Unit,
+    /** Sets a prompt's editable parts (part key -> text). */
+    val onSavePrompt: (AiPromptId, Map<String, String>) -> Unit,
+    val onRestorePrompt: (AiPromptId) -> Unit,
+    val onRestoreAllPrompts: () -> Unit,
+    /** Replaces the prompts read from a file. */
+    val onImportPrompts: (Map<AiPromptId, Map<String, String>>) -> Unit,
 )
 
 val AiField.label: Int
@@ -129,7 +137,7 @@ fun AiSettingsEntry(ai: AiSettings, onOpen: () -> Unit) {
 
 /** Everything about the AI tag helper, on a page of its own. */
 @Composable
-fun AiSettingsPage(ai: AiSettings, actions: AiSettingsActions) {
+fun AiSettingsPage(ai: AiSettings, actions: AiSettingsActions, onOpenPrompts: () -> Unit) {
     var editingKey by rememberSaveable { mutableStateOf(false) }
     if (editingKey) {
         ApiKeyDialog(
@@ -225,6 +233,22 @@ fun AiSettingsPage(ai: AiSettings, actions: AiSettingsActions) {
 
     SettingsSection(stringResource(R.string.settings_ai_tagi)) {
         TagiStylePicker(ai.tagiStyle, actions.onTagiStyle)
+    }
+
+    SettingsSection(stringResource(R.string.settings_ai_advanced)) {
+        SettingsRow(
+            icon = Icons.Rounded.EditNote,
+            title = stringResource(R.string.ai_prompts),
+            subtitle = aiPromptsSummary(ai.prompts),
+            modifier = Modifier.clickable(onClick = onOpenPrompts),
+            trailing = {
+                Icon(
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+        )
     }
 }
 
@@ -326,7 +350,7 @@ private fun SubHeader(text: String) {
 }
 
 @Composable
-private fun Note(text: String) {
+internal fun Note(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
