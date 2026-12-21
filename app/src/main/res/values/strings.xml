@@ -789,7 +789,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="zen_wall_description">This phase so far</string>
     <string name="zen_clock_remaining">Time left</string>
     <string name="zen_clock_elapsed">Time gone</string>
-    <string name="zen_clock_show_remaining">show the time left</string>
-    <string name="zen_clock_show_elapsed">show the time gone</string>
+    <string name="zen_clock_show_remaining">Show the time left</string>
+    <string name="zen_clock_show_elapsed">Show the time gone</string>
     <string name="zen_interrupted">Your last Zen session was stopped by the system</string>
 </resources>
