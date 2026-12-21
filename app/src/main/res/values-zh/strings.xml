@@ -563,13 +563,12 @@
     <string name="ai_prompt_fixed_note">应用依赖这一部分，所以不能修改。</string>
     <string name="ai_prompt_placeholders">由应用填入；点按即在光标处插入</string>
     <string name="ai_mix_count_section">推荐</string>
-    <string name="ai_mix_count">每次推荐的组合数</string>
     <string name="ai_prompt_no_placeholders">这条提示词里没有由应用填入的值。</string>
     <string name="ai_prompt_library_rules_note">建议保留操作数量上限和标签名长度的规则：去掉后，回答可能过长而失败。</string>
     <string name="ai_prompt_length">%1$d / %2$d 个字符</string>
     <string name="ai_prompt_placeholder_language">应用语言</string>
     <string name="ai_prompt_placeholder_name_limit">标签名长度上限</string>
-    <string name="ai_prompt_placeholder_mix_count">组合数量</string>
+    <string name="ai_prompt_placeholder_mix_count">每次推荐的组合数</string>
     <string name="ai_prompt_view_factory">出厂文字</string>
     <string name="ai_prompt_factory_title">出厂提示词</string>
     <string name="ai_prompt_restore">恢复出厂</string>

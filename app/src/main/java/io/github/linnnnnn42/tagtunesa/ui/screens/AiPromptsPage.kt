@@ -68,6 +68,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
@@ -366,6 +367,13 @@ private fun highlight(text: String, tokens: List<String>, style: SpanStyle, base
         }
     }
 
+/** [label], then [token] marked as in the text fields. */
+private fun withToken(label: String, token: String, style: SpanStyle): AnnotatedString = buildAnnotatedString {
+    append(label)
+    append(" ")
+    withStyle(style) { append(token) }
+}
+
 @Composable
 private fun tokenStyle() = SpanStyle(
     color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -424,7 +432,11 @@ fun AiPromptEditor(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
-                Text(stringResource(R.string.ai_mix_count), style = MaterialTheme.typography.bodyLarge)
+                // Named and marked like its placeholder below, which these buttons fill in.
+                Text(
+                    withToken(stringResource(PromptPlaceholder.MixCount.label), PromptPlaceholder.MixCount.token, style),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
                 SingleChoiceSegmentedButtonRow(
                     Modifier
                         .fillMaxWidth()
@@ -509,7 +521,7 @@ fun AiPromptEditor(
                                     state.value = TextFieldValue(text, TextRange(value.selection.min + placeholder.token.length))
                                 }
                             },
-                            label = { Text(stringResource(placeholder.label) + "  " + placeholder.token) },
+                            label = { Text(withToken(stringResource(placeholder.label), placeholder.token, style)) },
                             icon = { Icon(Icons.Rounded.DataObject, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
                         )
                     }
