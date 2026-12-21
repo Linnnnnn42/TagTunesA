@@ -13,32 +13,59 @@ import java.util.Random
  * unless the queue repeats. This one puts the start song first and shuffles the rest behind it.
  * Inserts, removals and moves are left to [DefaultShuffleOrder], wrapped again so that the next
  * queue is still started this way.
+ *
+ * The next queue may instead be given an order of its own with [planNext], to go on with a queue
+ * where it was left (Zen mode does, see [ZenEngine]).
  */
 @UnstableApi
 class StartFirstShuffleOrder private constructor(
     private val order: ShuffleOrder,
     private val random: Random,
+    private val plan: Plan,
 ) : ShuffleOrder by order {
 
-    constructor(random: Random = Random()) : this(DefaultShuffleOrder(0, random.nextLong()), random)
+    constructor(random: Random = Random()) : this(DefaultShuffleOrder(0, random.nextLong()), random, Plan())
 
-    override fun cloneAndSet(insertionCount: Int, startIndex: Int): ShuffleOrder =
-        startingAt(insertionCount, startIndex)
+    /** The order planned for the next queue, shared by this order and all made from it. */
+    private class Plan {
+        var next: IntArray? = null
+    }
+
+    /**
+     * Shuffles the next queue that is set ([cloneAndSet]) in [order], an order of its indices,
+     * instead of anew, if it has as many songs. Only that next queue: any queue set after this
+     * drops the plan, used or not. False, and nothing planned, when [order] isn't such an order.
+     */
+    fun planNext(order: IntArray): Boolean {
+        val valid = isOrderOf(order, order.size)
+        plan.next = if (valid) order.copyOf() else null
+        return valid
+    }
+
+    override fun cloneAndSet(insertionCount: Int, startIndex: Int): ShuffleOrder {
+        val planned = plan.next
+        plan.next = null
+        return if (planned != null && planned.size == insertionCount) {
+            StartFirstShuffleOrder(DefaultShuffleOrder(planned, random.nextLong()), random, plan)
+        } else {
+            startingAt(insertionCount, startIndex)
+        }
+    }
 
     override fun cloneAndInsert(insertionIndex: Int, insertionCount: Int): ShuffleOrder =
-        StartFirstShuffleOrder(order.cloneAndInsert(insertionIndex, insertionCount), random)
+        StartFirstShuffleOrder(order.cloneAndInsert(insertionIndex, insertionCount), random, plan)
 
     override fun cloneAndRemove(indexFrom: Int, indexToExclusive: Int): ShuffleOrder =
-        StartFirstShuffleOrder(order.cloneAndRemove(indexFrom, indexToExclusive), random)
+        StartFirstShuffleOrder(order.cloneAndRemove(indexFrom, indexToExclusive), random, plan)
 
     override fun cloneAndMove(indexFrom: Int, indexToExclusive: Int, newIndexFrom: Int): ShuffleOrder =
-        StartFirstShuffleOrder(order.cloneAndMove(indexFrom, indexToExclusive, newIndexFrom), random)
+        StartFirstShuffleOrder(order.cloneAndMove(indexFrom, indexToExclusive, newIndexFrom), random, plan)
 
-    override fun cloneAndClear(): ShuffleOrder = StartFirstShuffleOrder(order.cloneAndClear(), random)
+    override fun cloneAndClear(): ShuffleOrder = StartFirstShuffleOrder(order.cloneAndClear(), random, plan)
 
     /** A new order of [length] songs that starts with [startIndex] (if it is one of them). */
     fun startingAt(length: Int, startIndex: Int): StartFirstShuffleOrder =
-        StartFirstShuffleOrder(DefaultShuffleOrder(shuffled(length, startIndex, random), random.nextLong()), random)
+        StartFirstShuffleOrder(DefaultShuffleOrder(shuffled(length, startIndex, random), random.nextLong()), random, plan)
 
     companion object {
         /** 0 until [length] shuffled, with [first] moved to the front when it is in range. */
@@ -54,6 +81,17 @@ class StartFirstShuffleOrder private constructor(
                 indices[0] = first
             }
             return indices
+        }
+
+        /** Whether [order] holds each of 0 until [length] once: an order of a queue that long. */
+        fun isOrderOf(order: IntArray, length: Int): Boolean {
+            if (order.size != length) return false
+            val seen = BooleanArray(length)
+            for (i in order) {
+                if (i !in 0 until length || seen[i]) return false
+                seen[i] = true
+            }
+            return true
         }
     }
 }

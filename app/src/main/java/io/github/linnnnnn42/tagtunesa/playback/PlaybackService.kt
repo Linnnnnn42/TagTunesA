@@ -2,6 +2,8 @@ package io.github.linnnnnn42.tagtunesa.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Bundle
+import android.os.Process
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -11,6 +13,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.linnnnnn42.tagtunesa.MainActivity
@@ -74,7 +79,7 @@ class PlaybackService : MediaSessionService() {
 
         session = MediaSession.Builder(this, player)
             .setSessionActivity(openApp)
-            .setCallback(Callback)
+            .setCallback(Callback(shuffleOrder))
             .build()
 
         val container = (application as TagTunesApp).container
@@ -146,7 +151,35 @@ class PlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 
-    private object Callback : MediaSession.Callback {
+    @OptIn(UnstableApi::class)
+    private class Callback(private val shuffleOrder: StartFirstShuffleOrder) : MediaSession.Callback {
+        /** Zen mode's controller of this app may also plan the next queue's shuffle order. */
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            val zen = controller.uid == Process.myUid() && controller.connectionHints.getBoolean(HINT_ZEN)
+            if (!zen) return super.onConnect(session, controller)
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(PLAN_SHUFFLE_ORDER).build(),
+                )
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction != PLAN_SHUFFLE_ORDER.customAction) {
+                return super.onCustomCommand(session, controller, customCommand, args)
+            }
+            val order = args.getIntArray(KEY_ORDER)
+            val planned = order != null && shuffleOrder.planNext(order)
+            return Futures.immediateFuture(
+                SessionResult(if (planned) SessionResult.RESULT_SUCCESS else SessionError.ERROR_BAD_VALUE),
+            )
+        }
+
         /** Items coming from controllers may lack their uri; restore it from the request metadata. */
         override fun onAddMediaItems(
             mediaSession: MediaSession,
@@ -158,5 +191,17 @@ class PlaybackService : MediaSessionService() {
                 else item.buildUpon().setUri(item.requestMetadata.mediaUri).build()
             }.toMutableList(),
         )
+    }
+
+    internal companion object {
+        /** A connection hint: the controller is Zen mode's (see [ZenEngine]). */
+        const val HINT_ZEN = "io.github.linnnnnn42.tagtunesa.ZEN"
+
+        /**
+         * Zen mode's: shuffle the next queue it sets in the order given as [KEY_ORDER], an IntArray
+         * of the queue's indices, rather than anew (see [StartFirstShuffleOrder.planNext]).
+         */
+        val PLAN_SHUFFLE_ORDER = SessionCommand("io.github.linnnnnn42.tagtunesa.PLAN_SHUFFLE_ORDER", Bundle.EMPTY)
+        const val KEY_ORDER = "order"
     }
 }
