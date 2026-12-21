@@ -9,6 +9,9 @@ import org.junit.Test
 import java.util.Random
 
 class StartFirstShuffleOrderTest {
+    /** The time the orders see, in ms. */
+    private var now = 10_000L
+
     @Test
     fun startSongComesFirstAndEverySongOnce() {
         val random = Random(42)
@@ -37,7 +40,7 @@ class StartFirstShuffleOrderTest {
 
     @Test
     fun nextQueueTakesThePlannedOrderOnce() {
-        val root = StartFirstShuffleOrder(Random(3))
+        val root = StartFirstShuffleOrder(Random(3)) { now }
         val planned = intArrayOf(4, 1, 0, 3, 2)
         assertTrue(root.planNext(planned))
         // Planned on one order, used by another made from it, as the player keeps cloning.
@@ -49,7 +52,7 @@ class StartFirstShuffleOrderTest {
 
     @Test
     fun planForAnotherLengthIsDroppedByTheNextQueue() {
-        val root = StartFirstShuffleOrder(Random(3))
+        val root = StartFirstShuffleOrder(Random(3)) { now }
         root.planNext(intArrayOf(1, 0, 2))
         assertEquals(3, root.cloneAndSet(5, 3).firstIndex)
         val order = root.cloneAndSet(3, 2)
@@ -58,13 +61,24 @@ class StartFirstShuffleOrderTest {
 
     @Test
     fun notAnOrderIsNotPlanned() {
-        val root = StartFirstShuffleOrder(Random(3))
+        val root = StartFirstShuffleOrder(Random(3)) { now }
         assertFalse(root.planNext(intArrayOf(0, 0, 2)))
         assertEquals(2, root.cloneAndSet(3, 2).firstIndex)
         assertFalse(StartFirstShuffleOrder.isOrderOf(intArrayOf(0, 3, 1), 3))
         assertFalse(StartFirstShuffleOrder.isOrderOf(intArrayOf(0, 1), 3))
         assertTrue(StartFirstShuffleOrder.isOrderOf(intArrayOf(2, 0, 1), 3))
         assertTrue(StartFirstShuffleOrder.isOrderOf(intArrayOf(), 0))
+    }
+
+    @Test
+    fun aStalePlanIsDropped() {
+        val root = StartFirstShuffleOrder(Random(3)) { now }
+        root.planNext(intArrayOf(1, 0, 2))
+        now += StartFirstShuffleOrder.PLAN_LIFETIME_MS + 1
+        assertEquals(2, root.cloneAndSet(3, 2).firstIndex)
+        root.planNext(intArrayOf(1, 0, 2))
+        now += StartFirstShuffleOrder.PLAN_LIFETIME_MS
+        assertEquals(listOf(1, 0, 2), root.cloneAndSet(3, 2).indices())
     }
 
     private fun ShuffleOrder.indices(): List<Int> =

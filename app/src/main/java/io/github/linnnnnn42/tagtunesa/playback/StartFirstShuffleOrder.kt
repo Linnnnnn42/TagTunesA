@@ -1,5 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.playback
 
+import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
@@ -24,27 +25,40 @@ class StartFirstShuffleOrder private constructor(
     private val plan: Plan,
 ) : ShuffleOrder by order {
 
-    constructor(random: Random = Random()) : this(DefaultShuffleOrder(0, random.nextLong()), random, Plan())
+    /** [clock]: the time in ms, to let a plan go stale (see [planNext]). */
+    constructor(
+        random: Random = Random(),
+        clock: () -> Long = SystemClock::elapsedRealtime,
+    ) : this(DefaultShuffleOrder(0, random.nextLong()), random, Plan(clock))
 
     /** The order planned for the next queue, shared by this order and all made from it. */
-    private class Plan {
+    private class Plan(val clock: () -> Long) {
         var next: IntArray? = null
+        var at = 0L
+
+        /** The planned order, if it is still fresh; gone once taken, used or not. */
+        fun take(): IntArray? {
+            val planned = next?.takeIf { clock() - at <= PLAN_LIFETIME_MS }
+            next = null
+            return planned
+        }
     }
 
     /**
      * Shuffles the next queue that is set ([cloneAndSet]) in [order], an order of its indices,
-     * instead of anew, if it has as many songs. Only that next queue: any queue set after this
-     * drops the plan, used or not. False, and nothing planned, when [order] isn't such an order.
+     * instead of anew, if it has as many songs and is set within [PLAN_LIFETIME_MS]. Only that
+     * next queue: any queue set after this drops the plan, used or not. False, and nothing
+     * planned, when [order] isn't such an order.
      */
     fun planNext(order: IntArray): Boolean {
         val valid = isOrderOf(order, order.size)
         plan.next = if (valid) order.copyOf() else null
+        plan.at = plan.clock()
         return valid
     }
 
     override fun cloneAndSet(insertionCount: Int, startIndex: Int): ShuffleOrder {
-        val planned = plan.next
-        plan.next = null
+        val planned = plan.take()
         return if (planned != null && planned.size == insertionCount) {
             StartFirstShuffleOrder(DefaultShuffleOrder(planned, random.nextLong()), random, plan)
         } else {
@@ -68,6 +82,12 @@ class StartFirstShuffleOrder private constructor(
         StartFirstShuffleOrder(DefaultShuffleOrder(shuffled(length, startIndex, random), random.nextLong()), random, plan)
 
     companion object {
+        /**
+         * How long a planned order waits for its queue: the queue is set right after it, so an
+         * older plan was left behind (its queue never came) and isn't for the queue set now.
+         */
+        const val PLAN_LIFETIME_MS = 1_000L
+
         /** 0 until [length] shuffled, with [first] moved to the front when it is in range. */
         fun shuffled(length: Int, first: Int, random: Random): IntArray {
             val indices = IntArray(length) { it }
