@@ -65,6 +65,8 @@ class PlayerAi(
 @Composable
 internal fun PlayerAiSuggestions(
     ai: PlayerAi,
+    /** Music is playing: Tagi, when it has nothing to say, enjoys it instead of waiting. */
+    playing: Boolean,
     attachedTagIds: Set<Long>,
     tagNames: Map<Long, String>,
     palette: PlayerPalette,
@@ -82,7 +84,7 @@ internal fun PlayerAiSuggestions(
             modifier = modifier.fillMaxWidth(),
         ) { state ->
             when (state) {
-                SongSuggestion.None -> StatusRow(TagiMood.Idle) {
+                SongSuggestion.None -> StatusRow(if (playing) TagiMood.Grooving else TagiMood.Idle) {
                     TextButton(onClick = ai.onAsk) {
                         Text(stringResource(R.string.player_ai_ask), color = palette.title)
                     }

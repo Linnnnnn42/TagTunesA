@@ -174,7 +174,7 @@ internal fun SidePages(
                 )
             }
             if (tagsShown && hasSong) {
-                TagsPage(ai, tagSections, attachedTagIds, inheritedTagIds, palette, position, onNewTag, actions)
+                TagsPage(ai, playback.isPlaying, tagSections, attachedTagIds, inheritedTagIds, palette, position, onNewTag, actions)
             }
         }
     }
@@ -184,6 +184,7 @@ internal fun SidePages(
 @Composable
 private fun TagsPage(
     ai: PlayerAi?,
+    playing: Boolean,
     tagSections: List<TagChipSection>,
     attachedTagIds: Set<Long>,
     inheritedTagIds: Set<Long>,
@@ -204,7 +205,7 @@ private fun TagsPage(
             val tagNames = remember(tagSections) {
                 tagSections.flatMap { it.tags }.associate { it.id to it.name }
             }
-            PlayerAiSuggestions(ai, attachedTagIds, tagNames, palette, Modifier.padding(bottom = 8.dp))
+            PlayerAiSuggestions(ai, playing, attachedTagIds, tagNames, palette, Modifier.padding(bottom = 8.dp))
         }
         SectionedTagChips(
             sections = tagSections,
