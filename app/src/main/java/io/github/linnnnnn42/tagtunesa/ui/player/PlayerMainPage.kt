@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.ui.player
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -27,7 +28,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -76,6 +81,8 @@ internal fun MainPage(
     onPickWords: (BigBangLyrics) -> Unit,
     showMore: Boolean,
     onShowMoreChange: (Boolean) -> Unit,
+    /** Upright, the folded chevron fades with this (the page lines' fade); sideways it has none. */
+    chevronFade: IdleFade,
     actions: FullPlayerActions,
 ) {
     val hasSong = song != null
@@ -217,7 +224,7 @@ internal fun MainPage(
             position = position,
             playAnchor = Modifier.anchor(anchors) { anchors.mainPlay = it },
         )
-        More(song, palette, position, onMain, showMore, onShowMoreChange, actions)
+        More(song, palette, position, onMain, showMore, onShowMoreChange, actions, chevronFade = chevronFade)
     }
 }
 
@@ -399,7 +406,8 @@ private fun CurrentLyricLine(
 
 /**
  * The "more" panel, folded away under its chevron until swiped up or tapped. Without a
- * [foldedChevron] the chevron shows only while the panel is open.
+ * [foldedChevron] the chevron shows only while the panel is open. With a [chevronFade] the folded
+ * chevron fades with it, keeping its place; the open one, which folds the panel away, never fades.
  */
 @Composable
 private fun More(
@@ -411,10 +419,21 @@ private fun More(
     onShowMoreChange: (Boolean) -> Unit,
     actions: FullPlayerActions,
     foldedChevron: Boolean = true,
+    chevronFade: IdleFade? = null,
 ) {
     if (song == null) {
         Spacer(Modifier.height(12.dp))
         return
+    }
+    // Opening the panel brings its chevron in fully; folding it away keeps it shown until the fade
+    // has been woken, so the folded chevron starts shown and fades again after the idle time.
+    val open = animateFloatAsState(if (showMore) 1f else 0f, label = "moreOpen")
+    if (chevronFade != null) {
+        var wasOpen by remember { mutableStateOf(showMore) }
+        LaunchedEffect(showMore) {
+            if (wasOpen && !showMore) chevronFade.wake()
+            wasOpen = showMore
+        }
     }
     Column(Modifier.mainFade(position), horizontalAlignment = Alignment.CenterHorizontally) {
         AnimatedVisibility(
@@ -422,7 +441,18 @@ private fun More(
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
         ) {
-            MoreChevron(showMore, palette, enabled = onMain) { onShowMoreChange(!showMore) }
+            Box(
+                if (chevronFade == null) {
+                    Modifier
+                } else {
+                    Modifier.graphicsLayer { alpha = maxOf(open.value, chevronFade.alpha.value) }
+                },
+            ) {
+                MoreChevron(showMore, palette, enabled = onMain) {
+                    // A tap on the hidden folded chevron only brings it back.
+                    if (showMore || chevronFade?.pressedWhileHidden != true) onShowMoreChange(!showMore)
+                }
+            }
         }
         AnimatedVisibility(
             visible = showMore,

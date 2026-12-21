@@ -52,6 +52,11 @@ internal class IdleFade {
         touches.trySend(Unit)
     }
 
+    /** Shows it again and restarts the wait, as a touch would, for something that comes back without one. */
+    internal fun wake() {
+        touches.trySend(Unit)
+    }
+
     internal suspend fun run(alwaysShown: Boolean): Unit = coroutineScope {
         pressedWhileHidden = false
         alpha.snapTo(1f)

@@ -172,8 +172,8 @@ internal fun PlayerContent(
     // The title and play button, drawn on top, give way to the lyrics beside the cover.
     val controlsShown by animateFloatAsState(if (lyricsBeside) 0f else 1f, tween(250), label = "controlsShown")
 
-    // The page lines fade away when the player is left alone and come back on any touch; never
-    // while a screen reader explores the screen by touch.
+    // The page lines, and upright the folded "more" chevron with them, fade away when the player is
+    // left alone and come back on any touch; never while a screen reader explores the screen by touch.
     val dotsFade = rememberIdleFade(alwaysShown = rememberTouchExplorationEnabled())
 
     val closeLabel = stringResource(R.string.player_close)
@@ -255,6 +255,7 @@ internal fun PlayerContent(
                 onPickWords = { bigBang = it },
                 showMore = showMore,
                 onShowMoreChange = onShowMoreChange,
+                chevronFade = dotsFade,
                 actions = actions,
             )
             SidePages(
