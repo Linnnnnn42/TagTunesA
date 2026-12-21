@@ -12,6 +12,18 @@ by kind.
 
 ## [Unreleased]
 
+### Tags
+- **Added** Two tags the app keeps itself, at the top of the Tags tab: "Untagged" (the songs with
+  none of your tags) and "All songs" (the whole library). Their songs update on their own, so a song
+  you tag leaves "Untagged". A tap shows their songs in Mix. They can't be renamed, deleted, nested or
+  put on songs, and they don't show where you tag songs or in what Tagi sees.
+
+### Mix & presets
+- **Added** "All songs" and "Untagged" lead the Mix filter, in a row of their own, each marked with its
+  icon. "All songs" can be included; "Untagged" included or excluded. Include "All songs" and exclude
+  a tag for everything but that tag, or include "Untagged" to listen only to songs still to tag.
+  Presets can use them too.
+
 ### Player & lyrics
 - **Fixed** With the settings, Tagi, a preset's page or another page open, Back on the player shown
   over it (from the song's notification or the floating player) closed that page underneath and left
