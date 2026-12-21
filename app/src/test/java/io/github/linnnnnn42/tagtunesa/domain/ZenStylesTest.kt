@@ -127,6 +127,17 @@ class ZenWallTest {
     }
 
     @Test
+    fun aTinySpaceKeepsTheWallInsideIt() {
+        val layout = wall(5f, 10f)
+        assertTrue(layout.cells >= 1)
+        assertTrue(layout.width <= 5f)
+        assertTrue(layout.height <= 10f)
+        // Narrow and low: squares no wider than the space.
+        val narrow = wall(8f, 40f)
+        assertTrue(narrow.width <= 8f && narrow.height <= 40f)
+    }
+
+    @Test
     fun squaresFillAlongEachRowFirst() {
         val layout = wall(312f, 470f)
         assertEquals(0 to 0, layout.place(0))

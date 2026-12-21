@@ -129,8 +129,11 @@ object ZenWall {
         var cell = cellFor(columns).coerceAtLeast(1f)
         var rows = fit(height, cell)
         if (rows < MIN_ROWS) {
-            cell = floor((height - (MIN_ROWS - 1) * gap) / MIN_ROWS).coerceAtLeast(1f)
-            rows = MIN_ROWS
+            // No wider than the space either; in a space too small even for that, fewer rows.
+            cell = floor((height - (MIN_ROWS - 1) * gap) / MIN_ROWS)
+                .coerceAtMost(floor(width))
+                .coerceAtLeast(1f)
+            rows = fit(height, cell).coerceIn(1, MIN_ROWS)
             columns = fit(width, cell).coerceAtLeast(1)
         }
         return ZenWallLayout(columns, rows, cell, gap)
