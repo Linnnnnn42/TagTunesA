@@ -615,6 +615,9 @@
     <string name="ai_prompt_fixed_reply_format">Reply format</string>
     <string name="ai_prompt_fixed_note">The app relies on this part, so it can\'t be changed.</string>
     <string name="ai_prompt_placeholders">Filled in by the app; tap to insert at the cursor</string>
+    <string name="ai_prompt_no_placeholders">The app fills in no values in this prompt.</string>
+    <string name="ai_prompt_library_rules_note">Keep the limit on operations and the rule on name length: without them, answers can grow too long and fail.</string>
+    <string name="ai_prompt_length">%1$d / %2$d characters</string>
     <string name="ai_prompt_placeholder_language">App language</string>
     <string name="ai_prompt_placeholder_name_limit">Tag name length limit</string>
     <string name="ai_prompt_placeholder_mix_count">Number of mixes</string>

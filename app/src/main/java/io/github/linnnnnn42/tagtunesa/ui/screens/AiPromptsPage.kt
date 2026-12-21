@@ -48,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -196,8 +197,15 @@ fun AiPromptsPage(prompts: AiPromptSet, actions: AiSettingsActions, onOpen: (AiP
     val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(prompts)
     var confirmRestoreAll by rememberSaveable { mutableStateOf(false) }
-    var importing by remember { mutableStateOf<Map<AiPromptId, Map<String, String>>?>(null) }
-    var importProblem by remember { mutableStateOf<PromptImport?>(null) }
+    // The file being imported. Only its address is saved, so the dialogs come back after a rotation
+    // without the texts (up to a few hundred KB) going into the saved state: the file is read again.
+    var importUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val imported by produceState<PromptImport?>(null, importUri) {
+        value = null
+        value = importUri?.let { uri -> withContext(Dispatchers.IO) { readPromptFile(context, uri) } }
+    }
+    val importing = ((imported as? PromptImport.Read)?.result as? PromptFileResult.Read)?.prompts?.takeIf { importUri != null }
+    val importProblem = imported?.takeIf { importUri != null && importing == null }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -219,16 +227,7 @@ fun AiPromptsPage(prompts: AiPromptSet, actions: AiSettingsActions, onOpen: (AiP
         }
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            when (val read = withContext(Dispatchers.IO) { readPromptFile(context, uri) }) {
-                is PromptImport.Read -> when (val result = read.result) {
-                    is PromptFileResult.Read -> importing = result.prompts
-                    is PromptFileResult.Rejected -> importProblem = read
-                }
-                else -> importProblem = read
-            }
-        }
+        if (uri != null) importUri = uri
     }
 
     SettingsSection(stringResource(R.string.ai_prompts)) {
@@ -313,13 +312,13 @@ fun AiPromptsPage(prompts: AiPromptSet, actions: AiSettingsActions, onOpen: (AiP
                     Toast.LENGTH_SHORT,
                 ).show()
             },
-            onDismiss = { importing = null },
+            onDismiss = { importUri = null },
         )
     }
 
     importProblem?.let { problem ->
         AlertDialog(
-            onDismissRequest = { importProblem = null },
+            onDismissRequest = { importUri = null },
             title = { Text(stringResource(R.string.ai_prompts_import_error_title)) },
             text = {
                 Text(
@@ -332,7 +331,7 @@ fun AiPromptsPage(prompts: AiPromptSet, actions: AiSettingsActions, onOpen: (AiP
                 )
             },
             confirmButton = {
-                TextButton(onClick = { importProblem = null }) { Text(stringResource(R.string.alert_close)) }
+                TextButton(onClick = { importUri = null }) { Text(stringResource(R.string.alert_close)) }
             },
         )
     }
@@ -385,9 +384,10 @@ fun AiPromptEditor(
 ) {
     val context = LocalContext.current
     val template = AiPromptTemplates.of(id)
+    // The cursor starts at the end, where a placeholder goes when no field has been tapped yet.
     val drafts: Map<String, MutableState<TextFieldValue>> = template.editable.associate { part ->
         part.key to rememberSaveable(id, part.key, stateSaver = TextFieldValue.Saver) {
-            mutableStateOf(TextFieldValue(prompts.text(id, part.key)))
+            mutableStateOf(atEnd(prompts.text(id, part.key)))
         }
     }
     var focusedKey by rememberSaveable(id) { mutableStateOf(template.editable.last().key) }
@@ -395,7 +395,13 @@ fun AiPromptEditor(
     var showFactory by rememberSaveable(id) { mutableStateOf(false) }
     var confirmRestore by rememberSaveable(id) { mutableStateOf(false) }
 
-    val dirty = template.editable.any { AiPromptSet.normalize(drafts.getValue(it.key).value.text) != prompts.text(id, it.key) }
+    // The texts just saved or restored, until the stored prompts catch up with them: compared with
+    // the old ones, the drafts would look unsaved for a moment.
+    var baseline by remember(id) { mutableStateOf<Map<String, String>?>(null) }
+    LaunchedEffect(prompts) { baseline = null }
+    val dirty = template.editable.any {
+        AiPromptSet.normalize(drafts.getValue(it.key).value.text) != (baseline?.get(it.key) ?: prompts.text(id, it.key))
+    }
     LaunchedEffect(dirty) { onDirtyChange(dirty) }
     DisposableEffect(Unit) { onDispose { onDirtyChange(false) } }
 
@@ -421,10 +427,16 @@ fun AiPromptEditor(
             when (val first = group.first()) {
                 is PromptPart.Editable -> {
                     var draft by drafts.getValue(first.key)
+                    val length = draft.text.length
                     OutlinedTextField(
                         value = draft,
-                        onValueChange = { draft = it },
+                        onValueChange = { draft = limited(it) },
                         label = { Text(stringResource(partLabel(first.key))) },
+                        supportingText = if (length >= AiPromptSet.MAX_PART_LENGTH * 9 / 10) {
+                            { Text(stringResource(R.string.ai_prompt_length, length, AiPromptSet.MAX_PART_LENGTH)) }
+                        } else {
+                            null
+                        },
                         textStyle = MaterialTheme.typography.bodyMedium,
                         visualTransformation = transformation,
                         minLines = if (first.key == AiPromptTemplates.ROLE) 2 else 8,
@@ -446,13 +458,12 @@ fun AiPromptEditor(
             }
         }
 
-        if (template.placeholders.isNotEmpty()) {
+        if (id == AiPromptId.LibraryEdit) EditorNote(stringResource(R.string.ai_prompt_library_rules_note))
+        if (template.placeholders.isEmpty()) {
+            EditorNote(stringResource(R.string.ai_prompt_no_placeholders))
+        } else {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    stringResource(R.string.ai_prompt_placeholders),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                EditorNote(stringResource(R.string.ai_prompt_placeholders))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     template.placeholders.forEach { placeholder ->
                         SuggestionChip(
@@ -460,7 +471,9 @@ fun AiPromptEditor(
                                 val state = drafts.getValue(focusedKey)
                                 val value = state.value
                                 val text = value.text.replaceRange(value.selection.min, value.selection.max, placeholder.token)
-                                state.value = TextFieldValue(text, TextRange(value.selection.min + placeholder.token.length))
+                                if (text.length <= AiPromptSet.MAX_PART_LENGTH) {
+                                    state.value = TextFieldValue(text, TextRange(value.selection.min + placeholder.token.length))
+                                }
                             },
                             label = { Text(stringResource(placeholder.label) + "  " + placeholder.token) },
                             icon = { Icon(Icons.Rounded.DataObject, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
@@ -480,7 +493,9 @@ fun AiPromptEditor(
             Button(
                 enabled = dirty,
                 onClick = {
-                    actions.onSavePrompt(id, drafts.mapValues { it.value.value.text })
+                    val texts = drafts.mapValues { it.value.value.text }
+                    actions.onSavePrompt(id, texts)
+                    baseline = texts.mapValues { AiPromptSet.normalize(it.value) }
                     Toast.makeText(context, R.string.ai_prompt_saved, Toast.LENGTH_SHORT).show()
                 },
             ) { Text(stringResource(R.string.alert_save)) }
@@ -512,12 +527,30 @@ fun AiPromptEditor(
             confirmLabel = stringResource(R.string.ai_prompts_restore),
             onConfirm = {
                 actions.onRestorePrompt(id)
-                template.editable.forEach { drafts.getValue(it.key).value = TextFieldValue(it.factory) }
+                template.editable.forEach { drafts.getValue(it.key).value = atEnd(it.factory) }
+                baseline = template.editable.associate { it.key to it.factory }
             },
             onDismiss = { confirmRestore = false },
             destructive = true,
         )
     }
+}
+
+private fun atEnd(text: String) = TextFieldValue(text, TextRange(text.length))
+
+/** [value] cut to the length a part may have: typing or pasting past it stops there. */
+private fun limited(value: TextFieldValue): TextFieldValue {
+    val max = AiPromptSet.MAX_PART_LENGTH
+    if (value.text.length <= max) return value
+    return TextFieldValue(
+        value.text.take(max),
+        TextRange(value.selection.start.coerceAtMost(max), value.selection.end.coerceAtMost(max)),
+    )
+}
+
+@Composable
+private fun EditorNote(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** Read-only prompt text, selectable for copying. */
