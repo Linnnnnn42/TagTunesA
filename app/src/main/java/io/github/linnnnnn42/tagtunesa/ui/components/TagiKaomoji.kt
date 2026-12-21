@@ -14,10 +14,13 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.TagiMotion
 
 /** A kaomoji face in three parts, so the eyes can blink and glance while the mouth stays put. */
@@ -40,6 +43,13 @@ private fun TagiMood.kaomoji(): Kaomoji = when (this) {
     TagiMood.Sleepy, TagiMood.Meditating -> SLEEPY
 }
 
+/**
+ * Everything Tagi writes (face, z's, notes) in a bundled subset of Noto Sans CJK SC Bold, so it
+ * looks the same on every phone rather than depending on the system font. Built by
+ * tools/tagi_face_font.py; a new character in a kaomoji has to be added there.
+ */
+private val TagiFace = FontFamily(Font(R.font.tagi_face, FontWeight.Bold))
+
 /** The face's center on the body, in cells: the middle of the part left of the hole. */
 private const val FACE_CENTER = 8.5f
 
@@ -50,10 +60,10 @@ internal fun KaomojiTagi(mood: TagiMood, motion: TagiMotion, modifier: Modifier,
     val faceColor = MaterialTheme.colorScheme.onPrimary
     val zColor = MaterialTheme.colorScheme.onSurfaceVariant
     val measurer = rememberTextMeasurer()
-    val faceStyle = remember(faceColor) { TextStyle(color = faceColor, fontWeight = FontWeight.Bold, fontSize = 100.sp) }
-    val zStyle = remember(zColor) { TextStyle(color = zColor, fontWeight = FontWeight.Bold, fontSize = 100.sp) }
+    val faceStyle = remember(faceColor) { TextStyle(color = faceColor, fontFamily = TagiFace, fontWeight = FontWeight.Bold, fontSize = 100.sp) }
+    val zStyle = remember(zColor) { TextStyle(color = zColor, fontFamily = TagiFace, fontWeight = FontWeight.Bold, fontSize = 100.sp) }
     // Notes in Tagi's own color: it is the one singing.
-    val noteStyle = remember(body) { TextStyle(color = body, fontWeight = FontWeight.Bold, fontSize = 100.sp) }
+    val noteStyle = remember(body) { TextStyle(color = body, fontFamily = TagiFace, fontWeight = FontWeight.Bold, fontSize = 100.sp) }
 
     TagiCanvas(mood, motion, size, modifier) { pose, cell ->
         withPose(pose, cell) {
