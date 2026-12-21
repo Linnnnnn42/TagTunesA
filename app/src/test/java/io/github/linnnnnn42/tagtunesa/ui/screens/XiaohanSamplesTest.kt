@@ -49,13 +49,16 @@ class XiaohanSamplesTest {
     private fun texture(palette: XiaohanPalette, zoom: Float = 1f) =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) PaperTexture(palette, density * zoom).brush else null
 
+    private fun silk(palette: PlumPalette, zoom: Float = 1f) =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) SilkTexture(palette, density * zoom).brush else null
+
     @Test
     fun plum() {
         for (dark in listOf(false, true)) {
-            val palette = XiaohanPalette.of(dark)
+            val palette = PlumPalette.of(dark)
             val mode = if (dark) "dark" else "light"
             for (p in steps) {
-                render("plum_${mode}_${percent(p)}", page) { drawXiaohanPlum(p, palette, texture(palette)) }
+                render("plum_${mode}_${percent(p)}", page) { drawXiaohanPlum(p, palette, silk(palette)) }
             }
             render("plum_${mode}_50_no_texture", page) { drawXiaohanPlum(0.5f, palette, null) }
             // Petal 5 of blossom 3 half coloured, three times as large.
@@ -63,7 +66,7 @@ class XiaohanSamplesTest {
             val zoom = 3f
             val big = Size(page.width * zoom, page.height * zoom)
             render("plum_${mode}_closeup", big, crop = xiaohanPlumBlossomBounds(2, big)) {
-                drawXiaohanPlum((unit + 0.5f) / Xiaohan.UNITS, palette, texture(palette, zoom))
+                drawXiaohanPlum((unit + 0.5f) / Xiaohan.UNITS, palette, silk(palette, zoom))
             }
         }
     }

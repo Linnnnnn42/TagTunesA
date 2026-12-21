@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -26,40 +27,40 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * The plum nine-nines winter chart (梅花消寒图): a branch of plum in ink with nine double blossoms
- * of nine petals, 81 in all, coloured in vermilion one at a time as the phase goes by. The petal
- * being coloured soaks from its base outwards. A whole page; [progress] (0..1) is read only while
- * drawing, so its ticks only redraw.
+ * The plum nine-nines winter chart (梅花消寒图), in the fine-brush manner (工笔) on silk: a plum
+ * branch with nine double blossoms of nine petals, 81 in all, coloured one at a time as the phase
+ * goes by. The petal being coloured soaks from its base outwards. A whole page; [progress] (0..1)
+ * is read only while drawing, so its ticks only redraw.
  */
 @Composable
 internal fun XiaohanPlumPage(progress: () -> Float, modifier: Modifier = Modifier) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val palette = XiaohanPalette.of(dark)
+    val palette = PlumPalette.of(dark)
     val density = LocalDensity.current.density
     val texture = remember(palette, density) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) PaperTexture(palette, density).brush else null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) SilkTexture(palette, density).brush else null
     }
     Spacer(modifier.drawBehind { drawXiaohanPlum(progress(), palette, texture) })
 }
 
-/** Draws the plum chart at [progress] over the whole draw area, on paper with [texture], if any. */
-internal fun DrawScope.drawXiaohanPlum(progress: Float, palette: XiaohanPalette, texture: Brush?) {
-    drawXiaohanPaper(palette, texture)
+/** Draws the plum chart at [progress] over the whole draw area, on silk with [texture], if any. */
+internal fun DrawScope.drawXiaohanPlum(progress: Float, palette: PlumPalette, texture: Brush?) {
+    drawXiaohanGround(palette.silk, palette.silkEdge, texture)
     val state = Xiaohan.at(progress)
     val scale = min(size.width / PlumArt.WIDTH, size.height / PlumArt.HEIGHT)
-    // Line widths are given on screen, so they stay fine however large the page is drawn.
-    val hairline = 0.9.dp.toPx() / scale
+    // Petal lines are given on screen, so they stay fine however large the page is drawn.
+    val hairline = 0.8.dp.toPx() / scale
     withTransform({
         translate((size.width - PlumArt.WIDTH * scale) / 2, (size.height - PlumArt.HEIGHT * scale) / 2)
         scale(scale, scale, Offset.Zero)
     }) {
-        for (stroke in PlumArt.branch) {
-            for (ribbon in stroke) drawPath(ribbon.path, palette.ink.copy(alpha = ribbon.alpha))
-        }
-        for (dot in PlumArt.dots) drawPath(dot, palette.ink.copy(alpha = 0.9f))
+        for (bough in PlumArt.boughs) drawBough(bough, palette)
+        for (dot in PlumArt.moss) drawPath(dot, palette.moss.copy(alpha = 0.85f))
+        for (dot in PlumArt.inkDots) drawPath(dot, palette.line.copy(alpha = 0.85f))
         PlumArt.blossoms.forEachIndexed { b, blossom ->
             drawBlossom(blossom, palette, hairline) { state.depthOf(b * Xiaohan.PER_GROUP + it) }
         }
@@ -76,8 +77,18 @@ internal fun xiaohanPlumBlossomBounds(index: Int, size: Size): Rect {
     return Rect(x - r, y - r, x + r, y + r)
 }
 
-private fun DrawScope.drawBlossom(blossom: Blossom, palette: XiaohanPalette, hairline: Float, depthOf: (Int) -> Float) {
-    val outline = palette.ink.copy(alpha = 0.58f)
+/** A bough: washed in ochre ink, shaded on its lower side, lit on its upper, then outlined. */
+private fun DrawScope.drawBough(bough: Bough, palette: PlumPalette) {
+    drawPath(bough.body, if (bough.young) palette.shoot else palette.bark)
+    for (layer in bough.shade) drawPath(layer, palette.barkShade.copy(alpha = if (bough.young) 0.12f else 0.2f))
+    for (layer in bough.light) drawPath(layer, palette.barkLight.copy(alpha = 0.22f))
+    for (dash in bough.texture) drawPath(dash, palette.barkShade.copy(alpha = 0.6f))
+    for (edge in bough.edges) drawPath(edge, palette.line.copy(alpha = 0.9f))
+}
+
+private fun DrawScope.drawBlossom(blossom: Blossom, palette: PlumPalette, hairline: Float, depthOf: (Int) -> Float) {
+    val blankLine = palette.line.copy(alpha = 0.62f)
+    val stroke = Stroke(hairline, cap = StrokeCap.Round, join = StrokeJoin.Round)
     withTransform({
         translate(blossom.center.x, blossom.center.y)
         rotate(blossom.rotation, Offset.Zero)
@@ -85,41 +96,45 @@ private fun DrawScope.drawBlossom(blossom: Blossom, palette: XiaohanPalette, hai
     }) {
         blossom.petals.forEachIndexed { k, petal ->
             val depth = depthOf(k)
-            val line = mix(outline, palette.vermilionDeep.copy(alpha = 0.6f), depth)
-            // The rim curling back behind an outer petal: a second outline just beside it (双勾),
-            // a shade deeper when coloured, as the back of a petal is.
-            petal.rim?.let { rim ->
-                drawPath(rim, palette.blank)
-                if (depth > 0f) drawPath(rim, petalBrush(petal, blossom.radius, depth, palette, shade = 0.3f))
-                drawPath(rim, line, style = Stroke(hairline))
-            }
-            drawPath(petal.path, palette.blank)
-            if (depth > 0f) drawPath(petal.path, petalBrush(petal, blossom.radius, depth, palette))
-            drawPath(petal.path, line, style = Stroke(hairline))
+            val line = mix(blankLine, palette.petalLine.copy(alpha = 0.85f), depth)
+            // The back of the curled rim shows round the face; then the face, then the line
+            // where the face turns into the rim.
+            drawPath(petal.silhouette, palette.blankRim)
+            if (depth > 0f) drawPath(petal.silhouette, petalBrush(petal, blossom.radius, depth, palette, rim = true))
+            drawPath(petal.face, palette.blank)
+            if (depth > 0f) drawPath(petal.face, petalBrush(petal, blossom.radius, depth, palette, rim = false))
+            drawPath(petal.silhouette, line, style = stroke)
+            drawPath(petal.fold, line, style = stroke)
         }
-        val filament = palette.ink.copy(alpha = 0.45f)
-        val anther = palette.ink.copy(alpha = 0.85f)
+        drawCircle(palette.heart, radius = blossom.radius * 0.13f, center = Offset.Zero)
+        val filament = palette.filament.copy(alpha = 0.6f)
         for (s in blossom.stamens) {
-            drawLine(filament, s.from, s.to, strokeWidth = hairline * 0.7f, cap = StrokeCap.Round)
-            drawCircle(palette.blank, radius = s.anther, center = s.to)
-            drawCircle(anther, radius = s.anther, center = s.to, style = Stroke(hairline * 0.8f))
+            if (s.from != s.to) drawLine(filament, s.from, s.to, strokeWidth = hairline * 0.7f, cap = StrokeCap.Round)
+        }
+        val antherLine = palette.line.copy(alpha = 0.55f)
+        for (s in blossom.stamens) {
+            drawCircle(palette.anther, radius = s.anther, center = s.to)
+            drawCircle(antherLine, radius = s.anther, center = s.to, style = Stroke(hairline * 0.6f))
         }
     }
 }
 
 /**
- * A petal's colour, by distance from the blossom's centre: watery at the base, full vermilion in
- * the middle, deeper at the rim, where pigment gathers. Inner petals are a little deeper. While
- * [depth] is below 1 the colour has soaked out only so far from the base, fading at its front.
+ * A petal's colour by distance from the blossom's centre, washed from the base (分染): deep at the
+ * base, vermilion in the middle, lighter toward the tip; its curled [rim] a shade deeper all over.
+ * While [depth] is below 1 the colour has soaked out only so far from the base, fading at its
+ * front.
  */
-private fun petalBrush(petal: Petal, radius: Float, depth: Float, palette: XiaohanPalette, shade: Float = 0f): Brush {
+private fun petalBrush(petal: Petal, radius: Float, depth: Float, palette: PlumPalette, rim: Boolean): Brush {
     val feather = radius * 0.3f
-    val front = petal.base + Xiaohan.soak(depth, petal.tip - petal.base, feather).endInclusive
+    val front = petal.base + Xiaohan.soak(depth, petal.reach - petal.base, feather).endInclusive
     val stops = Array(16) { i ->
         val x = i / 15f
         val d = x * radius
-        var c = mix(palette.vermilionLight, palette.vermilion, smooth(0.05f, 0.6f, x))
-        c = mix(c, palette.vermilionDeep, smooth(0.7f, 1f, x) * 0.45f + shade + if (petal.inner) 0.15f else 0f)
+        var c = mix(palette.petalBase, palette.petal, smooth(0.05f, 0.45f, x))
+        c = mix(c, palette.petalTip, smooth(0.5f, 1f, x) * 0.7f)
+        if (petal.inner) c = mix(c, palette.petalBase, 0.15f)
+        if (rim) c = mix(c, palette.petalRim, 0.55f)
         x to c.copy(alpha = ((front - d) / feather).coerceIn(0f, 1f))
     }
     return Brush.radialGradient(*stops, center = Offset.Zero, radius = radius)
@@ -129,7 +144,6 @@ private fun smooth(from: Float, to: Float, x: Float): Float {
     val t = ((x - from) / (to - from)).coerceIn(0f, 1f)
     return t * t * (3 - 2 * t)
 }
-
 
 /**
  * The picture, in its own units: a 1000 x 1360 portrait, fitted into the page. An old branch
@@ -141,80 +155,63 @@ private object PlumArt {
     const val WIDTH = 1000f
     const val HEIGHT = 1360f
 
-    /** The branch's strokes as ribbons, old wood first, then twigs and shoots. */
-    val branch: List<List<Ribbon>> = listOf(
-        // The old branch: a pale wash with dark edges, dry and broken in places.
-        brushstroke(
-            listOf(Offset(-90f, 1330f), Offset(60f, 1196f), Offset(150f, 1140f), Offset(240f, 1020f),
-                Offset(345f, 965f), Offset(395f, 850f), Offset(495f, 768f), Offset(540f, 650f), Offset(600f, 566f)),
-            listOf(96f, 82f, 80f, 62f, 63f, 48f, 47f, 33f, 26f),
-            tone = 1f, wash = 0.46f, dryness = 0.8f, seed = 1, bristles = 13,
-        ),
-        // A twig to the upper left, off the lower bend.
-        brushstroke(
-            listOf(Offset(165f, 1128f), Offset(128f, 1030f), Offset(78f, 952f), Offset(46f, 880f)),
-            listOf(24f, 16f, 9f, 2.5f),
-            tone = 1f, wash = 0.62f, dryness = 0.35f, seed = 2, bristles = 4,
-        ),
-        // A short twig to the right, off the upper trunk.
-        brushstroke(
-            listOf(Offset(488f, 772f), Offset(580f, 790f), Offset(680f, 818f), Offset(745f, 860f)),
-            listOf(22f, 15f, 8f, 2.5f),
-            tone = 1f, wash = 0.62f, dryness = 0.35f, seed = 3, bristles = 4,
-        ),
-        // Young shoots, straight as whips, in darker, wetter ink.
-        brushstroke(
-            listOf(Offset(592f, 580f), Offset(566f, 450f), Offset(548f, 336f), Offset(522f, 196f), Offset(506f, 96f)),
-            listOf(22f, 16f, 11f, 6f, 1.5f),
-            tone = 1f, wash = 0.82f, dryness = 0.12f, seed = 4, bristles = 3,
-        ),
-        brushstroke(
-            listOf(Offset(594f, 572f), Offset(712f, 506f), Offset(822f, 470f), Offset(936f, 400f)),
-            listOf(20f, 13f, 7f, 1.5f),
-            tone = 1f, wash = 0.82f, dryness = 0.12f, seed = 5, bristles = 3,
-        ),
-        brushstroke(
-            listOf(Offset(714f, 508f), Offset(748f, 420f), Offset(764f, 360f), Offset(772f, 300f)),
-            listOf(10f, 7f, 4f, 1.5f),
-            tone = 1f, wash = 0.85f, dryness = 0.1f, seed = 6, bristles = 2,
-        ),
+    /** The boughs, back to front: side twigs, the old branch, then the young shoots. */
+    val boughs: List<Bough> = listOf(
+        bough(listOf(Offset(165f, 1128f), Offset(128f, 1030f), Offset(78f, 952f), Offset(46f, 880f)),
+            listOf(24f, 16f, 9f, 3f), seed = 2, young = false),
+        bough(listOf(Offset(488f, 772f), Offset(580f, 790f), Offset(680f, 818f), Offset(745f, 860f)),
+            listOf(22f, 15f, 8f, 3f), seed = 3, young = false),
+        bough(listOf(Offset(-90f, 1330f), Offset(60f, 1196f), Offset(150f, 1140f), Offset(240f, 1020f),
+            Offset(345f, 965f), Offset(395f, 850f), Offset(495f, 768f), Offset(540f, 650f), Offset(600f, 566f)),
+            listOf(96f, 82f, 80f, 62f, 63f, 48f, 47f, 33f, 26f), seed = 1, young = false),
+        bough(listOf(Offset(714f, 508f), Offset(748f, 420f), Offset(764f, 360f), Offset(772f, 300f)),
+            listOf(10f, 7f, 4.5f, 2.5f), seed = 6, young = true),
+        bough(listOf(Offset(594f, 572f), Offset(712f, 506f), Offset(822f, 470f), Offset(936f, 400f)),
+            listOf(20f, 13f, 8f, 2.5f), seed = 5, young = true),
+        bough(listOf(Offset(592f, 580f), Offset(566f, 450f), Offset(548f, 336f), Offset(522f, 196f), Offset(506f, 96f)),
+            listOf(22f, 16f, 11f, 6f, 2.5f), seed = 4, young = true),
     )
 
-    /**
-     * Dots in dark ink: moss (苔点) in small clusters at the old branch's knots, and calyxes at the
-     * twigs' tips.
-     */
-    val dots: List<Path> = buildList {
+    /** Malachite moss dots (石绿点苔) in small clusters at the old branch's knots. */
+    val moss: List<Path> = buildList {
         val knots = listOf(Offset(150f, 1108f), Offset(342f, 932f), Offset(492f, 742f), Offset(60f, 1166f),
             Offset(398f, 826f), Offset(578f, 562f))
         knots.forEachIndexed { k, knot ->
-            repeat(2 + (fixedNoise(k, 5) * 2).toInt()) { i ->
-                val c = Offset(knot.x + (fixedNoise(k, 10 + i) - 0.5f) * 44f, knot.y + (fixedNoise(k, 20 + i) - 0.5f) * 22f)
-                val angle = (fixedNoise(k, 30 + i) - 0.5f) * 1.2f
-                add(ellipse(c, 3.5f + 4f * fixedNoise(k, 40 + i), 2.2f + 2.2f * fixedNoise(k, 50 + i), angle))
+            repeat(3 + (fixedNoise(k, 5) * 2).toInt()) { i ->
+                val c = Offset(knot.x + (fixedNoise(k, 10 + i) - 0.5f) * 50f, knot.y + (fixedNoise(k, 20 + i) - 0.5f) * 26f)
+                val r = 3.5f + 3.5f * fixedNoise(k, 40 + i)
+                add(ellipse(c, r, r * 0.8f, fixedNoise(k, 30 + i) * 3f))
             }
+        }
+    }
+
+    /** Dark dots: a few in the moss, and the calyxes at the twigs' tips. */
+    val inkDots: List<Path> = buildList {
+        listOf(Offset(156f, 1104f), Offset(338f, 936f), Offset(496f, 738f), Offset(402f, 822f)).forEachIndexed { k, c ->
+            add(ellipse(c, 2.6f, 2f, fixedNoise(k, 80) * 3f))
         }
         val tips = listOf(Offset(48f, 876f), Offset(748f, 863f), Offset(505f, 92f), Offset(938f, 398f), Offset(773f, 296f))
         tips.forEachIndexed { k, tip ->
-            add(ellipse(tip, 6f, 4.5f, fixedNoise(k, 60) * 3f))
-            add(ellipse(Offset(tip.x + 9f, tip.y + 7f), 3.5f, 2.6f, fixedNoise(k, 61) * 3f))
+            add(ellipse(tip, 5.5f, 4f, fixedNoise(k, 60) * 3f))
+            add(ellipse(Offset(tip.x + 8f, tip.y + 6f), 3f, 2.3f, fixedNoise(k, 61) * 3f))
         }
     }
 
     /**
      * The nine blossoms, in the order they're coloured: from the bottom of the branch up, of
-     * five outer and four inner petals and of six and three by turns.
+     * five outer and four inner petals and of six and three by turns. Their rims curl one way or
+     * the other.
      */
     val blossoms: List<Blossom> = listOf(
-        Blossom(0, Offset(196f, 1092f), 76f, 12f, 0.9f, outer = 5),
-        Blossom(1, Offset(98f, 958f), 62f, -24f, 0.84f, outer = 6),
-        Blossom(2, Offset(362f, 928f), 80f, 28f, 0.93f, outer = 5),
-        Blossom(3, Offset(648f, 806f), 68f, -12f, 0.82f, outer = 6),
-        Blossom(4, Offset(518f, 690f), 74f, 6f, 0.96f, outer = 5),
-        Blossom(5, Offset(800f, 474f), 66f, 36f, 0.84f, outer = 6),
-        Blossom(6, Offset(552f, 418f), 64f, -18f, 0.9f, outer = 5),
-        Blossom(7, Offset(770f, 330f), 56f, 20f, 0.86f, outer = 6),
-        Blossom(8, Offset(520f, 214f), 58f, -30f, 0.88f, outer = 5),
+        Blossom(0, Offset(196f, 1092f), 76f, 12f, 0.9f, outer = 5, curl = 1f),
+        Blossom(1, Offset(98f, 958f), 62f, -24f, 0.84f, outer = 6, curl = -1f),
+        Blossom(2, Offset(362f, 928f), 80f, 28f, 0.93f, outer = 5, curl = -1f),
+        Blossom(3, Offset(648f, 806f), 68f, -12f, 0.82f, outer = 6, curl = 1f),
+        Blossom(4, Offset(518f, 690f), 74f, 6f, 0.96f, outer = 5, curl = 1f),
+        Blossom(5, Offset(800f, 474f), 66f, 36f, 0.84f, outer = 6, curl = -1f),
+        Blossom(6, Offset(552f, 418f), 64f, -18f, 0.9f, outer = 5, curl = -1f),
+        Blossom(7, Offset(770f, 330f), 56f, 20f, 0.86f, outer = 6, curl = 1f),
+        Blossom(8, Offset(520f, 214f), 58f, -30f, 0.88f, outer = 5, curl = 1f),
     )
 
     private fun ellipse(c: Offset, rx: Float, ry: Float, angle: Float): Path = Path().apply {
@@ -230,61 +227,43 @@ private object PlumArt {
     }
 }
 
-/** A translucent track of ink: a brushstroke's wash, or one of its bristles. */
-private class Ribbon(val path: Path, val alpha: Float)
-
 /**
- * A tapered ink stroke through [points] (a smooth curve), [widths] wide at them: a pale [wash]
- * over its whole width, then [bristles] narrower tracks across it, darker at the edges, the way a
- * brush's hairs leave them. The more [dryness], the more tracks give out early or skip a stretch
- * (飞白). [tone] scales how dark the ink is. The pattern is fixed by [seed].
+ * A bough as the fine brush paints it: its [body], [shade] layers deepening toward its lower side
+ * and [light] ones on its upper side (晕染 in steps), short [texture] strokes of bark (皴) on old
+ * wood, and its two [edges] in thin lines of slightly varying weight.
  */
-private fun brushstroke(
-    points: List<Offset>,
-    widths: List<Float>,
-    tone: Float,
-    wash: Float,
-    dryness: Float,
-    seed: Int,
-    bristles: Int,
-): List<Ribbon> {
+private class Bough(
+    val body: Path,
+    val shade: List<Path>,
+    val light: List<Path>,
+    val texture: List<Path>,
+    val edges: List<Path>,
+    val young: Boolean,
+)
+
+/** A bough through [points] (a smooth curve), [widths] wide at them; its details fixed by [seed]. */
+private fun bough(points: List<Offset>, widths: List<Float>, seed: Int, young: Boolean): Bough {
     val spine = sampleSpine(points, widths)
     val total = spine.last().s
-    val ribbons = mutableListOf(Ribbon(ribbonPath(spine, 0f, total, -1f, 1f, seed, drift = 0f), tone * wash))
-    for (j in 0 until bristles) {
-        val edge = j == 0 || j == bristles - 1
-        val half = (if (edge) 0.45f else 0.5f + 0.8f * fixedNoise(seed, 800 + j)) / bristles
-        val centre = when (j) {
-            0 -> -1f + half
-            bristles - 1 -> 1f - half
-            else -> -1f + (2f * j + 1f) / bristles + (fixedNoise(seed, 700 + j) - 0.5f) * 0.8f / bristles
-        }
-        // Edge tracks run long with the odd break; inner ones break up into short streaks,
-        // more and longer gaps toward the end, where the brush runs dry.
-        val pieces = mutableListOf<Pair<Float, Float>>()
-        var t = 0.04f * fixedNoise(seed, 100 + j)
-        val end = 1f - dryness * 0.08f * fixedNoise(seed, 200 + j)
-        var n = 0
-        while (t < end) {
-            val noise = fixedNoise(seed, 300 + j * 16 + n)
-            val to = min(end, t + if (edge) 0.3f + 0.7f * noise else 0.06f + 0.3f * noise)
-            pieces += t to to
-            val gap = if (edge) 0.03f else 0.02f + 0.09f * fixedNoise(seed, 400 + j * 16 + n)
-            t = to + gap * dryness * (0.6f + 0.6f * t)
-            n++
-        }
-        pieces.forEachIndexed { k, (from, to) ->
-            if (to - from < 0.015f) return@forEachIndexed
-            val noise = fixedNoise(seed, 600 + j * 16 + k)
-            val alpha = tone * if (edge) 0.7f + 0.2f * noise else 0.12f + 0.4f * noise
-            val path = ribbonPath(spine, from * total, to * total, centre - half, centre + half, seed * 31 + j, drift = 0.1f)
-            ribbons += Ribbon(path, alpha.coerceAtMost(1f))
-        }
+    fun band(c0: Float, c1: Float) = band(spine, c0, c1, seed)
+    val dashes = (total / 22f).toInt()
+    val texture = if (young) emptyList() else List(dashes) { i ->
+        val s = total * (i + fixedNoise(seed, 900 + i)) / dashes
+        val across = (fixedNoise(seed, 1000 + i) - 0.5f) * 1.3f
+        dash(spine, s, across, length = 12f + 22f * fixedNoise(seed, 1100 + i), width = 1.6f + 2.4f * fixedNoise(seed, 1200 + i))
     }
-    return ribbons
+    val weight = if (young) 1.7f else 2.4f
+    return Bough(
+        body = band(-1f, 1f),
+        shade = listOf(band(0.05f, 1f), band(0.4f, 1f), band(0.72f, 1f)),
+        light = listOf(band(-0.85f, -0.3f), band(-0.75f, -0.5f)),
+        texture = texture,
+        edges = listOf(edge(spine, -1f, weight, seed), edge(spine, 1f, weight * 1.25f, seed)),
+        young = young,
+    )
 }
 
-/** A point of a stroke's smoothed spine: where, how wide, how far along. */
+/** A point of a bough's smoothed spine: where, how wide, how far along, and its normal. */
 private class SpinePoint(val x: Float, val y: Float, val w: Float, val s: Float, var nx: Float = 0f, var ny: Float = 0f)
 
 /** Catmull-Rom through [points], widths interpolated, with normals and distances along it. */
@@ -319,33 +298,50 @@ private fun sampleSpine(points: List<Offset>, widths: List<Float>, steps: Int = 
     return out
 }
 
-/**
- * The ribbon between distances [from] and [to] along the spine, across [c0]..[c1] of the
- * stroke's half width (-1 one edge, 1 the other). Its edges wander a little and it drifts across
- * the stroke by up to [drift], as a bristle does, and it narrows to its middle at its ends.
- */
-private fun ribbonPath(spine: List<SpinePoint>, from: Float, to: Float, c0: Float, c1: Float, seed: Int, drift: Float): Path {
-    val inside = spine.filter { it.s in from..to }
-    val mid = (c0 + c1) / 2
-    val taper = min(30f, (to - from) / 3)
-    val left = ArrayList<Offset>(inside.size)
-    val right = ArrayList<Offset>(inside.size)
-    for (p in inside) {
-        val narrow = min(1f, min(p.s - from, to - p.s).coerceAtLeast(0f) / taper)
-        val half = p.w / 2 * (1f + 0.16f * (smoothNoise(p.s / 26f, seed) - 0.5f))
-        val shift = drift * (smoothNoise(p.s / 80f, seed + 977) - 0.5f) * 2
-        val a = (mid + (c0 - mid) * narrow + shift).coerceIn(-1.05f, 1.05f)
-        val b = (mid + (c1 - mid) * narrow + shift).coerceIn(-1.05f, 1.05f)
-        left += Offset(p.x + p.nx * half * a, p.y + p.ny * half * a)
-        right += Offset(p.x + p.nx * half * b, p.y + p.ny * half * b)
+/** The half width of the bough at [p]: its width, wandering a little, as old wood does. */
+private fun halfWidth(p: SpinePoint, seed: Int) = p.w / 2 * (1f + 0.14f * (smoothNoise(p.s / 30f, seed) - 0.5f))
+
+/** The band along the whole spine across [c0]..[c1] of its half width (-1 one edge, 1 the other). */
+private fun band(spine: List<SpinePoint>, c0: Float, c1: Float, seed: Int): Path =
+    outline(spine.map { it.offset(halfWidth(it, seed) * c0) }, spine.map { it.offset(halfWidth(it, seed) * c1) })
+
+/** The bough's outline on [side] (-1 or 1): a line [weight] thick, swelling and thinning a little. */
+private fun edge(spine: List<SpinePoint>, side: Float, weight: Float, seed: Int): Path {
+    val total = spine.last().s
+    val outer = spine.map { it.offset(halfWidth(it, seed) * side) }
+    val inner = spine.map {
+        val w = weight * (0.7f + 0.6f * smoothNoise(it.s / 40f, seed + 31)) * min(1f, (total - it.s) / 25f + 0.15f)
+        it.offset((halfWidth(it, seed) - w) * side)
     }
+    return outline(outer, inner)
+}
+
+/** A short tapered stroke of bark [length] long at distance [s] along the spine, [across] it. */
+private fun dash(spine: List<SpinePoint>, s: Float, across: Float, length: Float, width: Float): Path {
+    val p = spine[spine.indexOfFirst { it.s >= s }.coerceAtLeast(0)]
+    val half = p.w / 2 * across.coerceIn(-0.8f, 0.8f)
+    val cx = p.x + p.nx * half
+    val cy = p.y + p.ny * half
+    val tx = p.ny
+    val ty = -p.nx
     return Path().apply {
-        if (left.isEmpty()) return@apply
-        moveTo(left[0].x, left[0].y)
-        for (p in left) lineTo(p.x, p.y)
-        for (i in right.indices.reversed()) lineTo(right[i].x, right[i].y)
+        moveTo(cx - tx * length / 2, cy - ty * length / 2)
+        lineTo(cx + p.nx * width / 2, cy + p.ny * width / 2)
+        lineTo(cx + tx * length / 2, cy + ty * length / 2)
+        lineTo(cx - p.nx * width / 2, cy - p.ny * width / 2)
         close()
     }
+}
+
+private fun SpinePoint.offset(by: Float) = Offset(x + nx * by, y + ny * by)
+
+/** The closed shape between two lines side by side. */
+private fun outline(left: List<Offset>, right: List<Offset>): Path = Path().apply {
+    if (left.isEmpty()) return@apply
+    moveTo(left[0].x, left[0].y)
+    for (p in left) lineTo(p.x, p.y)
+    for (i in right.indices.reversed()) lineTo(right[i].x, right[i].y)
+    close()
 }
 
 /** Smooth 1D value noise in 0..1, fixed by [seed]. */
@@ -357,19 +353,22 @@ private fun smoothNoise(x: Float, seed: Int): Float {
 }
 
 /**
- * A petal of a blossom, in the blossom's frame: [base] and [tip] are distances from its centre.
- * An outer petal has a [rim], its edge curling back behind it, drawn first.
+ * A petal of a blossom, in the blossom's frame. Its edge curls in toward the blossom's heart, so
+ * the back of its rim shows as a band round part of it: [silhouette] is the whole petal, rim
+ * included, [face] its front, and [fold] the line where the face turns into the rim. [base] and
+ * [reach] are distances from the blossom's centre to the claw and the farthest point.
  */
-private class Petal(val path: Path, val rim: Path?, val base: Float, val tip: Float, val inner: Boolean)
+private class Petal(val silhouette: Path, val face: Path, val fold: Path, val base: Float, val reach: Float, val inner: Boolean)
 
-/** A stamen: a filament [from]..[to] with an anther at its tip. */
+/** A stamen: a filament [from]..[to] with an anther at its tip (no filament when they're the same). */
 private class Stamen(val from: Offset, val to: Offset, val anther: Float)
 
 /**
  * A double plum blossom at [center], [radius] to its outer petals' tips, turned by [rotation]
  * degrees and squashed to [squash] of its height, as if tilted away. Nine petals: [outer] large
  * round ones (five or six) and the rest smaller, cupped round the stamens; in the order they're
- * coloured, the outer ones clockwise from the top, then the inner. Each petal is a little
+ * coloured, the outer ones clockwise from the top, then the inner. All their rims curl the same
+ * way round ([curl], 1 or -1), as an opening blossom turns its petals. Each petal is a little
  * different, by a fixed pattern ([seed]).
  */
 private class Blossom(
@@ -379,80 +378,144 @@ private class Blossom(
     val rotation: Float,
     val squash: Float,
     outer: Int,
+    curl: Float,
 ) {
     val petals: List<Petal> = buildList {
         val inner = Xiaohan.PER_GROUP - outer
         val spread = 360f / outer
         for (k in 0 until outer) {
             val angle = -90f + k * spread - rotation + 10f * (fixedNoise(seed, k) - 0.5f)
-            val tip = radius * (0.92f + 0.08f * fixedNoise(seed, 10 + k))
+            val tip = radius * (0.9f + 0.08f * fixedNoise(seed, 10 + k))
             val width = radius * (spread / 72f * 0.8f + 0.08f * fixedNoise(seed, 20 + k))
-            add(petal(angle, radius * 0.05f, tip, width, skew = fixedNoise(seed, 25 + k) - 0.5f, inner = false))
+            add(petal(angle, radius * 0.05f, tip, width, curl, rim = 0.11f, seed = seed * 16 + k, inner = false))
         }
         val innerSpread = 360f / inner
         for (k in 0 until inner) {
             val angle = -90f + spread / 2 + k * innerSpread - rotation + 16f * (fixedNoise(seed, 30 + k) - 0.5f)
             val tip = radius * (if (inner == 3) 0.6f else 0.56f) + radius * 0.07f * fixedNoise(seed, 40 + k)
             val width = radius * if (inner == 3) 0.6f else 0.5f
-            add(petal(angle, radius * 0.03f, tip, width, skew = fixedNoise(seed, 45 + k) - 0.5f, inner = true))
+            add(petal(angle, radius * 0.03f, tip, width, curl, rim = 0.09f, seed = seed * 16 + 8 + k, inner = true))
         }
     }
 
-    /** The stamens: short filaments, their anthers a little cluster of rings at the heart. */
-    val stamens: List<Stamen> = List(16) { i ->
-        val ring = i % 3 == 0
-        val a = (i / 16f + 0.03f * fixedNoise(seed, 50 + i)) * 2 * PI.toFloat()
-        val length = radius * if (ring) 0.08f + 0.03f * fixedNoise(seed, 60 + i) else 0.15f + 0.07f * fixedNoise(seed, 60 + i)
-        Stamen(
-            Offset(cos(a), sin(a)) * (radius * 0.03f),
-            Offset(cos(a), sin(a)) * length,
-            radius * (0.03f + 0.01f * fixedNoise(seed, 70 + i)),
-        )
+    /**
+     * The stamens: anthers packed round the heart, a few close in on no filament, the rest on
+     * short filaments around them.
+     */
+    val stamens: List<Stamen> = List(15) { i ->
+        val close = i < 5
+        val turn = (if (close) i / 5f + 0.1f else (i - 5) / 10f) + 0.04f * fixedNoise(seed, 50 + i)
+        val a = turn * 2 * PI.toFloat()
+        val dir = Offset(cos(a), sin(a))
+        val to = dir * (radius * if (close) 0.07f else 0.16f + 0.05f * fixedNoise(seed, 60 + i))
+        Stamen(if (close) to else dir * (radius * 0.04f), to, radius * (0.033f + 0.01f * fixedNoise(seed, 70 + i)))
     }
 
     /**
      * A round plum petal pointing at [angle] degrees (in the unturned frame: the blossom's turn
      * is taken out, so petals count clockwise from the top on screen): a narrow claw at [base]
-     * opening into a round lobe [width] across, ending round at [tip]; one side a little fuller
-     * by [skew] (-0.5..0.5), as real petals are uneven.
+     * opening into a round lobe [width] across, round at [tip]. Its rim curls in along one flank
+     * and round the tip, the way [curl] says: the band of rim showing grows from nothing on the
+     * other flank, is widest past the tip ([rim] of the petal's length) and ends abruptly where
+     * the curl tucks under, with a small notch in the edge there; the face's edge gives a little
+     * along the curl, too.
      */
-    private fun petal(angle: Float, base: Float, tip: Float, width: Float, skew: Float, inner: Boolean): Petal {
-        val path = petalPath(angle, base, tip, width, skew)
-        val rim = if (inner) null else petalPath(angle + 5f + 4f * skew, base, tip * 1.035f, width * 1.04f, skew)
-        return Petal(path, rim, base, tip, inner)
-    }
-
-    private fun petalPath(angle: Float, base: Float, tip: Float, width: Float, skew: Float): Path {
+    private fun petal(angle: Float, base: Float, tip: Float, width: Float, curl: Float, rim: Float, seed: Int, inner: Boolean): Petal {
         val r = angle * PI.toFloat() / 180f
         val ux = cos(r)
         val uy = sin(r)
-        fun at(along: Float, across: Float) = Offset(ux * along - uy * across, uy * along + ux * across)
+        val length = tip - base
+        // The plain outline as a loop from the claw, up the -y flank, round the tip and down the
+        // other; u runs 0..1 along it.
+        val loop = lobe(base, tip, width, skew = fixedNoise(seed, 1) - 0.5f)
+        val n = loop.size
+        val start = 0.26f + 0.06f * fixedNoise(seed, 2)
+        val peak = 0.6f + 0.06f * fixedNoise(seed, 3)
+        val end = 0.8f + 0.05f * fixedNoise(seed, 4)
+        val amount = rim * length * (0.8f + 0.4f * fixedNoise(seed, 5))
+        val silhouette = ArrayList<Offset>(n)
+        val face = ArrayList<Offset>(n)
+        val fold = ArrayList<Offset>()
+        for (i in 0 until n) {
+            val u = if (curl > 0) i / n.toFloat() else 1f - i / n.toFloat()
+            val w = when {
+                u <= start || u >= end -> 0f
+                u < peak -> amount * smooth(start, peak, u)
+                else -> amount * (1f - ((u - peak) / (end - peak)).pow(2))
+            }
+            val notch = amount * 0.35f * smooth(end - 0.07f, end - 0.02f, u) * (1f - smooth(end - 0.02f, end + 0.03f, u))
+            val p = loop[i]
+            val a = loop[(i - 1 + n) % n]
+            val b = loop[(i + 1) % n]
+            val len = hypot(b.x - a.x, b.y - a.y).coerceAtLeast(1e-4f)
+            // The outward normal of the loop, which runs claw, -y flank, tip, +y flank.
+            val nx = (b.y - a.y) / len
+            val ny = -(b.x - a.x) / len
+            silhouette += Offset(p.x + nx * (w * 0.7f - notch), p.y + ny * (w * 0.7f - notch))
+            face += Offset(p.x - nx * (w * 0.3f + notch), p.y - ny * (w * 0.3f + notch))
+            if (w > 0f) fold += face.last()
+        }
+        fun turn(p: Offset) = Offset(ux * p.x - uy * p.y, uy * p.x + ux * p.y)
+        return Petal(
+            silhouette = smoothLoop(silhouette.map(::turn)),
+            face = smoothLoop(face.map(::turn)),
+            fold = smoothLine(fold.map(::turn)),
+            base = base,
+            reach = tip + amount * 0.7f,
+            inner = inner,
+        )
+    }
+
+    /**
+     * The petal's plain outline in its own frame (pointing along +x), as points: a claw at
+     * [base] opening into a round lobe [width] across and round at [tip], one flank a little
+     * fuller by [skew] (-0.5..0.5).
+     */
+    private fun lobe(base: Float, tip: Float, width: Float, skew: Float): List<Offset> {
         val length = tip - base
         val centre = base + length * 0.58f
         val ax = length * 0.42f
         val left = width / 2 * (1f + skew * 0.18f)
         val right = width / 2 * (1f - skew * 0.18f)
         val tipShift = skew * width * 0.08f
-        return Path().apply {
-            val p0 = at(base, 0f)
-            moveTo(p0.x, p0.y)
-            // Up one side of the lobe to the tip, and down the other side back to the claw.
-            val s1 = at(centre, -left)
-            val tipPoint = at(tip, tipShift)
-            val s2 = at(centre, right)
-            var c1 = at(base + length * 0.12f, -left * 0.55f)
-            var c2 = at(centre - ax * 0.62f, -left)
-            cubicTo(c1.x, c1.y, c2.x, c2.y, s1.x, s1.y)
-            c1 = at(centre + ax * 0.56f, -left)
-            c2 = at(tip, tipShift - left * 0.56f)
-            cubicTo(c1.x, c1.y, c2.x, c2.y, tipPoint.x, tipPoint.y)
-            c1 = at(tip, tipShift + right * 0.56f)
-            c2 = at(centre + ax * 0.56f, right)
-            cubicTo(c1.x, c1.y, c2.x, c2.y, s2.x, s2.y)
-            c1 = at(centre - ax * 0.62f, right)
-            c2 = at(base + length * 0.12f, right * 0.55f)
-            cubicTo(c1.x, c1.y, c2.x, c2.y, p0.x, p0.y)
-            close()
+        val curves = listOf(
+            listOf(Offset(base, 0f), Offset(base + length * 0.12f, -left * 0.55f), Offset(centre - ax * 0.62f, -left), Offset(centre, -left)),
+            listOf(Offset(centre, -left), Offset(centre + ax * 0.56f, -left), Offset(tip, tipShift - left * 0.56f), Offset(tip, tipShift)),
+            listOf(Offset(tip, tipShift), Offset(tip, tipShift + right * 0.56f), Offset(centre + ax * 0.56f, right), Offset(centre, right)),
+            listOf(Offset(centre, right), Offset(centre - ax * 0.62f, right), Offset(base + length * 0.12f, right * 0.55f), Offset(base, 0f)),
+        )
+        return buildList {
+            for (c in curves) {
+                for (k in 0 until 20) {
+                    val t = k / 20f
+                    val m = 1 - t
+                    add(c[0] * (m * m * m) + c[1] * (3 * m * m * t) + c[2] * (3 * m * t * t) + c[3] * (t * t * t))
+                }
+            }
         }
     }
+}
+
+/** A closed path through [points], smoothed: quadratic curves between their midpoints. */
+private fun smoothLoop(points: List<Offset>): Path = Path().apply {
+    val n = points.size
+    val first = (points[n - 1] + points[0]) / 2f
+    moveTo(first.x, first.y)
+    for (i in 0 until n) {
+        val p = points[i]
+        val next = (p + points[(i + 1) % n]) / 2f
+        quadraticTo(p.x, p.y, next.x, next.y)
+    }
+    close()
+}
+
+/** An open path through [points], smoothed the same way. */
+private fun smoothLine(points: List<Offset>): Path = Path().apply {
+    if (points.size < 2) return@apply
+    moveTo(points[0].x, points[0].y)
+    for (i in 1 until points.size - 1) {
+        val next = (points[i] + points[i + 1]) / 2f
+        quadraticTo(points[i].x, points[i].y, next.x, next.y)
+    }
+    lineTo(points.last().x, points.last().y)
 }
