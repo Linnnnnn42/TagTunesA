@@ -59,6 +59,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.AiApplyMode
 import io.github.linnnnnn42.tagtunesa.domain.AiTagging
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.AppTags
 import io.github.linnnnnn42.tagtunesa.domain.TagFinding
 import io.github.linnnnnn42.tagtunesa.ui.AiSongRun
 import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
@@ -105,15 +106,16 @@ internal fun SongsPane(
     }
     val counts by viewModel.treeCounts.collectAsStateWithLifecycle()
 
-    // The app's own tags of the same names (see AppTag), worked out the same way as everywhere.
-    val appTagSongs by viewModel.appTagSongs.collectAsStateWithLifecycle()
-    val untagged = appTagSongs[AppTag.Untagged].orEmpty()
-    val allSongs = appTagSongs[AppTag.AllSongs].orEmpty()
+    // The app's own tags of the same names (see AppTag), by the same rule as everywhere; worked out
+    // here from what the pane shows, so they keep in step with it. "All songs" is the library.
+    val untagged = remember(songs, tagsBySong) {
+        songs.filter { AppTags.contains(AppTag.Untagged, tagsBySong[it.id].orEmpty()) }
+    }
     fun songsOf(scope: AiSongScope): List<Song> = when (scope) {
         AiSongScope.Single -> listOfNotNull(initialSong)
         AiSongScope.Playing -> listOfNotNull(currentSong)
         AiSongScope.Untagged -> untagged
-        AiSongScope.All -> allSongs
+        AiSongScope.All -> songs
         AiSongScope.Tags -> songs.filter { it.id in tagCandidates }
     }
 
@@ -191,7 +193,7 @@ internal fun SongsPane(
                                 tags = tags,
                                 graph = graph,
                                 counts = counts,
-                                allCount = allSongs.size,
+                                allCount = songs.size,
                                 untaggedCount = untagged.size,
                                 songRows = songRows,
                                 scope = scope,

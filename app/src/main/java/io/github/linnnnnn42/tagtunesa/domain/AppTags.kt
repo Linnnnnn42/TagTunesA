@@ -50,6 +50,15 @@ object AppTags {
             }
         }
 
+    /**
+     * Whether a song of the library carrying [tagIds] directly belongs to [tag]: the same rule as
+     * [songIds], for callers that hold each song's tags rather than each tag's songs.
+     */
+    fun contains(tag: AppTag, tagIds: Collection<Long>): Boolean = when (tag) {
+        AppTag.AllSongs -> true
+        AppTag.Untagged -> tagIds.all { AppTag.of(it) != null }
+    }
+
     /** The state a tap on a filter chip of [tagId] moves it to. */
     fun nextState(tagId: Long, state: TagFilterState): TagFilterState =
         AppTag.of(tagId)?.next(state) ?: state.next()

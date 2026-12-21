@@ -61,6 +61,20 @@ class AppTagsTest {
     }
 
     @Test
+    fun `asking song by song gives the same members`() {
+        val tagsBySong = HashMap<Long, MutableSet<Long>>()
+        byTag.forEach { (tagId, ids) -> ids.forEach { tagsBySong.getOrPut(it) { HashSet() } += tagId } }
+        // A stray link to an app tag doesn't make a song tagged.
+        tagsBySong[6L] = mutableSetOf(untagged)
+        AppTag.entries.forEach { tag ->
+            assertEquals(
+                AppTags.songIds(tag, songs, byTag + (untagged to setOf(6L))),
+                songs.filterTo(LinkedHashSet()) { AppTags.contains(tag, tagsBySong[it].orEmpty()) },
+            )
+        }
+    }
+
+    @Test
     fun `taps go through the meaningful states only`() {
         assertEquals(TagFilterState.Include, AppTags.nextState(all, TagFilterState.Neutral))
         assertEquals(TagFilterState.Neutral, AppTags.nextState(all, TagFilterState.Include))
