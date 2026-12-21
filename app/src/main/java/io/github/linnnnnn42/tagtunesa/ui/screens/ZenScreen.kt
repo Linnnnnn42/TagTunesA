@@ -89,6 +89,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
 import io.github.linnnnnn42.tagtunesa.domain.ZenBellKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
+import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.domain.zenClock
 import io.github.linnnnnn42.tagtunesa.playback.ZenBellPlayer
 import io.github.linnnnnn42.tagtunesa.playback.ZenService
@@ -203,6 +204,17 @@ private fun ZenSetupPage(config: ZenConfig?, presets: List<PresetCard>, actions:
     }
 }
 
+/**
+ * Tagi in a session: meditating through a focus phase, music or not; in a rest, enjoying the
+ * music if any plays. Calm (Idle) while paused, and while the session ends.
+ */
+internal fun zenTagiMood(state: ZenState, isPlaying: Boolean): TagiMood = when {
+    state.paused || state.ending -> TagiMood.Idle
+    state.phase.kind == ZenPhaseKind.Focus -> TagiMood.Meditating
+    isPlaying -> TagiMood.Grooving
+    else -> TagiMood.Idle
+}
+
 /** A running session: its phase and round, the time left in a ring, Tagi sitting calmly, the song. */
 @Composable
 private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions: ZenActions) {
@@ -267,7 +279,7 @@ private fun ZenRunning(state: ZenState, song: Song?, isPlaying: Boolean, actions
         }
         Spacer(Modifier.height(24.dp))
         // The only Tagi on this page, which covers the rest of the app.
-        Tagi(TagiMood.Idle, size = 44.dp)
+        Tagi(zenTagiMood(state, isPlaying), size = 44.dp)
         Spacer(Modifier.height(20.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
