@@ -35,6 +35,9 @@ object TagFilter {
      * including "Chinese" while excluding "Cantonese" gives the Chinese songs that aren't Cantonese,
      * and including "Japanese" and "Cantonese" while requiring "Pop" gives their pop songs.
      *
+     * The app's own tags ([AppTag]) work like tags whose songs are worked out from [songs] and
+     * [songIdsByTag]: including "All songs" while excluding "Rock" gives everything but Rock.
+     *
      * The original order of [songs] is preserved.
      */
     fun <S> apply(
@@ -50,8 +53,11 @@ object TagFilter {
         if (included.isEmpty() && required.isEmpty()) return emptyList()
         val excluded = tagsIn(TagFilterState.Exclude)
 
-        fun songsOf(tagId: Long): Set<Long> =
-            graph?.songIdsOf(tagId, songIdsByTag) ?: songIdsByTag[tagId].orEmpty()
+        val librarySongIds by lazy { songs.map(songId) }
+        fun songsOf(tagId: Long): Set<Long> {
+            AppTag.of(tagId)?.let { return AppTags.songIds(it, librarySongIds, songIdsByTag) }
+            return graph?.songIdsOf(tagId, songIdsByTag) ?: songIdsByTag[tagId].orEmpty()
+        }
         // null: no included tag, every song is a candidate.
         val includedSongs = if (included.isEmpty()) null else included.flatMapTo(HashSet(), ::songsOf)
         val requiredSongs = required.map(::songsOf)
