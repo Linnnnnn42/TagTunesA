@@ -31,7 +31,7 @@ enum class AppTag(val id: Long, val key: String, val states: List<TagFilterState
         fun of(tagId: Long): AppTag? = byId[tagId]
 
         /** The name stored in its row: never shown, and a user can't take it (a ZWJ is refused). */
-        fun storedName(tag: AppTag): String = "‍" + tag.key
+        fun storedName(tag: AppTag): String = "\u200D" + tag.key
     }
 }
 
