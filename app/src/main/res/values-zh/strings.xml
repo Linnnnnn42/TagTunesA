@@ -728,5 +728,12 @@
     <string name="zen_end_text">出定铃响过后，音乐会渐渐停下。</string>
     <string name="zen_quiet">这一阶段不放音乐</string>
     <string name="zen_paused">已暂停</string>
+    <string name="zen_style_digits">数字</string>
+    <string name="zen_style_wall">拼豆墙</string>
+    <string name="zen_wall_description">本阶段进度</string>
+    <string name="zen_clock_remaining">剩余时间</string>
+    <string name="zen_clock_elapsed">已过时间</string>
+    <string name="zen_clock_show_remaining">显示剩余时间</string>
+    <string name="zen_clock_show_elapsed">显示已过时间</string>
     <string name="zen_interrupted">上次的禅模式被系统中断了</string>
 </resources>
