@@ -2,10 +2,13 @@ package io.github.linnnnnn42.tagtunesa.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import io.github.linnnnnn42.tagtunesa.domain.ZenBellKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
@@ -31,8 +34,9 @@ import kotlin.math.sqrt
  * user may change songs, and the player's notification, mini player and lock screen follow.
  *
  * Between phases the music fades out, the bell rings, then the next phase's music starts. Each
- * preset's place is remembered for the session, so coming back to it goes on from there. At the
- * end the last bell rings over the music turned down, then the music fades out and stops.
+ * preset's place is remembered for the session, so coming back to it goes on from there, in the
+ * same shuffled order while shuffle is on (see [ZenPlaces]). At the end the last bell rings over
+ * the music turned down, then the music fades out and stops.
  */
 internal class ZenEngine(
     context: Context,
@@ -46,8 +50,8 @@ internal class ZenEngine(
     private val commands = Channel<ZenCommand>(Channel.UNLIMITED)
     private var controller: MediaController? = null
 
-    /** Where each preset was left (preset id -> place), for the next phase that plays it. */
-    private val places = HashMap<Long, Place>()
+    /** Where each preset was left, for the next phase that plays it. */
+    private val places = ZenPlaces()
 
     /** The songs the current phase put in the player, if any. */
     private var playlist: ZenPlaylist? = null
@@ -72,8 +76,6 @@ internal class ZenEngine(
 
     /** The bell of a change of phase cut short by End, so the end doesn't ring the end bell twice. */
     private var bellBeforeEnd: ZenBellKind? = null
-
-    private data class Place(val index: Int, val positionMs: Long)
 
     fun send(command: ZenCommand) {
         if (command == ZenCommand.End && !endRequested) {
@@ -134,7 +136,9 @@ internal class ZenEngine(
 
     private suspend fun connect(): MediaController {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        return MediaController.Builder(context, token).buildAsync().await()
+        // The hint lets it plan the player's shuffle order (see PlaybackService).
+        val hints = Bundle().apply { putBoolean(PlaybackService.HINT_ZEN, true) }
+        return MediaController.Builder(context, token).setConnectionHints(hints).buildAsync().await()
     }
 
     /**
@@ -212,13 +216,27 @@ internal class ZenEngine(
         val list = playlistFor(phase.kind)
         playlist = list
         if (list == null) return
-        val place = places[list.presetId]?.takeIf { it.index in list.songs.indices } ?: Place(0, 0L)
+        val start = places.startOf(list.presetId, list.songs.size, c.shuffleModeEnabled)
         c.volume = 0f
-        c.setMediaItems(list.songs.map { it.toMediaItem() }, place.index, place.positionMs)
+        // Planned first: the player takes the order when the songs are set.
+        start.order?.let { planShuffleOrder(c, it) }
+        c.setMediaItems(list.songs.map { it.toMediaItem() }, start.index, start.positionMs)
         c.prepare()
         c.play()
         publish()
         fadeTo(c, 1f, FADE_IN_MS, stopOnEnd = true)
+    }
+
+    /**
+     * Has the player shuffle the songs it is given next in [order]. When it can't, it shuffles
+     * them anew, after the song they start from.
+     */
+    private suspend fun planShuffleOrder(c: MediaController, order: List<Int>) {
+        val command = PlaybackService.PLAN_SHUFFLE_ORDER
+        if (!c.isSessionCommandAvailable(command)) return
+        val args = Bundle().apply { putIntArray(PlaybackService.KEY_ORDER, order.toIntArray()) }
+        val result = withTimeoutOrNull(PLAN_TIMEOUT_MS) { c.sendCustomCommand(command, args).await() }
+        if (result?.resultCode != SessionResult.RESULT_SUCCESS) Log.w(TAG, "Shuffle order not planned: ${result?.resultCode}")
     }
 
     /** Notes where the phase's preset is, while the player still holds its songs. */
@@ -226,20 +244,44 @@ internal class ZenEngine(
         val list = playlist ?: return
         val c = controller ?: return
         if (!c.holds(list)) return
-        places[list.presetId] = if (c.playbackState == Player.STATE_ENDED) {
-            Place(0, 0L)
+        if (c.playbackState == Player.STATE_ENDED) {
+            places.playedThrough(list.presetId)
         } else {
-            Place(c.currentMediaItemIndex, c.currentPosition)
+            val order = if (c.shuffleModeEnabled) c.shuffledOrder() else null
+            places.leftAt(list.presetId, c.currentMediaItemIndex, c.currentPosition, order)
         }
     }
 
-    /** A preset that runs out before its phase does starts over (the player's repeat mode aside). */
+    /**
+     * A preset that runs out before its phase does starts over (the player's repeat mode aside):
+     * from its first song, or with shuffle on from a random one, shuffled anew.
+     */
     private fun keepMusicGoing() {
         val list = playlist ?: return
         val c = controller ?: return
         if (session.paused || changing || c.playbackState != Player.STATE_ENDED || !c.holds(list)) return
-        c.seekTo(0, 0L)
+        if (c.shuffleModeEnabled) {
+            val start = places.afresh(list.songs.size, shuffle = true)
+            c.setMediaItems(list.songs.map { it.toMediaItem() }, start.index, start.positionMs)
+            if (c.playbackState == Player.STATE_IDLE) c.prepare()
+        } else {
+            c.seekTo(0, 0L)
+        }
         c.play()
+    }
+
+    /** The order the player goes through its songs in with shuffle on; null if it can't tell. */
+    private fun MediaController.shuffledOrder(): List<Int>? {
+        val timeline = currentTimeline
+        val count = timeline.windowCount
+        if (count == 0) return null
+        val order = ArrayList<Int>(count)
+        var i = timeline.getFirstWindowIndex(/* shuffleModeEnabled = */ true)
+        while (i != C.INDEX_UNSET && order.size < count) {
+            order += i
+            i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, /* shuffleModeEnabled = */ true)
+        }
+        return order.takeIf { it.size == count }
     }
 
     private fun MediaController.holds(list: ZenPlaylist): Boolean =
@@ -319,6 +361,9 @@ internal class ZenEngine(
         const val FADE_STEP_MS = 50L
         const val DUCK_MS = 600L
         const val DUCK_VOLUME = 0.25f
+
+        /** How long planning the shuffle order may take before the songs are set without it. */
+        const val PLAN_TIMEOUT_MS = 2_000L
 
         /** How far the app's countdown may drift from the session's clock before it is told again. */
         const val CLOCK_DRIFT_MS = 500L
