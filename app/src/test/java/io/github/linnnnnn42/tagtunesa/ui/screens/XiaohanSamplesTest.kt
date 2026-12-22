@@ -72,7 +72,7 @@ class XiaohanSamplesTest {
 
         fun save(suffix: String, progress: Float, crop: Rect? = null) = render("${name}_${mode}_$suffix", size, zoom, crop) {
             drawGround()
-            with(picture) { drawChart(progress) }
+            with(picture) { drawChart(Xiaohan.at(progress)) }
         }
 
         /** The part of the page round [group], with [margin] of its width left on every side. */

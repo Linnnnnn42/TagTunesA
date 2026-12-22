@@ -57,7 +57,7 @@ class XiaohanPictureTest {
                 }
                 val ahead = draw {
                     drawRect(Color.White)
-                    with(picture) { drawChart(progress) }
+                    with(picture) { drawChart(Xiaohan.at(progress)) }
                 }
                 // An edge's anti-aliasing may come out a little otherwise by way of an image.
                 val off = fresh.indices.map { i ->
@@ -72,7 +72,7 @@ class XiaohanPictureTest {
     @Test
     fun onlyTheGroupBeingColouredIsPaintedAsThePhaseGoesBy() {
         val picture = runBlocking { XiaohanPicture.paint(spec, painters.first()) }
-        fun painted(progress: Float) = buildList { draw { with(picture) { drawChart(progress) { group, _ -> add(group) } } } }
+        fun painted(progress: Float) = buildList { draw { with(picture) { drawChart(Xiaohan.at(progress)) { group, _ -> add(group) } } } }
         assertEquals(emptyList<Int>(), painted(0f))
         assertEquals(listOf(0), painted(0.5f / 81))
         assertEquals(emptyList<Int>(), painted(9f / 81))

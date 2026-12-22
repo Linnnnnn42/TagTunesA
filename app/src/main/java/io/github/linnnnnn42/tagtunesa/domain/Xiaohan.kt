@@ -26,6 +26,13 @@ object Xiaohan {
     }
 
     /**
+     * [at] in steps too small to see ([ZenProgress.STEPS_PER_UNIT] to a unit), so that a chart is
+     * painted again only when it would look otherwise. A unit still ends exactly full.
+     */
+    fun stepped(progress: Float): XiaohanState =
+        at(progress).let { it.copy(depth = floor(it.depth * ZenProgress.STEPS_PER_UNIT) / ZenProgress.STEPS_PER_UNIT) }
+
+    /**
      * How far colour soaking along a stroke [length] long has got at [depth]: fully coloured up to
      * the returned range's start, fading out to nothing at its end, [feather] further on. At depth
      * 0 nothing shows (the fade ends where the stroke starts); at 1 all of it is fully coloured.

@@ -111,13 +111,12 @@ internal class XiaohanPicture private constructor(
     /** Where [group] is on the page, in whole pixels. */
     fun area(group: Int): IntRect = groups[group].area
 
-    /** Draws the chart at [progress]; [drawColouring] draws the group being coloured, if one is. */
+    /** Draws the chart at [state]; [drawColouring] draws the group being coloured, if one is. */
     fun DrawScope.drawChart(
-        progress: Float,
+        state: XiaohanState,
         drawColouring: DrawScope.(group: Int, state: XiaohanState) -> Unit = { group, state -> drawGroup(group, state) },
     ) {
         still?.let { drawImage(it) }
-        val state = Xiaohan.at(progress)
         groups.forEachIndexed { i, group ->
             when {
                 state.filled >= (i + 1) * Xiaohan.PER_GROUP -> drawImage(group.full, group.area.topLeft.toOffset())
@@ -203,6 +202,8 @@ internal fun ZenChartPage(
 ) {
     val shown = rememberZenShown(session, units = Xiaohan.UNITS, running = !covered)
     val progress = shown.progress
+    // Only a step that can be seen draws the page again: in a short phase progress moves every frame.
+    val state = remember(progress) { derivedStateOf { Xiaohan.stepped(progress.value) } }
     // In whole percent: a screen reader needn't hear of every redraw.
     val percent by remember(progress) { derivedStateOf { (progress.value * 100).toInt() } }
     val description = stringResource(R.string.zen_chart_description, ZenService.statusLine(LocalContext.current, shown.state))
@@ -237,14 +238,14 @@ internal fun ZenChartPage(
                         var painted: XiaohanState? = null
                         onDrawBehind {
                             with(picture) {
-                                drawChart(progress.value) { group, state ->
-                                    if (state != painted) {
+                                drawChart(state.value) { group, now ->
+                                    if (now != painted) {
                                         val area = area(group)
                                         colouring.topLeft = area.topLeft
                                         colouring.record(area.size) {
-                                            translate(-area.left.toFloat(), -area.top.toFloat()) { drawGroup(group, state) }
+                                            translate(-area.left.toFloat(), -area.top.toFloat()) { drawGroup(group, now) }
                                         }
-                                        painted = state
+                                        painted = now
                                     }
                                     drawLayer(colouring)
                                 }

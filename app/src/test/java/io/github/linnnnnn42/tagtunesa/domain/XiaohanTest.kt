@@ -61,6 +61,23 @@ class XiaohanTest {
     }
 
     @Test
+    fun steppedStateChangesInStepsTooSmallToSeeAndUnitsEndFull() {
+        val unit = 1f / Xiaohan.UNITS
+        assertEquals(Xiaohan.at(0f), Xiaohan.stepped(0f))
+        assertEquals(Xiaohan.at(1f), Xiaohan.stepped(1f))
+        // Within a step nothing changes; over a whole phase there are as many states as steps.
+        assertEquals(Xiaohan.stepped(12.501f * unit), Xiaohan.stepped(12.506f * unit))
+        val states = (0..200_000).map { Xiaohan.stepped(it / 200_000f) }
+        assertEquals(Xiaohan.UNITS * ZenProgress.STEPS_PER_UNIT + 1, states.distinct().size)
+        // It only goes on, never more than a step behind, and each unit is full once the next begins.
+        for ((i, state) in states.withIndex()) {
+            val exact = Xiaohan.at(i / 200_000f)
+            assertEquals(exact.filled, state.filled)
+            assertTrue(exact.depth - state.depth in 0f..1f / ZenProgress.STEPS_PER_UNIT)
+        }
+    }
+
+    @Test
     fun soakStartsHiddenAndEndsFull() {
         val start = Xiaohan.soak(0f, length = 100f, feather = 20f)
         assertEquals(-20f, start.start, 1e-4f)
