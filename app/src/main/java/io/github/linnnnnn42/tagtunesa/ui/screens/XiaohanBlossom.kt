@@ -160,7 +160,10 @@ internal class BlossomSpec(
     val innerRise: Rise = Rise(26f, 18f),
 )
 
-/** Nearly all look at the viewer, each leaning its own way; the second and the seventh are half turned. */
+/**
+ * Most look at the viewer, each leaning its own way; the second and the seventh are half turned, the
+ * eighth is seen nearly from the side, and the last, from the side, is just opening.
+ */
 internal val blossomSpecs = listOf(
     BlossomSpec(
         outer = listOf(p(8, .97f, .95f, 0, 0), p(81, .93f, .99f, 4, 3), p(149, 1f, .92f, 1, 1), p(221, .91f, .97f, 5, 5, true), p(292, .98f, .92f, 7, 2)),
@@ -170,7 +173,7 @@ internal val blossomSpecs = listOf(
     BlossomSpec(
         outer = listOf(p(-4, .98f, .80f, 2, 11), p(58, .92f, .78f, 6, 9), p(121, .97f, .84f, 5, 3, true), p(178, .90f, .80f, 3, 1), p(236, .96f, .78f, 0, 8, true), p(301, .93f, .82f, 7, 6)),
         inner = listOf(p(22, .62f, .68f, 5, 4, true), p(138, .56f, .66f, 9, 2), p(262, .58f, .64f, 8, 1, true)),
-        tilt = 40f, facing = 310f, outerRise = Rise(24f, 12f), innerRise = Rise(34f, 24f),
+        tilt = 44f, facing = 310f, outerRise = Rise(24f, 12f), innerRise = Rise(34f, 24f),
     ),
     BlossomSpec(
         outer = listOf(p(-10, .95f, .98f, 3, 8), p(60, .99f, .93f, 2, 5, true), p(133, .93f, 1f, 7, 11), p(203, .98f, .94f, 0, 10), p(277, .95f, .97f, 4, 1, true)),
@@ -193,19 +196,19 @@ internal val blossomSpecs = listOf(
         tilt = 30f, facing = 55f, stack = listOf(3, 5, 1, 4, 0, 2, 8, 7, 6),
     ),
     BlossomSpec(
-        outer = listOf(p(12, .96f, .96f, 1, 2, true), p(86, .97f, .92f, 5, 11), p(156, .94f, .98f, 2, 8), p(226, .99f, .93f, 7, 1, true), p(299, .96f, .97f, 3, 10)),
-        inner = listOf(p(64, .64f, .62f, 9, 2, true), p(152, .66f, .62f, 0, 4), p(238, .58f, .56f, 5, 9), p(330, .60f, .58f, 8, 1)),
-        tilt = 38f, facing = 285f, outerRise = Rise(26f, 14f), innerRise = Rise(30f, 20f),
+        outer = listOf(p(147, .96f, .96f, 1, 2, true), p(221, .97f, .92f, 5, 11), p(291, .94f, .98f, 2, 8), p(1, .99f, .93f, 7, 1, true), p(74, .96f, .97f, 3, 10)),
+        inner = listOf(p(199, .64f, .62f, 9, 2, true), p(287, .66f, .62f, 0, 4), p(13, .58f, .56f, 5, 9), p(105, .60f, .58f, 8, 1)),
+        tilt = 40f, facing = 60f, outerRise = Rise(26f, 14f), innerRise = Rise(30f, 20f),
     ),
     BlossomSpec(
-        outer = listOf(p(4, .98f, .78f, 6, 4, true), p(63, .93f, .83f, 4, 8), p(126, .97f, .79f, 2, 3), p(185, .92f, .81f, 0, 11, true), p(246, .97f, .80f, 3, 9), p(308, .92f, .81f, 5, 1, true)),
-        inner = listOf(p(2, .55f, .65f, 8, 2, true), p(118, .60f, .67f, 5, 5), p(236, .53f, .64f, 9, 7, true)),
-        tilt = 24f, facing = 10f, stack = listOf(4, 1, 5, 2, 0, 3, 8, 6, 7),
+        outer = listOf(p(305, 1.10f, .84f, 6, 4, true), p(7, 1.10f, .85f, 4, 8), p(69, .97f, .82f, 2, 3), p(117, 1.04f, .98f, 0, 11, true), p(185, .96f, .78f, 3, 9), p(249, 1.02f, .86f, 5, 1, true)),
+        inner = listOf(p(-25, .80f, .60f, 8, 2, true), p(39, .84f, .66f, 5, 5), p(233, 1.0f, .70f, 9, 7, true)),
+        tilt = 50f, facing = 335f, outerRise = Rise(40f, 26f), innerRise = Rise(54f, 46f),
     ),
     BlossomSpec(
-        outer = listOf(p(-6, .94f, .97f, 7, 5), p(67, .98f, .94f, 6, 1, true), p(138, .93f, .97f, 3, 2, true), p(210, .97f, .95f, 4, 0), p(281, .95f, .96f, 1, 8)),
-        inner = listOf(p(26, .56f, .57f, 0, 11, true), p(118, .49f, .54f, 5, 8, true), p(204, .54f, .56f, 8, 9), p(296, .50f, .54f, 9, 4, true)),
-        tilt = 22f, facing = 335f, stack = listOf(2, 0, 3, 1, 4, 6, 8, 7, 5),
+        outer = listOf(p(4, 1.16f, 1.04f, 4, 5, true), p(80, 1.04f, .92f, 0, 2), p(150, 1.04f, 1.0f, 6, 11, true), p(230, .94f, .92f, 3, 7), p(298, 1.04f, .92f, 2, 9)),
+        inner = listOf(p(-42, .82f, .62f, 5, 1), p(50, .84f, .60f, 8, 8), p(144, .92f, .68f, 9, 0, true), p(238, .92f, .64f, 7, 10)),
+        tilt = 66f, facing = 12f, outerRise = Rise(52f, 38f), innerRise = Rise(70f, 62f),
     ),
 )
 

@@ -354,7 +354,7 @@ private class Bough(frame: BoughFrame, private val hidden: (Offset) -> Boolean) 
     /** Dots by a knot in a loose cluster along the edge, large and small: ink, then moss on some. */
     private fun moss(frame: BoughFrame, knot: Knot) {
         val seed = frame.seed * 53 + (knot.at * 1000).toInt()
-        repeat(24) { n ->
+        repeat(16) { n ->
             val s = knot.at * frame.length + (fixedNoise(seed, n) + fixedNoise(seed, 90 + n) - 1f) * 70f
             val x = frame.stations.minBy { abs(it.s - s) }
             val c = x.across(knot.side * (.98f - .6f * fixedNoise(seed, 20 + n).pow(2.4f)))

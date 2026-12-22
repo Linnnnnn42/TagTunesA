@@ -160,65 +160,78 @@ internal fun xiaohanPlumBlossomBounds(index: Int, place: PlumPlace): Rect {
 private fun at(x: Int, y: Int) = Offset(x.toFloat(), y.toFloat())
 
 /**
- * The picture, in its own units, 1000 wide: an old trunk thrust in from the left edge, turning up
- * toward the middle and sending long shoots to the top, with large open blossoms from the root
- * up. It is as wide as a phone's screen and not much taller, so silk is left bare above and below.
+ * The picture, in its own units, 1000 wide: an old trunk thrust in from the left edge, winding up
+ * the page and ending in a long shoot. Large blossoms crowd the old wood and look at the viewer;
+ * higher up they thin out, smaller and turned aside. Silk is left bare above and below.
  */
 private object PlumArt {
     const val WIDTH = 1000f
 
     /** What has to be seen lies between these. */
-    const val TOP = 30f
-    const val BOTTOM = 1290f
+    const val TOP = 40f
+    const val BOTTOM = 1560f
 
     val branch = Branch(
         listOf(
             // The side branch at the lower left.
             BoughSpec(
-                listOf(at(218, 1160), at(172, 1048), at(110, 962), at(94, 838), at(62, 742)),
-                listOf(38f, 25f, 16f, 10f, 3f), 0f..0.9f,
+                listOf(at(236, 1424), at(182, 1300), at(112, 1206), at(104, 1080), at(58, 962)),
+                listOf(40f, 27f, 17f, 10f, 3f), 0f..0.9f,
             ),
             // The side branch on the right.
             BoughSpec(
-                listOf(at(436, 985), at(560, 992), at(672, 944), at(796, 972), at(886, 914), at(940, 904)),
-                listOf(44f, 30f, 20f, 13f, 8f, 3f), 0f..0.8f, listOf(Knot(.24f, -1, 5f), Knot(.45f, 1, 4f)),
+                listOf(at(560, 1128), at(690, 1142), at(790, 1076), at(882, 1036), at(936, 1046)),
+                listOf(42f, 30f, 20f, 11f, 3f), 0f..0.8f, listOf(Knot(.3f, -1, 5f)),
             ),
-            // The long shoots: left, right, and up the middle.
+            // To the left, from the trunk's second turn, long and low, then up.
             BoughSpec(
-                listOf(at(492, 772), at(404, 668), at(354, 540), at(288, 440), at(262, 318), at(236, 210), at(204, 120)),
-                listOf(42f, 28f, 19f, 13f, 9f, 6f, 2.6f), 0f..1f, listOf(Knot(.26f, 1, 4f)),
+                listOf(at(508, 838), at(414, 742), at(326, 652), at(214, 604), at(176, 480), at(104, 372), at(100, 268)),
+                listOf(40f, 28f, 20f, 14f, 9f, 6f, 2.6f), 0f..1f, listOf(Knot(.2f, 1, 5f)),
             ),
+            // To the right, high up.
             BoughSpec(
-                listOf(at(566, 640), at(700, 512), at(808, 424), at(890, 372), at(946, 296)),
-                listOf(26f, 19f, 13f, 8f, 2.6f), .1f..1f, flare = false,
+                listOf(at(618, 600), at(726, 512), at(812, 446), at(900, 330), at(936, 232)),
+                listOf(26f, 20f, 14f, 8f, 2.6f), .1f..1f, flare = false,
             ),
+            // Spurs on the old wood: low down, and inside the trunk's bend.
+            BoughSpec(listOf(at(322, 1316), at(284, 1238), at(290, 1174)), listOf(13f, 7f, 2.4f), .1f..0.8f),
+            BoughSpec(listOf(at(546, 900), at(650, 846), at(694, 762)), listOf(14f, 8f, 2.4f), .1f..0.8f),
             // The old trunk, and the shoot it ends in. It comes from well outside the page, for wider ones.
             BoughSpec(
                 listOf(
-                    at(-1000, 1840), at(-420, 1500), at(-80, 1352), at(66, 1240), at(206, 1176), at(300, 1050), at(424, 984), at(502, 858),
-                    at(480, 744), at(556, 640), at(604, 556), at(632, 440), at(646, 306), at(688, 176), at(698, 76),
+                    at(-1000, 2110), at(-420, 1770), at(-80, 1612), at(76, 1498), at(232, 1428), at(330, 1296), at(452, 1220), at(596, 1122),
+                    at(604, 984), at(500, 836), at(536, 706), at(630, 590), at(664, 452), at(618, 330), at(650, 196), at(634, 92),
                 ),
-                listOf(180f, 158f, 136f, 122f, 108f, 90f, 80f, 66f, 56f, 44f, 34f, 22f, 14f, 8f, 2.6f), 0f..1f,
+                listOf(184f, 160f, 138f, 124f, 110f, 94f, 84f, 74f, 66f, 54f, 44f, 34f, 22f, 14f, 8f, 2.6f), 0f..1f,
                 listOf(
-                    Knot(.505f, -1, 12f, 26f, moss = true), Knot(.615f, -1, 10f, 22f, moss = true),
-                    Knot(.665f, 1, 11f, 20f), Knot(.715f, -1, 8f), Knot(.76f, 1, 6f),
+                    Knot(.445f, -1, 12f, 26f, moss = true), Knot(.585f, -1, 11f, 24f, moss = true), Knot(.635f, 1, 10f, 22f),
+                    Knot(.72f, 1, 6f, 20f), Knot(.775f, -1, 7f),
                 ),
-                flare = false, greenFrom = .70f,
+                flare = false, greenFrom = .74f,
             ),
         ),
     )
 
-    /** The blossoms in the order they're coloured: from the root up. */
+    /** The blossoms in the order they're coloured, from the root up: where, how large, and where on the wood a stalk starts. */
     val blossoms: List<Blossom> = listOf(
-        at(240, 1132) to 114f, at(112, 926) to 98f, at(440, 956) to 116f,
-        at(742, 952) to 104f, at(500, 736) to 108f, at(836, 424) to 98f,
-        at(322, 484) to 106f, at(650, 318) to 98f, at(240, 252) to 92f,
-    ).mapIndexed { i, (center, radius) -> Blossom(center, radius, blossomSpecs[i], i) }
+        Triple(at(244, 1404), 118f, null),
+        Triple(at(124, 1172), 110f, null),
+        Triple(at(450, 1226), 120f, null),
+        Triple(at(794, 1080), 104f, null),
+        Triple(at(604, 1006), 112f, null),
+        Triple(at(322, 664), 102f, null),
+        Triple(at(806, 452), 104f, null),
+        Triple(at(174, 486), 112f, null),
+        Triple(at(622, 344), 114f, null),
+    ).mapIndexed { i, (center, radius, stem) -> Blossom(center, radius, blossomSpecs[i], i, stem) }
 
-    /** Buds, few: one at each shoot's end, and one beside the topmost. */
+    /** Buds: two to a shoot's end for the most part, three at the top, one on each spur. */
     val buds: List<Bud> = listOf(
-        Bud(at(698, 78), at(699, 70), 8f, 36f, 1), Bud(at(690, 168), at(712, 148), 52f, 33f, 2),
-        Bud(at(945, 298), at(949, 291), 28f, 35f, 3), Bud(at(938, 904), at(945, 902), 78f, 34f, 4),
-        Bud(at(63, 745), at(60, 736), -18f, 34f, 5), Bud(at(205, 122), at(202, 114), -16f, 34f, 6),
+        Bud(at(634, 94), at(633, 86), -4f, 35f, 1), Bud(at(651, 188), at(677, 168), 52f, 34f, 2), Bud(at(645, 160), at(620, 138), -44f, 30f, 3),
+        Bud(at(935, 234), at(938, 226), 22f, 35f, 4), Bud(at(918, 286), at(942, 280), 74f, 29f, 5),
+        Bud(at(100, 270), at(100, 262), 0f, 34f, 6), Bud(at(101, 322), at(125, 302), 48f, 29f, 7),
+        Bud(at(59, 965), at(56, 956), -16f, 34f, 8), Bud(at(80, 1022), at(103, 1002), 46f, 29f, 9),
+        Bud(at(934, 1046), at(941, 1047), 100f, 32f, 10), Bud(at(896, 1037), at(902, 1011), 12f, 34f, 11),
+        Bud(at(693, 764), at(697, 756), 26f, 36f, 12), Bud(at(290, 1176), at(291, 1168), 6f, 31f, 13),
     )
 }

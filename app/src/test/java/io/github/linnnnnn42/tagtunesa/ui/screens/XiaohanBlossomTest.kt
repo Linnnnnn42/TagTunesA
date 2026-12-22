@@ -65,7 +65,7 @@ class XiaohanBlossomTest {
     }
 
     private companion object {
-        /** The least of a petal that must show, for a blossom 100 in radius: a patch about 22 across. */
-        const val LEAST_SEEN = 500
+        /** The least of a petal that must show, for a blossom 100 in radius: a patch about 23 across. */
+        const val LEAST_SEEN = 550
     }
 }
