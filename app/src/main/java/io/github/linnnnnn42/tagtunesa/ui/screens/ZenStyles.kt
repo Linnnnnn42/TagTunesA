@@ -1,5 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
+import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
@@ -26,6 +27,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.linnnnnn42.tagtunesa.R
@@ -70,8 +73,12 @@ import kotlin.math.ceil
  * The running Zen page's styles that draw a picture of the phase. Each is a composable taking the
  * phase's progress (0 to 1, read as it draws, so that a tick only redraws) and kind, and nothing
  * else that changes with time: the same progress draws the same picture. It tells how many units
- * it draws (squares, say), and [rememberZenProgress] moves the progress on often enough for them,
+ * it draws (squares, say), and [rememberZenShown] moves the progress on often enough for them,
  * see [ZenProgress.tickMsForUnits].
+ *
+ * A style's page takes all it shows of the session from [rememberZenShown], its state included (the
+ * kind, the round, the focus minutes, what screen readers hear), never from the session's own state:
+ * that may be a phase ahead while the style still clears the one left.
  */
 
 /**
@@ -87,15 +94,16 @@ private class ZenChangeShown(val phase: ZenPhase, val from: Float, val clears: B
     fun filling(scale: Float): Boolean = elapsed < ZenProgress.changeMs(from, clears = false, scale = scale)
 }
 
-/** The last change a style showed, kept across the states of the change. */
+/** The last change a style showed, kept across the states of the change, and its catching up after one. */
 private class ZenChangeSlot {
     var change: ZenChangeShown? = null
+    var catchUp: ZenCatchUp? = null
 }
 
 /**
  * The styles on screen that fill with the phase, for the page to stay until they are full once the
  * session is over: with no bell and no music to end, it is over before they could fill. Each joins
- * by itself (see [rememberZenProgress]).
+ * by itself (see [rememberZenShown]).
  */
 @Stable
 internal class ZenFilling {
@@ -117,33 +125,129 @@ internal class ZenFilling {
 internal val LocalZenFilling = staticCompositionLocalOf<ZenFilling?> { null }
 
 /**
+ * Keeps a style on the phase it is leaving when the session is already in the next one: with no bell
+ * and no music to fade between them, the session changes phase at once, before the style could fill
+ * and clear. The session goes on meanwhile; the style then shows whatever phase it is in.
+ */
+internal class ZenLeaving {
+    /** The state the style showed last, and whether the session was a phase ahead of it. */
+    private var last: ZenState? = null
+    private var behind = false
+
+    /** The phase whose change was shown to its end, or given up: it is kept no longer. */
+    private var gone by mutableStateOf<ZenPhase?>(null)
+
+    /** Whether the style has just cleared a phase it kept, so the one it shows next begins empty. */
+    var cleared = false
+
+    /** What the style shows while the session is in [state]: that, or the phase left, changing. */
+    fun shownFor(state: ZenState): ZenState {
+        val left = last ?: return state
+        // A change the session takes its time over (a bell, a fade) is shown as it goes.
+        val keeps = left.phase != state.phase && (behind || !left.changing) &&
+            // Not into the next session.
+            (state.ending || !left.ending) && left.phase != gone
+        if (!keeps) return state
+        return left.copy(
+            remainingMs = 0L,
+            focusMs = state.focusMs,
+            atElapsed = state.atElapsed,
+            paused = false,
+            changing = true,
+            ending = state.ending,
+        )
+    }
+
+    /** The style shows [shown] while the session is in [state]. */
+    fun show(state: ZenState, shown: ZenState) {
+        last = shown
+        behind = shown.phase != state.phase
+    }
+
+    /** The change from [phase] has been shown to its end. */
+    fun finish(phase: ZenPhase) {
+        if (!behind || last?.phase != phase) return
+        cleared = true
+        gone = phase
+    }
+
+    /** Out of sight: the next look is at the session as it is. */
+    fun forget() {
+        if (behind) gone = last?.phase
+        last = null
+        behind = false
+        cleared = false
+    }
+}
+
+/** A style catching up with [phase], which was [gap] through when it began to show it, at [start]. */
+private class ZenCatchUp(val phase: ZenPhase, val gap: Float, val start: Long, val lengthMs: Float)
+
+/** What a style shows of the session: its [state], maybe a phase behind the session's own, and the phase's [progress]. */
+internal class ZenShown(val state: ZenState, val progress: State<Float>)
+
+/**
+ * What a style of [units] units shows of a session in [state]: see [rememberZenProgress] for its
+ * progress. The state to show is the session's, except when the session changes phase at once, with
+ * no bell and no music to fade: then the phase left stays, its colour and all, until it has filled up
+ * and cleared as in any other change, and the style goes over to the session's phase in one moment
+ * (see [ZenLeaving]). That is skipped when the page is covered (not [running]) or off screen, and
+ * with the system's animations off.
+ */
+@Composable
+internal fun rememberZenShown(state: ZenState, units: Int, running: Boolean): ZenShown {
+    val context = LocalContext.current
+    val leaving = remember { ZenLeaving() }
+    val shown = if (running && context.animationScale() > 0f) leaving.shownFor(state) else state
+    SideEffect { leaving.show(state, shown) }
+    LifecycleStartEffect(leaving) { onStopOrDispose { leaving.forget() } }
+    return ZenShown(shown, rememberZenProgress(shown, units, running, leaving))
+}
+
+/** The system's setting for how long animations take: 1 as designed, 0 for none. */
+private fun Context.animationScale(): Float =
+    Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+
+/**
  * The progress of a session's phase, from 0 to 1, for a style of [units] units: moving on while the
  * phase runs, the app is on screen and [running] (nothing covers the page), on every frame when a
  * unit fills in a few seconds and in steps too small to see otherwise (see [ZenProgress.everyFrame]),
  * and never back within a running phase (see [ZenProgressHold]). It stands still while paused.
  *
- * Between two phases, while the music fades and the bell rings, the phase left fills up quickly if
- * it was cut short and then clears down for the next (see [ZenProgress.change]), so the next phase
- * begins on an empty style in its own colour. When the session ends, early or not, the phase fills up
- * the same way and stays full; a change of phase under way then goes on filling, or fills up again
- * from as far as it had cleared. It jumps instead while covered, for a phase it wasn't showing, and
- * with the system's animations off.
+ * Between two phases the phase left fills up quickly if it was cut short and then clears down for
+ * the next (see [ZenProgress.change]), so the next phase begins on an empty style in its own colour,
+ * catching up smoothly if it had begun meanwhile ([leaving] hears when a phase has cleared). When
+ * the session ends, early or not, the phase fills up the same way and stays full; a change of phase
+ * under way then goes on filling, or fills up again from as far as it had cleared. It jumps instead
+ * while covered, for a phase it wasn't showing, and with the system's animations off.
  */
 @Composable
-internal fun rememberZenProgress(state: ZenState, units: Int, running: Boolean): State<Float> {
+private fun rememberZenProgress(state: ZenState, units: Int, running: Boolean, leaving: ZenLeaving): State<Float> {
     val context = LocalContext.current
     val hold = remember { ZenProgressHold() }
     val shown = remember { mutableFloatStateOf(0f) }
     val changes = remember { ZenChangeSlot() }
+    fun animationScale(): Float = context.animationScale()
     // An ending phase is over, however much of it is left.
     fun left(): Long = if (state.ending) 0L else state.remainingAt(SystemClock.elapsedRealtime())
     fun look(): Long {
         val left = left()
-        shown.floatValue = hold.show(state.phase, ZenProgress.of(state.phaseMs, left))
+        val progress = ZenProgress.of(state.phaseMs, left)
+        val now = SystemClock.elapsedRealtime()
+        if (leaving.cleared) {
+            leaving.cleared = false
+            changes.catchUp = ZenCatchUp(state.phase, progress, now, ZenProgress.CATCH_UP_MS * animationScale())
+        }
+        val catchUp = changes.catchUp
+            ?.takeIf { running && !state.ending && it.phase == state.phase && now - it.start < it.lengthMs }
+        changes.catchUp = catchUp
+        shown.floatValue = hold.show(
+            state.phase,
+            if (catchUp == null) progress
+            else ZenProgress.catchUp(progress, catchUp.gap, (now - catchUp.start) / catchUp.lengthMs),
+        )
         return left
     }
-    fun animationScale(): Float =
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
 
     /** The change shown now, starting it if this state is one to show; null when it jumps. */
     fun change(): ZenChangeShown? {
@@ -155,7 +259,8 @@ internal fun rememberZenProgress(state: ZenState, units: Int, running: Boolean):
         if (last != null && last.clears == clears) return last
         // Only a phase left (the next one, waiting at the start, is at 0), and one it was showing.
         if (left() > 0L) return null
-        val shownNow = hold.shownIn(state.phase) ?: return null
+        // One that ends before its first look, right after the phase before it cleared, is at 0.
+        val shownNow = hold.shownIn(state.phase) ?: if (leaving.cleared) 0f else return null
         val change = if (last != null && last.filling(scale)) {
             // Ended while it was filling: it goes on at the same pace, and stays full.
             ZenChangeShown(state.phase, last.from, clears).also { it.start = last.start }
@@ -189,18 +294,23 @@ internal fun rememberZenProgress(state: ZenState, units: Int, running: Boolean):
                         if (change.clears) hold.place(change.phase, progress) else hold.show(change.phase, progress)
                     if (elapsed >= length) break
                 }
+                if (change.clears) leaving.finish(change.phase)
             }
             return@LaunchedEffect
         }
-        if (!running || state.paused || state.ending || state.changing) return@LaunchedEffect
+        // A phase left that can't be animated after all isn't waited for.
+        if (state.changing && !state.ending) leaving.finish(state.phase)
+        val still = state.paused || state.ending || state.changing
+        if (!running || (still && changes.catchUp == null)) return@LaunchedEffect
         val everyFrame = ZenProgress.everyFrame(state.phaseMs, units)
         val tick = ZenProgress.tickMsForUnits(state.phaseMs, units)
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 val left = look()
-                if (left <= 0L) break
+                val catchingUp = changes.catchUp != null
+                if (!catchingUp && (still || left <= 0L)) break
                 // In step with the screen, or on the next step of the phase.
-                if (everyFrame) withFrameMillis { } else delay(tick - (state.phaseMs - left) % tick)
+                if (everyFrame || catchingUp) withFrameMillis { } else delay(tick - (state.phaseMs - left) % tick)
             }
         }
     }
@@ -270,11 +380,12 @@ private val LEGEND_FILLS = listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
  * app's language with the wall.
  */
 @Composable
-internal fun ZenWallPage(state: ZenState, covered: Boolean, modifier: Modifier = Modifier) {
+internal fun ZenWallPage(session: ZenState, covered: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     // Redrawn often enough for its squares, as many as fit, to deepen smoothly.
     var squares by remember { mutableIntStateOf(0) }
-    val progress = rememberZenProgress(state = state, units = squares, running = !covered)
+    val shown = rememberZenShown(session, units = squares, running = !covered)
+    val state = shown.state
     val minutes = rememberZenFocusMinutes(state, running = !covered)
     val caption = if (minutes == 1L) {
         stringResource(R.string.zen_wall_caption_one)
@@ -291,7 +402,7 @@ internal fun ZenWallPage(state: ZenState, covered: Boolean, modifier: Modifier =
         pluralStringResource(R.plurals.zen_wall_focus_minutes, minutes.toInt(), minutes.toInt()),
     )
     ZenWallStyle(
-        progress = { progress.value },
+        progress = { shown.progress.value },
         kind = state.phase.kind,
         caption = caption,
         phase = phase,

@@ -55,7 +55,8 @@ class ZenScreenTest {
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
     }
 
-    private val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+    private val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    private val activity = controller.get()
 
     private var open by mutableStateOf(false)
     private var state by mutableStateOf<ZenState?>(null)
@@ -202,6 +203,10 @@ class ZenScreenTest {
             ::theWallFillsUpBeforeThePageOfASessionGoneAtOnceFades,
             ::endingDuringAChangeOfPhaseGoesOnFromWhatIsShown,
             ::theWallJumpsToFullUnderThePlayer,
+            ::aSilentChangeOfPhaseFillsAndClearsTheWallBeforeTheNextShows,
+            ::aPhaseThatRanOutInSilenceOnlyClears,
+            ::skippingPausingAndEndingDuringASilentChange,
+            ::aSilentChangeOutOfSightIsNotShownLater,
         )) {
             open = false
             covered = false
@@ -428,5 +433,111 @@ class ZenScreenTest {
         pass(400)
         assertFalse(sessionShown())
         assertTrue(setupShown)
+    }
+
+    /** The phase the wall is in, as screen readers hear it. */
+    private fun wallPhase(): String? = nodes()
+        .firstOrNull { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) != null }
+        ?.config?.getOrNull(SemanticsProperties.ContentDescription)?.single()?.substringBefore(" of")
+
+    /** The session goes to [phase], a minute long, at once: no bell, no music to fade. */
+    private fun goTo(phase: ZenPhase) {
+        state = session(left = 60_000L).copy(phase = phase, phaseMs = 60_000L)
+    }
+
+    private val rest = ZenPhase(ZenPhaseKind.Rest, 2)
+
+    private fun aSilentChangeOfPhaseFillsAndClearsTheWallBeforeTheNextShows() {
+        openWall()
+        goTo(rest)
+        val frames = List(120) {
+            pass(16)
+            wallPhase() to checkNotNull(wall())
+        }
+        val (left, next) = frames.partition { it.first == "Focus · round 2" }
+        // One moment of change, after about 1.2 s.
+        assertEquals(frames, left + next)
+        assertTrue("${left.size}", left.size in 74..80)
+        assertTrue(next.all { it.first == "Break · round 2" })
+        val walls = left.map { it.second }
+        val top = walls.indexOf(100)
+        assertFills(56, walls.take(top + 1))
+        assertTrue("$walls", walls.drop(top).zipWithNext().all { (a, b) -> b <= a && a - b <= 12 })
+        assertTrue("$walls", walls.last() <= 1)
+        // The next phase, a little way in by now, is caught up with from empty.
+        val rises = next.map { it.second }
+        assertTrue("$rises", rises.first() == 0 && rises.zipWithNext().all { (a, b) -> b - a in 0..1 })
+        assertEquals(3, rises.last())
+    }
+
+    private fun aPhaseThatRanOutInSilenceOnlyClears() {
+        display = ZenDisplay(style = ZenStyle.Wall)
+        openSession(session(left = 1_500))
+        pass(600)
+        assertEquals("Focus · round 2", wallPhase())
+        goTo(rest)
+        // About half way through clearing.
+        pass(240)
+        assertEquals("Focus · round 2", wallPhase())
+        assertTrue("${wall()}", checkNotNull(wall()) in 20..80)
+        pass(260)
+        assertEquals("Break · round 2", wallPhase())
+    }
+
+    private fun skippingPausingAndEndingDuringASilentChange() {
+        openWall()
+        goTo(rest)
+        pass(300)
+        // Skipped again: straight to the phase the session is in by the end.
+        goTo(ZenPhase(ZenPhaseKind.Focus, 3))
+        pass(300)
+        assertEquals("Focus · round 2", wallPhase())
+        pass(700)
+        assertEquals("Focus · round 3", wallPhase())
+        // Paused: the change goes on, then the wall stands still.
+        goTo(rest.copy(round = 3))
+        pass(300)
+        state = state!!.copy(paused = true, remainingMs = 45_000)
+        pass(300)
+        assertEquals("Focus · round 3", wallPhase())
+        pass(1_200)
+        assertEquals("Break · round 3", wallPhase())
+        assertEquals(25, wall())
+        // Ended: the phase left fills up, and stays full.
+        goTo(ZenPhase(ZenPhaseKind.Focus, 4))
+        pass(1_000)
+        val shown = checkNotNull(wall())
+        state = null
+        assertFills(shown, wallFor(900))
+        assertEquals("Break · round 3", wallPhase())
+        pass(400)
+        assertFalse(sessionShown())
+    }
+
+    private fun aSilentChangeOutOfSightIsNotShownLater() {
+        // Covered during it, then away during it.
+        openWall()
+        goTo(rest)
+        pass(300)
+        covered = true
+        pass(32)
+        assertEquals("Break · round 2", wallPhase())
+        assertEquals(0, wall())
+        covered = false
+        pass(100)
+        assertEquals("Break · round 2", wallPhase())
+        goTo(ZenPhase(ZenPhaseKind.Focus, 3))
+        pass(300)
+        assertEquals("Break · round 2", wallPhase())
+        controller.pause().stop()
+        controller.restart().resume()
+        pass(32)
+        assertEquals("Focus · round 3", wallPhase())
+        // One that came while it was away.
+        controller.pause().stop()
+        goTo(rest.copy(round = 3))
+        controller.restart().resume()
+        pass(32)
+        assertEquals("Break · round 3", wallPhase())
     }
 }

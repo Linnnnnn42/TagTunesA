@@ -314,7 +314,7 @@ private fun ZenStylePages(
         when (styles[page]) {
             ZenStyle.Digits -> ZenDigitsPage(state, song, isPlaying, covered, display.clock, actions.onClock, safe)
             ZenStyle.Wall -> ZenWallPage(
-                state = state,
+                session = state,
                 covered = covered,
                 modifier = Modifier
                     .fillMaxSize()
