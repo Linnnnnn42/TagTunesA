@@ -30,8 +30,8 @@ import kotlin.math.roundToInt
  * computer. Not a check: it runs only when the environment variable XIAOHAN_SAMPLES names the
  * folder to write to, e.g. (Bash)
  *     XIAOHAN_SAMPLES=$PWD/app/build/xiaohan-samples ./gradlew testDebugUnitTest --tests '*XiaohanSamplesTest*'
- * and is skipped otherwise. A page is the Zen page's area between its top bar and its buttons on
- * a typical phone: 411 x 560 dp at 2.75 pixels to the dp.
+ * and is skipped otherwise. A page is a whole screen: a tall phone's, 1080 x 2340 pixels at 2.95 to
+ * the dp, and to see that the pictures fit others, a 9:16 one and a tablet's on its side.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -41,9 +41,15 @@ class XiaohanSamplesTest {
     @Before
     fun onlyWhenAsked() = assumeTrue("XIAOHAN_SAMPLES not set", out != null)
 
-    private val density = 2.75f
-    private val page = Size(411 * density, 560 * density)
-    private val steps = listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
+    private val density = 2.95f
+    private val phone = Size(1080f, 2340f)
+    private val short = Size(1080f, 1920f)
+    private val wide = Size(2560f, 1600f)
+
+    /** About what the status bar with the page lines, and the navigation bar with the arrow, leave free. */
+    private fun safe(page: Size, zoom: Float = 1f) =
+        Rect(0f, 72 * density * zoom, page.width, page.height - 56 * density * zoom)
+
     private val glyphs by lazy { XiaohanGlyphs.load(ApplicationProvider.getApplicationContext()) }
 
     private fun texture(palette: XiaohanPalette, zoom: Float = 1f) =
@@ -58,17 +64,21 @@ class XiaohanSamplesTest {
             val palette = PlumPalette.of(dark)
             val paint = PlumPaint(palette)
             val mode = if (dark) "dark" else "light"
-            for (p in steps) {
-                render("plum_${mode}_${percent(p)}", page) { drawXiaohanPlum(p, paint, silk(palette)) }
-            }
-            render("plum_${mode}_50_no_texture", page) { drawXiaohanPlum(0.5f, paint, null) }
-            // Half way through, three times as large: a coloured blossom, the one being coloured
-            // (its fifth petal half soaked), and one still white, seen from the side.
-            val zoom = 3f
-            val big = Size(page.width * zoom, page.height * zoom)
-            for ((name, blossom) in listOf("full" to 2, "half" to 4, "blank" to 5)) {
-                render("plum_${mode}_closeup_$name", big, crop = xiaohanPlumBlossomBounds(blossom, big)) {
-                    drawXiaohanPlum(0.5f, paint, silk(palette, zoom))
+            fun page(name: String, size: Size, p: Float) =
+                render("plum_${mode}_$name", size) { drawXiaohanPlum(p, safe(size), paint, silk(palette)) }
+            page("050", phone, 0.5f)
+            page("100", phone, 1f)
+            if (dark) continue
+            page("000", phone, 0f)
+            page("050_9x16", short, 0.5f)
+            page("050_wide", wide, 0.5f)
+            // Twice as large: one from behind, a large one on the trunk, and one from the side being coloured.
+            val zoom = 2f
+            val big = phone * zoom
+            for ((name, blossom) in listOf("back" to 2, "trunk" to 3, "side" to 4)) {
+                val bounds = xiaohanPlumBlossomBounds(blossom, PlumPlace(big, safe(big, zoom)))
+                render("plum_${mode}_closeup_$name", big, zoom, bounds.inflate(bounds.width * 0.3f)) {
+                    drawXiaohanPlum(0.5f, safe(big, zoom), paint, silk(palette, zoom))
                 }
             }
         }
@@ -79,18 +89,19 @@ class XiaohanSamplesTest {
         for (dark in listOf(false, true)) {
             val palette = XiaohanPalette.of(dark)
             val mode = if (dark) "dark" else "light"
-            for (p in steps) {
-                render("text_${mode}_${percent(p)}", page) { drawXiaohanText(p, glyphs, palette, texture(palette)) }
-            }
-            render("text_${mode}_50_no_texture", page) { drawXiaohanText(0.5f, glyphs, palette, null) }
-            // The long left-falling stroke of 春 (its 4th) half coloured, three times as large.
+            fun page(name: String, size: Size, p: Float) =
+                render("text_${mode}_$name", size) { drawXiaohanText(p, safe(size), glyphs, palette, texture(palette)) }
+            page("050", phone, 0.5f)
+            if (dark) continue
+            page("050_9x16", short, 0.5f)
+            page("050_wide", wide, 0.5f)
+            // The long left-falling stroke of 春 (its 4th) half coloured, twice as large.
             val unit = 7 * Xiaohan.PER_GROUP + 3
-            val zoom = 3f
-            val big = Size(page.width * zoom, page.height * zoom)
-            val cell = xiaohanTextCell(7, big)
-            val crop = Rect(cell.left - cell.width * 0.1f, cell.top - cell.height * 0.1f, cell.right + cell.width * 0.1f, cell.bottom + cell.height * 0.1f)
-            render("text_${mode}_closeup", big, crop = crop) {
-                drawXiaohanText((unit + 0.5f) / Xiaohan.UNITS, glyphs, palette, texture(palette, zoom))
+            val zoom = 2f
+            val big = phone * zoom
+            val cell = xiaohanTextCell(7, safe(big, zoom), density * zoom)
+            render("text_${mode}_closeup", big, zoom, cell.inflate(cell.width * 0.1f)) {
+                drawXiaohanText((unit + 0.5f) / Xiaohan.UNITS, safe(big, zoom), glyphs, palette, texture(palette, zoom))
             }
         }
     }
@@ -122,10 +133,7 @@ class XiaohanSamplesTest {
         }
     }
 
-    private fun percent(p: Float) = (p * 100).roundToInt().toString().padStart(3, '0')
-
-    private fun render(name: String, size: Size, crop: Rect? = null, draw: DrawScope.() -> Unit) {
-        val zoom = size.width / page.width
+    private fun render(name: String, size: Size, zoom: Float = 1f, crop: Rect? = null, draw: DrawScope.() -> Unit) {
         val bitmap = renderHardware(size.width.roundToInt(), size.height.roundToInt()) { canvas ->
             CanvasDrawScope().draw(Density(density * zoom), LayoutDirection.Ltr, Canvas(canvas), size, draw)
         }
