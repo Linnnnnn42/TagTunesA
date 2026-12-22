@@ -771,7 +771,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="zen_bell">Bell</string>
     <string name="zen_bell_on">Ring this bell</string>
     <string name="zen_block_add">Add</string>
-    <string name="zen_block_full">A flow has at most %1$d blocks</string>
+    <string name="zen_block_full" tools:ignore="PluralsCandidate">A flow has at most %1$d blocks</string>
     <string name="zen_block_open">Edit</string>
     <string name="zen_block_fold">Fold</string>
     <string name="zen_block_up">Move up</string>
