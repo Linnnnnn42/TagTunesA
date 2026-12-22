@@ -117,7 +117,6 @@ internal class PlumPaint(private val palette: PlumPalette) {
         drawXiaohanGround(palette.silk, palette.silkEdge, texture)
         onPage(place) {
             for (bud in buds) with(bud) { drawStalk() }
-            for (blossom in blossoms) with(blossom) { drawStalk() }
             with(PlumArt.branch) {
                 drawBranch(palette)
                 // The blossoms shade the wood behind them.
@@ -212,18 +211,18 @@ private object PlumArt {
         ),
     )
 
-    /** The blossoms in the order they're coloured, from the root up: where, how large, and where on the wood a stalk starts. */
+    /** The blossoms in the order they're coloured, from the root up: where, and how large. */
     val blossoms: List<Blossom> = listOf(
-        Triple(at(244, 1404), 118f, null),
-        Triple(at(124, 1172), 110f, null),
-        Triple(at(450, 1226), 120f, null),
-        Triple(at(794, 1080), 104f, null),
-        Triple(at(604, 1006), 112f, null),
-        Triple(at(322, 664), 102f, null),
-        Triple(at(806, 452), 104f, null),
-        Triple(at(174, 486), 112f, null),
-        Triple(at(622, 344), 114f, null),
-    ).mapIndexed { i, (center, radius, stem) -> Blossom(center, radius, blossomSpecs[i], i, stem) }
+        at(244, 1404) to 118f,
+        at(124, 1172) to 110f,
+        at(450, 1226) to 120f,
+        at(794, 1080) to 104f,
+        at(604, 1006) to 112f,
+        at(322, 664) to 102f,
+        at(806, 452) to 104f,
+        at(174, 486) to 112f,
+        at(622, 344) to 114f,
+    ).mapIndexed { i, (center, radius) -> Blossom(center, radius, blossomSpecs[i], i) }
 
     /** Buds: two to a shoot's end for the most part, three at the top, one on each spur. */
     val buds: List<Bud> = listOf(

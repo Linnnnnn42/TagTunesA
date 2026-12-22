@@ -146,7 +146,7 @@ internal class Rise(val claw: Float, val tip: Float)
 /**
  * A blossom: its outer petals, then its inner ones, and which way it faces. It is a cup seen from
  * anywhere: [tilt] is how far its axis leans from the viewer, toward [facing] degrees clockwise
- * from the top (0 face on, 90 from the side, more from behind); [outerRise] and [innerRise] say how
+ * from the top (0 face on, 90 from the side); [outerRise] and [innerRise] say how
  * open it is. [stack] lists the petals from the bottom up as they overlap; without it they
  * overlap by how near they are.
  */
@@ -240,16 +240,12 @@ internal class Stamen(val filament: Path, val anther: Offset, val size: Float, v
 
 /**
  * Blossom [spec] with its petals' claws at [center], [radius] to its outer petals' tips face on.
- * A [stem], if any, is where on the wood its stalk starts.
  */
-internal class Blossom(val center: Offset, val radius: Float, private val spec: BlossomSpec, private val seed: Int, stem: Offset? = null, open: Boolean = true) {
+internal class Blossom(val center: Offset, val radius: Float, private val spec: BlossomSpec, private val seed: Int, open: Boolean = true) {
     private val facing = (spec.facing - 90f) * RAD
     private val towards = Offset(cos(facing), sin(facing))
     private val cosTilt = cos(spec.tilt * RAD)
     private val sinTilt = sin(spec.tilt * RAD)
-
-    /** Seen from behind: the calyx in front, the stamens hidden. */
-    private val behind = spec.tilt > 90f
 
     val petals: List<Petal> = spec.outer.mapIndexed { i, s -> petal(s, inner = false, spec.outerRise, seed * 16 + i) } +
         spec.inner.mapIndexed { i, s -> petal(s, inner = true, spec.innerRise, seed * 16 + 8 + i) }
@@ -259,7 +255,7 @@ internal class Blossom(val center: Offset, val radius: Float, private val spec: 
 
     /**
      * The petals from the bottom up. Looked into, the inner ones lie on top; from the side they
-     * stand between the far outer ones and the near ones; from behind they're all at the back.
+     * stand between the far outer ones and the near ones.
      */
     val stack: List<Int> = spec.stack ?: petals.indices.sortedWith(
         compareBy(
@@ -267,7 +263,7 @@ internal class Blossom(val center: Offset, val radius: Float, private val spec: 
                 val petal = petals[it]
                 when {
                     petal.inner -> 1
-                    behind || spec.tilt >= OPEN && petal.lean <= 0f -> 2
+                    spec.tilt >= OPEN && petal.lean <= 0f -> 2
                     else -> 0
                 }
             },
@@ -277,13 +273,12 @@ internal class Blossom(val center: Offset, val radius: Float, private val spec: 
 
     /** How many of [stack] lie under the stamens: all, unless it's turned so far that the near ones hide them. */
     val underStamens: Int = when {
-        behind -> 0
         spec.tilt < OPEN -> stack.size
         else -> stack.indexOfFirst { petals[it].lean < -.35f }.let { if (it < 0) stack.size else it }
     }
 
     /** How many of [stack] lie under the blossom's heart: up to the first inner petal. */
-    val floor: Int = if (behind) -1 else max(1, stack.indexOfFirst { petals[it].inner })
+    val floor: Int = max(1, stack.indexOfFirst { petals[it].inner })
 
     /** What lies under each petal: the outlines of those stacked before it, or null at the bottom. */
     val below: List<Path?> = petals.indices.map { k ->
@@ -293,25 +288,17 @@ internal class Blossom(val center: Offset, val radius: Float, private val spec: 
     val heart: Offset = project(Offset(.03f, -.02f) * radius, .06f * radius)
     val stamens: List<Stamen> = if (open) List(STAMENS) { stamen(it) } else emptyList()
 
-    /** The calyx, where it shows: its sepals and their lines, and the stalk from the wood. */
+    /** The calyx, where it shows: its sepals and their lines. */
     val sepals: List<Path>
     val sepalLines: List<Path>
-    val stalk: Path?
-    /** Whether the stalk lies over the petals, as from behind. */
-    val stalkInFront get() = behind
 
     init {
         val shapes = if (!open || spec.tilt < 58f) emptyList() else List(5) { i -> sepal(i) }.filterNotNull()
         sepals = shapes.map(::polygon)
         sepalLines = shapes.map { ribbon(it) { t -> pressure(t, seed, .1f) * .8f } }
-        stalk = stem?.let { from ->
-            // It leaves the calyx straight down the axis, then bends to the wood.
-            val down = towards * (-sinTilt * (from - center).getDistance() * .6f)
-            ribbon(List(15) { i -> quad(from, center + down, center, i / 14f) }) { t -> (4.6f - 1.4f * sin(PI.toFloat() * t) + 1.6f * t * t) * min(1f, .25f + 8f * t) }
-        }
     }
 
-    /** All of it, as seen, with its stalk's end if that's in front. */
+    /** All of it, as seen. */
     val bounds: Rect = petals.map { it.bounds }.reduce { a, b -> Rect(min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom)) }
         .let { b -> stamens.fold(b) { r, s -> Rect(min(r.left, s.anther.x), min(r.top, s.anther.y), max(r.right, s.anther.x), max(r.bottom, s.anther.y)) } }
         .inflate(radius * .12f)
@@ -340,7 +327,7 @@ internal class Blossom(val center: Offset, val radius: Float, private val spec: 
         val angle = (i * 72f + 20f * fixedNoise(seed, 310)) * RAD
         val axis = Offset(cos(angle), sin(angle))
         val lean = axis.x * towards.x + axis.y * towards.y
-        if (!behind && lean > .3f) return null
+        if (lean > .3f) return null
         val side = Offset(-axis.y, axis.x)
         val rise = max(8f, spec.outerRise.claw - 8f) * RAD
         val long = radius * (.27f + .05f * fixedNoise(seed, 320 + i))
@@ -750,11 +737,6 @@ internal class BlossomPaint(private val blossom: Blossom, private val palette: P
 
     private val layerPaint = Paint()
 
-    /** The stalk, where it lies behind the petals: drawn with the branch. */
-    fun DrawScope.drawStalk() {
-        blossom.stalk?.let { drawPath(it, palette.sepal) }
-    }
-
     /** Draws the blossom, the n-th petal in colouring order coloured to depthOf(n). */
     fun DrawScope.drawBlossom(depthOf: (Int) -> Float) {
         val depths = FloatArray(blossom.petals.size)
@@ -777,7 +759,6 @@ internal class BlossomPaint(private val blossom: Blossom, private val palette: P
             }
         }
         if (blossom.underStamens == blossom.stack.size) drawStamens(depths)
-        if (blossom.stalkInFront) drawStalk()
         blossom.sepals.forEachIndexed { i, sepal ->
             drawPath(sepal, palette.sepal)
             drawPath(blossom.sepalLines[i], palette.line.copy(alpha = palette.line.alpha * .8f))
