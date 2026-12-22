@@ -36,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -67,6 +66,7 @@ import io.github.linnnnnn42.tagtunesa.playback.ZenState
 import io.github.linnnnnn42.tagtunesa.ui.PresetCard
 import io.github.linnnnnn42.tagtunesa.ui.components.HideStatusBar
 import io.github.linnnnnn42.tagtunesa.ui.components.RisingSheet
+import io.github.linnnnnn42.tagtunesa.ui.components.steadyStatusBarHeight
 import io.github.linnnnnn42.tagtunesa.ui.components.steadyStatusBarsPadding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -133,8 +133,6 @@ fun ZenScreen(
         }
 
         var panelShown by rememberSaveable { mutableStateOf(false) }
-        // Folded away every time the page opens.
-        LaunchedEffect(running) { if (running) panelShown = false }
         HideStatusBar(hidden = running && !covered)
         RisingSheet(
             visible = running,
@@ -146,6 +144,9 @@ fun ZenScreen(
             startsUp = true,
             // Ended on screen: it clears for the setup, already in place under it.
             fadesOut = open,
+            ignoredTop = steadyStatusBarHeight(),
+            // Folded away for the next time the page opens.
+            onAway = { panelShown = false },
             onUp = { setupUnder = false },
         ) {
             (state ?: lastState)?.let { shown ->

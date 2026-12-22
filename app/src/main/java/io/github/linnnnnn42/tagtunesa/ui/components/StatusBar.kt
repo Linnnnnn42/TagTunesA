@@ -3,12 +3,14 @@ package io.github.linnnnnn42.tagtunesa.ui.components
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -26,6 +28,12 @@ internal fun HideStatusBar(hidden: Boolean) {
         onDispose { controller.show(WindowInsetsCompat.Type.statusBars()) }
     }
 }
+
+/** The status bar's height, whether it shows or not. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun steadyStatusBarHeight(): Dp =
+    WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
 
 /**
  * Room for the status bar, whether it shows or not: for the pages under one that hides it (see

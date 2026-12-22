@@ -17,6 +17,9 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -147,7 +150,8 @@ class ZenScreenTest {
 
     private fun touch(action: Int, x: Float, y: Float, down: Long) {
         val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
-        activity.window.decorView.dispatchTouchEvent(event)
+        // Not through the window: the default theme has an action bar over the page.
+        root().dispatchTouchEvent(event)
         event.recycle()
     }
 
@@ -191,6 +195,7 @@ class ZenScreenTest {
             ::theSetupGivesWayToTheSessionStartedFromItAndComesBackWhenItEnds,
             ::backReachesZenBeforeAPageUnderItThatJoinedLater,
             ::swipingUpOpensThePanelAndDownFoldsItFirst,
+            ::aPullFromTheStatusBarsPlaceLeavesThePageAlone,
             ::theScreenIsKeptOnOnlyWhileARunningSessionShows,
         )) {
             open = false
@@ -287,6 +292,25 @@ class ZenScreenTest {
         assertTrue(open)
         assertFalse(shows("Pause the timer"))
         drag(width / 2, height * 0.3f, 0f, height * 0.4f, ms = 100, hold = 0)
+        pass(500)
+        assertFalse(open)
+    }
+
+    private fun aPullFromTheStatusBarsPlaceLeavesThePageAlone() {
+        val bar = Insets.of(0, 90, 0, 0)
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), bar)
+            .setInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars(), bar)
+            .build()
+        openSession()
+        ViewCompat.setOnApplyWindowInsetsListener(root()) { _, _ -> insets }
+        ViewCompat.dispatchApplyWindowInsets(root(), insets)
+        pass(100)
+        drag(width / 2, 40f, 0f, height * 0.5f)
+        pass(500)
+        assertTrue(open)
+        // From just below it the page follows again.
+        drag(width / 2, 140f, 0f, height * 0.5f)
         pass(500)
         assertFalse(open)
     }
