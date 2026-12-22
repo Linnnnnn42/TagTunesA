@@ -3,6 +3,7 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -90,7 +92,7 @@ class ZenActions(
  * Zen mode over the app, while [open]. Without a session that is its setup, slid in from the side;
  * a session has a page of its own, filling the screen, which rises from the bottom like the full
  * player (see [ZenRunning]). Closing either goes back to the app, and leaves the session running;
- * a session that ends on screen gives way to the setup.
+ * a session that ends on screen gives way to the setup, once the style shown has filled up.
  */
 @Composable
 fun ZenScreen(
@@ -120,10 +122,16 @@ fun ZenScreen(
         if (!open) setupUnder = false else if (state == null) setupUnder = true
         if (state != null) lastState = state
     }
+    // What the session's page shows: once the session is gone, how it was as it ended.
+    val shownState = state ?: remember(lastState) { lastState?.ended() }
+    // The page stays for a style still filling up: with no bell to ring and no music to fade, the
+    // session is gone the moment it is ended.
+    val filling = remember { ZenFilling() }
+    val sessionUp = running || (open && state == null && filling.unfinished)
 
     Box(Modifier.fillMaxSize()) {
         // The setup's; not while it slides out, when Back is already for the page under it.
-        BackHandler(enabled = open && !running, onBack = actions.onClose)
+        BackHandler(enabled = open && !sessionUp, onBack = actions.onClose)
         AnimatedVisibility(
             visible = open && (state == null || setupUnder),
             enter = if (sessionSeen) EnterTransition.None else slideInHorizontally { it } + fadeIn(),
@@ -133,9 +141,9 @@ fun ZenScreen(
         }
 
         var panelShown by rememberSaveable { mutableStateOf(false) }
-        HideStatusBar(hidden = running && !covered)
+        HideStatusBar(hidden = sessionUp && !covered)
         RisingSheet(
-            visible = running,
+            visible = sessionUp,
             onDismiss = actions.onClose,
             moreShown = panelShown,
             onMoreChange = { panelShown = it },
@@ -149,20 +157,39 @@ fun ZenScreen(
             onAway = { panelShown = false },
             onUp = { setupUnder = false },
         ) {
-            (state ?: lastState)?.let { shown ->
-                ZenRunning(
-                    state = shown,
-                    display = display,
-                    song = song,
-                    isPlaying = isPlaying,
-                    covered = covered,
-                    panelShown = panelShown,
-                    onPanelShown = { panelShown = it },
-                    actions = actions,
-                )
+            if (shownState != null) {
+                CompositionLocalProvider(LocalZenFilling provides filling) {
+                    ZenRunning(
+                        state = shownState,
+                        display = display,
+                        song = song,
+                        isPlaying = isPlaying,
+                        covered = covered,
+                        panelShown = panelShown,
+                        onPanelShown = { panelShown = it },
+                        actions = actions,
+                    )
+                }
             }
         }
     }
+}
+
+/**
+ * This state for a session that has just gone: ending, its clocks stopped where they are. The app
+ * may never have been told that it was ending, when that took no time.
+ */
+private fun ZenState.ended(): ZenState {
+    if (ending) return this
+    val now = SystemClock.elapsedRealtime()
+    return copy(
+        remainingMs = remainingAt(now),
+        focusMs = focusAt(now),
+        atElapsed = now,
+        paused = false,
+        changing = false,
+        ending = true,
+    )
 }
 
 /** The setup, with its own top bar. */

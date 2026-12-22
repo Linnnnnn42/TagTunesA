@@ -28,6 +28,7 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
+import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
 import org.junit.Assert.assertEquals
@@ -41,6 +42,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Zen mode's pages coming and going, by finger and by the session, in a real (Robolectric) window. */
 @RunWith(AndroidJUnit4::class)
@@ -195,6 +198,10 @@ class ZenScreenTest {
             ::swipingUpOpensThePanelAndDownFoldsItFirst,
             ::aPullFromTheStatusBarsPlaceLeavesThePageAlone,
             ::theScreenIsKeptOnOnlyWhileARunningSessionShows,
+            ::theWallFillsUpSmoothlyWhenTheSessionIsEnded,
+            ::theWallFillsUpBeforeThePageOfASessionGoneAtOnceFades,
+            ::endingDuringAChangeOfPhaseGoesOnFromWhatIsShown,
+            ::theWallJumpsToFullUnderThePlayer,
         )) {
             open = false
             covered = false
@@ -333,5 +340,93 @@ class ZenScreenTest {
         open = false
         pass(500)
         assertFalse(kept())
+    }
+
+    /** How full the wall is, in percent; null when it isn't there. */
+    private fun wall(): Int? = nodes().firstNotNullOfOrNull { node ->
+        node.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.let { (it.current * 100).roundToInt() }
+    }
+
+    /** The wall at each frame of the next [ms]. */
+    private fun wallFor(ms: Long): List<Int?> = List((ms / 16).toInt()) {
+        pass(16)
+        wall()
+    }
+
+    /** Opens a session on the wall, 56% through its phase. */
+    private fun openWall(paused: Boolean = false) {
+        display = ZenDisplay(style = ZenStyle.Wall)
+        openSession(session(paused))
+        assertEquals(56, wall())
+    }
+
+    /** That [walls] fill up from [from] without a jump, and stay full. */
+    private fun assertFills(from: Int, walls: List<Int?>) {
+        val shown = walls.map { checkNotNull(it) }
+        // A wall that was clearing may clear for one frame more (at most 12% of it) before it turns.
+        assertTrue("$from, then $shown", abs(shown.first() - from) <= 12)
+        assertTrue("$from, then $shown", shown.zipWithNext().all { (a, b) -> b >= a && b - a <= 8 })
+        assertEquals(100, shown.last())
+    }
+
+    private fun theWallFillsUpSmoothlyWhenTheSessionIsEnded() {
+        for (paused in listOf(false, true)) {
+            openWall(paused)
+            // As the engine tells it: ending, then with nothing left of the phase.
+            state = state!!.copy(ending = true)
+            pass(16)
+            state = state!!.copy(remainingMs = 0, paused = false, changing = true)
+            assertFills(56, wallFor(1_000))
+            // Full already, it goes at once.
+            state = null
+            pass(400)
+            assertFalse(sessionShown())
+            assertTrue(setupShown)
+        }
+    }
+
+    private fun theWallFillsUpBeforeThePageOfASessionGoneAtOnceFades() {
+        for (paused in listOf(false, true)) {
+            openWall(paused)
+            // No bell, no music: gone before the app hears that it is ending.
+            state = null
+            assertFills(56, wallFor(900))
+            assertTrue(sessionShown())
+            pass(400)
+            assertFalse(sessionShown())
+            assertTrue(setupShown)
+        }
+        // The digits have nothing to fill: their page goes at once.
+        display = ZenDisplay()
+        openSession()
+        state = null
+        pass(400)
+        assertFalse(sessionShown())
+    }
+
+    private fun endingDuringAChangeOfPhaseGoesOnFromWhatIsShown() {
+        // Skipped, then ended while the wall is filling (at 200 ms) or clearing (at 1 s).
+        for (at in listOf(200L, 1_000L)) {
+            openWall()
+            state = state!!.copy(remainingMs = 0, changing = true)
+            pass(at)
+            val shown = checkNotNull(wall())
+            assertTrue("$shown", shown in 10..95)
+            state = state!!.copy(ending = true)
+            assertFills(shown, wallFor(1_000))
+            state = null
+            pass(400)
+            assertFalse(sessionShown())
+        }
+    }
+
+    private fun theWallJumpsToFullUnderThePlayer() {
+        openWall()
+        covered = true
+        pass(100)
+        state = null
+        pass(400)
+        assertFalse(sessionShown())
+        assertTrue(setupShown)
     }
 }

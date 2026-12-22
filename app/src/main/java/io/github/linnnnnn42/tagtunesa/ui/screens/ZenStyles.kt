@@ -15,17 +15,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +93,30 @@ private class ZenChangeSlot {
 }
 
 /**
+ * The styles on screen that fill with the phase, for the page to stay until they are full once the
+ * session is over: with no bell and no music to end, it is over before they could fill. Each joins
+ * by itself (see [rememberZenProgress]).
+ */
+@Stable
+internal class ZenFilling {
+    private val styles = mutableStateListOf<State<Float>>()
+
+    /** Whether one of them isn't full yet. */
+    val unfinished: Boolean by derivedStateOf { styles.any { it.value < 1f } }
+
+    fun join(progress: State<Float>) {
+        styles += progress
+    }
+
+    fun leave(progress: State<Float>) {
+        styles -= progress
+    }
+}
+
+/** The page's [ZenFilling], if anyone waits for its styles. */
+internal val LocalZenFilling = staticCompositionLocalOf<ZenFilling?> { null }
+
+/**
  * The progress of a session's phase, from 0 to 1, for a style of [units] units: moving on while the
  * phase runs, the app is on screen and [running] (nothing covers the page), on every frame when a
  * unit fills in a few seconds and in steps too small to see otherwise (see [ZenProgress.everyFrame]),
@@ -138,6 +166,11 @@ internal fun rememberZenProgress(state: ZenState, units: Int, running: Boolean):
     }
     // A new state shows in the frame it arrives in, before any tick; a change animates instead.
     SideEffect { if (change() == null) look() }
+    val filling = LocalZenFilling.current
+    DisposableEffect(filling) {
+        filling?.join(shown)
+        onDispose { filling?.leave(shown) }
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(state, lifecycle, units, running) {
         val change = change()
