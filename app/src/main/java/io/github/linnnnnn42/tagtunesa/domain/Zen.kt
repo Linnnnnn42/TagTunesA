@@ -8,8 +8,13 @@ import java.util.Locale
  */
 enum class ZenPhaseKind { Focus, Rest }
 
-/** A phase of a Zen session: focus or rest, in round [round] (from 1). */
-data class ZenPhase(val kind: ZenPhaseKind, val round: Int)
+/**
+ * A phase of a Zen session: focus or rest. [round] counts the focus phases so far, this one included;
+ * a rest is in the round of the focus before it, or in the first. [index] is its place in the session,
+ * from 0, which no other phase of it has: two rests in a row differ only in that. [block] is the
+ * [ZenPhaseBlock] it plays.
+ */
+data class ZenPhase(val kind: ZenPhaseKind, val round: Int, val index: Int = 0, val block: Long = 0L)
 
 /** The two bells: the start bell opens a focus phase, the end bell closes one (and the session). */
 enum class ZenBellKind { Start, End }
@@ -52,6 +57,8 @@ object ZenDurations {
     const val STEP = 5
     const val DEFAULT_FOCUS = 50
     const val DEFAULT_REST = 10
+
+    fun default(kind: ZenPhaseKind): Int = if (kind == ZenPhaseKind.Focus) DEFAULT_FOCUS else DEFAULT_REST
 
     /** One tap on +: the next multiple of [STEP] up, at most [MAX]. */
     fun stepUp(minutes: Int): Int = ((minutes.coerceIn(MIN, MAX) / STEP + 1) * STEP).coerceAtMost(MAX)
