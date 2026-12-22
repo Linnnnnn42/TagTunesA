@@ -803,6 +803,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="zen_controls_hide">Hide the controls</string>
     <string name="zen_controls_show_paused">Paused. Show the controls</string>
     <string name="zen_style_show">Show: %1$s</string>
+    <string name="zen_keep_screen_on">Keep the screen on</string>
     <string name="zen_clock_remaining">Time left</string>
     <string name="zen_clock_elapsed">Time gone</string>
     <string name="zen_clock_show_remaining">Show the time left</string>

@@ -51,8 +51,8 @@ class ZenSettingsTest {
 
         // How the running page looks: digits counting down until changed, then as left, and not
         // reset with the options either.
-        assertEquals(ZenDisplay(ZenStyle.Digits, ZenClockMode.Remaining), repo.zenDisplay.first())
-        val display = ZenDisplay(ZenStyle.Wall, ZenClockMode.Elapsed)
+        assertEquals(ZenDisplay(ZenStyle.Digits, ZenClockMode.Remaining, keepScreenOn = false), repo.zenDisplay.first())
+        val display = ZenDisplay(ZenStyle.Wall, ZenClockMode.Elapsed, keepScreenOn = true)
         repo.setZenDisplay(display)
         assertEquals(display, repo.zenDisplay.first())
         repo.resetToDefaults()

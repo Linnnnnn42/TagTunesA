@@ -43,6 +43,8 @@ enum class ZenClockMode {
 data class ZenDisplay(
     val style: ZenStyle = ZenStyle.DEFAULT,
     val clock: ZenClockMode = ZenClockMode.DEFAULT,
+    /** The screen stays on while the page shows a session that isn't paused. */
+    val keepScreenOn: Boolean = false,
 )
 
 /** A phase's progress: how much of it has gone, from 0 (just begun) to 1 (over). */

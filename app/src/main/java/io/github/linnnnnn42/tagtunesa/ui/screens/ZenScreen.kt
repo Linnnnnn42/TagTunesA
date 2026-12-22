@@ -83,6 +83,7 @@ class ZenActions(
     val onEnd: () -> Unit,
     val onStyle: (ZenStyle) -> Unit,
     val onClock: (ZenClockMode) -> Unit,
+    val onKeepScreenOn: (Boolean) -> Unit,
 )
 
 /**

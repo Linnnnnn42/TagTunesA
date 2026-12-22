@@ -59,6 +59,8 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
 
     fun setClock(clock: ZenClockMode) = updateDisplay { it.copy(clock = clock) }
 
+    fun setKeepScreenOn(value: Boolean) = updateDisplay { it.copy(keepScreenOn = value) }
+
     private fun updateDisplay(transform: (ZenDisplay) -> ZenDisplay) {
         val current = _display.value ?: return
         val next = transform(current)

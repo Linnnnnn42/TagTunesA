@@ -727,6 +727,7 @@ private fun MainScaffoldContent(
                         onEnd = zenVm::end,
                         onStyle = zenVm::setStyle,
                         onClock = zenVm::setClock,
+                        onKeepScreenOn = zenVm::setKeepScreenOn,
                     )
                 },
             )

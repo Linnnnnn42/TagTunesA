@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -44,8 +45,11 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -59,6 +63,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +78,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -81,13 +87,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.paneTitle
@@ -170,6 +179,8 @@ internal fun ZenRunning(
     val pager = display?.let { rememberPagerState(initialPage = it.style.ordinal) { styles.size } }
     val scope = rememberCoroutineScope()
 
+    // Only while the session can be watched: not under the full player, nor while it is paused.
+    val keepOn = display?.keepScreenOn == true && !covered && !state.paused
     val title = stringResource(R.string.zen_title)
     val closeLabel = stringResource(R.string.zen_close)
     val panelLabel = stringResource(if (panelShown) R.string.zen_controls_hide else R.string.zen_controls_show)
@@ -178,6 +189,7 @@ internal fun ZenRunning(
         Modifier
             .fillMaxSize()
             .idleFadeTouches(fade)
+            .then(if (keepOn) Modifier.keepScreenOn() else Modifier)
             // Swipes have no buttons; screen reader users get them as actions, as in the player.
             .semantics {
                 paneTitle = title
@@ -198,7 +210,7 @@ internal fun ZenRunning(
             },
     ) {
         val bars = zenSafeInsets()
-        if (pager != null && display != null) {
+        if (pager != null) {
             ZenStylePages(
                 pager = pager,
                 state = state,
@@ -236,6 +248,7 @@ internal fun ZenRunning(
             onShown = onPanelShown,
             state = state,
             songTitle = zenSong(state, song, isPlaying)?.title,
+            keepScreenOn = display?.keepScreenOn == true,
             covered = covered,
             ink = ink,
             fade = fade,
@@ -333,6 +346,7 @@ private fun ZenPanel(
     onShown: (Boolean) -> Unit,
     state: ZenState,
     songTitle: String?,
+    keepScreenOn: Boolean,
     covered: Boolean,
     ink: Color,
     fade: IdleFade,
@@ -414,7 +428,14 @@ private fun ZenPanel(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 ZenPanelStatus(state, songTitle, covered)
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(8.dp))
+                ZenPanelSwitch(
+                    icon = Icons.Rounded.LightMode,
+                    title = stringResource(R.string.zen_keep_screen_on),
+                    checked = keepScreenOn,
+                    onChange = actions.onKeepScreenOn,
+                )
+                Spacer(Modifier.height(8.dp))
                 ZenPanelButtons(state, actions, onEnd)
             }
         }
@@ -465,6 +486,34 @@ private fun zenNote(state: ZenState): String? = when {
     state.ending -> stringResource(R.string.zen_ending)
     state.paused -> stringResource(R.string.zen_paused)
     else -> null
+}
+
+/** One of the panel's rows between the session's state and its buttons: a setting, on or off. */
+@Composable
+private fun ZenPanelSwitch(icon: ImageVector, title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 52.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = checked, onCheckedChange = null)
+    }
 }
 
 /** Pause and skip side by side, sharing the width; End on a line of its own below. */
