@@ -76,6 +76,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -156,6 +157,8 @@ internal fun ZenSetup(
     // The key of the row that is open.
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val own = remember(flow.items) { ZenRows.of(flow.items) }
+    // Once its row is gone nothing is: a new one may come to have the same key.
+    SideEffect { if (open != null && open != REPEAT_KEY && own.none { it.key == open }) open = null }
     val leftOut = remember(flow) { ZenWalk.neverPlayed(flow) }
     val inLoops = remember(own) { ZenRows.inLoops(own) }
     Column(

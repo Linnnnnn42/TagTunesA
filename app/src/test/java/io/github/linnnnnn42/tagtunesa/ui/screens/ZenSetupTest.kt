@@ -185,6 +185,7 @@ class ZenSetupTest {
             ::aChangeDuringADragStays,
             ::aDeletionCanBeTakenBack,
             ::blocksAreAddedAtTheEnd,
+            ::aNewLoopComesFolded,
             ::startWaitsForAFocus,
             ::aBreakThatNeverComesSaysSo,
             ::screenReadersMoveBlocks,
@@ -344,26 +345,43 @@ class ZenSetupTest {
         assertEquals("12 13", text())
     }
 
+    /** Adds a block by the button's menu. */
+    private fun add(name: String) {
+        press("Add")
+        // The menu is a window of its own.
+        val menu = android.view.inspector.WindowInspector.getGlobalWindowViews().last()
+        fun find(view: View): ViewRootForTest? = view as? ViewRootForTest
+            ?: (view as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
+        val item = all(find(menu)!!.semanticsOwner.rootSemanticsNode).last { node ->
+            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == name } == true
+        }
+        item.config[SemanticsActions.OnClick].action!!()
+        pass(600)
+    }
+
     private fun blocksAreAddedAtTheEnd() {
         set(focus(1, 11))
-        fun add(name: String) {
-            press("Add")
-            // The menu is a window of its own.
-            val menu = android.view.inspector.WindowInspector.getGlobalWindowViews().last()
-            fun find(view: View): ViewRootForTest? = view as? ViewRootForTest
-                ?: (view as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
-            fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
-            val item = all(find(menu)!!.semanticsOwner.rootSemanticsNode).last { node ->
-                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == name } == true
-            }
-            item.config[SemanticsActions.OnClick].action!!()
-            pass(600)
-        }
         add("Bell")
         add("Break")
         add("Bell")
         add("Loop")
         assertEquals("11 e 10 s (50 10)", text())
+    }
+
+    private fun aNewLoopComesFolded() {
+        for (gone in listOf("Delete with its blocks", "Remove the loop, keep its blocks", "Move up")) {
+            // The next loop gets the id that this one leaves free.
+            val (loop, block) = if (gone.startsWith("Delete")) 2L to 3L else 3L to 2L
+            set(focus(1, 11), ZenLoop(loop, listOf(focus(block, 12))))
+            press("Loop")
+            assertTrue(shows("More times"))
+            act(if (gone == "Move up") "12 min" else "Loop", gone)
+            assertFalse(shows("Loop"))
+            add("Loop")
+            assertEquals(loop, flow.items.last().id)
+            assertFalse(gone, shows("More times"))
+        }
     }
 
     private fun startWaitsForAFocus() {
