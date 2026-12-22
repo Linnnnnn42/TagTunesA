@@ -53,6 +53,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.min
 
 /*
  * The nine-nines winter charts as pages of a running Zen session. Working out a chart's shapes and
@@ -62,9 +63,20 @@ import kotlin.math.floor
  */
 
 /** What a chart is painted for: a page of [size], what of it is [safe] to paint what matters in, and dark or light. */
-internal data class XiaohanPageSpec(val size: Size, val safe: Rect, val density: Float, val dark: Boolean)
+internal data class XiaohanPageSpec(val size: Size, val safe: Rect, val density: Float, val dark: Boolean) {
+    /** This, or null where [safe] is too small for a picture (a very low window): its ground stays bare then. */
+    fun orNullIfTooSmall(): XiaohanPageSpec? = takeIf { min(safe.width, safe.height) >= MIN_SAFE * density }
 
-/** The spec of a page of [size] with [safe] kept clear, in the theme; null for a page not laid out yet. */
+    private companion object {
+        /** In dp: the frame's margins and a little to show between them. */
+        const val MIN_SAFE = 120f
+    }
+}
+
+/**
+ * The spec of a page of [size] with [safe] kept clear, in the theme; null for a page not laid out
+ * yet, or too small.
+ */
 @Composable
 internal fun rememberXiaohanPageSpec(size: IntSize, safe: PaddingValues): XiaohanPageSpec? {
     if (size.width == 0 || size.height == 0) return null
@@ -77,7 +89,7 @@ internal fun rememberXiaohanPageSpec(size: IntSize, safe: PaddingValues): Xiaoha
             size.height - safe.calculateBottomPadding().toPx(),
         )
     }
-    return XiaohanPageSpec(size.toSize(), area, LocalDensity.current.density, xiaohanDark())
+    return XiaohanPageSpec(size.toSize(), area, LocalDensity.current.density, xiaohanDark()).orNullIfTooSmall()
 }
 
 /** Whether the charts are painted for dark mode. */

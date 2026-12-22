@@ -15,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.domain.Xiaohan
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -78,6 +79,19 @@ class XiaohanPictureTest {
         assertEquals(emptyList<Int>(), painted(9f / 81))
         assertEquals(listOf(4), painted(0.5f))
         assertEquals(emptyList<Int>(), painted(1f))
+    }
+
+    @Test
+    fun aPageTooSmallForAPictureHasNoneAndTheSmallestCanBePainted() {
+        fun spec(width: Float, height: Float) =
+            XiaohanPageSpec(Size(400f, 400f), Rect(0f, 100f, width, 100f + height), density = 1f, dark = false).orNullIfTooSmall()
+        assertNull(spec(400f, -20f))
+        assertNull(spec(400f, 0f))
+        assertNull(spec(0f, 300f))
+        assertNull(spec(400f, 119f))
+        for (smallest in listOf(spec(400f, 120f), spec(120f, 300f))) {
+            for (painterFor in painters) runBlocking { XiaohanPicture.paint(smallest!!, painterFor) }
+        }
     }
 
     @Test
