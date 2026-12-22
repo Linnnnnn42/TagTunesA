@@ -1,14 +1,11 @@
 package io.github.linnnnnn42.tagtunesa.ui.player
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,13 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.linnnnnn42.tagtunesa.R
@@ -105,37 +97,6 @@ internal fun Controls(
                 contentDescription = stringResource(label),
                 tint = palette.title.copy(alpha = if (playback.repeatMode == RepeatMode.Off) 0.4f else 1f),
             )
-        }
-    }
-}
-
-/**
- * A flat chevron drawn like the drag handle at the top: points up while the "more" panel is
- * folded away and bends down once it is shown.
- */
-@Composable
-internal fun MoreChevron(open: Boolean, palette: PlayerPalette, enabled: Boolean, onClick: () -> Unit) {
-    val label = stringResource(if (open) R.string.player_hide_more else R.string.player_show_more)
-    val bend by animateFloatAsState(if (open) 1f else -1f, label = "moreChevron")
-    val color = palette.title.copy(alpha = 0.35f)
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier
-            .size(width = 64.dp, height = 32.dp)
-            .semantics { contentDescription = label },
-    ) {
-        Canvas(Modifier.size(width = 36.dp, height = 12.dp)) {
-            val stroke = 4.dp.toPx()
-            val rise = 3.dp.toPx() * bend
-            val midY = size.height / 2
-            val half = stroke / 2
-            val path = Path().apply {
-                moveTo(half, midY - rise)
-                lineTo(size.width / 2, midY + rise)
-                lineTo(size.width - half, midY - rise)
-            }
-            drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 }

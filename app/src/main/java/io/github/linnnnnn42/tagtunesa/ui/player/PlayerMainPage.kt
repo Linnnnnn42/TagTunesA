@@ -54,6 +54,7 @@ import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import io.github.linnnnnn42.tagtunesa.ui.components.IdleFade
 import io.github.linnnnnn42.tagtunesa.ui.components.MarqueeLine
+import io.github.linnnnnn42.tagtunesa.ui.components.MoreChevron
 
 /**
  * The player's main page: title and artist, the cover (drawn on top by [PlayerContent], which
@@ -449,7 +450,12 @@ private fun More(
                     Modifier.graphicsLayer { alpha = maxOf(open.value, chevronFade.alpha.value) }
                 },
             ) {
-                MoreChevron(showMore, palette, enabled = onMain) {
+                MoreChevron(
+                    open = showMore,
+                    color = palette.title,
+                    label = stringResource(if (showMore) R.string.player_hide_more else R.string.player_show_more),
+                    enabled = onMain,
+                ) {
                     // A tap on the hidden folded chevron only brings it back.
                     if (showMore || chevronFade?.pressedWhileHidden != true) onShowMoreChange(!showMore)
                 }

@@ -1,10 +1,8 @@
 package io.github.linnnnnn42.tagtunesa.ui.player
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Path
@@ -13,8 +11,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -25,12 +21,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,7 +79,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -101,13 +92,11 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.linnnnnn42.tagtunesa.R
@@ -122,14 +111,12 @@ import io.github.linnnnnn42.tagtunesa.playback.RepeatMode
 import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
+import io.github.linnnnnn42.tagtunesa.ui.components.RisingSheet
 import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 import io.github.linnnnnn42.tagtunesa.ui.components.formatDuration
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 data class FullPlayerActions(
     val onDismiss: () -> Unit,
@@ -184,99 +171,52 @@ fun FullPlayer(
             onSearchLyrics = { query -> upright.then { actions.onSearchLyrics(query) } },
         )
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
-        // Never let the sheet travel above the top edge: that would uncover the screen underneath
-        // along the bottom.
-        val offset = remember { Animatable(heightPx).apply { updateBounds(lowerBound = 0f) } }
-        val scope = rememberCoroutineScope()
-        val canShowMore = song != null
-        var showMore by rememberSaveable { mutableStateOf(false) }
-        // -1 = queue page, 0 = main page, 1 = tags page; follows the finger while swiping.
-        val page = remember { Animatable(0f) }
-        // How far the current drag went upwards while the sheet was fully open.
-        var upDrag by remember { mutableFloatStateOf(0f) }
-        val revealPx = with(LocalDensity.current) { 48.dp.toPx() }
+    val canShowMore = song != null
+    var showMore by rememberSaveable { mutableStateOf(false) }
+    // -1 = queue page, 0 = main page, 1 = tags page; follows the finger while swiping.
+    val page = remember { Animatable(0f) }
 
-        // Every time the player opens it starts on the main page, with "more" folded away.
-        LaunchedEffect(visible) {
-            if (visible) {
-                showMore = false
-                page.snapTo(0f)
-            }
+    // Every time the player opens it starts on the main page, with "more" folded away.
+    LaunchedEffect(visible) {
+        if (visible) {
+            showMore = false
+            page.snapTo(0f)
         }
-        LaunchedEffect(visible, heightPx) {
-            offset.animateTo(
-                targetValue = if (visible) 0f else heightPx,
-                animationSpec = if (visible) spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f) else tween(260),
-            )
-        }
-        BackHandler(enabled = visible) { playerActions.onDismiss() }
-
-        if (!visible && offset.value >= heightPx - 1f) return@BoxWithConstraints
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .offset { IntOffset(0, offset.value.roundToInt()) }
-                .background(palette.background)
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.22f),
-                    ),
-                )
-                // Swallow touches so they don't reach the screen underneath.
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .draggable(
-                    orientation = Orientation.Vertical,
-                    state = rememberDraggableState { delta ->
-                        if (delta < 0 && offset.value <= 0f) upDrag -= delta
-                        // Undispatched: the move lands at once, so a move still queued when the finger lifts
-                        // can't cancel the settling animation and leave it stuck halfway.
-                        scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo((offset.value + delta).coerceAtLeast(0f)) }
-                    },
-                    onDragStarted = { upDrag = 0f },
-                    onDragStopped = { velocity ->
-                        when {
-                            offset.value > heightPx * 0.22f || velocity > 2200f -> {
-                                playerActions.onDismiss()
-                                // Sideways the player stays until the screen has turned upright.
-                                if (upright.pending != null) {
-                                    offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f))
-                                }
-                            }
-                            else -> {
-                                // On the main page a swipe up opens "more"; a short pull down closes it.
-                                val onMain = abs(page.value) < 0.5f
-                                if (onMain && canShowMore && (upDrag > revealPx || velocity < -1200f)) {
-                                    showMore = true
-                                } else if (showMore && (offset.value > revealPx || velocity > 1200f)) {
-                                    showMore = false
-                                }
-                                offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f))
-                            }
-                        }
-                    },
+    }
+    RisingSheet(
+        visible = visible,
+        onDismiss = playerActions.onDismiss,
+        moreShown = showMore,
+        onMoreChange = { showMore = it },
+        modifier = Modifier
+            .background(palette.background)
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.22f),
                 ),
-        ) {
-            PlayerContent(
-                song = song,
-                playback = playback,
-                lyrics = lyrics,
-                lyricsStyle = lyricsStyle,
-                palette = palette,
-                tagSections = tagSections,
-                attachedTagIds = attachedTagIds,
-                inheritedTagIds = inheritedTagIds,
-                queue = queue,
-                ai = ai,
-                page = page,
-                showMore = showMore && canShowMore,
-                onShowMoreChange = { showMore = it },
-                actions = playerActions,
-            )
-        }
+            ),
+        // On the main page only.
+        canShowMore = { canShowMore && abs(page.value) < 0.5f },
+        // Sideways the player stays until the screen has turned upright.
+        dismissWaits = { upright.pending != null },
+    ) {
+        PlayerContent(
+            song = song,
+            playback = playback,
+            lyrics = lyrics,
+            lyricsStyle = lyricsStyle,
+            palette = palette,
+            tagSections = tagSections,
+            attachedTagIds = attachedTagIds,
+            inheritedTagIds = inheritedTagIds,
+            queue = queue,
+            ai = ai,
+            page = page,
+            showMore = showMore && canShowMore,
+            onShowMoreChange = { showMore = it },
+            actions = playerActions,
+        )
     }
 }
 
