@@ -3,14 +3,6 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.os.Build
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -23,41 +15,20 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.domain.Xiaohan
+import io.github.linnnnnn42.tagtunesa.domain.XiaohanState
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-/**
+/*
  * The text nine-nines winter chart (文字消寒图): 亭前垂柳珍重待春風, nine characters of nine strokes,
  * written in hollow outline (双钩) and filled in vermilion one stroke at a time, in stroke order,
  * as the phase goes by. The colour soaks along the stroke the way the brush moves. Laid out as
- * traditional writing, top to bottom in columns from the right. A whole page, its paper from edge
- * to edge and its writing within [safe]; [progress] (0..1) is read only while drawing, so its
- * ticks only redraw.
+ * traditional writing, top to bottom in columns from the right, in the page's safe part.
  */
-@Composable
-internal fun XiaohanTextPage(progress: () -> Float, safe: PaddingValues, modifier: Modifier = Modifier) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val palette = XiaohanPalette.of(dark)
-    val density = LocalDensity.current.density
-    val context = LocalContext.current
-    val glyphs = remember { XiaohanGlyphs.load(context) }
-    val texture = remember(palette, density) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) PaperTexture(palette, density).brush else null
-    }
-    Spacer(
-        modifier.drawWithCache {
-            val area = safeArea(safe)
-            onDrawBehind { drawXiaohanText(progress(), area, glyphs, palette, texture) }
-        },
-    )
-}
 
 /**
  * The nine characters' outlines and their strokes' regions, in font units with y down from the
@@ -96,9 +67,6 @@ internal class XiaohanGlyphs(typeface: Typeface) {
     }
 }
 
-/** Where character [index] (in colouring order) goes within [safe], at [density]: its em box. */
-internal fun xiaohanTextCell(index: Int, safe: Rect, density: Float): Rect = TextLayout(safe, density).cell(index)
-
 /**
  * Three columns of three, framed, in the middle of [safe]. The columns fill its width; on a tall page
  * the characters stand well apart in them, on a short one they close up and then get smaller.
@@ -128,14 +96,21 @@ private class TextLayout(safe: Rect, density: Float) {
     }
 }
 
-/** Draws the text chart at [progress] over the whole draw area, its writing within [safe], on paper with [texture], if any. */
-internal fun DrawScope.drawXiaohanText(progress: Float, safe: Rect, glyphs: XiaohanGlyphs, palette: XiaohanPalette, texture: Brush?) {
-    drawXiaohanPaper(palette, texture)
-    val state = Xiaohan.at(progress)
-    val layout = TextLayout(safe, density)
-    drawFrame(layout, palette)
-    for (i in 0 until Xiaohan.GROUPS) {
-        val cell = layout.cell(i)
+/**
+ * Paints the text chart's characters, with the outlines [glyphs], for the page of [spec]. Its frame
+ * is part of the ground, see [textGround].
+ */
+internal class TextPainter(spec: XiaohanPageSpec, private val glyphs: XiaohanGlyphs) : XiaohanPainter {
+    private val palette = XiaohanPalette.of(spec.dark)
+    private val layout = TextLayout(spec.safe, spec.density)
+
+    override val hasStill get() = false
+
+    /** The character's em box, and a little for the lines round its outline. */
+    override fun area(group: Int): Rect = layout.cell(group).let { it.inflate(it.width * 0.04f) }
+
+    override fun DrawScope.drawGroup(group: Int, state: XiaohanState) {
+        val cell = layout.cell(group)
         val scale = cell.width / 1000f
         val hairline = 1.dp.toPx() / scale
         val seam = 1.2f / scale
@@ -143,19 +118,19 @@ internal fun DrawScope.drawXiaohanText(progress: Float, safe: Rect, glyphs: Xiao
             translate(cell.left, cell.top)
             scale(scale, scale, Offset.Zero)
         }) {
-            drawPath(glyphs.outlines[i], palette.ink.copy(alpha = 0.05f))
-            glyphs.strokes[i].forEachIndexed { k, region ->
-                val depth = state.depthOf(i * Xiaohan.PER_GROUP + k)
+            drawPath(glyphs.outlines[group], palette.ink.copy(alpha = 0.05f))
+            glyphs.strokes[group].forEachIndexed { k, region ->
+                val depth = state.depthOf(group * Xiaohan.PER_GROUP + k)
                 when {
                     depth >= 1f -> {
                         drawPath(region, palette.vermilion)
                         // Reaches just over its edge, or the paper would show as a hairline where two strokes meet.
                         drawPath(region, palette.vermilion, style = Stroke(seam))
                     }
-                    depth > 0f -> clipPath(region) { drawSoak(XiaohanStrokes[i][k], depth, palette) }
+                    depth > 0f -> clipPath(region) { drawSoak(XiaohanStrokes[group][k], depth, palette) }
                 }
             }
-            drawPath(glyphs.outlines[i], palette.ink.copy(alpha = 0.6f), style = Stroke(hairline))
+            drawPath(glyphs.outlines[group], palette.ink.copy(alpha = 0.6f), style = Stroke(hairline))
         }
     }
 }
@@ -228,8 +203,9 @@ private fun extended(spine: FloatArray, before: Float, after: Float): FloatArray
     return out
 }
 
-/** A double rule round the three columns and a single one between them, in faint ink. */
-private fun DrawScope.drawFrame(layout: TextLayout, palette: XiaohanPalette) {
+/** The text chart's frame in [safe]: a double rule round the three columns and a single one between them, in faint ink. */
+internal fun DrawScope.drawXiaohanFrame(safe: Rect, palette: XiaohanPalette) {
+    val layout = TextLayout(safe, density)
     val color = palette.ink.copy(alpha = 0.22f)
     val thin = 0.8.dp.toPx()
     val gap = 4.dp.toPx()

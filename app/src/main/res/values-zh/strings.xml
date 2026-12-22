@@ -759,6 +759,9 @@
     <string name="zen_paused">已暂停</string>
     <string name="zen_style_digits">数字</string>
     <string name="zen_style_wall">拼豆墙</string>
+    <string name="zen_style_plum">梅花消寒图</string>
+    <string name="zen_style_characters">文字消寒图</string>
+    <string name="zen_chart_description">%1$s，本阶段进度</string>
     <string name="zen_wall_description">%1$s，%2$s，本阶段进度</string>
     <plurals name="zen_wall_focus_minutes">
         <item quantity="other">本次已专注 %d 分钟</item>

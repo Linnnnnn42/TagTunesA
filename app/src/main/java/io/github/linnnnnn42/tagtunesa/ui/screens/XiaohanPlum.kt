@@ -1,144 +1,69 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
-import android.os.Build
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.layer.CompositingStrategy
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import io.github.linnnnnn42.tagtunesa.domain.Xiaohan
 import io.github.linnnnnn42.tagtunesa.domain.XiaohanState
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.min
 
-/**
+/*
  * The plum nine-nines winter chart (梅花消寒图), in the fine-brush manner (工笔) on silk: a plum
  * branch with nine double blossoms of nine petals, 81 in all, coloured one at a time as the phase
- * goes by. The petal being coloured soaks from its base outwards. A whole page, painted from edge to
- * edge with every petal clear of [safe]; [progress] (0..1) is read only while drawing, so its ticks
- * only redraw.
- *
- * The branch and each blossom are kept as layers, so a tick paints again only the blossom whose
- * colour has changed.
+ * goes by. The petal being coloured soaks from its base outwards. The branch runs off the page's
+ * edges; every petal stays in the page's safe part.
  */
-@Composable
-internal fun XiaohanPlumPage(progress: () -> Float, safe: PaddingValues, modifier: Modifier = Modifier) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val palette = PlumPalette.of(dark)
-    val density = LocalDensity.current.density
-    val paint = remember(palette) { PlumPaint(palette) }
-    val texture = remember(palette, density) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) SilkTexture(palette, density).brush else null
-    }
-    Spacer(
-        modifier.drawWithCache {
-            val place = PlumPlace(size, safeArea(safe))
-            val still = obtainGraphicsLayer().apply {
-                compositingStrategy = CompositingStrategy.Offscreen
-                record { with(paint) { drawStill(texture, place) } }
-            }
-            val blossoms = PlumArt.blossoms.indices.map { i ->
-                val area = xiaohanPlumBlossomBounds(i, place)
-                val corner = IntOffset(floor(area.left).toInt(), floor(area.top).toInt())
-                obtainGraphicsLayer().apply {
-                    compositingStrategy = CompositingStrategy.Offscreen
-                    topLeft = corner
-                } to IntSize(ceil(area.width).toInt() + 1, ceil(area.height).toInt() + 1)
-            }
-            // How many petals of each blossom its layer shows coloured; none is recorded yet.
-            val shown = FloatArray(blossoms.size) { -1f }
-            onDrawBehind {
-                drawLayer(still)
-                val state = Xiaohan.at(progress())
-                blossoms.forEachIndexed { i, (layer, area) ->
-                    val coloured = state.petalsColoured(i)
-                    if (coloured != shown[i]) {
-                        val corner = layer.topLeft
-                        layer.record(area) {
-                            withTransform({ translate(-corner.x.toFloat(), -corner.y.toFloat()) }) {
-                                with(paint) { drawPlumBlossom(i, state, place) }
-                            }
-                        }
-                        shown[i] = coloured
-                    }
-                    drawLayer(layer)
-                }
-            }
-        },
-    )
-}
-
-/** How many petals of blossom [index] are coloured, the one being coloured counting by its depth. */
-private fun XiaohanState.petalsColoured(index: Int): Float =
-    (0 until Xiaohan.PER_GROUP).sumOf { depthOf(index * Xiaohan.PER_GROUP + it).toDouble() }.toFloat()
-
-/** Draws the plum chart at [progress] over the whole draw area, its petals within [safe], on silk with [texture], if any. */
-internal fun DrawScope.drawXiaohanPlum(progress: Float, safe: Rect, paint: PlumPaint, texture: Brush?) = with(paint) {
-    val place = PlumPlace(size, safe)
-    drawStill(texture, place)
-    val state = Xiaohan.at(progress)
-    for (i in PlumArt.blossoms.indices) drawPlumBlossom(i, state, place)
-}
 
 /**
  * Where the picture goes on a page of [page]: as large as lets everything that matters, from the
  * lowest petal to the topmost bud, fit in [safe], and in the middle of it. The trunk runs on
  * down past the foot of the page, however much room is left there.
  */
-internal class PlumPlace(page: Size, safe: Rect) {
+private class PlumPlace(page: Size, safe: Rect) {
     val scale = min(page.width / PlumArt.WIDTH, safe.height / (PlumArt.BOTTOM - PlumArt.TOP))
     val corner = Offset(safe.center.x - PlumArt.WIDTH / 2 * scale, safe.center.y - (PlumArt.TOP + PlumArt.BOTTOM) / 2 * scale)
 }
 
-/** The picture's brushes in [palette], made once. */
-internal class PlumPaint(private val palette: PlumPalette) {
+/** Paints the plum chart for the page of [spec]: the branch and the buds, and the blossoms. */
+internal class PlumPainter(spec: XiaohanPageSpec) : XiaohanPainter {
+    private val palette = PlumPalette.of(spec.dark)
+    private val place = PlumPlace(spec.size, spec.safe)
     private val blossoms = PlumArt.blossoms.map { BlossomPaint(it, palette) }
-    private val buds = PlumArt.buds.map { BudPaint(it, palette) }
 
-    /** What never changes: the silk with [texture], the branch and the buds. */
-    fun DrawScope.drawStill(texture: Brush?, place: PlumPlace) {
-        drawXiaohanGround(palette.silk, palette.silkEdge, texture)
-        onPage(place) {
-            for (bud in buds) with(bud) { drawStalk() }
-            with(PlumArt.branch) {
-                drawBranch(palette)
-                // The blossoms shade the wood behind them.
-                drawOnWood {
-                    for (blossom in PlumArt.blossoms) {
-                        for (petal in blossom.petals) {
-                            if (petal.inner) continue
-                            for (w in WOOD_SHADE) drawPath(petal.outline, palette.under, style = Stroke(w, join = StrokeJoin.Round))
-                        }
+    override val hasStill get() = true
+
+    override fun DrawScope.drawStill() = onPage {
+        val buds = PlumArt.buds.map { BudPaint(it, palette) }
+        for (bud in buds) with(bud) { drawStalk() }
+        with(PlumArt.branch) {
+            drawBranch(palette)
+            // The blossoms shade the wood behind them.
+            drawOnWood {
+                for (blossom in PlumArt.blossoms) {
+                    for (petal in blossom.petals) {
+                        if (petal.inner) continue
+                        for (w in WOOD_SHADE) drawPath(petal.outline, palette.under, style = Stroke(w, join = StrokeJoin.Round))
                     }
                 }
             }
-            for (bud in buds) with(bud) { drawBud() }
         }
+        for (bud in buds) with(bud) { drawBud() }
     }
 
-    /** Blossom [index] at [state]. */
-    fun DrawScope.drawPlumBlossom(index: Int, state: XiaohanState, place: PlumPlace) = onPage(place) {
-        with(blossoms[index]) { drawBlossom { state.depthOf(index * Xiaohan.PER_GROUP + it) } }
+    override fun area(group: Int): Rect {
+        val bounds = PlumArt.blossoms[group].bounds
+        return Rect(place.corner + bounds.topLeft * place.scale, bounds.size * place.scale)
     }
 
-    private fun DrawScope.onPage(place: PlumPlace, draw: DrawScope.() -> Unit) {
+    override fun DrawScope.drawGroup(group: Int, state: XiaohanState) = onPage {
+        with(blossoms[group]) { drawBlossom { state.depthOf(group * Xiaohan.PER_GROUP + it) } }
+    }
+
+    private fun DrawScope.onPage(draw: DrawScope.() -> Unit) {
         withTransform({
             translate(place.corner.x, place.corner.y)
             scale(place.scale, place.scale, Offset.Zero)
@@ -148,12 +73,6 @@ internal class PlumPaint(private val palette: PlumPalette) {
     private companion object {
         val WOOD_SHADE = floatArrayOf(5f, 10f, 15f, 20f, 26f, 32f)
     }
-}
-
-/** Where blossom [index] (in colouring order) is on a page. */
-internal fun xiaohanPlumBlossomBounds(index: Int, place: PlumPlace): Rect {
-    val bounds = PlumArt.blossoms[index].bounds
-    return Rect(place.corner + bounds.topLeft * place.scale, bounds.size * place.scale)
 }
 
 private fun at(x: Int, y: Int) = Offset(x.toFloat(), y.toFloat())

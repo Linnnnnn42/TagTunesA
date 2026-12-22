@@ -3,8 +3,6 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -104,9 +102,22 @@ internal class PaperTexture(palette: XiaohanPalette, density: Float) {
     }
 }
 
-/** The paper: a wash darker toward the edges, then the texture where there is one. */
-internal fun DrawScope.drawXiaohanPaper(palette: XiaohanPalette, texture: Brush?) =
-    drawXiaohanGround(palette.paper, palette.paperEdge, texture)
+/** The text chart's ground: rice paper, with the chart's frame in [safe] once that is known. */
+internal fun textGround(dark: Boolean, density: Float, safe: Rect?): DrawScope.() -> Unit {
+    val palette = XiaohanPalette.of(dark)
+    val texture = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) PaperTexture(palette, density).brush else null
+    return {
+        drawXiaohanGround(palette.paper, palette.paperEdge, texture)
+        if (safe != null) drawXiaohanFrame(safe, palette)
+    }
+}
+
+/** The plum chart's ground: silk. */
+internal fun plumGround(dark: Boolean, density: Float): DrawScope.() -> Unit {
+    val palette = PlumPalette.of(dark)
+    val texture = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) SilkTexture(palette, density).brush else null
+    return { drawXiaohanGround(palette.silk, palette.silkEdge, texture) }
+}
 
 /** A fixed pseudo-random number in 0..1 for [i] and [j]: the same every time. */
 internal fun fixedNoise(i: Int, j: Int = 0): Float {
@@ -290,7 +301,7 @@ internal class SilkTexture(palette: PlumPalette, density: Float) {
 }
 
 /** A ground of [base], darker toward the edges ([edge]), then the [texture] where there is one. */
-internal fun DrawScope.drawXiaohanGround(base: Color, edge: Color, texture: Brush?) {
+private fun DrawScope.drawXiaohanGround(base: Color, edge: Color, texture: Brush?) {
     drawRect(base)
     drawRect(
         Brush.radialGradient(
@@ -302,11 +313,3 @@ internal fun DrawScope.drawXiaohanGround(base: Color, edge: Color, texture: Brus
     )
     if (texture != null) drawRect(texture)
 }
-
-/** What [safe] leaves of the draw area, for what has to be seen. */
-internal fun CacheDrawScope.safeArea(safe: PaddingValues): Rect = Rect(
-    safe.calculateLeftPadding(layoutDirection).toPx(),
-    safe.calculateTopPadding().toPx(),
-    size.width - safe.calculateRightPadding(layoutDirection).toPx(),
-    size.height - safe.calculateBottomPadding().toPx(),
-)

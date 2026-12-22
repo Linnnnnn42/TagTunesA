@@ -6,7 +6,6 @@ import android.graphics.PixelFormat
 import android.graphics.RenderNode
 import android.hardware.HardwareBuffer
 import android.media.ImageReader
-import android.os.Build
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -15,9 +14,11 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.toRect
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.domain.Xiaohan
+import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
@@ -53,58 +54,63 @@ class XiaohanSamplesTest {
 
     private val glyphs by lazy { XiaohanGlyphs.load(ApplicationProvider.getApplicationContext()) }
 
-    private fun texture(palette: XiaohanPalette, zoom: Float = 1f) =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) PaperTexture(palette, density * zoom).brush else null
+    /** A chart as its page shows it: painted ahead for a page, then drawn on its ground at any progress. */
+    private inner class Chart(
+        val name: String, dark: Boolean, val size: Size, val zoom: Float = 1f,
+        ground: (Boolean, Float, Rect) -> (DrawScope.() -> Unit), painter: (XiaohanPageSpec) -> XiaohanPainter,
+    ) {
+        private val spec = XiaohanPageSpec(size, safe(size, zoom), density * zoom, dark)
+        private val drawGround = ground(dark, spec.density, spec.safe)
+        private val picture: XiaohanPicture
+        private val mode = if (dark) "dark" else "light"
 
-    private fun silk(palette: PlumPalette, zoom: Float = 1f) =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) SilkTexture(palette, density * zoom).brush else null
+        init {
+            val start = System.nanoTime()
+            picture = runBlocking { XiaohanPicture.paint(spec, painter) }
+            println("$name $mode ${size.width.toInt()} x ${size.height.toInt()} painted in ${(System.nanoTime() - start) / 1_000_000} ms")
+        }
+
+        fun save(suffix: String, progress: Float, crop: Rect? = null) = render("${name}_${mode}_$suffix", size, zoom, crop) {
+            drawGround()
+            with(picture) { drawChart(progress) }
+        }
+
+        /** The part of the page round [group], with [margin] of its width left on every side. */
+        fun around(group: Int, margin: Float): Rect = picture.area(group).toRect().let { it.inflate(it.width * margin) }
+    }
+
+    private fun plum(dark: Boolean, size: Size, zoom: Float = 1f) =
+        Chart("plum", dark, size, zoom, { d, px, _ -> plumGround(d, px) }) { PlumPainter(it) }
+
+    private fun text(dark: Boolean, size: Size, zoom: Float = 1f) =
+        Chart("text", dark, size, zoom, { d, px, safe -> textGround(d, px, safe) }) { TextPainter(it, glyphs) }
 
     @Test
     fun plum() {
         for (dark in listOf(false, true)) {
-            val palette = PlumPalette.of(dark)
-            val paint = PlumPaint(palette)
-            val mode = if (dark) "dark" else "light"
-            fun page(name: String, size: Size, p: Float) =
-                render("plum_${mode}_$name", size) { drawXiaohanPlum(p, safe(size), paint, silk(palette)) }
-            page("050", phone, 0.5f)
-            page("100", phone, 1f)
-            if (dark) continue
-            page("000", phone, 0f)
-            page("050_9x16", short, 0.5f)
-            page("050_wide", wide, 0.5f)
-            // Twice as large: a large one on the trunk, the one being coloured, and the two seen from the side.
-            val zoom = 2f
-            val big = phone * zoom
-            for ((name, blossom) in listOf("trunk" to 2, "half" to 4, "side" to 7, "opening" to 8)) {
-                val bounds = xiaohanPlumBlossomBounds(blossom, PlumPlace(big, safe(big, zoom)))
-                render("plum_${mode}_closeup_$name", big, zoom, bounds.inflate(bounds.width * 0.3f)) {
-                    drawXiaohanPlum(0.5f, safe(big, zoom), paint, silk(palette, zoom))
-                }
-            }
+            val page = plum(dark, phone)
+            page.save("050", 0.5f)
+            page.save("100", 1f)
+            if (!dark) page.save("000", 0f)
+        }
+        plum(dark = false, short).save("050_9x16", 0.5f)
+        plum(dark = false, wide).save("050_wide", 0.5f)
+        // Twice as large: a large one on the trunk, the one being coloured, and the two seen from the side.
+        val big = plum(dark = false, phone * 2f, zoom = 2f)
+        for ((name, blossom) in listOf("trunk" to 2, "half" to 4, "side" to 7, "opening" to 8)) {
+            big.save("closeup_$name", 0.5f, big.around(blossom, margin = 0.3f))
         }
     }
 
     @Test
     fun text() {
-        for (dark in listOf(false, true)) {
-            val palette = XiaohanPalette.of(dark)
-            val mode = if (dark) "dark" else "light"
-            fun page(name: String, size: Size, p: Float) =
-                render("text_${mode}_$name", size) { drawXiaohanText(p, safe(size), glyphs, palette, texture(palette)) }
-            page("050", phone, 0.5f)
-            if (dark) continue
-            page("050_9x16", short, 0.5f)
-            page("050_wide", wide, 0.5f)
-            // The long left-falling stroke of 春 (its 4th) half coloured, twice as large.
-            val unit = 7 * Xiaohan.PER_GROUP + 3
-            val zoom = 2f
-            val big = phone * zoom
-            val cell = xiaohanTextCell(7, safe(big, zoom), density * zoom)
-            render("text_${mode}_closeup", big, zoom, cell.inflate(cell.width * 0.1f)) {
-                drawXiaohanText((unit + 0.5f) / Xiaohan.UNITS, safe(big, zoom), glyphs, palette, texture(palette, zoom))
-            }
-        }
+        for (dark in listOf(false, true)) text(dark, phone).save("050", 0.5f)
+        text(dark = false, short).save("050_9x16", 0.5f)
+        text(dark = false, wide).save("050_wide", 0.5f)
+        // The long left-falling stroke of 春 (its 4th) half coloured, twice as large.
+        val unit = 7 * Xiaohan.PER_GROUP + 3
+        val big = text(dark = false, phone * 2f, zoom = 2f)
+        big.save("closeup", (unit + 0.5f) / Xiaohan.UNITS, big.around(7, margin = 0.06f))
     }
 
     /**
