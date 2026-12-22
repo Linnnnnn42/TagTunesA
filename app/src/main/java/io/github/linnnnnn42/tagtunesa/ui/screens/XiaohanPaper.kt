@@ -3,7 +3,10 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
@@ -132,7 +135,8 @@ internal class PlumPalette(
     val barkLine: Color,
     val bark: Color,
     val barkShade: Color,
-    val barkLight: Color,
+    /** Where a dry brush skipped on the bark. */
+    val bare: Color,
     val shoot: Color,
     val moss: Color,
     /** White petals: the face, its wash at the base, veins, the rim's shade, the rim, the line. */
@@ -173,7 +177,7 @@ internal class PlumPalette(
             barkLine = Color(0xFF3A2F28),
             bark = Color(0xFF8C7660),
             barkShade = Color(0xFF5B4A3C),
-            barkLight = Color(0xFFB9A389),
+            bare = Color(0x80EFE5CF),
             shoot = Color(0xFF93985C),
             moss = Color(0xD95A8A68),
             white = Color(0xFFFDFAF3),
@@ -208,7 +212,7 @@ internal class PlumPalette(
             barkLine = Color(0xFF231B16),
             bark = Color(0xFF6E5D4D),
             barkShade = Color(0xFF4A3D33),
-            barkLight = Color(0xFF907D69),
+            bare = Color(0x66A8937C),
             shoot = Color(0xFF777A50),
             moss = Color(0xD95F8F6C),
             white = Color(0xFFC4BBAE),
@@ -298,3 +302,11 @@ internal fun DrawScope.drawXiaohanGround(base: Color, edge: Color, texture: Brus
     )
     if (texture != null) drawRect(texture)
 }
+
+/** What [safe] leaves of the draw area, for what has to be seen. */
+internal fun CacheDrawScope.safeArea(safe: PaddingValues): Rect = Rect(
+    safe.calculateLeftPadding(layoutDirection).toPx(),
+    safe.calculateTopPadding().toPx(),
+    size.width - safe.calculateRightPadding(layoutDirection).toPx(),
+    size.height - safe.calculateBottomPadding().toPx(),
+)

@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import io.github.linnnnnn42.tagtunesa.domain.Xiaohan
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -138,58 +140,80 @@ internal class PetalSpec(val angle: Float, val length: Float, val width: Float, 
 private fun p(angle: Int, length: Float, width: Float, lobe: Int, curl: Int, flip: Boolean = false) =
     PetalSpec(angle.toFloat(), length, width, lobe, curl, flip)
 
+/** How steeply a whorl of petals rises from the blossom's plane, in degrees: at the claw, at the tip. */
+internal class Rise(val claw: Float, val tip: Float)
+
 /**
- * A blossom: its outer petals, then its inner ones, each clockwise from the top, which is the
- * order they're coloured in. [stack] lists them from the bottom up, as they overlap. It faces
- * [tilt] degrees away from the viewer, toward [facing] degrees clockwise from the top.
+ * A blossom: its outer petals, then its inner ones, and which way it faces. It is a cup seen from
+ * anywhere: [tilt] is how far its axis leans from the viewer, toward [facing] degrees clockwise
+ * from the top (0 face on, 90 from the side, more from behind); [outerRise] and [innerRise] say how
+ * open it is. [stack] lists the petals from the bottom up as they overlap; without it they
+ * overlap by how near they are.
  */
-internal class BlossomSpec(val outer: List<PetalSpec>, val inner: List<PetalSpec>, val stack: List<Int>, val tilt: Float, val facing: Float)
+internal class BlossomSpec(
+    val outer: List<PetalSpec>,
+    val inner: List<PetalSpec>,
+    val tilt: Float,
+    val facing: Float,
+    val stack: List<Int>? = null,
+    val outerRise: Rise = Rise(16f, 8f),
+    val innerRise: Rise = Rise(26f, 18f),
+)
 
 internal val blossomSpecs = listOf(
+    // 0: the largest, low on the trunk, nearly face on.
     BlossomSpec(
         outer = listOf(p(8, .97f, .95f, 0, 0), p(81, .93f, .99f, 4, 3), p(149, 1f, .92f, 1, 1), p(221, .91f, .97f, 5, 5, true), p(292, .98f, .92f, 7, 2)),
         inner = listOf(p(36, .57f, .58f, 8, 7), p(124, .49f, .55f, 9, 10, true), p(222, .53f, .56f, 5, 4), p(310, .47f, .53f, 9, 2)),
-        stack = listOf(3, 1, 4, 2, 0, 7, 6, 8, 5), tilt = 14f, facing = 200f,
+        tilt = 18f, facing = 330f, stack = listOf(3, 1, 4, 2, 0, 7, 6, 8, 5),
     ),
+    // 1: half turned to the upper right.
     BlossomSpec(
-        outer = listOf(p(-4, .98f, .80f, 2, 11), p(58, .92f, .78f, 6, 9), p(121, .97f, .84f, 5, 3, true), p(178, .90f, .80f, 3, 1), p(236, .96f, .78f, 0, 8, true), p(301, .93f, .82f, 7, 6)),
-        inner = listOf(p(22, .62f, .68f, 5, 4, true), p(138, .52f, .64f, 9, 2), p(262, .55f, .62f, 8, 1, true)),
-        stack = listOf(5, 0, 3, 1, 4, 2, 7, 8, 6), tilt = 36f, facing = 310f,
+        outer = listOf(p(-4, .98f, .80f, 2, 11), p(58, .96f, .80f, 6, 9), p(121, .97f, .84f, 5, 3, true), p(178, .92f, .80f, 3, 1), p(236, .96f, .80f, 0, 8, true), p(301, .95f, .82f, 7, 6)),
+        inner = listOf(p(30, .66f, .70f, 5, 4, true), p(146, .64f, .72f, 9, 2), p(276, .66f, .70f, 8, 1, true)),
+        tilt = 48f, facing = 40f, stack = listOf(1, 0, 6, 2, 7, 5, 8, 3, 4), outerRise = Rise(30f, 16f), innerRise = Rise(40f, 28f),
     ),
+    // 2: from behind, looking away to the upper left.
     BlossomSpec(
-        outer = listOf(p(-10, .95f, .98f, 3, 8), p(60, .99f, .93f, 2, 5, true), p(133, .93f, 1f, 7, 11), p(203, .98f, .94f, 0, 10), p(277, .95f, .97f, 4, 1, true)),
-        inner = listOf(p(12, .50f, .54f, 9, 4), p(98, .56f, .57f, 5, 2, true), p(190, .48f, .55f, 8, 7), p(280, .54f, .55f, 0, 8, true)),
-        stack = listOf(4, 2, 0, 3, 1, 5, 7, 8, 6), tilt = 0f, facing = 0f,
+        outer = listOf(p(146, .98f, .94f, 3, 10), p(74, .96f, .92f, 2, 3, true), p(2, .94f, .96f, 7, 1), p(290, .98f, .92f, 0, 7), p(218, .95f, .95f, 4, 3, true)),
+        inner = listOf(p(62, 1.16f, .66f, 9, 0), p(112, 1.20f, .62f, 5, 7, true), p(166, 1.18f, .62f, 8, 3), p(216, 1.18f, .64f, 0, 10, true)),
+        tilt = 128f, facing = 318f, outerRise = Rise(34f, 14f), innerRise = Rise(52f, 36f),
     ),
+    // 3: large and open, leaning a little down to the right.
     BlossomSpec(
         outer = listOf(p(14, .94f, .82f, 7, 1), p(72, .97f, .78f, 0, 10, true), p(133, .91f, .82f, 4, 5), p(194, .98f, .77f, 2, 0, true), p(252, .92f, .83f, 5, 2), p(315, .97f, .78f, 6, 3)),
         inner = listOf(p(70, .56f, .66f, 8, 11), p(186, .53f, .64f, 0, 9, true), p(308, .61f, .65f, 9, 0)),
-        stack = listOf(2, 0, 4, 1, 5, 3, 7, 6, 8), tilt = 32f, facing = 115f,
+        tilt = 27f, facing = 118f, stack = listOf(2, 0, 4, 1, 5, 3, 7, 6, 8),
     ),
+    // 4: from the side, opening upward.
     BlossomSpec(
-        outer = listOf(p(2, .99f, .92f, 4, 5, true), p(74, .94f, .97f, 0, 2), p(145, .98f, .95f, 6, 11, true), p(214, .94f, 1f, 3, 7), p(288, .97f, .94f, 2, 9)),
-        inner = listOf(p(-14, .53f, .56f, 5, 1), p(76, .48f, .54f, 8, 8), p(158, .55f, .56f, 9, 0, true), p(250, .50f, .55f, 7, 10)),
-        stack = listOf(1, 3, 0, 4, 2, 6, 8, 5, 7), tilt = 10f, facing = 40f,
+        outer = listOf(p(4, 1.16f, 1.04f, 4, 5, true), p(80, 1.04f, .92f, 0, 2), p(150, 1.04f, 1.0f, 6, 11, true), p(236, .88f, .84f, 3, 7), p(298, 1.04f, .92f, 2, 9)),
+        inner = listOf(p(-42, .82f, .62f, 5, 1), p(50, .84f, .60f, 8, 8), p(140, .90f, .64f, 9, 0, true), p(238, .92f, .64f, 7, 10)),
+        tilt = 70f, facing = 12f, outerRise = Rise(48f, 34f), innerRise = Rise(66f, 54f),
     ),
+    // 5: small, face on.
     BlossomSpec(
         outer = listOf(p(-8, .93f, .82f, 5, 9, true), p(51, .98f, .80f, 3, 0), p(112, .94f, .80f, 1, 2, true), p(174, .97f, .82f, 7, 4), p(238, .91f, .80f, 4, 10), p(296, .98f, .77f, 0, 5, true)),
         inner = listOf(p(44, .60f, .66f, 0, 7, true), p(160, .54f, .66f, 8, 5), p(284, .53f, .63f, 5, 8)),
-        stack = listOf(3, 5, 1, 4, 0, 2, 8, 7, 6), tilt = 40f, facing = 55f,
+        tilt = 12f, facing = 250f, stack = listOf(3, 5, 1, 4, 0, 2, 8, 7, 6),
     ),
+    // 6: half turned to the left.
     BlossomSpec(
-        outer = listOf(p(12, .96f, .96f, 1, 2, true), p(86, .97f, .92f, 5, 11), p(156, .92f, .98f, 2, 8), p(226, .99f, .93f, 7, 1, true), p(299, .94f, .97f, 3, 10)),
-        inner = listOf(p(52, .54f, .55f, 9, 2, true), p(142, .51f, .57f, 0, 4), p(232, .49f, .53f, 5, 9), p(326, .57f, .56f, 8, 1)),
-        stack = listOf(0, 3, 1, 4, 2, 5, 7, 6, 8), tilt = 28f, facing = 265f,
+        outer = listOf(p(12, .96f, .96f, 1, 2, true), p(86, .97f, .92f, 5, 11), p(156, .94f, .98f, 2, 8), p(226, .99f, .93f, 7, 1, true), p(299, .96f, .97f, 3, 10)),
+        inner = listOf(p(64, .64f, .62f, 9, 2, true), p(152, .70f, .64f, 0, 4), p(238, .58f, .56f, 5, 9), p(330, .60f, .58f, 8, 1)),
+        tilt = 43f, facing = 285f, outerRise = Rise(28f, 14f), innerRise = Rise(30f, 20f),
     ),
+    // 7: just opening, from the side, up to the right.
     BlossomSpec(
-        outer = listOf(p(4, .98f, .78f, 6, 4, true), p(63, .93f, .83f, 4, 8), p(126, .97f, .79f, 2, 3), p(185, .92f, .81f, 0, 11, true), p(246, .97f, .80f, 3, 9), p(308, .92f, .81f, 5, 1, true)),
-        inner = listOf(p(2, .55f, .65f, 8, 2, true), p(118, .60f, .67f, 5, 5), p(236, .53f, .64f, 9, 7, true)),
-        stack = listOf(4, 1, 5, 2, 0, 3, 8, 6, 7), tilt = 33f, facing = 10f,
+        outer = listOf(p(2, 1.10f, .84f, 6, 4, true), p(64, 1.10f, .85f, 4, 8), p(126, .97f, .82f, 2, 3), p(174, 1.04f, .98f, 0, 11, true), p(242, .96f, .78f, 3, 9), p(306, 1.02f, .86f, 5, 1, true)),
+        inner = listOf(p(32, .80f, .60f, 8, 2, true), p(96, .84f, .66f, 5, 5), p(290, 1.0f, .70f, 9, 7, true)),
+        tilt = 62f, facing = 32f, outerRise = Rise(54f, 42f), innerRise = Rise(50f, 38f),
     ),
+    // 8: the last, near the top, looking up.
     BlossomSpec(
         outer = listOf(p(-6, .94f, .97f, 7, 5), p(67, .98f, .94f, 6, 1, true), p(138, .93f, .97f, 3, 2, true), p(210, .97f, .95f, 4, 0), p(281, .95f, .96f, 1, 8)),
         inner = listOf(p(26, .56f, .57f, 0, 11, true), p(118, .49f, .54f, 5, 8, true), p(204, .54f, .56f, 8, 9), p(296, .50f, .54f, 9, 4, true)),
-        stack = listOf(2, 0, 3, 1, 4, 6, 8, 7, 5), tilt = 24f, facing = 335f,
+        tilt = 34f, facing = 350f, stack = listOf(2, 0, 3, 1, 4, 6, 8, 7, 5), outerRise = Rise(20f, 10f), innerRise = Rise(34f, 26f),
     ),
 )
 
@@ -210,50 +234,155 @@ internal class Petal(
     val frame: Matrix,
     val bounds: Rect,
     val inner: Boolean,
+    /** Whether it turns its back to the viewer: the petal's back, and its rolled margin the face. */
+    val back: Boolean,
+    /** How near the viewer its middle is, and which way it lies from the blossom's axis. */
+    val near: Float,
+    val lean: Float,
 )
 
 internal class Stamen(val filament: Path, val anther: Offset, val size: Float, val tone: Float)
 
-/** Blossom [spec] at [center], [radius] to its outer petals' tips. */
-internal class Blossom(val center: Offset, val radius: Float, private val spec: BlossomSpec, private val seed: Int, open: Boolean = true) {
+/**
+ * Blossom [spec] with its petals' claws at [center], [radius] to its outer petals' tips face on.
+ * A [stem], if any, is where on the wood its stalk starts.
+ */
+internal class Blossom(val center: Offset, val radius: Float, private val spec: BlossomSpec, private val seed: Int, stem: Offset? = null, open: Boolean = true) {
     private val facing = (spec.facing - 90f) * RAD
     private val towards = Offset(cos(facing), sin(facing))
     private val cosTilt = cos(spec.tilt * RAD)
     private val sinTilt = sin(spec.tilt * RAD)
 
-    val stack get() = spec.stack
-    val petals: List<Petal> = spec.outer.mapIndexed { i, s -> petal(s, inner = false, seed * 16 + i) } +
-        spec.inner.mapIndexed { i, s -> petal(s, inner = true, seed * 16 + 8 + i) }
+    /** Seen from behind: the calyx in front, the stamens hidden. */
+    private val behind = spec.tilt > 90f
+
+    val petals: List<Petal> = spec.outer.mapIndexed { i, s -> petal(s, inner = false, spec.outerRise, seed * 16 + i) } +
+        spec.inner.mapIndexed { i, s -> petal(s, inner = true, spec.innerRise, seed * 16 + 8 + i) }
+
+    /** The petals in the order they're coloured: the outer ones clockwise from the top as seen, then the inner. */
+    val order: List<Int> = clockwise(spec.outer.indices.toList()) + clockwise(spec.inner.indices.map { it + spec.outer.size })
+
+    /**
+     * The petals from the bottom up. Looked into, the inner ones lie on top; from the side they
+     * stand between the far outer ones and the near ones; from behind they're all at the back.
+     */
+    val stack: List<Int> = spec.stack ?: petals.indices.sortedWith(
+        compareBy(
+            {
+                val petal = petals[it]
+                when {
+                    petal.inner -> 1
+                    behind || spec.tilt >= OPEN && petal.lean <= 0f -> 2
+                    else -> 0
+                }
+            },
+            { petals[it].near },
+        ),
+    )
+
+    /** How many of [stack] lie under the stamens: all, unless it's turned so far that the near ones hide them. */
+    val underStamens: Int = when {
+        behind -> 0
+        spec.tilt < OPEN -> stack.size
+        else -> stack.indexOfFirst { petals[it].lean < -.35f }.let { if (it < 0) stack.size else it }
+    }
+
+    /** How many of [stack] lie under the blossom's heart: up to the first inner petal. */
+    val floor: Int = if (behind) -1 else max(1, stack.indexOfFirst { petals[it].inner })
 
     /** What lies under each petal: the outlines of those stacked before it, or null at the bottom. */
     val below: List<Path?> = petals.indices.map { k ->
-        val under = spec.stack.takeWhile { it != k }
+        val under = stack.takeWhile { it != k }
         if (under.isEmpty()) null else Path().apply { for (i in under) addPath(petals[i].outline) }
     }
-    val heart: Offset = project(Offset(.03f, -.02f) * radius, HEART_CUP)
+    val heart: Offset = project(Offset(.03f, -.02f) * radius, .06f * radius)
     val stamens: List<Stamen> = if (open) List(STAMENS) { stamen(it) } else emptyList()
 
-    /**
-     * Where a point of the blossom, seen face on, falls on the page. The blossom is a shallow
-     * bowl, rising [cup] by its edge, so when it's tilted the petals on the near side shorten and
-     * those on the far side lengthen.
-     */
-    private fun project(point: Offset, cup: Float): Offset {
-        if (spec.tilt == 0f) return center + point
-        val along = point.x * towards.x + point.y * towards.y
-        val rise = cup * (point.x * point.x + point.y * point.y) / radius
-        return center + point + towards * (along * (cosTilt - 1f) + rise * sinTilt)
+    /** The calyx, where it shows: its sepals and their lines, and the stalk from the wood. */
+    val sepals: List<Path>
+    val sepalLines: List<Path>
+    val stalk: Path?
+    /** Whether the stalk lies over the petals, as from behind. */
+    val stalkInFront get() = behind
+
+    init {
+        val shapes = if (!open || spec.tilt < 58f) emptyList() else List(5) { i -> sepal(i) }.filterNotNull()
+        sepals = shapes.map(::polygon)
+        sepalLines = shapes.map { ribbon(it) { t -> pressure(t, seed, .1f) * .8f } }
+        stalk = stem?.let { from ->
+            // It leaves the calyx straight down the axis, then bends to the wood.
+            val down = towards * (-sinTilt * (from - center).getDistance() * .6f)
+            ribbon(List(15) { i -> quad(from, center + down, center, i / 14f) }) { t -> (4.6f - 1.4f * sin(PI.toFloat() * t) + 1.6f * t * t) * min(1f, .25f + 8f * t) }
+        }
     }
 
-    private fun petal(s: PetalSpec, inner: Boolean, seed: Int): Petal {
+    /** All of it, as seen, with its stalk's end if that's in front. */
+    val bounds: Rect = petals.map { it.bounds }.reduce { a, b -> Rect(min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom)) }
+        .let { b -> stamens.fold(b) { r, s -> Rect(min(r.left, s.anther.x), min(r.top, s.anther.y), max(r.right, s.anther.x), max(r.bottom, s.anther.y)) } }
+        .inflate(radius * .12f)
+
+    /**
+     * Where a point of the cup falls on the page: [across] is its place seen face on, from the
+     * middle, and [height] how far it stands up along the blossom's axis.
+     */
+    private fun project(across: Offset, height: Float): Offset {
+        val along = across.x * towards.x + across.y * towards.y
+        return center + across + towards * (along * (cosTilt - 1f) + height * sinTilt)
+    }
+
+    /** The petals [of] a whorl clockwise as seen, the one nearest the top first. */
+    private fun clockwise(of: List<Int>): List<Int> {
+        if (of.isEmpty()) return of
+        val middles = of.associateWith { petals[it].bounds.center }
+        val hub = middles.values.reduce { a, b -> a + b } / of.size.toFloat()
+        val turn = middles.mapValues { (_, m) -> atan2(m.x - hub.x, hub.y - m.y) }
+        val first = of.minBy { abs(turn.getValue(it)) }
+        return of.sortedBy { ((turn.getValue(it) - turn.getValue(first)) + 4 * PI.toFloat()) % (2 * PI.toFloat()) }
+    }
+
+    /** Sepal [i] of five, hugging the outer petals from outside; null where the blossom hides it. */
+    private fun sepal(i: Int): List<Offset>? {
+        val angle = (i * 72f + 20f * fixedNoise(seed, 310)) * RAD
+        val axis = Offset(cos(angle), sin(angle))
+        val lean = axis.x * towards.x + axis.y * towards.y
+        if (!behind && lean > .3f) return null
+        val side = Offset(-axis.y, axis.x)
+        val rise = max(8f, spec.outerRise.claw - 8f) * RAD
+        val long = radius * (.27f + .05f * fixedNoise(seed, 320 + i))
+        return lobes[if (i % 2 == 0) 6 else 2].points.map { q ->
+            project(axis * (q.x * long * cos(rise)) + side * (q.y * long * .82f), q.x * long * sin(rise) - radius * .035f)
+        }
+    }
+
+    private fun petal(s: PetalSpec, inner: Boolean, rise: Rise, seed: Int): Petal {
         val angle = (s.angle - 90f) * RAD
         val axis = Offset(cos(angle), sin(angle))
         val side = Offset(-axis.y, axis.x) * if (s.flip) -1f else 1f
+        val lean = axis.x * towards.x + axis.y * towards.y
         val start = radius * if (inner) .02f else .05f
         val length = radius * s.length - start
         val width = radius * s.width
-        val cup = if (inner) INNER_CUP else OUTER_CUP
-        fun place(q: Offset) = project(axis * (start + q.x * length) + side * (q.y * width), cup)
+        fun steep(x: Float) = (rise.claw + (rise.tip - rise.claw) * x.coerceIn(0f, 1f)) * RAD
+        // The petal's middle line, out and up, as it bends from its claw to its tip.
+        val out = FloatArray(BENDS + 1)
+        val up = FloatArray(BENDS + 1)
+        for (i in 1..BENDS) {
+            val e = steep((i - .5f) / BENDS * REACH)
+            out[i] = out[i - 1] + cos(e) * REACH / BENDS
+            up[i] = up[i - 1] + sin(e) * REACH / BENDS
+        }
+        fun place(q: Offset): Offset {
+            val t = (q.x / REACH * BENDS).coerceIn(0f, BENDS - .001f)
+            val i = t.toInt()
+            val o = out[i] + (out[i + 1] - out[i]) * (t - i)
+            val h = up[i] + (up[i + 1] - up[i]) * (t - i)
+            // Its flanks bend up toward the middle of the blossom, the more the steeper it stands.
+            val e = steep(q.x)
+            val hollow = q.y * q.y * width * .55f * sin(e)
+            return project(axis * (start + o * length - hollow * sin(e)) + side * (q.y * width), h * length + hollow * cos(e))
+        }
+        val middle = steep(.6f)
+        val back = lean * sin(middle) * sinTilt + cos(middle) * cosTilt < 0f
 
         val flat = lobes[s.lobe].points
         val curl = curlAlong(flat, curls[s.curl].knots)
@@ -274,16 +403,22 @@ internal class Blossom(val center: Offset, val radius: Float, private val spec: 
         }
         val origin = place(Offset(.47f, 0f))
         val ax = place(Offset(1.02f, 0f)) - origin
-        val ay = place(Offset(.47f, .47f)) - origin
+        // Seen edge on, it keeps some width, or its washes would have none.
+        val ay = (place(Offset(.47f, .47f)) - origin).let { v ->
+            val n = Offset(-ax.y, ax.x) / ax.getDistance().coerceAtLeast(1e-3f)
+            val wide = v.x * n.x + v.y * n.y
+            val least = width * .12f
+            if (abs(wide) >= least) v else v + n * ((if (wide < 0f) -least else least) - wide)
+        }
         val xs = outline.map { it.x }
         val ys = outline.map { it.y }
         // How wide the rim is all along the curl; its shade is as deep, within limits.
         val depths = curlPoints.map { q -> outline.minOf { (it - q).getDistance() } }
         val shadeDepth = radius * if (inner) .09f else .13f
         return Petal(
-            // Every outline runs the same way round, mirrored or not, so that outlines put together
-            // in one path cover their overlaps.
-            outline = polygon(if (s.flip) outline.asReversed() else outline),
+            // Every outline runs the same way round, however it's mirrored or turned, so that
+            // outlines put together in one path cover their overlaps.
+            outline = polygon(if (area(outline) < 0f) outline.asReversed() else outline),
             rim = polygon(rolled + curlPoints.asReversed()),
             shade = (1..SHADES).map { polygon(curlPoints + under(curlPoints, depths, claw, shadeDepth, (it / SHADES.toFloat()).pow(1.4f)).asReversed()) },
             veins = veins,
@@ -294,6 +429,9 @@ internal class Blossom(val center: Offset, val radius: Float, private val spec: 
             frame = Matrix().apply { setValues(floatArrayOf(ax.x, ay.x, origin.x, ax.y, ay.y, origin.y, 0f, 0f, 1f)) },
             bounds = Rect(xs.min() - 3f, ys.min() - 3f, xs.max() + 3f, ys.max() + 3f),
             inner = inner,
+            back = back,
+            near = up[BENDS / 2] * length * cosTilt - lean * (start + out[BENDS / 2] * length) * sinTilt,
+            lean = lean,
         )
     }
 
@@ -335,13 +473,18 @@ internal class Blossom(val center: Offset, val radius: Float, private val spec: 
         q + d / d.getDistance().coerceAtLeast(1e-3f) * (min(depths[i] * 1.3f, most) * share * ends)
     }
 
+    /** Stamen [i]: a filament fanning out and up from the heart, an anther at its tip. */
     private fun stamen(i: Int): Stamen {
         val turn = (i + .7f * (fixedNoise(seed, 100 + i) - .5f)) / STAMENS * 2 * PI.toFloat()
-        val length = radius * (.09f + .15f * fixedNoise(seed, 130 + i))
         val dir = Offset(cos(turn), sin(turn))
-        val bend = Offset(-dir.y, dir.x) * (length * .5f * (fixedNoise(seed, 160 + i) - .5f))
+        val out = radius * (.09f + .15f * fixedNoise(seed, 130 + i))
+        val up = radius * (.20f + .12f * fixedNoise(seed, 145 + i)) * if (spec.innerRise.tip > 40f) 1.5f else 1f
+        val bend = Offset(-dir.y, dir.x) * (out * .5f * (fixedNoise(seed, 160 + i) - .5f))
         val base = Offset(.03f, -.02f) * radius
-        val points = List(9) { k -> project(base + quad(dir * (radius * .015f), dir * (length * .55f) + bend, dir * length + bend * .3f, k / 8f), STAMEN_CUP) }
+        val points = List(9) { k ->
+            val t = k / 8f
+            project(base + quad(dir * (radius * .015f), dir * (out * .45f) + bend, dir * out + bend * .3f, t), .06f * radius + up * t)
+        }
         return Stamen(
             filament = ribbon(points) { t -> .75f - .3f * t },
             anther = points.last(),
@@ -352,10 +495,13 @@ internal class Blossom(val center: Offset, val radius: Float, private val spec: 
 
     private companion object {
         const val RAD = (PI / 180).toFloat()
-        const val OUTER_CUP = .22f
-        const val INNER_CUP = .62f
-        const val HEART_CUP = .1f
-        const val STAMEN_CUP = 1.3f
+
+        /** Tilted less than this, a blossom is looked into: its inner petals and stamens lie on top. */
+        const val OPEN = 45f
+
+        /** A petal's bend is worked out in this many steps, to a little past its tip. */
+        const val BENDS = 24
+        const val REACH = 1.08f
         const val STAMENS = 21
         const val SHADES = 10
 
@@ -406,6 +552,17 @@ private fun along(line: List<Offset>, u: Float): Offset {
 
 /** The direction into a lobe from its outline at [u]. */
 private fun inward(line: List<Offset>, u: Float): Offset = along(line, u).let { Offset(-it.y, it.x) }
+
+/** Twice the area [loop] goes round, negative if it runs the other way. */
+private fun area(loop: List<Offset>): Float {
+    var sum = 0f
+    for (i in loop.indices) {
+        val a = loop[i]
+        val b = loop[(i + 1) % loop.size]
+        sum += a.x * b.y - b.x * a.y
+    }
+    return sum
+}
 
 internal fun polygon(points: List<Offset>): Path = Path().apply {
     moveTo(points[0].x, points[0].y)
@@ -486,7 +643,7 @@ internal class Bud(from: Offset, at: Offset, angle: Float, size: Float, seed: In
                     p(a + if (left) 25 else -23, .94f, .80f, 0, if (left) 1 else 10, left),
                     p(a + if (left) -3 else 4, .90f, .82f, if (left) 3 else 5, if (left) 6 else 1, !left),
                 ),
-                inner = emptyList(), stack = listOf(0, 1, 2), tilt = 0f, facing = 0f,
+                inner = emptyList(), tilt = 0f, facing = 0f, stack = listOf(0, 1, 2),
             )
         }
     }
@@ -543,35 +700,53 @@ internal class BudPaint(private val bud: Bud, private val palette: PlumPalette) 
 /** A blossom's brushes in [palette], made once. */
 internal class BlossomPaint(private val blossom: Blossom, private val palette: PlumPalette) {
     private val white = blossom.petals.map { petal ->
+        val face = if (petal.back) palette.whiteRim else palette.white
         PetalPaint(
-            ground = palette.white,
-            washes = listOf(claw(petal, palette.whiteBase, .75f, .30f, .8f)),
+            ground = face,
+            washes = listOf(claw(petal, palette.whiteBase, if (petal.back) .9f else .75f, if (petal.back) .42f else .30f, .8f)),
             vein = palette.whiteVein,
             shade = palette.whiteShade,
-            rim = palette.whiteRim,
-            rimWash = edge(petal, palette.whiteRimEdge),
+            rim = if (petal.back) palette.white else palette.whiteRim,
+            rimWash = edge(petal, palette.whiteRimEdge.copy(alpha = palette.whiteRimEdge.alpha * if (petal.back) .4f else 1f)),
             line = palette.whiteLine,
             curlLine = palette.whiteLine.copy(alpha = palette.whiteLine.alpha * .8f),
         )
     }
-    private val red = blossom.petals.map { petal ->
-        PetalPaint(
-            ground = palette.redTip,
-            washes = listOf(
-                FrameGradient(petal.frame, listOf(
-                    0f to palette.red, .45f to palette.red.copy(alpha = .92f),
-                    .75f to palette.red.copy(alpha = .54f), 1.02f to palette.red.copy(alpha = if (petal.inner) .2f else .08f),
-                )),
-                claw(petal, palette.redBase, .95f, .6f, .85f),
-            ),
-            vein = palette.redVein,
-            shade = palette.redShade,
-            rim = palette.redRim,
-            rimWash = edge(petal, palette.redRimEdge),
-            line = palette.redLine,
-            curlLine = palette.redLine.copy(alpha = palette.redLine.alpha * .8f),
-        )
-    }
+    private val red = blossom.petals.map { petal -> if (petal.back) redBack(petal) else redFace(petal) }
+
+    private fun redFace(petal: Petal) = PetalPaint(
+        ground = palette.redTip,
+        washes = listOf(
+            FrameGradient(petal.frame, listOf(
+                0f to palette.red, .45f to palette.red.copy(alpha = .92f),
+                .75f to palette.red.copy(alpha = .54f), 1.02f to palette.red.copy(alpha = if (petal.inner) .2f else .08f),
+            )),
+            claw(petal, palette.redBase, .95f, .6f, .85f),
+        ),
+        vein = palette.redVein,
+        shade = palette.redShade,
+        rim = palette.redRim,
+        rimWash = edge(petal, palette.redRimEdge),
+        line = palette.redLine,
+        curlLine = palette.redLine.copy(alpha = palette.redLine.alpha * .8f),
+    )
+
+    /** The back is paler, its colour gathered at the base; where the margin rolls over, the face shows. */
+    private fun redBack(petal: Petal) = PetalPaint(
+        ground = palette.redRim,
+        washes = listOf(
+            FrameGradient(petal.frame, listOf(
+                0f to palette.red.copy(alpha = .62f), .5f to palette.red.copy(alpha = .46f), 1.02f to palette.red.copy(alpha = .10f),
+            )),
+            claw(petal, palette.redBase, .85f, .45f, .9f),
+        ),
+        vein = palette.redVein,
+        shade = palette.redShade.copy(alpha = palette.redShade.alpha * .6f),
+        rim = palette.red,
+        rimWash = edge(petal, palette.redBase.copy(alpha = .35f)),
+        line = palette.redLine,
+        curlLine = palette.redLine.copy(alpha = palette.redLine.alpha * .8f),
+    )
 
     private val heart = Brush.radialGradient(
         0f to palette.heart, .5f to palette.heart.copy(alpha = .6f), 1f to palette.heart.copy(alpha = 0f),
@@ -580,15 +755,25 @@ internal class BlossomPaint(private val blossom: Blossom, private val palette: P
 
     private val layerPaint = Paint()
 
-    /** Draws the blossom, petal k coloured to depthOf(k). */
+    /** The stalk, where it lies behind the petals: drawn with the branch. */
+    fun DrawScope.drawStalk() {
+        blossom.stalk?.let { drawPath(it, palette.sepal) }
+    }
+
+    /** Draws the blossom, the n-th petal in colouring order coloured to depthOf(n). */
     fun DrawScope.drawBlossom(depthOf: (Int) -> Float) {
-        for (k in blossom.stack) {
+        val depths = FloatArray(blossom.petals.size)
+        blossom.order.forEachIndexed { n, k -> depths[k] = depthOf(n) }
+        blossom.stack.forEachIndexed { i, k ->
+            // Between the petals' claws the heart shows, not what's behind the blossom.
+            if (i == blossom.floor) drawCircle(mix(palette.whiteBase, palette.redBase, depths.average().toFloat()), blossom.radius * .10f, blossom.heart)
+            if (i == blossom.underStamens) drawStamens(depths)
             val petal = blossom.petals[k]
             // The petals under this one are shaded round it, so it stands off them.
             blossom.below[k]?.let { below ->
                 clipPath(below) { for (w in UNDER) drawPath(petal.outline, palette.under, style = Stroke(w, join = StrokeJoin.Round)) }
             }
-            val depth = depthOf(k)
+            val depth = depths[k]
             if (depth >= 1f) {
                 drawPetal(petal, red[k])
             } else {
@@ -596,8 +781,16 @@ internal class BlossomPaint(private val blossom: Blossom, private val palette: P
                 if (depth > 0f) soaking(petal, depth) { drawPetal(petal, red[k]) }
             }
         }
-        val outer = blossom.petals.count { !it.inner }
-        val warm = (outer until Xiaohan.PER_GROUP).map(depthOf).average().toFloat()
+        if (blossom.underStamens == blossom.stack.size) drawStamens(depths)
+        if (blossom.stalkInFront) drawStalk()
+        blossom.sepals.forEachIndexed { i, sepal ->
+            drawPath(sepal, palette.sepal)
+            drawPath(blossom.sepalLines[i], palette.line.copy(alpha = palette.line.alpha * .8f))
+        }
+    }
+
+    private fun DrawScope.drawStamens(depths: FloatArray) {
+        val warm = blossom.petals.indices.filter { blossom.petals[it].inner }.map { depths[it] }.average().toFloat()
         drawCircle(heart, blossom.radius * HEART, blossom.heart)
         val filament = mix(palette.whiteFilament, palette.redFilament, warm)
         for (s in blossom.stamens) drawPath(s.filament, filament)
