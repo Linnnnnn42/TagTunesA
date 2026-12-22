@@ -49,7 +49,8 @@ import kotlin.math.abs
  * the top or bottom scrolls. Rows that change places slide there, whatever moved them.
  *
  * While one is dragged the rows show the order it would leave behind; [onArranged] hears of it only
- * as it is let go. All positions are pixels from the top of the rows.
+ * as it is let go, with the order it was dragged out of. A flow that changes meanwhile ends the drag,
+ * which leaves nothing behind. All positions are pixels from the top of the rows.
  */
 @Stable
 internal class ZenArranger(
@@ -57,7 +58,7 @@ internal class ZenArranger(
     private val scope: CoroutineScope,
     private val haptics: HapticFeedback,
     private val edge: Float,
-    private val onArranged: (List<ZenItem>) -> Unit,
+    private val onArranged: (from: List<ZenItem>, to: List<ZenItem>) -> Unit,
 ) {
     data class Place(val top: Int, val height: Int)
 
@@ -97,9 +98,11 @@ internal class ZenArranger(
     /** The rows to show for a flow whose own are [own]. */
     fun shown(own: List<ZenRow>): List<ZenRow> = held?.takeIf { dragged != null || own == heldFrom } ?: own
 
-    /** The flow's own rows are [own] now: an order it has taken over is let go. */
+    /** The flow's own rows are [own] now: an order it has taken over is let go, and so is one it has changed under. */
     fun sync(own: List<ZenRow>) {
-        if (dragged == null && held != null && own != heldFrom) held = null
+        if (held == null || own == heldFrom) return
+        dragged?.let(::cancel)
+        held = null
     }
 
     fun place(key: String): Place? = places[key]
@@ -135,14 +138,27 @@ internal class ZenArranger(
 
     fun drop(key: String) {
         if (dragged != key) return
+        letGo(key)
+        haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+        val from = ZenRows.items(heldFrom)
+        val items = held?.let(ZenRows::items)
+        if (items == null || items == from) held = null else onArranged(from, items)
+    }
+
+    /** Ends the drag with the rows as they were before it. */
+    fun cancel(key: String) {
+        if (dragged != key) return
+        letGo(key)
+        held = null
+    }
+
+    /** What is dragged isn't any more, and settles in its place from where it is. */
+    private fun letGo(key: String) {
         val from = offset(key)
         val keys = span
-        val items = held?.let(ZenRows::items)
         dragged = null
         span = emptySet()
         keys.forEach { settle(it, from) }
-        haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
-        if (items == null || items == ZenRows.items(heldFrom)) held = null else onArranged(items)
     }
 
     /** Puts what is dragged where it would lie nearest to where it is held. */
@@ -193,7 +209,10 @@ internal class ZenArranger(
         val shift = shift(key)
         shift.job?.cancel()
         shift.value = from
-        if (from == 0f) return
+        if (from == 0f) {
+            shift.settling = false
+            return
+        }
         shift.job = scope.launch {
             animate(from, 0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { value, _ -> shift.value = value }
             shift.settling = false
@@ -207,12 +226,12 @@ internal class ZenArranger(
 }
 
 @Composable
-internal fun rememberZenArranger(scroll: ScrollState, onArranged: (List<ZenItem>) -> Unit): ZenArranger {
+internal fun rememberZenArranger(scroll: ScrollState, onArranged: (from: List<ZenItem>, to: List<ZenItem>) -> Unit): ZenArranger {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val edge = with(LocalDensity.current) { 56.dp.toPx() }
     val current by rememberUpdatedState(onArranged)
-    return remember(scroll, scope, haptics, edge) { ZenArranger(scroll, scope, haptics, edge) { current(it) } }
+    return remember(scroll, scope, haptics, edge) { ZenArranger(scroll, scope, haptics, edge) { from, to -> current(from, to) } }
 }
 
 /** What a finger drags the row of [key] by. */
@@ -227,7 +246,7 @@ internal fun Modifier.zenHandle(arranger: ZenArranger, key: String, own: List<Ze
                 started()
             },
             onDragEnd = { arranger.drop(key) },
-            onDragCancel = { arranger.drop(key) },
+            onDragCancel = { arranger.cancel(key) },
         ) { change, by ->
             change.consume()
             arranger.drag(key, by)

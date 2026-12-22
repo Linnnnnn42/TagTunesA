@@ -149,7 +149,10 @@ internal fun ZenSetup(
     modifier: Modifier = Modifier,
 ) {
     val scroll = rememberScrollState()
-    val arranger = rememberZenArranger(scroll) { items -> onUpdate { it.copy(items = items) } }
+    val arranger = rememberZenArranger(scroll) { from, to ->
+        // Changed since, and not shown yet: the change stays, the move goes.
+        onUpdate { if (it.items == from) it.copy(items = to) else it }
+    }
     // The key of the row that is open.
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val own = remember(flow.items) { ZenRows.of(flow.items) }

@@ -132,8 +132,11 @@ class ZenSetupTest {
         event.recycle()
     }
 
-    /** Drags the row of [text] by its handle [dy] down (or up), and holds it there for [hold]; [then] sees it held. */
-    private fun drag(text: String, dy: Float, hold: Long = 500, then: () -> Unit = {}) {
+    /**
+     * Drags the row of [text] by its handle [dy] down (or up), and holds it there for [hold]; [then] sees it
+     * held. It is let go, unless the drag ends some other way: by [end].
+     */
+    private fun drag(text: String, dy: Float, hold: Long = 500, end: Int = MotionEvent.ACTION_UP, then: () -> Unit = {}) {
         val x = root().width - (16 + 24) * dp
         val y = bounds(text).center.y
         val down = SystemClock.uptimeMillis()
@@ -144,7 +147,7 @@ class ZenSetupTest {
         }
         pass(hold)
         then()
-        touch(MotionEvent.ACTION_UP, x, y + dy, down)
+        touch(end, x, y + dy, down)
         pass(800)
     }
 
@@ -178,6 +181,8 @@ class ZenSetupTest {
             ::blocksAreDraggedIntoAndOutOfALoop,
             ::aLoopIsDraggedWhole,
             ::aLongFlowScrollsUnderTheFinger,
+            ::aCancelledDragLeavesNothingBehind,
+            ::aChangeDuringADragStays,
             ::aDeletionCanBeTakenBack,
             ::blocksAreAddedAtTheEnd,
             ::startWaitsForAFocus,
@@ -270,6 +275,43 @@ class ZenSetupTest {
         // And back to the top.
         drag("101 min", first - bounds("101 min").center.y, hold = 3_000)
         assertEquals((101..130).joinToString(" "), text())
+    }
+
+    private fun aCancelledDragLeavesNothingBehind() {
+        set(focus(1, 11), focus(2, 12), rest(3, 13))
+        val from = bounds("11 min").top
+        val rowHeight = bounds("12 min").top - from
+        drag("11 min", rowHeight * 1.8f, end = MotionEvent.ACTION_CANCEL) {
+            assertEquals(from, bounds("12 min").top, 1f)
+        }
+        assertEquals("11 12 13", text())
+        assertEquals(from, bounds("11 min").top, 1f)
+        assertEquals(from + rowHeight, bounds("12 min").top, 1f)
+        // And it can be dragged again.
+        drag("11 min", rowHeight)
+        assertEquals("12 11 13", text())
+    }
+
+    private fun aChangeDuringADragStays() {
+        set(focus(1, 11), focus(2, 12), rest(3, 13))
+        val from = bounds("11 min").top
+        val rowHeight = bounds("12 min").top - from
+        act("11 min", "Delete")
+        // Undone with another finger: it shows at once, and what was dragged is back in its place.
+        drag("12 min", rowHeight) {
+            press("Undo")
+            assertEquals(from, bounds("11 min").top, 1f)
+            assertEquals(from + rowHeight, bounds("12 min").top, 1f)
+        }
+        assertEquals("11 12 13", text())
+        // Let go before the change shows.
+        drag("11 min", rowHeight) { flow = flow.copy(items = flow.items + focus(4, 14)) }
+        assertEquals("11 12 13 14", text())
+        assertEquals(from, bounds("11 min").top, 1f)
+        // How often it all repeats has no part in the order.
+        drag("11 min", rowHeight) { flow = flow.copy(repeats = 5) }
+        assertEquals("12 11 13 14", text())
+        assertEquals(5, flow.repeats)
     }
 
     private fun aDeletionCanBeTakenBack() {
