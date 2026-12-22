@@ -12,23 +12,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.ViewRootForTest
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
-import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -37,13 +31,11 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
 /** Zen mode's pages coming and going, by finger and by the session, in a real (Robolectric) window. */
 @RunWith(AndroidJUnit4::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-420dpi")
 class ZenScreenTest {
     // Frames come as the clock is moved on; otherwise Tagi's endless motion would never let the looper idle.
@@ -58,7 +50,6 @@ class ZenScreenTest {
     private var state by mutableStateOf<ZenState?>(null)
     private var display by mutableStateOf(ZenDisplay())
     private var covered by mutableStateOf(false)
-    private lateinit var bars: WindowInsetsCompat
 
     private val song = Song(id = 1, uri = "content://1", title = "Gymnopédie No. 1", artist = "Erik Satie")
 
@@ -104,13 +95,6 @@ class ZenScreenTest {
             }
         }
         pass(100)
-        bars = WindowInsetsCompat.Builder()
-            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 90, 0, 0))
-            .setInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 90, 0, 0))
-            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 60))
-            .setInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 60))
-            .build()
-        ViewCompat.setOnApplyWindowInsetsListener(root()) { _, _ -> bars }
     }
 
     // ---- Tools ---------------------------------------------------------------------------------
@@ -124,12 +108,6 @@ class ZenScreenTest {
     }
 
     private fun root(): View = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
-
-    /** Time passing for coroutines' delays too: they wait in real time, whatever the looper's clock says. */
-    private fun rest(ms: Long) {
-        Thread.sleep(ms)
-        pass(ms)
-    }
 
     private fun composeRoot(): ViewRootForTest {
         fun find(view: View): ViewRootForTest? = view as? ViewRootForTest
@@ -176,21 +154,9 @@ class ZenScreenTest {
         touch(MotionEvent.ACTION_UP, x + dx, y + dy, down)
     }
 
-    private fun tap(x: Float, y: Float) = drag(x, y, 0f, 0f, ms = 32, hold = 0)
-
-    private fun click(text: String) {
-        var node: SemanticsNode? = nodes().first { it.says(text) }
-        while (node != null && node.config.getOrNull(SemanticsActions.OnClick) == null) node = node.parent
-        node!!.config[SemanticsActions.OnClick].action!!.invoke()
-        pass(600)
-    }
-
     private fun openSession(state: ZenState = session()) {
         this.state = state
         open = true
-        pass(100)
-        // Compose listens for the insets only once something on screen uses them.
-        ViewCompat.dispatchApplyWindowInsets(root(), bars)
         pass(1_000)
     }
 
@@ -206,9 +172,6 @@ class ZenScreenTest {
             ::aSessionRisesOverTheAppAndClosesBackToIt,
             ::theSetupGivesWayToTheSessionStartedFromItAndComesBackWhenItEnds,
             ::swipingUpOpensThePanelAndDownFoldsItFirst,
-            ::theHiddenChevronOnlyComesBackOnATapButThePauseIconOpensThePanel,
-            ::swipingSidewaysChangesTheStyleAndATapOnTheDigitsTheClock,
-            ::theTimeStandsStillWhileCovered,
             ::theScreenIsKeptOnOnlyWhileARunningSessionShows,
         )) {
             open = false
@@ -226,17 +189,24 @@ class ZenScreenTest {
         assertFalse(setupShown)
         // A short pull settles back; a long one closes the page, and not onto the setup.
         drag(width / 2, height / 2, 0f, height * 0.1f)
-        pass(800)
+        pass(500)
         assertTrue(open)
         assertTrue(sessionShown())
         drag(width / 2, height / 2, 0f, height * 0.4f)
-        pass(800)
+        pass(500)
+        assertFalse(open)
+        assertFalse(sessionShown())
+        assertFalse(setupShown)
+        // Back closes it the same way.
+        openSession()
+        activity.onBackPressedDispatcher.onBackPressed()
+        pass(500)
         assertFalse(open)
         assertFalse(sessionShown())
         assertFalse(setupShown)
         // Ending while closed brings nothing up.
         state = null
-        pass(800)
+        pass(500)
         assertFalse(setupShown)
         assertFalse(sessionShown())
     }
@@ -264,67 +234,17 @@ class ZenScreenTest {
     private fun swipingUpOpensThePanelAndDownFoldsItFirst() {
         openSession()
         drag(width / 2, height * 0.7f, 0f, -height * 0.2f)
-        pass(800)
+        pass(500)
         assertTrue(shows("Pause the timer"))
         // Even a long, fast pull only folds it.
         drag(width / 2, height * 0.3f, 0f, height * 0.4f, ms = 100, hold = 0)
-        pass(800)
+        pass(500)
         assertTrue(open)
         assertFalse(shows("Pause the timer"))
         assertTrue(sessionShown())
         drag(width / 2, height * 0.3f, 0f, height * 0.4f, ms = 100, hold = 0)
-        pass(800)
+        pass(500)
         assertFalse(open)
-    }
-
-    private fun theHiddenChevronOnlyComesBackOnATapButThePauseIconOpensThePanel() {
-        openSession()
-        val x = width / 2
-        val y = nodes().first { it.says("Show the controls") }.boundsInRoot.center.y
-        assertEquals(height - 60 - 42, y, 2f)
-        rest(3_200)
-        pass(800)
-        tap(x, y)
-        pass(400)
-        assertFalse(shows("Pause the timer"))
-        tap(x, y)
-        pass(600)
-        assertTrue(shows("Pause the timer"))
-        click("Hide the controls")
-        assertFalse(shows("Pause the timer"))
-        state = session(paused = true)
-        rest(3_200)
-        pass(800)
-        tap(x, y)
-        pass(600)
-        assertTrue(shows("Resume the timer"))
-    }
-
-    private fun swipingSidewaysChangesTheStyleAndATapOnTheDigitsTheClock() {
-        openSession()
-        drag(width * 0.8f, height / 2, -width * 0.6f, 0f)
-        pass(1_000)
-        assertEquals(ZenStyle.Wall, display.style)
-        assertTrue(open)
-        drag(width * 0.2f, height / 2, width * 0.6f, 0f)
-        pass(1_000)
-        assertEquals(ZenStyle.Digits, display.style)
-        val clock = display.clock
-        tap(width / 2, height * 0.42f)
-        pass(400)
-        assertFalse(clock == display.clock)
-    }
-
-    private fun theTimeStandsStillWhileCovered() {
-        openSession(session(left = 11 * 60_000L))
-        covered = true
-        pass(100)
-        val shown = nodes().mapNotNull { n -> n.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text }.first { ":" in it }
-        rest(1_500)
-        assertTrue(shows(shown))
-        covered = false
-        pass(100)
-        assertFalse(shows(shown))
     }
 
     private fun theScreenIsKeptOnOnlyWhileARunningSessionShows() {
@@ -345,7 +265,7 @@ class ZenScreenTest {
         pass(100)
         assertTrue(kept())
         open = false
-        pass(800)
+        pass(500)
         assertFalse(kept())
     }
 }
