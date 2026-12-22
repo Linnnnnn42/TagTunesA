@@ -52,6 +52,20 @@ by kind.
   are drawn in a font bundled with the app rather than the phone's own.
 
 ### Zen mode
+- **Added** Arrange a session yourself: the setup page is now a timeline of blocks you add, delete and
+  drag into any order. Focus and break blocks each have their own length, music and preset, so a long
+  break is just another break; start and end bells go anywhere, each with its own sound; a loop goes
+  round the blocks inside it 2 to 12 times. Each block is one row, and a tap opens it for editing. A
+  deleted block can be brought back with Undo, and the button at the top restores the default flow.
+  Your setup from before comes over as it was. TalkBack users can move blocks with actions.
+  - The number of rounds is now how many times the whole flow repeats, or no limit. The round a running
+    session shows counts its focus phases, those repeated by loops included.
+  - Between phases the music fades out, the bells there ring, and the next phase begins; with no bell
+    it begins right after the fade. A session still ends with its last focus: the breaks after it are
+    left out, and the setup page marks a break that would never come. When a break follows a loop, it
+    takes the place of the last break in the loop.
+  - Ending a session early rings the next end bell of the flow; without one, the music just fades out,
+    and the question before ending says so.
 - **Changed** A running session now fills the screen, like the full player: it rises from the bottom,
   without a top bar, and hides the status bar. Drag it down or press Back to return to the page you
   were on; the session goes on. Only the picture shows until you touch the screen; then lines at the
