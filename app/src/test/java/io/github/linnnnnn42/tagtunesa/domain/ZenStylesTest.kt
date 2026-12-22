@@ -132,6 +132,24 @@ class ZenProgressTest {
     }
 
     @Test
+    fun anEndedPhaseSweepsLikeASkippedOneAndStaysFull() {
+        assertEquals(800L, ZenProgress.changeMs(0.3f, clears = false, scale = 1f))
+        for (ms in 0L until 800L step 50) {
+            assertEquals(
+                ZenProgress.change(0.3f, ms, clears = true, scale = 1f),
+                ZenProgress.change(0.3f, ms, clears = false, scale = 1f),
+                0f,
+            )
+        }
+        for (ms in listOf(800L, 1_000L, 1_200L)) {
+            assertEquals(1f, ZenProgress.change(0.3f, ms, clears = false, scale = 1f), 0f)
+        }
+        // One that ran out has nothing left to show.
+        assertEquals(0L, ZenProgress.changeMs(1f, clears = false, scale = 1f))
+        assertEquals(1f, ZenProgress.change(1f, 0, clears = false, scale = 1f), 0f)
+    }
+
+    @Test
     fun theHoldLetsTheChangeClearThePhase() {
         val focus = ZenPhase(ZenPhaseKind.Focus, 1)
         val hold = ZenProgressHold()

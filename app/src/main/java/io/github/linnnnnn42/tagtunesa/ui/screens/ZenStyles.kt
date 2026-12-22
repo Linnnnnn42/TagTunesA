@@ -71,11 +71,16 @@ import kotlin.math.ceil
  */
 
 /**
- * The change from a phase to the next as a style shows it: the phase it leaves, the progress it was
- * left at, and the frame time it began on screen (null until its first frame).
+ * The change from a phase to the next, or to the session's end, as a style shows it: the phase it
+ * leaves, the progress it was left at, whether it clears for a next phase, the frame time it began
+ * on screen (null until its first frame), and how far into it the last frame was.
  */
-private class ZenChangeShown(val phase: ZenPhase, val from: Float) {
+private class ZenChangeShown(val phase: ZenPhase, val from: Float, val clears: Boolean) {
     var start: Long? = null
+    var elapsed = 0L
+
+    /** Whether it is still filling the phase it leaves, at the system's animation [scale]. */
+    fun filling(scale: Float): Boolean = elapsed < ZenProgress.changeMs(from, clears = false, scale = scale)
 }
 
 /** The last change a style showed, kept across the states of the change. */
@@ -91,8 +96,10 @@ private class ZenChangeSlot {
  *
  * Between two phases, while the music fades and the bell rings, the phase left fills up quickly if
  * it was cut short and then clears down for the next (see [ZenProgress.change]), so the next phase
- * begins on an empty style in its own colour. It jumps instead at the end of the session (it stays
- * full), while covered, for a phase it wasn't showing, and with the system's animations off.
+ * begins on an empty style in its own colour. When the session ends, early or not, the phase fills up
+ * the same way and stays full; a change of phase under way then goes on filling, or fills up again
+ * from as far as it had cleared. It jumps instead while covered, for a phase it wasn't showing, and
+ * with the system's animations off.
  */
 @Composable
 internal fun rememberZenProgress(state: ZenState, units: Int, running: Boolean): State<Float> {
@@ -100,9 +107,10 @@ internal fun rememberZenProgress(state: ZenState, units: Int, running: Boolean):
     val hold = remember { ZenProgressHold() }
     val shown = remember { mutableFloatStateOf(0f) }
     val changes = remember { ZenChangeSlot() }
-    fun raw(): Float = ZenProgress.of(state.phaseMs, state.remainingAt(SystemClock.elapsedRealtime()))
+    // An ending phase is over, however much of it is left.
+    fun left(): Long = if (state.ending) 0L else state.remainingAt(SystemClock.elapsedRealtime())
     fun look(): Long {
-        val left = state.remainingAt(SystemClock.elapsedRealtime())
+        val left = left()
         shown.floatValue = hold.show(state.phase, ZenProgress.of(state.phaseMs, left))
         return left
     }
@@ -111,12 +119,22 @@ internal fun rememberZenProgress(state: ZenState, units: Int, running: Boolean):
 
     /** The change shown now, starting it if this state is one to show; null when it jumps. */
     fun change(): ZenChangeShown? {
-        if (!running || !state.changing || state.ending || animationScale() <= 0f) return null
-        changes.change?.takeIf { it.phase == state.phase }?.let { return it }
+        if (!running || !(state.changing || state.ending)) return null
+        val scale = animationScale()
+        if (scale <= 0f) return null
+        val clears = !state.ending
+        val last = changes.change?.takeIf { it.phase == state.phase }
+        if (last != null && last.clears == clears) return last
         // Only a phase left (the next one, waiting at the start, is at 0), and one it was showing.
-        if (raw() < 1f) return null
-        val from = hold.shownIn(state.phase) ?: return null
-        return ZenChangeShown(state.phase, from).also { changes.change = it }
+        if (left() > 0L) return null
+        val shownNow = hold.shownIn(state.phase) ?: return null
+        val change = if (last != null && last.filling(scale)) {
+            // Ended while it was filling: it goes on at the same pace, and stays full.
+            ZenChangeShown(state.phase, last.from, clears).also { it.start = last.start }
+        } else {
+            ZenChangeShown(state.phase, shownNow, clears)
+        }
+        return change.also { changes.change = it }
     }
     // A new state shows in the frame it arrives in, before any tick; a change animates instead.
     SideEffect { if (change() == null) look() }
@@ -125,14 +143,17 @@ internal fun rememberZenProgress(state: ZenState, units: Int, running: Boolean):
         val change = change()
         if (change != null) {
             val scale = animationScale()
-            val length = ZenProgress.changeMs(change.from, clears = true, scale = scale)
+            val length = ZenProgress.changeMs(change.from, change.clears, scale)
             // Carries on from where it was if the app was away meanwhile.
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
                     val frame = withFrameMillis { it }
                     val elapsed = frame - (change.start ?: frame.also { change.start = it })
-                    val progress = ZenProgress.change(change.from, elapsed, clears = true, scale = scale)
-                    shown.floatValue = hold.place(change.phase, progress)
+                    change.elapsed = elapsed
+                    val progress = ZenProgress.change(change.from, elapsed, change.clears, scale)
+                    // Only clearing goes back: once ended, full (covered for a moment, say) stays full.
+                    shown.floatValue =
+                        if (change.clears) hold.place(change.phase, progress) else hold.show(change.phase, progress)
                     if (elapsed >= length) break
                 }
             }

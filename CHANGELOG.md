@@ -65,11 +65,11 @@ by kind.
   ring, Tagi and the song as before, or nothing but a wall of squares like a contribution graph,
   filling the screen and filled row by row. Each square is an equal share of the phase: the filled ones
   take the theme's colour (another one in a break), the one filling deepens to it, and the wall is
-  full as the phase ends; skip one and the rest of it fills in quickly. While the bell rings, the wall
-  clears square by square for the next phase. Over the wall, "25 contributions in this session" counts your minutes of
-  focus so far; under it, the phase and round and a "Less … More" legend. That text is in
-  English whatever the app's language, as on a contribution graph; TalkBack reads it in yours.
-  The page you leave stays for next time.
+  full as the phase ends; skip one, or end the session, and the rest of it fills in quickly. While the
+  bell rings, the wall clears square by square for the next phase. Over the wall, "25 contributions in
+  this session" counts your minutes of focus so far; under it, the phase and round and a "Less … More"
+  legend. That text is in English whatever the app's language, as on a contribution graph; TalkBack
+  reads it in yours. The page you leave stays for next time.
 - **Added** Tap the digits to count up instead: the time gone in the phase rather than the time left,
   with the ring filling instead of emptying. Phases last as long either way, and your choice is kept.
 - **Added** Tagi meditates through a focus phase, eyes shut, breathing slowly, with or without music.

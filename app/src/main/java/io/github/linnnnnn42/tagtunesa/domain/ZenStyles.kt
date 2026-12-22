@@ -106,8 +106,8 @@ object ZenProgress {
     fun tickMsForUnits(phaseMs: Long, units: Int): Long = tickMs(phaseMs, units * STEPS_PER_UNIT)
 
     /**
-     * How long a phase cut short (skipped) takes to fill the rest of its way, quickly, like
-     * fast-forward: a style shows it filling rather than jumping to full.
+     * How long a phase cut short (skipped, or left as the session is ended) takes to fill the rest
+     * of its way, quickly, like fast-forward: a style shows it filling rather than jumping to full.
      */
     const val SWEEP_MS = 800L
 
@@ -137,9 +137,9 @@ object ZenProgress {
     }
 
     /**
-     * How long the change from one phase to the next takes on screen for a phase left at [from]:
-     * a sweep to full if it was cut short, then, if [clears] (another phase follows), a clearing;
-     * times stretched by the system's animation [scale].
+     * How long leaving a phase, for the next one or as the session ends, takes on screen when it was
+     * left at [from]: a sweep to full if it was cut short, then, if [clears] (another phase follows),
+     * a clearing; times stretched by the system's animation [scale].
      */
     fun changeMs(from: Float, clears: Boolean, scale: Float): Long {
         val sweep = if (1f - from >= SWEEP_MIN) SWEEP_MS else 0L
@@ -149,7 +149,8 @@ object ZenProgress {
 
     /**
      * The progress shown [elapsedMs] into the change from a phase left at [from] (see [changeMs]):
-     * sweeping up to full, then clearing down to empty if [clears], and staying there.
+     * sweeping up to full, then clearing down to empty if [clears], and staying there. The sweep is
+     * the same either way, so a change under way as the session is ended goes on filling unbroken.
      */
     fun change(from: Float, elapsedMs: Long, clears: Boolean, scale: Float): Float {
         if (scale <= 0f) return if (clears) 0f else 1f
