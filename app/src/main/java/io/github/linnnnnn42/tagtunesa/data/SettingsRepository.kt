@@ -20,6 +20,7 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenDurations
+import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
 import io.github.linnnnnn42.tagtunesa.domain.ZenRounds
 import io.github.linnnnnn42.tagtunesa.domain.ZenStage
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
@@ -619,6 +620,13 @@ class SettingsRepository(private val context: Context) {
                 else -> rounds.coerceIn(ZenRounds.MIN, ZenRounds.MAX)
             },
         )
+    }
+
+    /** Zen mode's flow, as last left (not one of the settings pages' options, so not reset with them). */
+    val zenFlow: Flow<ZenFlow> = context.dataStore.data.map { it.zenFlow() }
+
+    suspend fun setZenFlow(flow: ZenFlow) {
+        context.dataStore.edit { it.setZenFlow(flow) }
     }
 
     /** How the running Zen page looks, as last left (not a settings-page option either). */
