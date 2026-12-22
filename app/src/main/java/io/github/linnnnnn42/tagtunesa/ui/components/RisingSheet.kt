@@ -51,7 +51,10 @@ internal fun RisingSheet(
     canShowMore: () -> Boolean = { true },
     /** Whether [onDismiss] has to wait for something: the page stays up until [visible] changes. */
     dismissWaits: () -> Boolean = { false },
-    /** With "more" shown, any pull down only folds it away; otherwise a long or fast one closes the page. */
+    /**
+     * With "more" shown, Back and any pull down only fold it away; otherwise Back and a long or
+     * fast pull close the page.
+     */
     foldsFirst: Boolean = false,
     /** Up from the start when it is [visible] then, rather than rising. */
     startsUp: Boolean = false,
@@ -103,7 +106,7 @@ internal fun RisingSheet(
                 else -> leave()
             }
         }
-        BackHandler(enabled = visible) { onDismiss() }
+        BackHandler(enabled = visible) { if (foldsFirst && moreShown) onMoreChange(false) else onDismiss() }
 
         if (!visible && away) return@BoxWithConstraints
 

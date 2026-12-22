@@ -279,6 +279,13 @@ class ZenScreenTest {
         assertTrue(open)
         assertFalse(shows("Pause the timer"))
         assertTrue(sessionShown())
+        // So does Back.
+        drag(width / 2, height * 0.7f, 0f, -height * 0.2f)
+        pass(500)
+        assertTrue(shows("Pause the timer"))
+        back()
+        assertTrue(open)
+        assertFalse(shows("Pause the timer"))
         drag(width / 2, height * 0.3f, 0f, height * 0.4f, ms = 100, hold = 0)
         pass(500)
         assertFalse(open)
