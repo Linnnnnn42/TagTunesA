@@ -183,7 +183,7 @@ internal val blossomSpecs = listOf(
     ),
     BlossomSpec(
         outer = listOf(p(4, .98f, .78f, 6, 4, true), p(63, .93f, .83f, 4, 8), p(126, .97f, .79f, 2, 3), p(185, .92f, .81f, 0, 11, true), p(246, .97f, .80f, 3, 9), p(308, .92f, .81f, 5, 1, true)),
-        inner = listOf(p(2, .55f, .65f, 8, 2, true), p(118, .60f, .67f, 5, 1), p(236, .53f, .64f, 9, 7, true)),
+        inner = listOf(p(2, .55f, .65f, 8, 2, true), p(118, .60f, .67f, 5, 5), p(236, .53f, .64f, 9, 7, true)),
         stack = listOf(4, 1, 5, 2, 0, 3, 8, 6, 7), tilt = 33f, facing = 10f,
     ),
     BlossomSpec(
