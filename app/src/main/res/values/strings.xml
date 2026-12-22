@@ -798,6 +798,11 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="zen_wall_phase_rest" translatable="false">Rest / Round %1$d</string>
     <string name="zen_wall_less" translatable="false">Less</string>
     <string name="zen_wall_more" translatable="false">More</string>
+    <string name="zen_close">Close this page</string>
+    <string name="zen_controls_show">Show the controls</string>
+    <string name="zen_controls_hide">Hide the controls</string>
+    <string name="zen_controls_show_paused">Paused. Show the controls</string>
+    <string name="zen_style_show">Show: %1$s</string>
     <string name="zen_clock_remaining">Time left</string>
     <string name="zen_clock_elapsed">Time gone</string>
     <string name="zen_clock_show_remaining">Show the time left</string>

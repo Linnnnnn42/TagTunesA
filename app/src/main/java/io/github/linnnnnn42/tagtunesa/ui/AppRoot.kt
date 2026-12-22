@@ -707,34 +707,29 @@ private fun MainScaffoldContent(
 
             // Under the full player: the song notification opens the player over a running Zen page,
             // and Back returns to it.
-            AnimatedVisibility(
-                visible = zenOpen,
-                enter = slideInHorizontally { it } + fadeIn(),
-                exit = slideOutHorizontally { it } + fadeOut(),
-            ) {
-                ZenScreen(
-                    config = zenVm.config.collectAsStateWithLifecycle().value,
-                    state = zenState,
-                    display = zenVm.display.collectAsStateWithLifecycle().value,
-                    presets = presets,
-                    song = currentSong,
-                    isPlaying = playback.isPlaying,
-                    covered = playerOpen,
-                    actions = remember(zenVm) {
-                        ZenActions(
-                            onBack = { zenOpen = false },
-                            onUpdate = zenVm::update,
-                            onStart = { zenVm.start(presetsVm.presets.value) },
-                            onPause = zenVm::pause,
-                            onResume = zenVm::resume,
-                            onSkip = zenVm::skip,
-                            onEnd = zenVm::end,
-                            onStyle = zenVm::setStyle,
-                            onClock = zenVm::setClock,
-                        )
-                    },
-                )
-            }
+            ZenScreen(
+                open = zenOpen,
+                config = zenVm.config.collectAsStateWithLifecycle().value,
+                state = zenState,
+                display = zenVm.display.collectAsStateWithLifecycle().value,
+                presets = presets,
+                song = currentSong,
+                isPlaying = playback.isPlaying,
+                covered = playerOpen,
+                actions = remember(zenVm) {
+                    ZenActions(
+                        onClose = { zenOpen = false },
+                        onUpdate = zenVm::update,
+                        onStart = { zenVm.start(presetsVm.presets.value) },
+                        onPause = zenVm::pause,
+                        onResume = zenVm::resume,
+                        onSkip = zenVm::skip,
+                        onEnd = zenVm::end,
+                        onStyle = zenVm::setStyle,
+                        onClock = zenVm::setClock,
+                    )
+                },
+            )
         }
 
         FullPlayer(

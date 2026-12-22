@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -73,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.PlainProgressBar
+import io.github.linnnnnn42.tagtunesa.ui.components.steadyStatusBarsPadding
 import io.github.linnnnnn42.tagtunesa.ui.theme.seededColorScheme
 import io.github.linnnnnn42.tagtunesa.data.ThemePreset
 import io.github.linnnnnn42.tagtunesa.data.SongThemeStyle
@@ -183,7 +183,7 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding(),
+            .steadyStatusBarsPadding(),
     ) {
         Row(
             modifier = Modifier

@@ -734,6 +734,11 @@
     <plurals name="zen_wall_focus_minutes">
         <item quantity="other">本次已专注 %d 分钟</item>
     </plurals>
+    <string name="zen_close">关闭此页</string>
+    <string name="zen_controls_show">显示控制面板</string>
+    <string name="zen_controls_hide">收起控制面板</string>
+    <string name="zen_controls_show_paused">已暂停，显示控制面板</string>
+    <string name="zen_style_show">切换到%1$s</string>
     <string name="zen_clock_remaining">剩余时间</string>
     <string name="zen_clock_elapsed">已过时间</string>
     <string name="zen_clock_show_remaining">显示剩余时间</string>

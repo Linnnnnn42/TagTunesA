@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -50,13 +51,24 @@ internal fun RisingSheet(
     canShowMore: () -> Boolean = { true },
     /** Whether [onDismiss] has to wait for something: the page stays up until [visible] changes. */
     dismissWaits: () -> Boolean = { false },
+    /** With "more" shown, any pull down only folds it away; otherwise a long or fast one closes the page. */
+    foldsFirst: Boolean = false,
+    /** Up from the start when it is [visible] then, rather than rising. */
+    startsUp: Boolean = false,
+    /** When it stops being [visible], it fades away where it is rather than sliding down. */
+    fadesOut: Boolean = false,
+    /** It has come to rest at the top, covering the app. */
+    onUp: () -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
         // Never let the sheet travel above the top edge: that would uncover the screen underneath
         // along the bottom.
-        val offset = remember { Animatable(heightPx).apply { updateBounds(lowerBound = 0f) } }
+        val offset = remember {
+            Animatable(if (startsUp && visible) 0f else heightPx).apply { updateBounds(lowerBound = 0f) }
+        }
+        val fade = remember { Animatable(1f) }
         val scope = rememberCoroutineScope()
         // How far the current drag went upwards while the sheet was fully open.
         var upDrag by remember { mutableFloatStateOf(0f) }
@@ -69,14 +81,25 @@ internal fun RisingSheet(
             offset.animateTo(heightPx, tween(260))
             away = true
         }
+        suspend fun settle() {
+            offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f))
+            onUp()
+        }
 
         LaunchedEffect(visible, heightPx) {
             when {
                 visible -> {
                     away = false
+                    fade.snapTo(1f)
                     offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f))
+                    onUp()
                 }
                 away -> offset.snapTo(heightPx)
+                fadesOut -> {
+                    fade.animateTo(0f, tween(300))
+                    away = true
+                    offset.snapTo(heightPx)
+                }
                 else -> leave()
             }
         }
@@ -88,6 +111,7 @@ internal fun RisingSheet(
             modifier = Modifier
                 .fillMaxSize()
                 .offset { IntOffset(0, offset.value.roundToInt()) }
+                .graphicsLayer { alpha = fade.value }
                 .then(modifier)
                 // Swallow touches so they don't reach the screen underneath.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
@@ -103,12 +127,14 @@ internal fun RisingSheet(
                     onDragStopped = { velocity ->
                         when {
                             // Caught on its way out: it goes on once let go.
-                            !visible -> leave()
+                            !visible -> if (!fadesOut) leave()
+                            foldsFirst && moreShown && (offset.value > revealPx || velocity > 1200f) -> {
+                                onMoreChange(false)
+                                settle()
+                            }
                             offset.value > heightPx * 0.22f || velocity > 2200f -> {
                                 onDismiss()
-                                if (dismissWaits()) {
-                                    offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f))
-                                }
+                                if (dismissWaits()) settle()
                             }
                             else -> {
                                 // A swipe up opens "more"; a short pull down closes it.
@@ -117,7 +143,7 @@ internal fun RisingSheet(
                                 } else if (moreShown && (offset.value > revealPx || velocity > 1200f)) {
                                     onMoreChange(false)
                                 }
-                                offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f))
+                                settle()
                             }
                         }
                     },

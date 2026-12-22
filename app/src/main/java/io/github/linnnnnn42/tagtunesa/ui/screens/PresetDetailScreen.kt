@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -60,6 +59,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.PullDownPanel
 import io.github.linnnnnn42.tagtunesa.ui.components.SongList
 import io.github.linnnnnn42.tagtunesa.ui.components.TagFilterChips
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberPullDownPanelState
+import io.github.linnnnnn42.tagtunesa.ui.components.steadyStatusBarsPadding
 
 /** What can be done to a preset from its page. */
 class PresetDetailActions(
@@ -110,7 +110,7 @@ fun PresetDetailScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .statusBarsPadding(),
+                .steadyStatusBarsPadding(),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

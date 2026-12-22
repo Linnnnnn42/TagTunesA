@@ -6,11 +6,14 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -34,11 +36,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,12 +65,16 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.playback.ZenBellPlayer
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
 import io.github.linnnnnn42.tagtunesa.ui.PresetCard
+import io.github.linnnnnn42.tagtunesa.ui.components.HideStatusBar
+import io.github.linnnnnn42.tagtunesa.ui.components.RisingSheet
+import io.github.linnnnnn42.tagtunesa.ui.components.steadyStatusBarsPadding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class ZenActions(
-    val onBack: () -> Unit,
+    /** Closes the page and goes back to the app; a session goes on. */
+    val onClose: () -> Unit,
     val onUpdate: ((ZenConfig) -> ZenConfig) -> Unit,
     val onStart: () -> Unit,
     val onPause: () -> Unit,
@@ -77,11 +86,14 @@ class ZenActions(
 )
 
 /**
- * Zen mode's page: the setup until a session starts, then the session, calm and plain. Leaving
- * the page leaves the session running; the page shows it again when opened.
+ * Zen mode over the app, while [open]. Without a session that is its setup, slid in from the side;
+ * a session has a page of its own, filling the screen, which rises from the bottom like the full
+ * player (see [ZenRunning]). Closing either goes back to the app, and leaves the session running;
+ * a session that ends on screen gives way to the setup.
  */
 @Composable
 fun ZenScreen(
+    open: Boolean,
     config: ZenConfig?,
     state: ZenState?,
     /** How the running page looks; null until it is loaded. */
@@ -93,12 +105,71 @@ fun ZenScreen(
     covered: Boolean,
     actions: ZenActions,
 ) {
-    BackHandler(onBack = actions.onBack)
+    val running = open && state != null
+    // The setup a session was started from stays until the session's page has risen over it, so
+    // that dragging the page down then shows the app.
+    var setupUnder by remember { mutableStateOf(false) }
+    // A session has been on screen since Zen mode was opened: the setup then takes its place
+    // rather than sliding in.
+    var sessionSeen by remember { mutableStateOf(false) }
+    // Kept for the session's page on its way out, after the session is gone.
+    var lastState by remember { mutableStateOf(state) }
+    SideEffect {
+        if (!open) sessionSeen = false else if (state != null) sessionSeen = true
+        if (!open) setupUnder = false else if (state == null) setupUnder = true
+        if (state != null) lastState = state
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = open && (state == null || setupUnder),
+            enter = if (sessionSeen) EnterTransition.None else slideInHorizontally { it } + fadeIn(),
+            exit = if (open) ExitTransition.None else slideOutHorizontally { it } + fadeOut(),
+        ) {
+            ZenSetupScreen(config, presets, actions)
+        }
+
+        var panelShown by rememberSaveable { mutableStateOf(false) }
+        // Folded away every time the page opens.
+        LaunchedEffect(running) { if (running) panelShown = false }
+        HideStatusBar(hidden = running && !covered)
+        RisingSheet(
+            visible = running,
+            onDismiss = actions.onClose,
+            moreShown = panelShown,
+            onMoreChange = { panelShown = it },
+            modifier = Modifier.background(MaterialTheme.colorScheme.background),
+            foldsFirst = true,
+            startsUp = true,
+            // Ended on screen: it clears for the setup, already in place under it.
+            fadesOut = open,
+            onUp = { setupUnder = false },
+        ) {
+            (state ?: lastState)?.let { shown ->
+                ZenRunning(
+                    state = shown,
+                    display = display,
+                    song = song,
+                    isPlaying = isPlaying,
+                    covered = covered,
+                    panelShown = panelShown,
+                    onPanelShown = { panelShown = it },
+                    actions = actions,
+                )
+            }
+        }
+    }
+}
+
+/** The setup, with its own top bar. */
+@Composable
+private fun ZenSetupScreen(config: ZenConfig?, presets: List<PresetCard>, actions: ZenActions) {
+    BackHandler(onBack = actions.onClose)
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(
             Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
+                .steadyStatusBarsPadding()
                 .navigationBarsPadding(),
         ) {
             Row(
@@ -107,22 +178,13 @@ fun ZenScreen(
                     .padding(horizontal = 4.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = actions.onBack) {
+                IconButton(onClick = actions.onClose) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.settings_back))
                 }
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.zen_title), style = MaterialTheme.typography.titleLarge)
             }
-            // Keyed on whether a session runs: the session fading out keeps its last state.
-            AnimatedContent(
-                targetState = state,
-                contentKey = { it != null },
-                transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(300)) },
-                modifier = Modifier.weight(1f),
-                label = "zen page",
-            ) { shown ->
-                if (shown != null) ZenRunning(shown, display, song, isPlaying, covered, actions) else ZenSetupPage(config, presets, actions)
-            }
+            ZenSetupPage(config, presets, actions)
         }
     }
 }

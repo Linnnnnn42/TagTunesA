@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -54,6 +53,7 @@ import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
 import io.github.linnnnnn42.tagtunesa.ui.components.LocalTagiElsewhere
+import io.github.linnnnnn42.tagtunesa.ui.components.steadyStatusBarsPadding
 import kotlinx.coroutines.launch
 
 /** Which songs to ask about; [Tags]: every song, sorted into the tags checked in the tree. */
@@ -163,7 +163,7 @@ fun AiAssistantScreen(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
+                    .steadyStatusBarsPadding()
                     .navigationBarsPadding()
                     .imePadding(),
             ) {
