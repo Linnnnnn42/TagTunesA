@@ -230,7 +230,7 @@ git config core.hooksPath .githooks
 | [MaterialKolor 的 Material Color Utilities](https://github.com/jordond/materialkolor) | 从封面生成主题色 | MIT |
 | [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) | 并发 | Apache-2.0 |
 | [Noto Sans CJK](https://github.com/notofonts/noto-cjk)（字体） | Tagi 的颜文字表情 | OFL-1.1 |
-| [思源宋体 Source Han Serif](https://github.com/adobe-fonts/source-han-serif)（字体） | 专注模式九九消寒图的文字 | OFL-1.1 |
+| [思源宋体 Source Han Serif](https://github.com/adobe-fonts/source-han-serif)（字体） | 禅模式九九消寒图的文字 | OFL-1.1 |
 
 jaudiotagger 未经修改，直接使用 Maven Central 上发布的版本，源码可从上面的链接获取。
 
@@ -239,7 +239,7 @@ Tagi 的颜文字用 TagiFace 字体绘制。它是 Noto Sans CJK SC Bold 的子
 [licenses/OFL-TagiFace.txt](licenses/OFL-TagiFace.txt)，字体文件内也附有一份；
 [tools/tagi_face_font.py](tools/tagi_face_font.py) 可以从原字体重新生成它。
 
-专注模式九九消寒图的九个字用 TagiXiaohan 字体绘制。它是思源宋体 TW SemiBold（Source Han Serif TW SemiBold）
+禅模式九九消寒图的九个字用 TagiXiaohan 字体绘制。它是思源宋体 TW SemiBold（Source Han Serif TW SemiBold）
 的子集，只保留了这九个字，并改了名，版权归 © 2017-2024 Adobe (http://www.adobe.com/)，保留字体名 'Source'。
 它仍遵循 SIL Open Font License 1.1，许可证全文见
 [licenses/OFL-TagiXiaohan.txt](licenses/OFL-TagiXiaohan.txt)，字体文件内也附有一份；
