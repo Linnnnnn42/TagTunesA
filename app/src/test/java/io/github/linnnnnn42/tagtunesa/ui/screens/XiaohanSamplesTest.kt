@@ -7,6 +7,7 @@ import android.graphics.RenderNode
 import android.hardware.HardwareBuffer
 import android.media.ImageReader
 import android.os.Build
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
@@ -72,10 +73,10 @@ class XiaohanSamplesTest {
             page("000", phone, 0f)
             page("050_9x16", short, 0.5f)
             page("050_wide", wide, 0.5f)
-            // Twice as large: a large one on the trunk, the one being coloured, and one half turned.
+            // Twice as large: a large one on the trunk, the one being coloured, and the two seen from the side.
             val zoom = 2f
             val big = phone * zoom
-            for ((name, blossom) in listOf("trunk" to 2, "half" to 4, "turned" to 6)) {
+            for ((name, blossom) in listOf("trunk" to 2, "half" to 4, "side" to 7, "opening" to 8)) {
                 val bounds = xiaohanPlumBlossomBounds(blossom, PlumPlace(big, safe(big, zoom)))
                 render("plum_${mode}_closeup_$name", big, zoom, bounds.inflate(bounds.width * 0.3f)) {
                     drawXiaohanPlum(0.5f, safe(big, zoom), paint, silk(palette, zoom))
@@ -133,18 +134,12 @@ class XiaohanSamplesTest {
         }
     }
 
+    /** Draws a page of [size], or only the [crop] of it, and saves it as [name]. */
     private fun render(name: String, size: Size, zoom: Float = 1f, crop: Rect? = null, draw: DrawScope.() -> Unit) {
-        val bitmap = renderHardware(size.width.roundToInt(), size.height.roundToInt()) { canvas ->
+        val area = (crop ?: Rect(Offset.Zero, size)).intersect(Rect(Offset.Zero, size))
+        val image = renderHardware(area.width.roundToInt(), area.height.roundToInt()) { canvas ->
+            canvas.translate(-area.left, -area.top)
             CanvasDrawScope().draw(Density(density * zoom), LayoutDirection.Ltr, Canvas(canvas), size, draw)
-        }
-        val image = if (crop == null) {
-            bitmap
-        } else {
-            val left = crop.left.roundToInt().coerceAtLeast(0)
-            val top = crop.top.roundToInt().coerceAtLeast(0)
-            Bitmap.createBitmap(bitmap, left, top,
-                crop.width.roundToInt().coerceAtMost(bitmap.width - left),
-                crop.height.roundToInt().coerceAtMost(bitmap.height - top))
         }
         out!!.mkdirs()
         File(out, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
