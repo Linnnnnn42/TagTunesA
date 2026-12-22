@@ -281,6 +281,15 @@ class ZenSetupTest {
         assertTrue(shows("Deleted: Break"))
         press("Undo")
         assertEquals(before, flow)
+        assertFalse(shows("Undo"))
+        // Of two in a row, the last.
+        act("11 min", "Delete")
+        act("13 min", "Delete")
+        assertEquals("(12)", text())
+        press("Undo")
+        assertEquals("(12) 13", text())
+        flow = before
+        pass(600)
         // The next change keeps it deleted.
         act("Loop", "Delete with its blocks")
         assertTrue(shows("Deleted: Loop"))

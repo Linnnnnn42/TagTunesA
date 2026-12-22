@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -252,27 +253,30 @@ private fun ZenSetupPage(flow: ZenFlow?, presets: List<PresetCard>, actions: Zen
     val preview = remember { ZenBellPreview(ZenBellPlayer(context), scope) }
     val resources = LocalResources.current
     val snackbar = remember { SnackbarHostState() }
-    // What a deletion can be taken back from: any change after it is the end of that.
-    val update: ((ZenFlow) -> ZenFlow) -> Unit = remember(actions, snackbar) {
-        { change ->
-            snackbar.currentSnackbarData?.dismiss()
-            actions.onUpdate(change)
+    // It can be taken back for as long as the flow stays as the deletion left it.
+    var deletion by remember { mutableStateOf<ZenDeletion?>(null) }
+    LaunchedEffect(deletion, flow) {
+        val shown = deletion ?: return@LaunchedEffect
+        if (flow != shown.after) {
+            // Not there yet, or changed since.
+            if (flow != shown.before) deletion = null
+            return@LaunchedEffect
         }
+        val result = snackbar.showSnackbar(
+            resources.getString(R.string.zen_block_deleted, resources.getString(shown.name)),
+            actionLabel = resources.getString(R.string.alert_undo),
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed) actions.onUpdate { shown.before }
+        deletion = null
     }
     val current by rememberUpdatedState(flow)
     val delete: (Long) -> Unit = delete@{ id ->
         val before = current ?: return@delete
+        val item = (before.items + before.blocks).firstOrNull { it.id == id } ?: return@delete
         val after = before.remove(id)
-        val name = before.items.firstOrNull { it.id == id } ?: before.blocks.firstOrNull { it.id == id } ?: return@delete
-        update { it.remove(id) }
-        scope.launch {
-            val result = snackbar.showSnackbar(
-                resources.getString(R.string.zen_block_deleted, resources.getString(name.title)),
-                actionLabel = resources.getString(R.string.alert_undo),
-                duration = SnackbarDuration.Long,
-            )
-            if (result == SnackbarResult.ActionPerformed) actions.onUpdate { if (it == after) before else it }
-        }
+        deletion = ZenDeletion(before, after, item.title)
+        actions.onUpdate { after }
     }
     // The session's notification needs the permission on Android 13+; it starts either way.
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -281,7 +285,7 @@ private fun ZenSetupPage(flow: ZenFlow?, presets: List<PresetCard>, actions: Zen
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             if (flow != null) {
-                ZenSetup(flow, presets, preview, onUpdate = update, onDelete = delete, modifier = Modifier.fillMaxSize())
+                ZenSetup(flow, presets, preview, onUpdate = actions.onUpdate, onDelete = delete, modifier = Modifier.fillMaxSize())
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
@@ -317,6 +321,9 @@ private fun ZenSetupPage(flow: ZenFlow?, presets: List<PresetCard>, actions: Zen
         }
     }
 }
+
+/** What was deleted on the setup page, called [name]: the flow [before] it and [after]. */
+private class ZenDeletion(val before: ZenFlow, val after: ZenFlow, val name: Int)
 
 /** Plays a bell from the setup page, one at a time, to hear it before picking it. */
 @Stable
