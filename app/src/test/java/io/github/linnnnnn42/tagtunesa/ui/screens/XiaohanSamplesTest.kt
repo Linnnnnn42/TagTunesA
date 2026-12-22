@@ -72,10 +72,10 @@ class XiaohanSamplesTest {
             page("000", phone, 0f)
             page("050_9x16", short, 0.5f)
             page("050_wide", wide, 0.5f)
-            // Twice as large: one from behind, a large one on the trunk, and one from the side being coloured.
+            // Twice as large: a large one on the trunk, the one being coloured, and one half turned.
             val zoom = 2f
             val big = phone * zoom
-            for ((name, blossom) in listOf("back" to 2, "trunk" to 3, "side" to 4)) {
+            for ((name, blossom) in listOf("trunk" to 2, "half" to 4, "turned" to 6)) {
                 val bounds = xiaohanPlumBlossomBounds(blossom, PlumPlace(big, safe(big, zoom)))
                 render("plum_${mode}_closeup_$name", big, zoom, bounds.inflate(bounds.width * 0.3f)) {
                     drawXiaohanPlum(0.5f, safe(big, zoom), paint, silk(palette, zoom))
