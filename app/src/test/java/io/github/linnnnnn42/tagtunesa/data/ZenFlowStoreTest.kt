@@ -51,10 +51,32 @@ class ZenFlowStoreTest {
     }
 
     @Test
-    fun blocksAreNumberedAnewInOrder() {
+    fun blocksKeepTheirIdsWhereverTheyMove() {
         val moved = ZenFlow(flow.items.reversed(), 1)
-        assertEquals(listOf(1L, 3L, 4L, 5L, 6L), kept(moved).blocks.map { it.id })
-        assertEquals(moved.blocks.map { (it as? ZenPhaseBlock)?.stage }, kept(moved).blocks.map { (it as? ZenPhaseBlock)?.stage })
+        assertEquals(listOf(6L, 3L, 4L, 5L, 1L), kept(moved).blocks.map { it.id })
+        assertEquals(moved, kept(moved))
+    }
+
+    @Test
+    fun withoutIdsOfTheirOwnBlocksAreNumberedInOrder() {
+        fun read(bell: String, loop: String, focus: String) = read(
+            """{"version":1,"repeats":0,"items":[{"type":"end_bell","on":true$bell},""" +
+                """{"type":"loop","times":3$loop,"blocks":[{"type":"focus","minutes":25,"music":true$focus}]}]}""",
+        )
+        fun flow(bell: Long, loop: Long, focus: Long) = ZenFlow(
+            listOf(
+                ZenBellBlock(bell, ZenBellKind.End),
+                ZenLoop(loop, listOf(ZenPhaseBlock(focus, ZenPhaseKind.Focus, ZenStage(25))), times = 3),
+            ),
+            repeats = null,
+        )
+        assertEquals(flow(7, 3, 5), read(""","id":7""", ""","id":3""", ""","id":5"""))
+        // None, as flows were kept at first.
+        assertEquals(flow(1, 2, 3), read("", "", ""))
+        // Some, the same twice, or not a number: the flow itself is still good.
+        assertEquals(flow(1, 2, 3), read(""","id":7""", "", ""","id":5"""))
+        assertEquals(flow(1, 2, 3), read(""","id":7""", ""","id":3""", ""","id":7"""))
+        assertEquals(flow(1, 2, 3), read(""","id":7""", ""","id":"x"""", ""","id":5"""))
     }
 
     @Test
