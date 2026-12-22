@@ -71,7 +71,7 @@ class ZenFlowStoreTest {
             repeats = null,
         )
         assertEquals(flow(7, 3, 5), read(""","id":7""", ""","id":3""", ""","id":5"""))
-        // None, as flows were kept at first.
+        // None at all.
         assertEquals(flow(1, 2, 3), read("", "", ""))
         // Some, the same twice, or not a number: the flow itself is still good.
         assertEquals(flow(1, 2, 3), read(""","id":7""", "", ""","id":5"""))

@@ -20,7 +20,7 @@ import org.json.JSONObject
 /**
  * Zen mode's flow as one stored value, JSON with the [VERSION] of its layout. Blocks and loops keep
  * their ids: what the page saves of itself, for when its process is killed, goes by them. Where ids
- * are missing (as they were at first) or not each its own, all are numbered in order as they are read.
+ * are missing or not each its own, all are numbered in order as they are read.
  */
 internal object ZenFlowCodec {
     private const val VERSION = 1
