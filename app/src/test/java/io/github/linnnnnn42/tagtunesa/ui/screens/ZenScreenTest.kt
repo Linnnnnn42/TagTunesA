@@ -142,8 +142,6 @@ class ZenScreenTest {
 
     private fun shows(text: String) = nodes().any { it.says(text) }
 
-    private fun top(text: String) = nodes().first { it.says(text) }.positionInRoot.y
-
     private fun sessionShown() = nodes().any { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Zen mode" }
 
     private val setupShown get() = shows("Start focusing")
