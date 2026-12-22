@@ -57,8 +57,8 @@ by kind.
   were on; the session goes on. Only the picture shows until you touch the screen; then lines at the
   top show which page is on and a small up arrow shows at the bottom, and both fade away when left
   alone. Swipe up, or tap the arrow, for the phase, the time left and the song, with the buttons to
-  pause, skip and end; swipe down or press Back to fold them away. While the session is paused, a pause icon stays
-  in the arrow's place.
+  pause, skip and end; swipe down or press Back to fold them away. While the session is paused, a
+  pause icon stays in the arrow's place.
 - **Added** "Keep the screen on", with the buttons: the screen stays on while the session shows, except
   while it is paused. Off by default; your choice is kept.
 - **Added** Swipe sideways on a running session for another page: the phase, the digits in their
