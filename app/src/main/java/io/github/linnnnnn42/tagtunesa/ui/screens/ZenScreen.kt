@@ -122,6 +122,8 @@ fun ZenScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
+        // The setup's; not while it slides out, when Back is already for the page under it.
+        BackHandler(enabled = open && !running, onBack = actions.onClose)
         AnimatedVisibility(
             visible = open && (state == null || setupUnder),
             enter = if (sessionSeen) EnterTransition.None else slideInHorizontally { it } + fadeIn(),
@@ -165,7 +167,6 @@ fun ZenScreen(
 /** The setup, with its own top bar. */
 @Composable
 private fun ZenSetupScreen(config: ZenConfig?, presets: List<PresetCard>, actions: ZenActions) {
-    BackHandler(onBack = actions.onClose)
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(
             Modifier
