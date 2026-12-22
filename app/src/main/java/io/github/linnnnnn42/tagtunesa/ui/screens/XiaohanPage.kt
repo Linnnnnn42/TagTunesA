@@ -132,8 +132,7 @@ internal class XiaohanPicture private constructor(
     companion object {
         /** Paints a chart with the painter from [painterFor], a few parts at a time, off the main thread. */
         suspend fun paint(spec: XiaohanPageSpec, painterFor: (XiaohanPageSpec) -> XiaohanPainter): XiaohanPicture =
-            // Not on every core: the page is animating meanwhile.
-            withContext(Dispatchers.Default.limitedParallelism(PAINTERS)) {
+            withContext(painting) {
                 val painter = painterFor(spec)
                 val density = Density(spec.density)
                 val page = IntRect(0, 0, ceil(spec.size.width).toInt(), ceil(spec.size.height).toInt())
@@ -161,7 +160,8 @@ internal class XiaohanPicture private constructor(
             return image
         }
 
-        private const val PAINTERS = 3
+        /** Shared by the charts. Not on every core: the page is animating meanwhile. */
+        private val painting = Dispatchers.Default.limitedParallelism(3)
         private val BLANK = Xiaohan.at(0f)
         private val FULL = Xiaohan.at(1f)
     }

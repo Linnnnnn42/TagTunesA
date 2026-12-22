@@ -550,6 +550,8 @@ internal fun polygon(points: List<Offset>): Path = Path().apply {
     moveTo(points[0].x, points[0].y)
     for (i in 1 until points.size) lineTo(points[i].x, points[i].y)
     close()
+    // Works its bounds out now: later they'd be worked out as it's drawn, maybe on two threads at once.
+    getBounds()
 }
 
 /** A brush line along [points], [width] thick by how far along (0..1). */
