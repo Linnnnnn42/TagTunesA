@@ -6,7 +6,8 @@ import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
-import io.github.linnnnnn42.tagtunesa.domain.ZenStage
+import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
+import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.playback.ZenMusic
 import io.github.linnnnnn42.tagtunesa.playback.ZenPlaylist
@@ -70,17 +71,16 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
     }
 
     /**
-     * Starts a session with each phase's songs as [presets] give them now: in the app's sort order
+     * Starts a session with each phase block's songs as [presets] give them now: in the app's sort order
      * (shuffled when that is the order). A phase whose preset is gone or empty stays quiet.
      */
     fun start(presets: List<PresetCard>) {
-        val config = _config.value ?: return
-        fun playlist(stage: ZenStage): ZenPlaylist? {
-            if (!stage.music) return null
-            val preset = presets.firstOrNull { it.id == stage.presetId } ?: return null
-            return preset.songs.takeIf { it.isNotEmpty() }?.let { ZenPlaylist(preset.id, it) }
+        val flow = _config.value?.run { ZenFlow.classic(startBell, focus, endBell, rest, rounds) } ?: return
+        val playlists = flow.blocks.filterIsInstance<ZenPhaseBlock>().mapNotNull { block ->
+            val preset = presets.firstOrNull { block.stage.music && it.id == block.stage.presetId }
+            preset?.songs?.takeIf { it.isNotEmpty() }?.let { block.id to ZenPlaylist(preset.id, it) }
         }
-        hub.start(config, ZenMusic(playlist(config.focus), playlist(config.rest)))
+        hub.start(flow, ZenMusic(playlists.toMap()))
     }
 
     fun pause() = hub.pause()

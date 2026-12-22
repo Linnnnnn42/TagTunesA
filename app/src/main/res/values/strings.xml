@@ -782,6 +782,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="zen_end">End</string>
     <string name="zen_end_title">End Zen mode?</string>
     <string name="zen_end_text">The closing bell rings, then the music fades out.</string>
+    <string name="zen_end_text_silent">This session has no closing bell: the music just fades out.</string>
     <string name="zen_quiet">No music in this phase</string>
     <string name="zen_paused">Paused</string>
     <string name="zen_style_digits">Digits</string>

@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import io.github.linnnnnn42.tagtunesa.data.db.Song
-import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
+import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 /** What the app sees of a running Zen session. */
 data class ZenState(
     val phase: ZenPhase,
-    /** The number of rounds; null for no limit. */
+    /** The number of focus phases in all; null for no limit. */
     val rounds: Int?,
     val phaseMs: Long,
     /** The time left as of [atElapsed] (`SystemClock.elapsedRealtime`). */
@@ -40,6 +40,10 @@ data class ZenState(
     val silent: Boolean,
     /** The time spent in focus in the session so far, as of [atElapsed] (see `ZenSession.focusMs`). */
     val focusMs: Long = 0L,
+    /** What comes after [phase]; null when the session ends with it. */
+    val next: ZenPhaseKind? = null,
+    /** Whether a bell rings when the session is ended early. */
+    val endRings: Boolean = true,
 ) {
     /** The time left at [nowElapsed], counting down while running. */
     fun remainingAt(nowElapsed: Long): Long =
@@ -56,15 +60,15 @@ data class ZenState(
         else focusMs + (nowElapsed - atElapsed).coerceIn(0L, remainingMs)
 }
 
-/** A phase's songs in play order, taken from its preset when the session starts. */
+/** A phase block's songs in play order, taken from its preset when the session starts. */
 data class ZenPlaylist(val presetId: Long, val songs: List<Song>)
 
-/** The music of a session: each phase's songs, null for a phase without music. */
-data class ZenMusic(val focus: ZenPlaylist?, val rest: ZenPlaylist?) {
-    fun of(kind: ZenPhaseKind): ZenPlaylist? = if (kind == ZenPhaseKind.Focus) focus else rest
+/** The music of a session: the songs of each phase block by its id; none for one that stays quiet. */
+data class ZenMusic(private val playlists: Map<Long, ZenPlaylist>) {
+    fun of(block: Long): ZenPlaylist? = playlists[block]?.takeIf { it.songs.isNotEmpty() }
 }
 
-internal data class ZenRequest(val config: ZenConfig, val music: ZenMusic)
+internal data class ZenRequest(val flow: ZenFlow, val music: ZenMusic)
 
 internal enum class ZenCommand { Pause, Resume, Skip, End }
 
@@ -81,10 +85,10 @@ class ZenHub(context: Context, private val settings: SettingsRepository, private
     private var pending: ZenRequest? = null
     private var engine: ZenEngine? = null
 
-    /** Starts a session, unless one is running. */
-    fun start(config: ZenConfig, music: ZenMusic) {
-        if (engine != null) return
-        pending = ZenRequest(config, music)
+    /** Starts a session through [flow], unless one is running or there is nothing in it to focus on. */
+    fun start(flow: ZenFlow, music: ZenMusic) {
+        if (engine != null || !flow.hasFocus) return
+        pending = ZenRequest(flow, music)
         ContextCompat.startForegroundService(context, Intent(context, ZenService::class.java))
     }
 

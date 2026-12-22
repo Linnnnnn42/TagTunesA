@@ -183,17 +183,19 @@ class ZenService : Service() {
     }
 
     companion object {
-        /** What the countdown leads to: "%s 后休息", "%s 后专注", or "%s 后结束" in the last focus. */
-        private fun untilRes(state: ZenState): Int = when {
-            state.phase.kind == ZenPhaseKind.Rest -> R.string.zen_until_focus
-            state.rounds != null && state.phase.round >= state.rounds -> R.string.zen_until_end
-            else -> R.string.zen_until_break
+        /** What the countdown leads to: "%s 后休息", "%s 后专注", or "%s 后结束" in the last phase. */
+        internal fun untilRes(state: ZenState): Int = when (state.next) {
+            ZenPhaseKind.Focus -> R.string.zen_until_focus
+            ZenPhaseKind.Rest -> R.string.zen_until_break
+            null -> R.string.zen_until_end
         }
 
         private const val CHANNEL_ID = "zen"
         private const val NOTIFICATION_ID = 2001
         private const val REQUEST_OPEN = 1
-        private const val WAKE_LOCK_SLACK_MS = 60_000L
+
+        /** Enough for the fades and as many bells in a row as a flow can have, at their longest. */
+        private const val WAKE_LOCK_SLACK_MS = 300_000L
 
         /** "专注 · 第 2 / 4 轮", or with no limit "专注 · 第 2 轮". */
         fun statusLine(context: Context, state: ZenState): String {

@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.playback
 
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
+import io.github.linnnnnn42.tagtunesa.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -29,6 +30,16 @@ class ZenStateTest {
         assertEquals(17 * min, s.focusAt(1_000 + min))
         // No further than the phase's end.
         assertEquals(20 * min, s.focusAt(1_000 + 9 * min))
+    }
+
+    @Test
+    fun theNotificationLeadsToWhatReallyComesNext() {
+        // Whatever the round says: a break may follow a break, a focus a focus, and rounds go on in the last phase.
+        val s = state(ZenPhaseKind.Rest).copy(phase = ZenPhase(ZenPhaseKind.Rest, round = 4))
+        assertEquals(R.string.zen_until_break, ZenService.untilRes(s.copy(next = ZenPhaseKind.Rest)))
+        assertEquals(R.string.zen_until_focus, ZenService.untilRes(s.copy(next = ZenPhaseKind.Focus)))
+        assertEquals(R.string.zen_until_end, ZenService.untilRes(state(ZenPhaseKind.Focus).copy(next = null)))
+        assertEquals(R.string.zen_until_focus, ZenService.untilRes(state(ZenPhaseKind.Focus).copy(next = ZenPhaseKind.Focus)))
     }
 
     @Test

@@ -3,8 +3,9 @@ package io.github.linnnnnn42.tagtunesa.domain
 import java.util.Locale
 
 /**
- * Zen mode, a focus timer in the style of the Pomodoro technique: rounds of
- * start bell -> focus -> end bell -> rest, each phase with music from a preset or in silence.
+ * Zen mode, a focus timer in the style of the Pomodoro technique: phases of focus and rest with
+ * bells between them, each phase with music from a preset or in silence. [ZenFlow] is the order they
+ * are set up in, [ZenSession] a running one.
  */
 enum class ZenPhaseKind { Focus, Rest }
 
@@ -16,7 +17,10 @@ enum class ZenPhaseKind { Focus, Rest }
  */
 data class ZenPhase(val kind: ZenPhaseKind, val round: Int, val index: Int = 0, val block: Long = 0L)
 
-/** The two bells: the start bell opens a focus phase, the end bell closes one (and the session). */
+/**
+ * The two bells: by default the start bell opens a focus phase and the end bell closes one. A session
+ * ended early rings an end bell.
+ */
 enum class ZenBellKind { Start, End }
 
 /** A focus or rest phase as set up: how long it lasts, and the preset it plays, if any. */
@@ -77,60 +81,49 @@ object ZenDurations {
     fun clamp(minutes: Int): Int = minutes.coerceIn(MIN, MAX)
 }
 
-/** The rules of the number of rounds. */
+/** The rules of how many times a flow is gone through. */
 object ZenRounds {
     const val MIN = 1
     const val MAX = 12
     const val DEFAULT = 4
 
-    fun stepUp(rounds: Int): Int = (rounds + 1).coerceIn(MIN, MAX)
+    fun stepUp(times: Int): Int = (times + 1).coerceIn(MIN, MAX)
 
-    fun stepDown(rounds: Int): Int = (rounds - 1).coerceIn(MIN, MAX)
-}
-
-/** The order of the phases: focus 1, rest 1, focus 2, ...; the session ends after the last focus. */
-object ZenSchedule {
-    val FIRST = ZenPhase(ZenPhaseKind.Focus, 1)
-
-    /** The phase after [phase], or null when [phase] was the last; [rounds] null for no limit. */
-    fun next(phase: ZenPhase, rounds: Int?): ZenPhase? = when (phase.kind) {
-        ZenPhaseKind.Focus ->
-            if (rounds != null && phase.round >= rounds) null else ZenPhase(ZenPhaseKind.Rest, phase.round)
-        ZenPhaseKind.Rest -> ZenPhase(ZenPhaseKind.Focus, phase.round + 1)
-    }
-
-    /** The bell that rings before [phase] begins: the start bell before focus, else the end bell. */
-    fun bellBefore(phase: ZenPhase?): ZenBellKind =
-        if (phase?.kind == ZenPhaseKind.Focus) ZenBellKind.Start else ZenBellKind.End
+    fun stepDown(times: Int): Int = (times - 1).coerceIn(MIN, MAX)
 }
 
 /**
- * A change from one phase to the next that the session asks for: [from] null at the start, [to]
- * null at the end. [bell] is the bell to ring between them.
- */
-data class ZenStep(val from: ZenPhase?, val to: ZenPhase?, val bell: ZenBellKind)
-
-/**
- * A running Zen session: which phase it is in and how much of it is left. Pure: the time comes in
- * as [now], a monotonic clock in milliseconds (`SystemClock.elapsedRealtime`, which goes on while
- * the phone sleeps), so it can be tested without waiting.
+ * A running Zen session, going through [flow] as it was at the start: which phase it is in and how
+ * much of it is left. Pure: the time comes in as [now], a monotonic clock in milliseconds
+ * (`SystemClock.elapsedRealtime`, which goes on while the phone sleeps), so it can be tested without
+ * waiting.
  *
  * A phase starts the moment the one before it ends (or is skipped); whoever runs it may hold its
- * clock (pause it) while the music fades and the bell rings, so it begins after them. Pausing stops the clock; skipping or ending works paused
- * or not, and a phase skipped to starts running.
+ * clock (pause it) while the music fades and the bells ring, so it begins after them. Pausing stops the
+ * clock; skipping or ending works paused or not, and a phase skipped to starts running.
  */
-class ZenSession(
-    private val focusMs: Long,
-    private val restMs: Long,
-    val rounds: Int?,
-) {
+class ZenSession(private val flow: ZenFlow) {
     init {
-        require(focusMs > 0 && restMs > 0) { "Phases need a length" }
-        require(rounds == null || rounds >= 1) { "At least one round" }
+        require(flow.hasFocus) { "Nothing to focus on" }
     }
+
+    /** The changes to come, worked out as they do: without a limit they never end. */
+    private val changes = ZenWalk.changes(flow).iterator()
+
+    /** How many focus phases the session has; null without a limit. */
+    val rounds: Int? = ZenWalk.rounds(flow)
+
+    /** Whether ending the session early rings a bell: the flow has an end bell that is on. */
+    val endRings: Boolean = ZenWalk.endBellAfter(flow, from = 0L) != null
+
+    /** The change out of the current phase; null once finished. */
+    private var ahead: ZenChange? = changes.next()
 
     var phase: ZenPhase? = null
         private set
+
+    /** The phase after the current one (the first, before the start); null when there is none. */
+    val next: ZenPhase? get() = ahead?.to
 
     var finished = false
         private set
@@ -151,10 +144,9 @@ class ZenSession(
     /** The length of the current phase. */
     val phaseMs: Long get() = lengthOf(phase)
 
-    fun start(now: Long): ZenStep {
+    fun start(now: Long): ZenChange {
         check(!started) { "Already started" }
-        enter(ZenSchedule.FIRST, now)
-        return ZenStep(null, ZenSchedule.FIRST, ZenBellKind.Start)
+        return advance(now)
     }
 
     fun elapsedMs(now: Long): Long {
@@ -184,37 +176,36 @@ class ZenSession(
         runningSince = now
     }
 
-    /** The step to take now that time has passed: the next phase once this one is over, else null. */
-    fun tick(now: Long): ZenStep? {
+    /** The change to make now that time has passed: to the next phase once this one is over, else null. */
+    fun tick(now: Long): ZenChange? {
         if (phase == null || finished || paused) return null
         return if (remainingMs(now) <= 0L) advance(now) else null
     }
 
     /** Ends the current phase early and moves on, as when its time is up. */
-    fun skip(now: Long): ZenStep? {
+    fun skip(now: Long): ZenChange? {
         if (phase == null || finished) return null
         return advance(now)
     }
 
-    /** Ends the session at [now]; null if it already ended. */
-    fun end(now: Long): ZenStep? {
+    /**
+     * Ends the session at [now], with the next end bell of the flow (see [ZenWalk.endBellAfter]) after
+     * the phase it is in, or after [leaving] when it is still on its way out of that one. Null if it
+     * already ended.
+     */
+    fun end(now: Long, leaving: ZenPhase? = null): ZenChange? {
         val from = phase ?: return null
         if (finished) return null
         leave(now)
         finish()
-        return ZenStep(from, null, ZenBellKind.End)
+        return ZenChange(from, null, listOfNotNull(ZenWalk.endBellAfter(flow, (leaving ?: from).block)))
     }
 
-    private fun advance(now: Long): ZenStep {
-        val from = checkNotNull(phase)
+    private fun advance(now: Long): ZenChange {
+        val change = checkNotNull(ahead)
         leave(now)
-        val next = ZenSchedule.next(from, rounds)
-        if (next == null) {
-            finish()
-            return ZenStep(from, null, ZenBellKind.End)
-        }
-        enter(next, now)
-        return ZenStep(from, next, ZenSchedule.bellBefore(next))
+        if (change.to == null) finish() else enter(change.to, now)
+        return change
     }
 
     /** How long the current phase has run, at most its length. */
@@ -227,29 +218,22 @@ class ZenSession(
 
     private fun enter(next: ZenPhase, now: Long) {
         phase = next
+        ahead = changes.next()
         elapsedBeforePause = 0L
         runningSince = now
     }
 
     private fun finish() {
         finished = true
+        ahead = null
         runningSince = null
         elapsedBeforePause = 0L
     }
 
     /** The length of [phase] (0 for none). */
-    fun lengthOf(phase: ZenPhase?): Long = when (phase?.kind) {
-        ZenPhaseKind.Focus -> focusMs
-        ZenPhaseKind.Rest -> restMs
-        null -> 0L
-    }
-
-    companion object {
-        fun of(config: ZenConfig): ZenSession = ZenSession(
-            focusMs = ZenDurations.clamp(config.focus.minutes) * 60_000L,
-            restMs = ZenDurations.clamp(config.rest.minutes) * 60_000L,
-            rounds = config.rounds,
-        )
+    fun lengthOf(phase: ZenPhase?): Long {
+        val block = phase?.let { flow.phaseBlock(it.block) } ?: return 0L
+        return ZenDurations.clamp(block.stage.minutes) * 60_000L
     }
 }
 

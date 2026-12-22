@@ -40,15 +40,6 @@ class ZenDurationsTest {
     }
 
     @Test
-    fun defaultsAreFiftyTenAndFourRounds() {
-        val config = ZenConfig()
-        assertEquals(50, config.focus.minutes)
-        assertEquals(10, config.rest.minutes)
-        assertEquals(4, config.rounds)
-        assertTrue(config.startBell.enabled && config.endBell.enabled)
-    }
-
-    @Test
     fun roundsStayWithinTheirRange() {
         assertEquals(5, ZenRounds.stepUp(4))
         assertEquals(ZenRounds.MAX, ZenRounds.stepUp(ZenRounds.MAX))
@@ -65,17 +56,27 @@ class ZenDurationsTest {
 }
 
 class ZenSessionTest {
-    private val focus = ZenPhase(ZenPhaseKind.Focus, 1)
     private val min = 60_000L
 
-    private fun session(rounds: Int? = 2) = ZenSession(focusMs = 10 * min, restMs = 2 * min, rounds = rounds)
+    private val flow = ZenFlow.classic(focus = ZenStage(10), rest = ZenStage(2))
+    private val startBell = flow.items[0] as ZenBellBlock
+    private val endBell = flow.items[2] as ZenBellBlock
+
+    /** The phases of that flow, by their place in the session. */
+    private fun focus(round: Int) = ZenPhase(ZenPhaseKind.Focus, round, index = 2 * (round - 1), block = 2)
+    private fun rest(round: Int) = ZenPhase(ZenPhaseKind.Rest, round, index = 2 * round - 1, block = 4)
+
+    private fun session(rounds: Int? = 2) = ZenSession(flow.copy(repeats = rounds))
 
     @Test
     fun startsWithTheStartBellAndFocus() {
         val s = session()
-        assertEquals(ZenStep(null, focus, ZenBellKind.Start), s.start(now = 0))
-        assertEquals(focus, s.phase)
+        assertEquals(focus(1), s.next)
+        assertEquals(ZenChange(null, focus(1), listOf(startBell)), s.start(now = 0))
+        assertEquals(focus(1), s.phase)
+        assertEquals(rest(1), s.next)
         assertEquals(10 * min, s.remainingMs(0))
+        assertEquals(2, s.rounds)
     }
 
     @Test
@@ -85,15 +86,13 @@ class ZenSessionTest {
         s.start(now)
         assertNull(s.tick(now + 10 * min - 1))
         now += 10 * min
-        assertEquals(ZenStep(focus, ZenPhase(ZenPhaseKind.Rest, 1), ZenBellKind.End), s.tick(now))
+        assertEquals(ZenChange(focus(1), rest(1), listOf(endBell)), s.tick(now))
         now += 2 * min
-        assertEquals(
-            ZenStep(ZenPhase(ZenPhaseKind.Rest, 1), ZenPhase(ZenPhaseKind.Focus, 2), ZenBellKind.Start),
-            s.tick(now),
-        )
+        assertEquals(ZenChange(rest(1), focus(2), listOf(startBell)), s.tick(now))
+        assertNull(s.next)
         now += 10 * min
         // No rest after the last focus: the end bell closes the session.
-        assertEquals(ZenStep(ZenPhase(ZenPhaseKind.Focus, 2), null, ZenBellKind.End), s.tick(now))
+        assertEquals(ZenChange(focus(2), null, listOf(endBell)), s.tick(now))
         assertTrue(s.finished)
         assertNull(s.tick(now + min))
         assertNull(s.skip(now + min))
@@ -104,20 +103,49 @@ class ZenSessionTest {
     fun aSingleRoundIsOneFocus() {
         val s = session(rounds = 1)
         s.start(0)
-        assertEquals(ZenStep(focus, null, ZenBellKind.End), s.tick(10 * min))
+        assertEquals(ZenChange(focus(1), null, listOf(endBell)), s.tick(10 * min))
     }
 
     @Test
     fun noLimitGoesOnRoundAfterRound() {
         val s = session(rounds = null)
+        assertNull(s.rounds)
         var now = 0L
         s.start(now)
         repeat(50) {
             now += s.remainingMs(now)
             assertTrue(s.tick(now)?.to != null)
         }
-        assertEquals(ZenPhase(ZenPhaseKind.Focus, 26), s.phase)
+        assertEquals(focus(26), s.phase)
         assertFalse(s.finished)
+    }
+
+    @Test
+    fun eachBlockHasItsOwnLength() {
+        val s = ZenSession(
+            ZenFlow(
+                listOf(
+                    ZenPhaseBlock(1, ZenPhaseKind.Rest, ZenStage(1)),
+                    ZenPhaseBlock(2, ZenPhaseKind.Rest, ZenStage(3)),
+                    ZenPhaseBlock(3, ZenPhaseKind.Focus, ZenStage(20)),
+                    ZenPhaseBlock(4, ZenPhaseKind.Focus, ZenStage(40)),
+                ),
+                repeats = 1,
+            ),
+        )
+        var now = 0L
+        s.start(now)
+        val seen = ArrayList<Pair<ZenPhase, Long>>()
+        while (!s.finished) {
+            seen += s.phase!! to s.phaseMs
+            now += s.phaseMs
+            // Nothing rings between them, nor at the end.
+            assertEquals(emptyList<ZenBellBlock>(), s.tick(now)?.bells)
+        }
+        assertEquals(listOf(1L, 3L, 20L, 40L), seen.map { it.second / min })
+        assertEquals(listOf(1, 1, 1, 2), seen.map { it.first.round })
+        assertEquals(4, seen.map { it.first }.toSet().size)
+        assertEquals(60 * min, s.focusMs(now))
     }
 
     @Test
@@ -162,7 +190,7 @@ class ZenSessionTest {
         s.start(0)
         s.pause(1 * min)
         val step = s.skip(2 * min)
-        assertEquals(ZenStep(focus, ZenPhase(ZenPhaseKind.Rest, 1), ZenBellKind.End), step)
+        assertEquals(ZenChange(focus(1), rest(1), listOf(endBell)), step)
         assertFalse(s.paused)
         assertEquals(2 * min, s.remainingMs(2 * min))
         assertEquals(1 * min, s.remainingMs(3 * min))
@@ -203,7 +231,7 @@ class ZenSessionTest {
         val s = session(rounds = 1)
         s.start(0)
         // Looked at a little late: the phase ended at 10 minutes.
-        assertEquals(ZenStep(focus, null, ZenBellKind.End), s.tick(10 * min + 700))
+        assertEquals(ZenChange(focus(1), null, listOf(endBell)), s.tick(10 * min + 700))
         assertEquals(10 * min, s.focusMs(10 * min + 700))
         assertEquals(10 * min, s.focusMs(20 * min))
     }
@@ -226,16 +254,17 @@ class ZenSessionTest {
     fun skippingTheLastFocusEndsTheSession() {
         val s = session(rounds = 1)
         s.start(0)
-        assertEquals(ZenStep(focus, null, ZenBellKind.End), s.skip(1 * min))
+        assertEquals(ZenChange(focus(1), null, listOf(endBell)), s.skip(1 * min))
         assertTrue(s.finished)
     }
 
     @Test
     fun endRingsTheEndBellFromAnyPhase() {
         val s = session()
+        assertTrue(s.endRings)
         s.start(0)
         s.skip(min)
-        assertEquals(ZenStep(ZenPhase(ZenPhaseKind.Rest, 1), null, ZenBellKind.End), s.end(0))
+        assertEquals(ZenChange(rest(1), null, listOf(endBell)), s.end(0))
         assertTrue(s.finished)
         assertFalse(s.paused)
         assertEquals(0L, s.remainingMs(2 * min))
@@ -246,23 +275,46 @@ class ZenSessionTest {
         val s = session()
         s.start(0)
         s.pause(min)
-        assertEquals(ZenStep(focus, null, ZenBellKind.End), s.end(0))
+        assertEquals(ZenChange(focus(1), null, listOf(endBell)), s.end(0))
         assertTrue(s.finished)
     }
 
     @Test
-    fun bellsFollowThePhases() {
-        assertEquals(ZenBellKind.Start, ZenSchedule.bellBefore(ZenPhase(ZenPhaseKind.Focus, 3)))
-        assertEquals(ZenBellKind.End, ZenSchedule.bellBefore(ZenPhase(ZenPhaseKind.Rest, 3)))
-        assertEquals(ZenBellKind.End, ZenSchedule.bellBefore(null))
+    fun endWithoutAnEndBellIsQuiet() {
+        val s = ZenSession(ZenFlow.classic(endBell = ZenBell(enabled = false)))
+        assertFalse(s.endRings)
+        s.start(0)
+        assertEquals(emptyList<ZenBellBlock>(), s.end(0)?.bells)
     }
 
     @Test
-    fun configLengthsAreClampedMinutes() {
-        val s = ZenSession.of(ZenConfig(focus = ZenStage(500), rest = ZenStage(0), rounds = null))
+    fun endOnTheWayOutOfAPhaseRingsTheBellThatWasToCome() {
+        val first = ZenBellBlock(2, ZenBellKind.End)
+        val second = ZenBellBlock(5, ZenBellKind.End)
+        val s = ZenSession(
+            ZenFlow(
+                listOf(
+                    ZenPhaseBlock(1, ZenPhaseKind.Focus), first, ZenPhaseBlock(3, ZenPhaseKind.Rest),
+                    ZenPhaseBlock(4, ZenPhaseKind.Focus), second,
+                ),
+            ),
+        )
+        s.start(0)
+        val change = s.skip(0)!!
+        assertEquals(listOf(first), s.end(0, leaving = change.from)?.bells)
+    }
+
+    @Test
+    fun lengthsAreClampedMinutes() {
+        val s = ZenSession(ZenFlow.classic(focus = ZenStage(500), rest = ZenStage(0), repeats = null))
         s.start(0)
         assertEquals(180 * min, s.phaseMs)
         s.skip(0)
         assertEquals(1 * min, s.phaseMs)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun aFlowWithoutAFocusCannotRun() {
+        ZenSession(ZenFlow(listOf(ZenPhaseBlock(1, ZenPhaseKind.Rest))))
     }
 }

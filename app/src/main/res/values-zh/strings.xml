@@ -726,6 +726,7 @@
     <string name="zen_end">结束</string>
     <string name="zen_end_title">结束禅模式？</string>
     <string name="zen_end_text">出定铃响过后，音乐会渐渐停下。</string>
+    <string name="zen_end_text_silent">这次没有会响的出定铃，音乐会直接渐渐停下。</string>
     <string name="zen_quiet">这一阶段不放音乐</string>
     <string name="zen_paused">已暂停</string>
     <string name="zen_style_digits">数字</string>

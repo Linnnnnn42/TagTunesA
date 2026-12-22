@@ -262,7 +262,7 @@ internal fun ZenRunning(
         AlertDialog(
             onDismissRequest = { confirmEnd = false },
             title = { Text(stringResource(R.string.zen_end_title)) },
-            text = { Text(stringResource(R.string.zen_end_text)) },
+            text = { Text(stringResource(if (state.endRings) R.string.zen_end_text else R.string.zen_end_text_silent)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmEnd = false
