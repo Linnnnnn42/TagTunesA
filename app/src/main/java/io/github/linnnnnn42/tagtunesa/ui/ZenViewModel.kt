@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
-import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseBlock
@@ -24,8 +23,8 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
     private val hub = container.zen
 
     /** The setup as edited; null until it is loaded. Edits show at once and are saved behind. */
-    private val _config = MutableStateFlow<ZenConfig?>(null)
-    val config: StateFlow<ZenConfig?> = _config.asStateFlow()
+    private val _flow = MutableStateFlow<ZenFlow?>(null)
+    val flow: StateFlow<ZenFlow?> = _flow.asStateFlow()
 
     /** How the running session's page looks; null until it is loaded. Saved behind, like the setup. */
     private val _display = MutableStateFlow<ZenDisplay?>(null)
@@ -39,7 +38,7 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
     val interrupted: StateFlow<Boolean> = _interrupted.asStateFlow()
 
     init {
-        viewModelScope.launch { _config.value = settings.zenConfig.first() }
+        viewModelScope.launch { _flow.value = settings.zenFlow.first() }
         viewModelScope.launch { _display.value = settings.zenDisplay.first() }
         viewModelScope.launch { if (hub.takeInterrupted()) _interrupted.value = true }
     }
@@ -48,12 +47,12 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
         _interrupted.value = false
     }
 
-    fun update(transform: (ZenConfig) -> ZenConfig) {
-        val current = _config.value ?: return
+    fun update(transform: (ZenFlow) -> ZenFlow) {
+        val current = _flow.value ?: return
         val next = transform(current)
         if (next == current) return
-        _config.value = next
-        viewModelScope.launch { settings.setZenConfig(next) }
+        _flow.value = next
+        viewModelScope.launch { settings.setZenFlow(next) }
     }
 
     fun setStyle(style: ZenStyle) = updateDisplay { it.copy(style = style) }
@@ -75,7 +74,7 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
      * (shuffled when that is the order). A phase whose preset is gone or empty stays quiet.
      */
     fun start(presets: List<PresetCard>) {
-        val flow = _config.value?.run { ZenFlow.classic(startBell, focus, endBell, rest, rounds) } ?: return
+        val flow = _flow.value ?: return
         val playlists = flow.blocks.filterIsInstance<ZenPhaseBlock>().mapNotNull { block ->
             val preset = presets.firstOrNull { block.stage.music && it.id == block.stage.presetId }
             preset?.songs?.takeIf { it.isNotEmpty() }?.let { block.id to ZenPlaylist(preset.id, it) }

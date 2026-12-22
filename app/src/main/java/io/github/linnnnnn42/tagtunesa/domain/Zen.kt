@@ -40,20 +40,6 @@ data class ZenBell(
     val soundName: String? = null,
 )
 
-/** Everything the Zen setup page sets up. It is kept, and comes back next time. */
-data class ZenConfig(
-    val focus: ZenStage = ZenStage(ZenDurations.DEFAULT_FOCUS),
-    val rest: ZenStage = ZenStage(ZenDurations.DEFAULT_REST),
-    val startBell: ZenBell = ZenBell(),
-    val endBell: ZenBell = ZenBell(),
-    /** How many rounds; null for no limit. */
-    val rounds: Int? = ZenRounds.DEFAULT,
-) {
-    fun stage(kind: ZenPhaseKind): ZenStage = if (kind == ZenPhaseKind.Focus) focus else rest
-
-    fun bell(kind: ZenBellKind): ZenBell = if (kind == ZenBellKind.Start) startBell else endBell
-}
-
 /** The rules of a phase's length, in minutes. */
 object ZenDurations {
     const val MIN = 1

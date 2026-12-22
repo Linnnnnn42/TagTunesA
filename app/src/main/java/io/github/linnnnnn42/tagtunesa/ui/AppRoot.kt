@@ -712,7 +712,7 @@ private fun MainScaffoldContent(
             CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides underPlayerBack) {
                 ZenScreen(
                     open = zenOpen,
-                    config = zenVm.config.collectAsStateWithLifecycle().value,
+                    flow = zenVm.flow.collectAsStateWithLifecycle().value,
                     state = zenState,
                     display = zenVm.display.collectAsStateWithLifecycle().value,
                     presets = presets,

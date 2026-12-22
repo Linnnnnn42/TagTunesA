@@ -25,15 +25,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,28 +47,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
-import io.github.linnnnnn42.tagtunesa.domain.ZenBell
-import io.github.linnnnnn42.tagtunesa.domain.ZenBellKind
+import io.github.linnnnnn42.tagtunesa.domain.ZenBellBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
-import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
+import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
+import io.github.linnnnnn42.tagtunesa.domain.remove
 import io.github.linnnnnn42.tagtunesa.playback.ZenBellPlayer
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
 import io.github.linnnnnn42.tagtunesa.ui.PresetCard
+import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.HideStatusBar
 import io.github.linnnnnn42.tagtunesa.ui.components.RisingSheet
 import io.github.linnnnnn42.tagtunesa.ui.components.steadyStatusBarHeight
@@ -77,7 +83,7 @@ import kotlinx.coroutines.launch
 class ZenActions(
     /** Closes the page and goes back to the app; a session goes on. */
     val onClose: () -> Unit,
-    val onUpdate: ((ZenConfig) -> ZenConfig) -> Unit,
+    val onUpdate: ((ZenFlow) -> ZenFlow) -> Unit,
     val onStart: () -> Unit,
     val onPause: () -> Unit,
     val onResume: () -> Unit,
@@ -97,7 +103,8 @@ class ZenActions(
 @Composable
 fun ZenScreen(
     open: Boolean,
-    config: ZenConfig?,
+    /** The setup; null until it is loaded. */
+    flow: ZenFlow?,
     state: ZenState?,
     /** How the running page looks; null until it is loaded. */
     display: ZenDisplay?,
@@ -137,7 +144,7 @@ fun ZenScreen(
             enter = if (sessionSeen) EnterTransition.None else slideInHorizontally { it } + fadeIn(),
             exit = if (open) ExitTransition.None else slideOutHorizontally { it } + fadeOut(),
         ) {
-            ZenSetupScreen(config, presets, actions)
+            ZenSetupScreen(flow, presets, actions)
         }
 
         var panelShown by rememberSaveable { mutableStateOf(false) }
@@ -194,7 +201,8 @@ private fun ZenState.ended(): ZenState {
 
 /** The setup, with its own top bar. */
 @Composable
-private fun ZenSetupScreen(config: ZenConfig?, presets: List<PresetCard>, actions: ZenActions) {
+private fun ZenSetupScreen(flow: ZenFlow?, presets: List<PresetCard>, actions: ZenActions) {
+    var confirmRestore by rememberSaveable { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(
             Modifier
@@ -212,35 +220,82 @@ private fun ZenSetupScreen(config: ZenConfig?, presets: List<PresetCard>, action
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.settings_back))
                 }
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.zen_title), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    stringResource(R.string.zen_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = { confirmRestore = true }, enabled = flow != null && flow != ZenFlow()) {
+                    Icon(Icons.Rounded.RestartAlt, contentDescription = stringResource(R.string.zen_restore))
+                }
             }
-            ZenSetupPage(config, presets, actions)
+            ZenSetupPage(flow, presets, actions)
         }
+    }
+    if (confirmRestore) {
+        ConfirmDialog(
+            icon = Icons.Rounded.RestartAlt,
+            title = stringResource(R.string.zen_restore_title),
+            text = stringResource(R.string.zen_restore_text),
+            confirmLabel = stringResource(R.string.zen_restore_confirm),
+            onConfirm = { actions.onUpdate { ZenFlow() } },
+            onDismiss = { confirmRestore = false },
+            destructive = true,
+        )
     }
 }
 
 @Composable
-private fun ZenSetupPage(config: ZenConfig?, presets: List<PresetCard>, actions: ZenActions) {
+private fun ZenSetupPage(flow: ZenFlow?, presets: List<PresetCard>, actions: ZenActions) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val preview = remember { ZenBellPreview(ZenBellPlayer(context), scope) }
+    val resources = LocalResources.current
+    val snackbar = remember { SnackbarHostState() }
+    // What a deletion can be taken back from: any change after it is the end of that.
+    val update: ((ZenFlow) -> ZenFlow) -> Unit = remember(actions, snackbar) {
+        { change ->
+            snackbar.currentSnackbarData?.dismiss()
+            actions.onUpdate(change)
+        }
+    }
+    val current by rememberUpdatedState(flow)
+    val delete: (Long) -> Unit = delete@{ id ->
+        val before = current ?: return@delete
+        val after = before.remove(id)
+        val name = before.items.firstOrNull { it.id == id } ?: before.blocks.firstOrNull { it.id == id } ?: return@delete
+        update { it.remove(id) }
+        scope.launch {
+            val result = snackbar.showSnackbar(
+                resources.getString(R.string.zen_block_deleted, resources.getString(name.title)),
+                actionLabel = resources.getString(R.string.alert_undo),
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) actions.onUpdate { if (it == after) before else it }
+        }
+    }
     // The session's notification needs the permission on Android 13+; it starts either way.
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         actions.onStart()
     }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-            if (config != null) {
-                ZenSetup(
-                    config = config,
-                    presets = presets,
-                    preview = preview,
-                    onUpdate = actions.onUpdate,
-                    modifier = Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(top = 4.dp, bottom = 16.dp),
-                )
+            if (flow != null) {
+                ZenSetup(flow, presets, preview, onUpdate = update, onDelete = delete, modifier = Modifier.fillMaxSize())
             }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        }
+        val canStart = flow?.hasFocus == true
+        if (flow != null && !canStart) {
+            Text(
+                stringResource(R.string.zen_start_needs_focus),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            )
         }
         Button(
             onClick = {
@@ -250,7 +305,7 @@ private fun ZenSetupPage(config: ZenConfig?, presets: List<PresetCard>, actions:
                     PackageManager.PERMISSION_GRANTED
                 if (needsPermission) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else actions.onStart()
             },
-            enabled = config != null,
+            enabled = canStart,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -266,18 +321,18 @@ private fun ZenSetupPage(config: ZenConfig?, presets: List<PresetCard>, actions:
 /** Plays a bell from the setup page, one at a time, to hear it before picking it. */
 @Stable
 internal class ZenBellPreview(private val player: ZenBellPlayer, private val scope: CoroutineScope) {
-    /** The bell ringing now, if any. */
-    var ringing by mutableStateOf<ZenBellKind?>(null)
+    /** The id of the bell ringing now, if any. */
+    var ringing by mutableStateOf<Long?>(null)
         private set
     private var job: Job? = null
 
-    fun ring(kind: ZenBellKind, bell: ZenBell) {
+    fun ring(block: ZenBellBlock) {
         job?.cancel()
-        ringing = kind
+        ringing = block.id
         lateinit var self: Job
         self = scope.launch {
             try {
-                player.ring(kind, bell.copy(enabled = true))
+                player.ring(block.kind, block.bell.copy(enabled = true))
             } finally {
                 if (job === self) ringing = null
             }
