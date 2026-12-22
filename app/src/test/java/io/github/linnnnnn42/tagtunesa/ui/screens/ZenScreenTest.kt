@@ -6,7 +6,9 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +17,8 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.ZenConfig
@@ -23,6 +27,7 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -50,6 +55,8 @@ class ZenScreenTest {
     private var state by mutableStateOf<ZenState?>(null)
     private var display by mutableStateOf(ZenDisplay())
     private var covered by mutableStateOf(false)
+    private var pageUnder by mutableStateOf(false)
+    private var backsUnder = 0
 
     private val song = Song(id = 1, uri = "content://1", title = "Gymnopédie No. 1", artist = "Erik Satie")
 
@@ -70,6 +77,12 @@ class ZenScreenTest {
     fun show() {
         activity.setContent {
             TagTunesTheme(darkTheme = false) {
+                // A page under Zen mode, as in AppRoot, that may join after it.
+                CompositionLocalProvider(
+                    LocalNavigationEventDispatcherOwner provides rememberNavigationEventDispatcherOwner(enabled = !open),
+                ) {
+                    if (pageUnder) BackHandler { backsUnder++ }
+                }
                 ZenScreen(
                     open = open,
                     config = ZenConfig(),
@@ -154,6 +167,11 @@ class ZenScreenTest {
         touch(MotionEvent.ACTION_UP, x + dx, y + dy, down)
     }
 
+    private fun back() {
+        activity.onBackPressedDispatcher.onBackPressed()
+        pass(500)
+    }
+
     private fun openSession(state: ZenState = session()) {
         this.state = state
         open = true
@@ -171,6 +189,7 @@ class ZenScreenTest {
         for (check in listOf(
             ::aSessionRisesOverTheAppAndClosesBackToIt,
             ::theSetupGivesWayToTheSessionStartedFromItAndComesBackWhenItEnds,
+            ::backReachesZenBeforeAPageUnderItThatJoinedLater,
             ::swipingUpOpensThePanelAndDownFoldsItFirst,
             ::theScreenIsKeptOnOnlyWhileARunningSessionShows,
         )) {
@@ -199,8 +218,7 @@ class ZenScreenTest {
         assertFalse(setupShown)
         // Back closes it the same way.
         openSession()
-        activity.onBackPressedDispatcher.onBackPressed()
-        pass(500)
+        back()
         assertFalse(open)
         assertFalse(sessionShown())
         assertFalse(setupShown)
@@ -229,6 +247,25 @@ class ZenScreenTest {
         assertTrue(setupShown)
         assertFalse(sessionShown())
         assertTrue(open)
+    }
+
+    private fun backReachesZenBeforeAPageUnderItThatJoinedLater() {
+        pageUnder = true
+        pass(100)
+        openSession()
+        back()
+        assertFalse(open)
+        assertEquals(0, backsUnder)
+        // The setup too; then the page has its turn.
+        state = null
+        open = true
+        pass(1_000)
+        back()
+        assertFalse(open)
+        assertEquals(0, backsUnder)
+        back()
+        assertEquals(1, backsUnder)
+        pageUnder = false
     }
 
     private fun swipingUpOpensThePanelAndDownFoldsItFirst() {

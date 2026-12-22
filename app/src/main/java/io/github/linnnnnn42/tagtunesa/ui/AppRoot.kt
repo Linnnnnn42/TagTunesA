@@ -482,9 +482,11 @@ private fun MainScaffoldContent(
     // player shows over them: Back then reaches the player first, however late a page joined. The
     // player itself stays on the activity's dispatcher.
     val underPlayerBack = rememberNavigationEventDispatcherOwner(enabled = !playerOpen)
+    // Likewise the pages under Zen mode, which is always composed: any page under it joined later.
+    val underZenBack = rememberNavigationEventDispatcherOwner(enabled = !zenOpen, parent = underPlayerBack)
 
     Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides underPlayerBack) {
+        CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides underZenBack) {
             Scaffold(
                 contentWindowInsets = WindowInsets(0),
                 bottomBar = {
@@ -707,30 +709,32 @@ private fun MainScaffoldContent(
 
             // Under the full player: the song notification opens the player over a running Zen page,
             // and Back returns to it.
-            ZenScreen(
-                open = zenOpen,
-                config = zenVm.config.collectAsStateWithLifecycle().value,
-                state = zenState,
-                display = zenVm.display.collectAsStateWithLifecycle().value,
-                presets = presets,
-                song = currentSong,
-                isPlaying = playback.isPlaying,
-                covered = playerOpen,
-                actions = remember(zenVm) {
-                    ZenActions(
-                        onClose = { zenOpen = false },
-                        onUpdate = zenVm::update,
-                        onStart = { zenVm.start(presetsVm.presets.value) },
-                        onPause = zenVm::pause,
-                        onResume = zenVm::resume,
-                        onSkip = zenVm::skip,
-                        onEnd = zenVm::end,
-                        onStyle = zenVm::setStyle,
-                        onClock = zenVm::setClock,
-                        onKeepScreenOn = zenVm::setKeepScreenOn,
-                    )
-                },
-            )
+            CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides underPlayerBack) {
+                ZenScreen(
+                    open = zenOpen,
+                    config = zenVm.config.collectAsStateWithLifecycle().value,
+                    state = zenState,
+                    display = zenVm.display.collectAsStateWithLifecycle().value,
+                    presets = presets,
+                    song = currentSong,
+                    isPlaying = playback.isPlaying,
+                    covered = playerOpen,
+                    actions = remember(zenVm) {
+                        ZenActions(
+                            onClose = { zenOpen = false },
+                            onUpdate = zenVm::update,
+                            onStart = { zenVm.start(presetsVm.presets.value) },
+                            onPause = zenVm::pause,
+                            onResume = zenVm::resume,
+                            onSkip = zenVm::skip,
+                            onEnd = zenVm::end,
+                            onStyle = zenVm::setStyle,
+                            onClock = zenVm::setClock,
+                            onKeepScreenOn = zenVm::setKeepScreenOn,
+                        )
+                    },
+                )
+            }
         }
 
         FullPlayer(
