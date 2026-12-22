@@ -150,6 +150,17 @@ class ZenProgressTest {
     }
 
     @Test
+    fun aStyleCatchesUpFromEmptyWithAPhaseAlreadyRunning() {
+        // 2% through when the style begins to show it, and moving on meanwhile.
+        assertEquals(0f, ZenProgress.catchUp(0.02f, 0.02f, 0f), 1e-6f)
+        val curve = (0..100).map { ZenProgress.catchUp(0.02f + it * 1e-4f, 0.02f, it / 100f) }
+        assertTrue(curve.zipWithNext().all { (a, b) -> b >= a && b - a < 0.001f })
+        assertEquals(0.03f, curve.last(), 1e-6f)
+        // The clock told a little earlier than before: never below empty.
+        assertEquals(0f, ZenProgress.catchUp(0.019f, 0.02f, 0f), 0f)
+    }
+
+    @Test
     fun theHoldLetsTheChangeClearThePhase() {
         val focus = ZenPhase(ZenPhaseKind.Focus, 1)
         val hold = ZenProgressHold()

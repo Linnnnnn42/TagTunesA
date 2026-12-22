@@ -160,6 +160,17 @@ object ZenProgress {
         if (!clears) return 1f
         return clear((t - sweep) / (CLEAR_MS * scale))
     }
+
+    /** How long a phase that had begun before a style could show it takes to catch up, from empty. */
+    const val CATCH_UP_MS = 400L
+
+    /**
+     * What is shown of a phase at [progress] while a style catches up with it: [gap] behind (the
+     * progress it had when the style, empty, began to show it) at first, and level with it as [t]
+     * goes from 0 to 1.
+     */
+    fun catchUp(progress: Float, gap: Float, t: Float): Float =
+        (progress - (gap - sweep(0f, gap, t))).coerceIn(0f, 1f)
 }
 
 /**
