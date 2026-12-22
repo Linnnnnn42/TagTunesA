@@ -254,7 +254,9 @@ internal fun ZenChartPage(
                                     if (now != painted) {
                                         val area = area(group)
                                         colouring.topLeft = area.topLeft
-                                        colouring.record(area.size) {
+                                        // The layer's own record, with the page's density: DrawScope's, the short
+                                        // one, makes the scope its own density, and reading it never ends.
+                                        colouring.record(this@drawWithCache, layoutDirection, area.size) {
                                             translate(-area.left.toFloat(), -area.top.toFloat()) { drawGroup(group, now) }
                                         }
                                         painted = now
