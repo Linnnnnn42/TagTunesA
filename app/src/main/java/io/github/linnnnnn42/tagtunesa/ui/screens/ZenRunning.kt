@@ -316,7 +316,6 @@ private fun ZenStylePages(
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { actions.onStyle(styles[it]) } }
     // The winter charts are painted off the main thread, from the page beside theirs on, so that
     // they're there when swiped to.
-    val context = LocalContext.current
     var size by remember { mutableStateOf(IntSize.Zero) }
     val spec = rememberXiaohanPageSpec(size, safe)
     val dark = xiaohanDark()
@@ -324,7 +323,7 @@ private fun ZenStylePages(
     fun near(style: ZenStyle) = abs(pager.currentPage - style.ordinal) <= 1
     val plum = rememberXiaohanPicture(spec, wanted = near(ZenStyle.Plum)) { PlumPainter(it) }
     val characters = rememberXiaohanPicture(spec, wanted = near(ZenStyle.Characters)) {
-        TextPainter(it, XiaohanGlyphs.load(context))
+        TextPainter(it, XiaohanGlyphs())
     }
     HorizontalPager(
         state = pager,

@@ -1,22 +1,19 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
-import android.content.Context
-import android.graphics.Paint
-import android.graphics.Typeface
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
-import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.domain.Xiaohan
 import io.github.linnnnnn42.tagtunesa.domain.XiaohanState
 import kotlin.math.hypot
@@ -33,37 +30,19 @@ import kotlin.math.min
 /**
  * The nine characters' outlines and their strokes' regions, in font units with y down from the
  * em box's top: each stroke is the glyph's outline inside its mask (see tools/xiaohan_strokes.py).
+ * The outlines come with the app, not from a font on the phone: a system setting for bolder text
+ * would change those, and they would no longer fit the strokes.
  */
-internal class XiaohanGlyphs(typeface: Typeface) {
-    val outlines: List<Path>
-    val strokes: List<List<Path>>
-
-    init {
-        val paint = Paint().apply {
-            this.typeface = typeface
-            textSize = 1000f
-        }
-        val glyphs = XIAOHAN_TEXT.map { char ->
-            android.graphics.Path().also { paint.getTextPath(char.toString(), 0, 1, 0f, XIAOHAN_BASELINE, it) }
-        }
-        outlines = glyphs.map { it.asComposePath() }
-        strokes = XiaohanStrokes.mapIndexed { i, character ->
-            character.map { stroke ->
-                val region = android.graphics.Path(glyphs[i])
-                region.op(polygon(stroke.mask), android.graphics.Path.Op.INTERSECT)
-                region.asComposePath()
-            }
-        }
+internal class XiaohanGlyphs {
+    val outlines: List<Path> = XiaohanOutlines.map { PathParser().parsePathString(it).toPath() }
+    val strokes: List<List<Path>> = XiaohanStrokes.mapIndexed { i, character ->
+        character.map { Path.combine(PathOperation.Intersect, outlines[i], polygon(it.mask)) }
     }
 
-    private fun polygon(points: FloatArray) = android.graphics.Path().apply {
+    private fun polygon(points: FloatArray) = Path().apply {
         moveTo(points[0], points[1])
         for (i in 2 until points.size step 2) lineTo(points[i], points[i + 1])
         close()
-    }
-
-    companion object {
-        fun load(context: Context) = XiaohanGlyphs(context.resources.getFont(R.font.tagi_xiaohan))
     }
 }
 

@@ -10,7 +10,6 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.domain.Xiaohan
 import kotlinx.coroutines.runBlocking
@@ -31,7 +30,7 @@ class XiaohanPictureTest {
 
     private val painters: List<(XiaohanPageSpec) -> XiaohanPainter> = listOf(
         { PlumPainter(it) },
-        { TextPainter(it, XiaohanGlyphs.load(ApplicationProvider.getApplicationContext())) },
+        { TextPainter(it, XiaohanGlyphs()) },
     )
 
     private fun draw(content: DrawScope.() -> Unit): IntArray {

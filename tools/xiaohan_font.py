@@ -1,8 +1,9 @@
 # /// script
 # dependencies = ["fonttools"]
 # ///
-"""Builds app/src/main/res/font/tagi_xiaohan.otf, the font the text 九九消寒图 (nine-nines winter
-chart) of Zen mode draws its nine characters in, so they look the same on every phone.
+"""Builds tools/tagi_xiaohan.otf, the font whose outlines the text 九九消寒图 (nine-nines winter chart)
+of Zen mode draws its nine characters with. The app doesn't ship the font: tools/xiaohan_strokes.py
+writes the outlines into its code, so they look the same on every phone.
 
 It is a subset of Source Han Serif TW SemiBold (SIL Open Font License 1.1 with the Reserved Font
 Name "Source", see licenses/OFL-TagiXiaohan.txt) down to the nine characters in GLYPHS, renamed
@@ -11,7 +12,7 @@ kept, and the full licence text goes into the font's licence entry, so every cop
 
 The traditional (TW) forms matter: each character has nine strokes in them (垂 included, whose
 middle horizontal is broken by the centre vertical), which is the point of the chart. The stroke
-regions in tools/xiaohan_strokes.py are drawn over these outlines, so rerun that script's check
+regions in tools/xiaohan_strokes.py are drawn over these outlines, so rerun that script and its check
 after rebuilding from another version of the font.
 
 Get SourceHanSerifTW-SemiBold.otf from https://github.com/adobe-fonts/source-han-serif (branch
@@ -32,7 +33,7 @@ STYLE = "SemiBold"
 POSTSCRIPT = "TagiXiaohan-SemiBold"
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "app", "src", "main", "res", "font", "tagi_xiaohan.otf")
+OUT = os.path.join(ROOT, "tools", "tagi_xiaohan.otf")
 LICENSE = os.path.join(ROOT, "licenses", "OFL-TagiXiaohan.txt")
 
 # Name table entries kept from the source as they are: copyright, version, manufacturer,

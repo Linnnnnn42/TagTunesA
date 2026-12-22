@@ -298,12 +298,13 @@ the SIL Open Font License 1.1, whose text is in [licenses/OFL-TagiFace.txt](lice
 and in the font itself; [tools/tagi_face_font.py](tools/tagi_face_font.py) rebuilds it from the
 original font.
 
-The characters of Zen mode's nine-nines winter chart (九九消寒图) are drawn in TagiXiaohan, a
-subset of Source Han Serif TW SemiBold reduced to the chart's nine characters and renamed,
+The characters of Zen mode's nine-nines winter chart (九九消寒图) are drawn with the outlines
+of TagiXiaohan, a subset of Source Han Serif TW SemiBold reduced to the chart's nine characters and renamed,
 © 2017-2024 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. It remains under the
 SIL Open Font License 1.1, whose text is in [licenses/OFL-TagiXiaohan.txt](licenses/OFL-TagiXiaohan.txt)
-and in the font itself; [tools/xiaohan_font.py](tools/xiaohan_font.py) rebuilds it from the
-original font.
+and in the font itself. The font is in [tools](tools), not in the app:
+[tools/xiaohan_font.py](tools/xiaohan_font.py) rebuilds it from the original font, and
+[tools/xiaohan_strokes.py](tools/xiaohan_strokes.py) writes its outlines into the app's code.
 
 ## License
 

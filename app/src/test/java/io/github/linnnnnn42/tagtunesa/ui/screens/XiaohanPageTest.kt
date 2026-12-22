@@ -105,7 +105,7 @@ class XiaohanPageTest {
                 key(picture) { ZenChartPage(state, covered = false, picture, ground, Modifier.fillMaxSize()) }
             }
         }
-        val glyphs = XiaohanGlyphs.load(activity)
+        val glyphs = XiaohanGlyphs()
         val painters = mapOf("plum" to PlumPainter(spec), "text" to TextPainter(spec, glyphs))
         for ((name, painter) in painters) {
             val watched = Watched(painter)

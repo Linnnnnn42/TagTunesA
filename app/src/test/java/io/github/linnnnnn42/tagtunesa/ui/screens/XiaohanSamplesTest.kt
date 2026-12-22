@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toRect
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.domain.Xiaohan
 import kotlinx.coroutines.runBlocking
@@ -52,7 +51,7 @@ class XiaohanSamplesTest {
     private fun safe(page: Size, zoom: Float = 1f) =
         Rect(0f, 72 * density * zoom, page.width, page.height - 56 * density * zoom)
 
-    private val glyphs by lazy { XiaohanGlyphs.load(ApplicationProvider.getApplicationContext()) }
+    private val glyphs by lazy { XiaohanGlyphs() }
 
     /** A chart as its page shows it: painted ahead for a page, then drawn on its ground at any progress. */
     private inner class Chart(
