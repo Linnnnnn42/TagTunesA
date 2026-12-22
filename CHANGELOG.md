@@ -52,16 +52,24 @@ by kind.
   are drawn in a font bundled with the app rather than the phone's own.
 
 ### Zen mode
+- **Changed** A running session now fills the screen, like the full player: it rises from the bottom,
+  without a top bar, and hides the status bar. Drag it down or press Back to return to the page you
+  were on; the session goes on. Only the picture shows until you touch the screen; then lines at the
+  top show which page is on and a small up arrow shows at the bottom, and both fade away when left
+  alone. Swipe up, or tap the arrow, for the phase, the time left and the song, with the buttons to
+  pause, skip and end; swipe down to fold them away. While the session is paused, a pause icon stays
+  in the arrow's place.
+- **Added** "Keep the screen on", with the buttons: the screen stays on while the session shows, except
+  while it is paused. Off by default; your choice is kept.
 - **Added** Swipe sideways on a running session for another page: the phase, the digits in their
   ring, Tagi and the song as before, or nothing but a wall of squares like a contribution graph,
-  filling the page and filled row by row. Each square is an equal share of the phase: the filled ones
+  filling the screen and filled row by row. Each square is an equal share of the phase: the filled ones
   take the theme's colour (another one in a break), the one filling deepens to it, and the wall is
   full as the phase ends; skip one and the rest of it fills in quickly. While the bell rings, the wall
   clears square by square for the next phase. Over the wall, "25 contributions in this session" counts your minutes of
   focus so far; under it, the phase and round and a "Less … More" legend. That text is in
-  English whatever the app's language, as on a contribution graph; TalkBack reads it in yours. The
-  buttons stay put; lines above them show which page is on and fade away when left alone, as in the
-  player. The page you leave stays for next time.
+  English whatever the app's language, as on a contribution graph; TalkBack reads it in yours.
+  The page you leave stays for next time.
 - **Added** Tap the digits to count up instead: the time gone in the phase rather than the time left,
   with the ring filling instead of emptying. Phases last as long either way, and your choice is kept.
 - **Added** Tagi meditates through a focus phase, eyes shut, breathing slowly, with or without music.
