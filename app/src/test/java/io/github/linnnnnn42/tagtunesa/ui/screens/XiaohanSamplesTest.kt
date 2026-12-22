@@ -56,17 +56,20 @@ class XiaohanSamplesTest {
     fun plum() {
         for (dark in listOf(false, true)) {
             val palette = PlumPalette.of(dark)
+            val paint = PlumPaint(palette)
             val mode = if (dark) "dark" else "light"
             for (p in steps) {
-                render("plum_${mode}_${percent(p)}", page) { drawXiaohanPlum(p, palette, silk(palette)) }
+                render("plum_${mode}_${percent(p)}", page) { drawXiaohanPlum(p, paint, silk(palette)) }
             }
-            render("plum_${mode}_50_no_texture", page) { drawXiaohanPlum(0.5f, palette, null) }
-            // Petal 5 of blossom 3 half coloured, three times as large.
-            val unit = 2 * Xiaohan.PER_GROUP + 4
+            render("plum_${mode}_50_no_texture", page) { drawXiaohanPlum(0.5f, paint, null) }
+            // Half way through, three times as large: a coloured blossom, the one being coloured
+            // (its fifth petal half soaked), and one still white, seen from the side.
             val zoom = 3f
             val big = Size(page.width * zoom, page.height * zoom)
-            render("plum_${mode}_closeup", big, crop = xiaohanPlumBlossomBounds(2, big)) {
-                drawXiaohanPlum((unit + 0.5f) / Xiaohan.UNITS, palette, silk(palette, zoom))
+            for ((name, blossom) in listOf("full" to 2, "half" to 4, "blank" to 5)) {
+                render("plum_${mode}_closeup_$name", big, crop = xiaohanPlumBlossomBounds(blossom, big)) {
+                    drawXiaohanPlum(0.5f, paint, silk(palette, zoom))
+                }
             }
         }
     }

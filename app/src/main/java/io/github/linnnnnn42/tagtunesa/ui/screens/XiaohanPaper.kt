@@ -117,79 +117,123 @@ internal fun fixedNoise(i: Int, j: Int = 0): Float {
 internal fun mix(a: Color, b: Color, t: Float): Color = lerp(a, b, t)
 
 /**
- * The colours of the plum chart, painted in the fine-brush (工笔) manner on silk: outlines in thin
- * even lines, the bark washed in ochre ink (赭墨) with malachite moss dots (石绿), and petals in
- * white (白粉) until they're coloured, the colour deepest at the base (分染 from the base), their
- * curled rims a shade deeper. Silk and lines follow light and dark mode; the reds don't.
+ * The colours of the plum chart, painted in the fine-brush (工笔) manner on silk. The petals are
+ * white (白粉) until they're coloured, then washed from the base (分染): rouge (胭脂) at the claw,
+ * vermilion (朱砂) over the face, fading to pale at the edge; where a petal rolls over, its back
+ * shows paler and cooler. The lines are hair-thin in light ink, a deep red on coloured petals.
+ * Silk, ink and whites follow light and dark mode; the reds hardly change.
  */
 internal class PlumPalette(
     val silk: Color,
     val silkEdge: Color,
     val thread: Color,
-    /** The outlines of the branch and white petals. */
+    /** The branch: its outlines, its bark strokes, and its washes from old wood to green shoots. */
     val line: Color,
+    val barkLine: Color,
     val bark: Color,
     val barkShade: Color,
     val barkLight: Color,
-    /** Young shoots, still green under the ochre. */
     val shoot: Color,
     val moss: Color,
-    /** Uncoloured petals: their faces and their curled rims. */
-    val blank: Color,
-    val blankRim: Color,
-    /** Coloured petals: deep at the base, vermilion, light toward the tip; the rims; the lines. */
-    val petalBase: Color,
-    val petal: Color,
-    val petalTip: Color,
-    val petalRim: Color,
-    val petalLine: Color,
-    /** The pale green heart, the filaments and the yellow anthers. */
+    /** White petals: the face, its wash at the base, veins, the rim's shade, the rim, the line. */
+    val white: Color,
+    val whiteBase: Color,
+    val whiteVein: Color,
+    val whiteShade: Color,
+    val whiteRim: Color,
+    val whiteRimEdge: Color,
+    val whiteLine: Color,
+    /** Coloured petals: the edge, the face, the base, then as for the white ones. */
+    val redTip: Color,
+    val red: Color,
+    val redBase: Color,
+    val redVein: Color,
+    val redShade: Color,
+    val redRim: Color,
+    val redRimEdge: Color,
+    val redLine: Color,
+    /** Buds: the blush from their base, and the sepals. */
+    val budBlush: Color,
+    val sepal: Color,
+    /** The shade under the inner petals. */
+    val under: Color,
+    /** The pale green heart, the filaments (on white petals, on red) and the yellow anthers. */
     val heart: Color,
-    val filament: Color,
+    val whiteFilament: Color,
+    val redFilament: Color,
     val anther: Color,
+    val antherDeep: Color,
 ) {
     companion object {
         val Light = PlumPalette(
             silk = Color(0xFFEFE5CF),
             silkEdge = Color(0xFFDFD0B3),
             thread = Color(0xFFCDBB98),
-            line = Color(0xFF3A2F28),
+            line = Color(0xD93A2F28),
+            barkLine = Color(0xFF3A2F28),
             bark = Color(0xFF8C7660),
             barkShade = Color(0xFF5B4A3C),
             barkLight = Color(0xFFB9A389),
-            shoot = Color(0xFF8E8C5A),
-            moss = Color(0xFF5E8E6B),
-            blank = Color(0xFFFBF8F1),
-            blankRim = Color(0xFFE8E0D2),
-            petalBase = Color(0xFFA0263A),
-            petal = Color(0xFFC9402E),
-            petalTip = Color(0xFFE5826A),
-            petalRim = Color(0xFF8A2330),
-            petalLine = Color(0xFF74202A),
-            heart = Color(0xFFBAC48C),
-            filament = Color(0xFF6E5E50),
-            anther = Color(0xFFD8981C),
+            shoot = Color(0xFF93985C),
+            moss = Color(0xD95A8A68),
+            white = Color(0xFFFDFAF3),
+            whiteBase = Color(0xFFC9CBA6),
+            whiteVein = Color(0x339A8F78),
+            whiteShade = Color(0x0CB59C8E),
+            whiteRim = Color(0xFFF6F1EA),
+            whiteRimEdge = Color(0x66CFC3BC),
+            whiteLine = Color(0xB3776A5E),
+            redTip = Color(0xFFF3B5A2),
+            red = Color(0xFFC9402E),
+            redBase = Color(0xFF9A1F36),
+            redVein = Color(0x3D8A1B2C),
+            redShade = Color(0x0D8E1230),
+            redRim = Color(0xFFF6CDC2),
+            redRimEdge = Color(0x99D9786C),
+            redLine = Color(0xC08E2430),
+            budBlush = Color(0xFFDC7F74),
+            sepal = Color(0xFF85503F),
+            under = Color(0x067A4A40),
+            heart = Color(0xFFC3CB8C),
+            whiteFilament = Color(0xB39A9468),
+            redFilament = Color(0xD9F7DDB4),
+            anther = Color(0xFFE2A72A),
+            antherDeep = Color(0xFFC07E16),
         )
         val Dark = PlumPalette(
             silk = Color(0xFF25211D),
             silkEdge = Color(0xFF1A1714),
             thread = Color(0xFF332D27),
-            line = Color(0xFFD6CBBB),
+            line = Color(0x99B8A893),
+            barkLine = Color(0xFF231B16),
             bark = Color(0xFF6E5D4D),
             barkShade = Color(0xFF4A3D33),
             barkLight = Color(0xFF907D69),
             shoot = Color(0xFF777A50),
-            moss = Color(0xFF6C9F7A),
-            blank = Color(0xFF34302B),
-            blankRim = Color(0xFF2A2622),
-            petalBase = Color(0xFFA42E3C),
-            petal = Color(0xFFD04E39),
-            petalTip = Color(0xFFE6866C),
-            petalRim = Color(0xFF8E2A31),
-            petalLine = Color(0xFFF2B4A2),
-            heart = Color(0xFF8D9A63),
-            filament = Color(0xFFBDB2A2),
-            anther = Color(0xFFE4AE3A),
+            moss = Color(0xD95F8F6C),
+            white = Color(0xFFC4BBAE),
+            whiteBase = Color(0xFF7F7B60),
+            whiteVein = Color(0x33524838),
+            whiteShade = Color(0x0C5A463C),
+            whiteRim = Color(0xFFCCC4BA),
+            whiteRimEdge = Color(0x736E645C),
+            whiteLine = Color(0xB3403429),
+            redTip = Color(0xFFD08672),
+            red = Color(0xFFC24432),
+            redBase = Color(0xFF8A1D31),
+            redVein = Color(0x3D6E1424),
+            redShade = Color(0x0D5C0A20),
+            redRim = Color(0xFFD9A294),
+            redRimEdge = Color(0x99B2564B),
+            redLine = Color(0xC0641525),
+            budBlush = Color(0xFFB05A50),
+            sepal = Color(0xFF70412F),
+            under = Color(0x073A2620),
+            heart = Color(0xFF9DA373),
+            whiteFilament = Color(0xCC5E5936),
+            redFilament = Color(0xD9F0D2A4),
+            anther = Color(0xFFE8B23C),
+            antherDeep = Color(0xFFC88A22),
         )
 
         fun of(dark: Boolean) = if (dark) Dark else Light
