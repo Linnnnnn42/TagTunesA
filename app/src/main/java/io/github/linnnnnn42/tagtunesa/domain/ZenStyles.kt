@@ -16,6 +16,12 @@ enum class ZenStyle {
 
     /** A wall of small squares filling up one by one, like a contribution graph. */
     Wall,
+
+    /** A plum branch whose 81 petals are coloured one by one: a nine-nines winter chart, see [Xiaohan]. */
+    Plum,
+
+    /** The other winter chart: nine characters of nine strokes, coloured stroke by stroke. */
+    Characters,
     ;
 
     companion object {

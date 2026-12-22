@@ -270,8 +270,8 @@ class ZenDisplayTest {
     fun storedNamesComeBackAndUnknownOnesAreTheDefault() {
         assertEquals(ZenStyle.Wall, ZenStyle.fromName("Wall"))
         assertEquals(ZenStyle.Digits, ZenStyle.fromName(null))
-        assertEquals(ZenStyle.Digits, ZenStyle.fromName("Plum"))
-        assertEquals(ZenStyle.Digits, ZenStyle.entries.first())
+        assertEquals(ZenStyle.Digits, ZenStyle.fromName("nope"))
+        assertEquals(listOf(ZenStyle.Digits, ZenStyle.Wall, ZenStyle.Plum, ZenStyle.Characters), ZenStyle.entries)
         assertEquals(ZenClockMode.Elapsed, ZenClockMode.fromName("Elapsed"))
         assertEquals(ZenClockMode.Remaining, ZenClockMode.fromName("nope"))
     }

@@ -93,7 +93,9 @@ import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -106,6 +108,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -132,6 +135,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.rememberTouchExplorationEnab
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -310,7 +314,25 @@ private fun ZenStylePages(
     val styles = ZenStyle.entries
     // The style swiped to is kept for next time; the one the page opens on is already kept.
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { actions.onStyle(styles[it]) } }
-    HorizontalPager(state = pager, key = { styles[it].name }, modifier = Modifier.fillMaxSize()) { page ->
+    // The winter charts are painted off the main thread, from the page beside theirs on, so that
+    // they're there when swiped to.
+    val context = LocalContext.current
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val spec = rememberXiaohanPageSpec(size, safe)
+    val dark = xiaohanDark()
+    val density = LocalDensity.current.density
+    fun near(style: ZenStyle) = abs(pager.currentPage - style.ordinal) <= 1
+    val plum = rememberXiaohanPicture(spec, wanted = near(ZenStyle.Plum)) { PlumPainter(it) }
+    val characters = rememberXiaohanPicture(spec, wanted = near(ZenStyle.Characters)) {
+        TextPainter(it, XiaohanGlyphs.load(context))
+    }
+    HorizontalPager(
+        state = pager,
+        key = { styles[it].name },
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged { size = it },
+    ) { page ->
         when (styles[page]) {
             ZenStyle.Digits -> ZenDigitsPage(state, song, isPlaying, covered, display.clock, actions.onClock, safe)
             ZenStyle.Wall -> ZenWallPage(
@@ -322,6 +344,20 @@ private fun ZenStylePages(
                     .padding(safe)
                     .padding(horizontal = SIDE_PADDING),
             )
+            ZenStyle.Plum -> ZenChartPage(
+                session = state,
+                covered = covered,
+                picture = plum,
+                drawGround = remember(dark, density) { plumGround(dark, density) },
+                modifier = Modifier.fillMaxSize(),
+            )
+            ZenStyle.Characters -> ZenChartPage(
+                session = state,
+                covered = covered,
+                picture = characters,
+                drawGround = remember(dark, density, spec?.safe) { textGround(dark, density, spec?.safe) },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
@@ -330,6 +366,8 @@ private fun ZenStylePages(
 @Composable
 private fun ZenStyle.ink(): Color = when (this) {
     ZenStyle.Digits, ZenStyle.Wall -> MaterialTheme.colorScheme.onBackground
+    // The charts' own ink, on their silk and paper.
+    ZenStyle.Plum, ZenStyle.Characters -> XiaohanPalette.of(xiaohanDark()).ink
 }
 
 /**
@@ -659,6 +697,8 @@ private val ZenStyle.label: Int
     get() = when (this) {
         ZenStyle.Digits -> R.string.zen_style_digits
         ZenStyle.Wall -> R.string.zen_style_wall
+        ZenStyle.Plum -> R.string.zen_style_plum
+        ZenStyle.Characters -> R.string.zen_style_characters
     }
 
 /**

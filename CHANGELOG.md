@@ -84,6 +84,11 @@ by kind.
   session" counts your minutes of focus so far; under it, the phase and round and a "Less … More"
   legend. That text is in English whatever the app's language, as on a contribution graph; TalkBack
   reads it in yours. The page you leave stays for next time.
+- **Added** Two more pages past the wall, after the nine-nines charts (九九消寒图) once used to count the
+  81 days of winter: a branch of plum blossoms on silk, and the nine characters 亭前垂柳珍重待春風 in outline
+  on rice paper. Each fills the screen, with nothing but the picture. The 81 petals, or the 81 strokes
+  in the order they are written, take on vermilion one by one, each an equal share of the phase, and the last is
+  coloured as the phase ends. Silk, paper and ink follow light and dark mode.
 - **Added** Tap the digits to count up instead: the time gone in the phase rather than the time left,
   with the ring filling instead of emptying. Phases last as long either way, and your choice is kept.
 - **Added** Tagi meditates through a focus phase, eyes shut, breathing slowly, with or without music.

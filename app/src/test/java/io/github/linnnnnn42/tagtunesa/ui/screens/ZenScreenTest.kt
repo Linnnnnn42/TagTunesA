@@ -40,6 +40,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 import kotlin.math.abs
@@ -48,6 +49,8 @@ import kotlin.math.roundToInt
 /** Zen mode's pages coming and going, by finger and by the session, in a real (Robolectric) window. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w411dp-h891dp-420dpi")
+// The winter charts are painted to bitmaps, as on a phone.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ZenScreenTest {
     // Frames come as the clock is moved on; otherwise Tagi's endless motion would never let the looper idle.
     init {
@@ -207,6 +210,8 @@ class ZenScreenTest {
             ::aPhaseThatRanOutInSilenceOnlyClears,
             ::skippingPausingAndEndingDuringASilentChange,
             ::aSilentChangeOutOfSightIsNotShownLater,
+            ::theWinterChartsFollowTheSessionLikeTheWall,
+            ::theWinterChartsAreSwipedToAfterTheWall,
         )) {
             open = false
             covered = false
@@ -539,5 +544,40 @@ class ZenScreenTest {
         controller.restart().resume()
         pass(32)
         assertEquals("Break · round 3", wallPhase())
+    }
+
+    private fun theWinterChartsFollowTheSessionLikeTheWall() {
+        for (style in listOf(ZenStyle.Plum, ZenStyle.Characters)) {
+            display = ZenDisplay(style = style)
+            openSession()
+            assertEquals(56, wall())
+            assertTrue(shows("Focus · round 2 of 4, this phase so far"))
+            goTo(rest)
+            val left = List(120) {
+                pass(16)
+                wallPhase() to checkNotNull(wall())
+            }.takeWhile { it.first == "Focus · round 2" }.map { it.second }
+            assertFills(56, left.take(left.indexOf(100) + 1))
+            assertTrue("$left", left.last() <= 1)
+            assertEquals("Break · round 2", wallPhase())
+            // Ended: it fills up, and the page goes.
+            val shown = checkNotNull(wall())
+            state = null
+            assertFills(shown, wallFor(900))
+            pass(400)
+            assertFalse(sessionShown())
+            open = false
+            pass(1_000)
+        }
+    }
+
+    private fun theWinterChartsAreSwipedToAfterTheWall() {
+        openWall()
+        for (style in listOf(ZenStyle.Plum, ZenStyle.Characters)) {
+            drag(width * 0.8f, height / 2, -width * 0.7f, 0f)
+            pass(1_000)
+            assertEquals(style, display.style)
+            assertEquals(56, wall())
+        }
     }
 }
