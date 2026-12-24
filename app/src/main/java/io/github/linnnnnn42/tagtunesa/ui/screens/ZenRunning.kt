@@ -99,6 +99,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.paneTitle
@@ -509,13 +510,35 @@ private fun ZenPanelStatus(state: ZenState, songTitle: String?, covered: Boolean
                 maxLines = 1,
                 modifier = Modifier.semantics { stateDescription = left },
             )
-            val note = zenNote(state)
-            if (note != null) {
-                Text(note, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            ZenTimeNote(note = zenNote(state) ?: left, left = left)
         }
     }
 }
+
+/**
+ * The small line under the panel's time: [note], which is [left] ("time left") unless the time stands
+ * still. Every line it can say is laid out all along and only fades, so nothing moves as it changes.
+ */
+@Composable
+private fun ZenTimeNote(note: String, left: String) {
+    Box(contentAlignment = Alignment.TopEnd) {
+        for (text in listOf(left, stringResource(R.string.zen_paused), stringResource(R.string.zen_ending))) {
+            val alpha = animateFloatAsState(if (text == note) 1f else 0f, tween(NOTE_FADE_MS), label = "zen note")
+            Text(
+                text,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier
+                    .graphicsLayer { this.alpha = alpha.value }
+                    // The time itself says already that it's what is left.
+                    .then(if (text == note && text != left) Modifier else Modifier.clearAndSetSemantics {}),
+            )
+        }
+    }
+}
+
+private const val NOTE_FADE_MS = 120
 
 /** Why the time stands still, if it does for long: the session is paused, or ending. */
 @Composable

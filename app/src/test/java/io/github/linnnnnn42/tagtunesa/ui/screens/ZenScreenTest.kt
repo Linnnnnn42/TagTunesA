@@ -8,15 +8,18 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.Density
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -66,6 +69,7 @@ class ZenScreenTest {
     private var display by mutableStateOf(ZenDisplay())
     private var covered by mutableStateOf(false)
     private var pageUnder by mutableStateOf(false)
+    private var fontScale by mutableStateOf(1f)
     private var backsUnder = 0
 
     private val song = Song(id = 1, uri = "content://1", title = "Gymnopédie No. 1", artist = "Erik Satie")
@@ -93,31 +97,36 @@ class ZenScreenTest {
                 ) {
                     if (pageUnder) BackHandler { backsUnder++ }
                 }
-                ZenScreen(
-                    open = open,
-                    flow = ZenFlow(),
-                    state = state,
-                    display = display,
-                    presets = emptyList(),
-                    song = song,
-                    isPlaying = true,
-                    covered = covered,
-                    actions = ZenActions(
-                        onClose = { open = false },
-                        onUpdate = {},
-                        onStart = {},
-                        onPause = {},
-                        onResume = {},
-                        onSkip = {},
-                        onEnd = {},
-                        onStyle = { display = display.copy(style = it) },
-                        onClock = { display = display.copy(clock = it) },
-                        onKeepScreenOn = { display = display.copy(keepScreenOn = it) },
-                    ),
-                )
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) { Zen() }
             }
         }
         pass(100)
+    }
+
+    @Composable
+    private fun Zen() {
+        ZenScreen(
+            open = open,
+            flow = ZenFlow(),
+            state = state,
+            display = display,
+            presets = emptyList(),
+            song = song,
+            isPlaying = true,
+            covered = covered,
+            actions = ZenActions(
+                onClose = { open = false },
+                onUpdate = {},
+                onStart = {},
+                onPause = {},
+                onResume = {},
+                onSkip = {},
+                onEnd = {},
+                onStyle = { display = display.copy(style = it) },
+                onClock = { display = display.copy(clock = it) },
+                onKeepScreenOn = { display = display.copy(keepScreenOn = it) },
+            ),
+        )
     }
 
     // ---- Tools ---------------------------------------------------------------------------------
@@ -200,6 +209,7 @@ class ZenScreenTest {
             ::theSetupGivesWayToTheSessionStartedFromItAndComesBackWhenItEnds,
             ::backReachesZenBeforeAPageUnderItThatJoinedLater,
             ::swipingUpOpensThePanelAndDownFoldsItFirst,
+            ::nothingInThePanelMovesWhenTheSessionIsPausedOrEnds,
             ::aPullFromTheStatusBarsPlaceLeavesThePageAlone,
             ::theScreenIsKeptOnOnlyWhileARunningSessionShows,
             ::theWallFillsUpSmoothlyWhenTheSessionIsEnded,
@@ -309,6 +319,45 @@ class ZenScreenTest {
         drag(width / 2, height * 0.3f, 0f, height * 0.4f, ms = 100, hold = 0)
         pass(500)
         assertFalse(open)
+    }
+
+    private fun nothingInThePanelMovesWhenTheSessionIsPausedOrEnds() {
+        val clock = Regex("\\d+:\\d\\d")
+        // Where the phase, the time, the song and the switch under them are; the wall has no text of its own.
+        fun places() = nodes().mapNotNull { node ->
+            val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } ?: return@mapNotNull null
+            when {
+                clock.matches(text) -> "time" to node.boundsInRoot
+                text.startsWith("Focus") || text.startsWith(song.title) || text == "Keep the screen on" -> text to node.boundsInRoot
+                else -> null
+            }
+        }
+        for (scale in listOf(1f, 2f)) {
+            fontScale = scale
+            display = ZenDisplay(style = ZenStyle.Wall)
+            openSession()
+            drag(width / 2, height * 0.7f, 0f, -height * 0.2f)
+            pass(500)
+            val running = places()
+            assertEquals("$running", 4, running.size)
+            assertFalse(shows("Paused"))
+            // At every frame of the words' fade too.
+            for (next in listOf(session(paused = true), session(), session().copy(ending = true))) {
+                state = next
+                repeat(20) {
+                    pass(16)
+                    assertEquals(running, places())
+                }
+                assertEquals(next.paused, shows("Paused"))
+                assertEquals(next.ending, shows("Ending…"))
+                // Heard with the time, and not once more.
+                assertFalse(shows("Time left"))
+            }
+            open = false
+            state = null
+            pass(1_000)
+        }
+        fontScale = 1f
     }
 
     private fun aPullFromTheStatusBarsPlaceLeavesThePageAlone() {
