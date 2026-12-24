@@ -94,6 +94,9 @@ by kind.
 - **Added** Tagi meditates through a focus phase, eyes shut, breathing slowly, with or without music.
   In a rest it sways to the music, even when none plays, and while the session is paused it waits
   calmly. It changes once a new phase begins, not with the music fading around it.
+- **Added** Under its title, the setup page now shows how long Zen mode has run in all, breaks included
+  ("12 h 34 min in all"). Time paused doesn't count, and a phase you skip or a session you end counts
+  for as long as it ran. It counts from this version on.
 - **Fixed** At a change of phase the page no longer flashes the next phase for a moment before the
   fade and the bell: the phase, the ring and Tagi stay on the phase being left until the next one
   begins.
