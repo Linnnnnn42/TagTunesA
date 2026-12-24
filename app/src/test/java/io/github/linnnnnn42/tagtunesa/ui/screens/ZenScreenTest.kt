@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import android.os.Looper
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -34,10 +35,14 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
+import io.github.linnnnnn42.tagtunesa.playback.ZenPreset
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
+import io.github.linnnnnn42.tagtunesa.ui.PresetCard
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -72,7 +77,9 @@ class ZenScreenTest {
     private var covered by mutableStateOf(false)
     private var pageUnder by mutableStateOf(false)
     private var fontScale by mutableStateOf(1f)
+    private var presets by mutableStateOf(emptyList<PresetCard>())
     private var backsUnder = 0
+    private val picks = mutableListOf<Pair<Int, Long?>>()
 
     private val song = Song(id = 1, uri = "content://1", title = "Gymnopédie No. 1", artist = "Erik Satie")
 
@@ -113,7 +120,7 @@ class ZenScreenTest {
             totalMs = 0L,
             state = state,
             display = display,
-            presets = emptyList(),
+            presets = presets,
             song = song,
             isPlaying = true,
             covered = covered,
@@ -125,6 +132,7 @@ class ZenScreenTest {
                 onResume = {},
                 onSkip = {},
                 onEnd = {},
+                onMusic = { phase, preset -> picks += phase.index to preset },
                 onStyle = { display = display.copy(style = it) },
                 onClock = { display = display.copy(clock = it) },
                 onChart = { display = display.copy(chart = it) },
@@ -145,11 +153,10 @@ class ZenScreenTest {
 
     private fun root(): View = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
 
-    private fun composeRoot(): ViewRootForTest {
-        fun find(view: View): ViewRootForTest? = view as? ViewRootForTest
-            ?: (view as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
-        return find(root())!!
-    }
+    private fun composeRoot(): ViewRootForTest = composeIn(root())!!
+
+    private fun composeIn(view: View): ViewRootForTest? = view as? ViewRootForTest
+        ?: (view as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { composeIn(g.getChildAt(it)) } }
 
     private fun nodes(): List<SemanticsNode> {
         fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
@@ -214,6 +221,9 @@ class ZenScreenTest {
             ::backReachesZenBeforeAPageUnderItThatJoinedLater,
             ::swipingUpOpensThePanelAndDownFoldsItFirst,
             ::nothingInThePanelMovesWhenTheSessionIsPausedOrEnds,
+            ::nothingInThePanelMovesWhateverThePhasePlays,
+            ::aPresetIsPickedFromThePanelAndBackClosesTheChoiceFirst,
+            ::thePresetCantBeChangedWhileThePhasesChangeOrTheSessionEnds,
             ::aPullFromTheStatusBarsPlaceLeavesThePageAlone,
             ::theScreenIsKeptOnOnlyWhileARunningSessionShows,
             ::theWallFillsUpSmoothlyWhenTheSessionIsEnded,
@@ -363,6 +373,127 @@ class ZenScreenTest {
             pass(1_000)
         }
         fontScale = 1f
+    }
+
+    private fun preset(id: Long, name: String, songs: List<Song> = listOf(song)) =
+        PresetCard(id, name, letter = "P", rule = emptyMap(), ruleTags = emptyList(), songs, coverSongId = null, pinned = false)
+
+    private fun openPanel(state: ZenState = session()) {
+        openSession(state)
+        drag(width / 2, height * 0.7f, 0f, -height * 0.2f)
+        pass(500)
+    }
+
+    /** The panel's row with the phase's preset. */
+    private fun musicRow() = nodes().single { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Change this phase's music" }
+
+    private fun openMenu() {
+        assertTrue(musicRow().config[SemanticsActions.OnClick].action!!())
+        pass(500)
+    }
+
+    /** The menu of presets, a window of its own; null while it is closed. */
+    private fun menu(): View? {
+        val global = Class.forName("android.view.WindowManagerGlobal")
+        val views = global.getDeclaredField("mViews").apply { isAccessible = true }
+            .get(global.getMethod("getInstance").invoke(null)) as List<*>
+        return views.filterIsInstance<View>().singleOrNull { it !== activity.window.decorView }
+    }
+
+    private fun menuItems(): List<SemanticsNode> {
+        fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
+        return all(composeIn(menu()!!)!!.semanticsOwner.rootSemanticsNode).filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+    }
+
+    private fun SemanticsNode.text() = config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+
+    private fun nothingInThePanelMovesWhateverThePhasePlays() {
+        presets = listOf(preset(1, "Piano"), preset(2, "Rainy evenings with a very long name that doesn't fit on one line"), preset(3, "空的", emptyList()))
+        for (scale in listOf(1f, 2f)) {
+            fontScale = scale
+            display = ZenDisplay(style = ZenStyle.Wall)
+            openPanel(session().copy(preset = ZenPreset(1, "Piano")))
+            fun places() = listOf("Keep the screen on", "Pause the timer", "Time left").map { text ->
+                nodes().first { it.says(text) || it.config.getOrNull(SemanticsProperties.StateDescription) == text }.boundsInRoot
+            } + musicRow().boundsInRoot
+            val before = places()
+            for (preset in presets.map { ZenPreset(it.id, it.name) } + null) {
+                val quiet = preset == null || preset.id == 3L
+                for (busy in listOf(false, true)) {
+                    state = session().copy(preset = preset, silent = quiet, changing = busy)
+                    repeat(5) {
+                        pass(16)
+                        assertEquals("$preset", before, places())
+                    }
+                }
+                assertTrue(shows(preset?.name ?: "No music, just the timer"))
+                assertEquals(preset?.id == 3L, shows(" · 0 songs"))
+            }
+            open = false
+            state = null
+            pass(1_000)
+        }
+        fontScale = 1f
+        presets = emptyList()
+    }
+
+    private fun aPresetIsPickedFromThePanelAndBackClosesTheChoiceFirst() {
+        presets = List(60) { preset(it + 1L, "Preset ${it + 1}") }
+        // Called something else when the session started.
+        openPanel(session().copy(preset = ZenPreset(2, "Old name")))
+        assertTrue(shows("Preset 2"))
+        openMenu()
+        val items = menuItems()
+        assertEquals(61, items.size)
+        assertEquals("No music, just the timer", items[0].text())
+        assertEquals(listOf("Preset 2, 1 song"), items.filter { it.config.getOrNull(SemanticsProperties.Selected) == true }.map { it.text() })
+        // It fits on the screen, and scrolls.
+        assertTrue(menu()!!.height <= height)
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            menu()!!.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_BACK))
+        }
+        pass(500)
+        assertNull(menu())
+        assertTrue(shows("Pause the timer"))
+        assertTrue(picks.isEmpty())
+        for (pick in listOf(60L, null)) {
+            openMenu()
+            menuItems().first { it.text()?.substringBefore(",") == (pick?.let { "Preset $it" } ?: "No music") }
+                .config[SemanticsActions.OnClick].action!!()
+            pass(500)
+            assertNull(menu())
+        }
+        assertEquals(listOf(0 to 60L, 0 to null), picks)
+        picks.clear()
+        back()
+        assertFalse(shows("Pause the timer"))
+        assertTrue(open)
+        presets = emptyList()
+    }
+
+    private fun thePresetCantBeChangedWhileThePhasesChangeOrTheSessionEnds() {
+        presets = listOf(preset(1, "Piano"))
+        openPanel()
+        for (busy in listOf(session().copy(changing = true), session().copy(ending = true))) {
+            state = session()
+            pass(100)
+            openMenu()
+            assertNotNull(menu())
+            // Open as the phase runs out.
+            state = busy
+            pass(500)
+            assertNull(menu())
+            assertTrue(musicRow().config.contains(SemanticsProperties.Disabled))
+        }
+        // Straight on to the next phase: the menu was for the one before.
+        state = session()
+        pass(100)
+        assertNull(menu())
+        openMenu()
+        state = session().copy(phase = rest.copy(index = 1))
+        pass(500)
+        assertNull(menu())
+        presets = emptyList()
     }
 
     private fun aPullFromTheStatusBarsPlaceLeavesThePageAlone() {

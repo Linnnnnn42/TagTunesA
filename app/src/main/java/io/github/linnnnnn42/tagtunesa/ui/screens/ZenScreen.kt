@@ -73,6 +73,7 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenBellBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
+import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.domain.remove
 import io.github.linnnnnn42.tagtunesa.playback.ZenBellPlayer
@@ -96,6 +97,8 @@ class ZenActions(
     val onResume: () -> Unit,
     val onSkip: () -> Unit,
     val onEnd: () -> Unit,
+    /** Plays the preset with this id (null: no music) in the running session's phase, the one given. */
+    val onMusic: (ZenPhase, Long?) -> Unit,
     val onStyle: (ZenStyle) -> Unit,
     val onClock: (ZenClockMode) -> Unit,
     val onChart: (XiaohanChart) -> Unit,
@@ -179,6 +182,7 @@ fun ZenScreen(
                     ZenRunning(
                         state = shownState,
                         display = display,
+                        presets = presets,
                         song = song,
                         isPlaying = isPlaying,
                         covered = covered,

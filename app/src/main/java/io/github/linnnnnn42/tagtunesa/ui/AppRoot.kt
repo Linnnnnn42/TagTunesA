@@ -729,6 +729,7 @@ private fun MainScaffoldContent(
                             onResume = zenVm::resume,
                             onSkip = zenVm::skip,
                             onEnd = zenVm::end,
+                            onMusic = { phase, preset -> zenVm.changeMusic(phase, preset, presetsVm.presets.value) },
                             onStyle = zenVm::setStyle,
                             onClock = zenVm::setClock,
                             onChart = zenVm::setChart,

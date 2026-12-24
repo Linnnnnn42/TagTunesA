@@ -49,6 +49,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
@@ -96,6 +98,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -121,11 +124,13 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.XiaohanChart
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
+import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.domain.zenClock
 import io.github.linnnnnn42.tagtunesa.playback.ZenService
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
+import io.github.linnnnnn42.tagtunesa.ui.PresetCard
 import io.github.linnnnnn42.tagtunesa.ui.components.IdleFade
 import io.github.linnnnnn42.tagtunesa.ui.components.MoreChevron
 import io.github.linnnnnn42.tagtunesa.ui.components.PageLines
@@ -169,6 +174,7 @@ private class SteadyMood(var mood: TagiMood? = null)
 internal fun ZenRunning(
     state: ZenState,
     display: ZenDisplay?,
+    presets: List<PresetCard>,
     song: Song?,
     isPlaying: Boolean,
     covered: Boolean,
@@ -254,6 +260,7 @@ internal fun ZenRunning(
             shown = panelShown,
             onShown = onPanelShown,
             state = state,
+            presets = presets,
             songTitle = zenSong(state, song, isPlaying)?.title,
             keepScreenOn = display?.keepScreenOn == true,
             covered = covered,
@@ -373,7 +380,7 @@ private fun ZenStyle.ink(chart: XiaohanChart): Color = when (this) {
 /**
  * The session's panel, under a chevron at the foot of the page: folded away until swiped up or
  * tapped, then over the picture, which stays as it is. It tells the phase, the time left and the
- * song, and has the session's buttons.
+ * song, and has the phase's preset, to change it, and the session's buttons.
  *
  * The folded chevron fades with [fade] and is drawn in [ink]; the open one, which folds the panel
  * away, never fades, nor does the pause icon a paused session has in its place.
@@ -383,6 +390,7 @@ private fun ZenPanel(
     shown: Boolean,
     onShown: (Boolean) -> Unit,
     state: ZenState,
+    presets: List<PresetCard>,
     songTitle: String?,
     keepScreenOn: Boolean,
     covered: Boolean,
@@ -467,6 +475,7 @@ private fun ZenPanel(
             ) {
                 ZenPanelStatus(state, songTitle, covered)
                 Spacer(Modifier.height(8.dp))
+                ZenPanelMusic(state, presets, onMusic = actions.onMusic)
                 ZenPanelSwitch(
                     icon = Icons.Rounded.LightMode,
                     title = stringResource(R.string.zen_keep_screen_on),
@@ -547,6 +556,78 @@ private fun zenNote(state: ZenState): String? = when {
     state.paused -> stringResource(R.string.zen_paused)
     else -> null
 }
+
+/**
+ * The panel's row with the current phase's preset, picked anew from a menu, for this session only.
+ * It is one line high whatever it says, so nothing in the panel moves as the music changes.
+ */
+@Composable
+private fun ZenPanelMusic(state: ZenState, presets: List<PresetCard>, onMusic: (ZenPhase, Long?) -> Unit) {
+    val busy = state.changing || state.ending
+    // A menu left open is for the phase it was opened in.
+    var open by remember(state.phase) { mutableStateOf(false) }
+    LaunchedEffect(busy) { if (busy) open = false }
+    val preset = state.preset
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(
+                    enabled = !busy,
+                    onClickLabel = stringResource(R.string.zen_music_change),
+                    role = Role.DropdownList,
+                ) { open = true }
+                .heightIn(min = 52.dp)
+                .graphicsLayer { alpha = if (busy) DISABLED_ALPHA else 1f },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Rounded.Layers,
+                contentDescription = stringResource(R.string.zen_music),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Row(Modifier.weight(1f)) {
+                Text(
+                    // As it is called now; one deleted since keeps the name the session knows.
+                    if (preset == null) stringResource(R.string.zen_music_off)
+                    else presets.firstOrNull { it.id == preset.id }?.name ?: preset.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .alignByBaseline(),
+                )
+                // Why the phase is quiet with a preset set.
+                if (preset != null && state.silent) {
+                    Text(
+                        " · " + pluralStringResource(R.plurals.songs_count, 0, 0),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                }
+            }
+            Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        PresetMenu(
+            open = open && !busy,
+            onDismiss = { open = false },
+            presetId = preset?.id,
+            presets = presets,
+            onPick = { onMusic(state.phase, it) },
+            onNone = { onMusic(state.phase, null) },
+        )
+    }
+}
+
+/** How faint a row that can't be used is, like the buttons under it. */
+private const val DISABLED_ALPHA = 0.38f
 
 /** One of the panel's rows between the session's state and its buttons: a setting, on or off. */
 @Composable
