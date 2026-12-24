@@ -10,7 +10,10 @@ changes: Songs, Tags, Mix & presets, Player & lyrics, Floating player, Tagi, Zen
 Each entry starts with its kind: **Added**, **Changed** or **Fixed**. Versions before 1.4.0 are grouped
 by kind.
 
-## [Unreleased]
+## [1.5.0] - 2026-12-24
+
+Zen mode fills the screen, with sessions you arrange yourself, a wall of squares and winter charts; Tagi's
+prompts can be edited; and two tags the app keeps itself, "Untagged" and "All songs".
 
 ### Tags
 - **Added** Two tags the app keeps itself, at the top of the Tags tab: "Untagged" (the songs with
