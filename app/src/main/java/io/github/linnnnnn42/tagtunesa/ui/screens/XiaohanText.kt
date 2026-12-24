@@ -1,24 +1,35 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
+import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import io.github.linnnnnn42.tagtunesa.domain.SoakField
 import io.github.linnnnnn42.tagtunesa.domain.Xiaohan
 import io.github.linnnnnn42.tagtunesa.domain.XiaohanState
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
-import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /*
  * The text nine-nines winter chart (文字消寒图): 亭前垂柳珍重待春風, nine characters of nine strokes,
@@ -37,6 +48,9 @@ internal class XiaohanGlyphs {
     val outlines: List<Path> = XiaohanOutlines.map { PathParser().parsePathString(it).toPath() }
     val strokes: List<List<Path>> = XiaohanStrokes.mapIndexed { i, character ->
         character.map { Path.combine(PathOperation.Intersect, outlines[i], polygon(it.mask)) }
+    }
+    val soaks: List<List<XiaohanSoak>> = XiaohanStrokes.mapIndexed { i, character ->
+        character.mapIndexed { k, stroke -> XiaohanSoak(stroke, strokes[i][k]) }
     }
 
     private fun polygon(points: FloatArray) = Path().apply {
@@ -106,7 +120,7 @@ internal class TextPainter(spec: XiaohanPageSpec, private val glyphs: XiaohanGly
                         // Reaches just over its edge, or the paper would show as a hairline where two strokes meet.
                         drawPath(region, palette.vermilion, style = Stroke(seam))
                     }
-                    depth > 0f -> clipPath(region) { drawSoak(XiaohanStrokes[group][k], depth, palette) }
+                    depth > 0f -> with(glyphs.soaks[group][k]) { drawSoak(depth, palette.vermilion) }
                 }
             }
             drawPath(glyphs.outlines[group], palette.ink.copy(alpha = 0.6f), style = Stroke(hairline))
@@ -115,55 +129,85 @@ internal class TextPainter(spec: XiaohanPageSpec, private val glyphs: XiaohanGly
 }
 
 /**
- * Vermilion soaking along [stroke]'s spine to [depth]: solid behind its front, fading out over a
- * short way ahead of it. The spine is lengthened a little at both ends, so the brush also covers
- * the stroke's head and tail, and the colour arrives there gradually too.
+ * The colour soaking along one [stroke], whose ink is [region]: solid behind its front, fading out
+ * over a short way ahead of it, and round the bends without a break. How far along the stroke each
+ * point lies never changes, so it's worked out once, as a small [map] over the stroke, and a colour
+ * matrix makes the colour at any depth of it. The spine is lengthened a little at both ends, so the
+ * colour arrives gradually at the stroke's head and tail too.
  */
-private fun DrawScope.drawSoak(stroke: XiaohanStroke, depth: Float, palette: XiaohanPalette) {
-    val spine = extended(stroke.spine, stroke.brush * 0.8f, stroke.brush * 0.5f)
-    val length = Xiaohan.length(spine)
-    val feather = 90f
-    val soak = Xiaohan.soak(depth, length, feather)
-    val width = stroke.brush * 2
-    if (soak.start > 0f) {
-        val solid = Path()
-        solid.moveTo(spine[0], spine[1])
-        var walked = 0f
-        for (i in 2 until spine.size step 2) {
-            walked += hypot(spine[i] - spine[i - 2], spine[i + 1] - spine[i - 1])
-            if (walked >= soak.start) break
-            solid.lineTo(spine[i], spine[i + 1])
+internal class XiaohanSoak(stroke: XiaohanStroke, private val region: Path) {
+    private val field = SoakField(extended(stroke.spine, stroke.brush * 0.8f, stroke.brush * 0.5f), SPREAD)
+    private val topLeft: IntOffset
+    private val map: ImageBitmap
+
+    init {
+        // Pixels to spare all round, for the smooth scaling.
+        val bounds = region.getBounds().inflate(PIXEL * SPARE)
+        topLeft = IntOffset(floor(bounds.left).toInt(), floor(bounds.top).toInt())
+        val width = ceil((bounds.right - topLeft.x) / PIXEL).toInt()
+        val height = ceil((bounds.bottom - topLeft.y) / PIXEL).toInt()
+        val along = field.grid(topLeft.x.toFloat(), topLeft.y.toFloat(), width, PIXEL.toFloat(), ink(width, height))
+        val pixels = IntArray(width * height) { i ->
+            // Red fills up first, then green, then blue: their sum has three times the steps of one, so
+            // no bands show, and stays right when pixels are blended in scaling.
+            val value = (along[i] / field.length * LEVELS).roundToInt()
+            val red = min(value, 255)
+            val green = (value - 255).coerceIn(0, 255)
+            val blue = (value - 510).coerceIn(0, 255)
+            0xFF shl 24 or (red shl 16) or (green shl 8) or blue
         }
-        // A little under the fading part, or the paper would show between the two.
-        val front = Xiaohan.along(spine, min(length, soak.start + 4f))
-        solid.lineTo(front.x, front.y)
-        drawPath(solid, palette.vermilion, style = Stroke(width, cap = StrokeCap.Butt, join = StrokeJoin.Round))
+        map = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
-    // The fading front, a piece per spine segment it crosses, each with its own gradient.
-    val from = max(0f, soak.start)
-    val to = min(length, soak.endInclusive)
-    var start = 0f
-    for (i in 2 until spine.size step 2) {
-        val end = start + hypot(spine[i] - spine[i - 2], spine[i + 1] - spine[i - 1])
-        val a = max(from, start)
-        val b = min(to, end)
-        if (b > a) {
-            val p = Xiaohan.along(spine, a)
-            val q = Xiaohan.along(spine, b)
-            fun alpha(s: Float) = ((soak.endInclusive - s) / feather).coerceIn(0f, 1f)
-            drawLine(
-                Brush.linearGradient(
-                    listOf(palette.vermilion.copy(alpha = alpha(a)), palette.vermilion.copy(alpha = alpha(b))),
-                    start = Offset(p.x, p.y),
-                    end = Offset(q.x, q.y),
-                ),
-                Offset(p.x, p.y),
-                Offset(q.x, q.y),
-                strokeWidth = width,
-                cap = StrokeCap.Butt,
+
+    /** Which of the map's pixels the stroke's ink is in, or near enough to that they show in it once scaled. */
+    private fun ink(width: Int, height: Int): BooleanArray {
+        val image = ImageBitmap(width, height)
+        val canvas = Canvas(image)
+        canvas.scale(1f / PIXEL, 1f / PIXEL)
+        canvas.translate(-topLeft.x.toFloat(), -topLeft.y.toFloat())
+        val paint = Paint()
+        canvas.drawPath(region, paint)
+        paint.style = PaintingStyle.Stroke
+        paint.strokeWidth = PIXEL * SPARE * 2
+        canvas.drawPath(region, paint)
+        val pixels = IntArray(width * height).also { image.readPixels(it) }
+        return BooleanArray(pixels.size) { pixels[it] != 0 }
+    }
+
+    /** Draws it in [color], in font units, soaked to [depth]. */
+    fun DrawScope.drawSoak(depth: Float, color: Color) {
+        val front = Xiaohan.soak(depth, field.length, FEATHER).endInclusive
+        // Opaque a feather's length behind the front, and nothing from there on.
+        val fade = -255f / FEATHER * field.length / LEVELS
+        val matrix = ColorMatrix(
+            floatArrayOf(
+                0f, 0f, 0f, 0f, color.red * 255,
+                0f, 0f, 0f, 0f, color.green * 255,
+                0f, 0f, 0f, 0f, color.blue * 255,
+                fade, fade, fade, 0f, 255f / FEATHER * front,
+            ),
+        )
+        clipPath(region) {
+            drawImage(
+                map,
+                dstOffset = topLeft,
+                dstSize = IntSize(map.width * PIXEL, map.height * PIXEL),
+                colorFilter = ColorFilter.colorMatrix(matrix),
             )
         }
-        start = end
+    }
+
+    private companion object {
+        /** All in font units: how long the front fades, how softly it rounds a bend, and a map pixel's size. */
+        const val FEATHER = 90f
+        const val SPREAD = 40f
+        const val PIXEL = 8
+
+        /** How many pixels beyond the ink the map is good for. */
+        const val SPARE = 1.5f
+
+        /** The steps of the map's values. */
+        const val LEVELS = 765f
     }
 }
 

@@ -1,7 +1,10 @@
 package io.github.linnnnnn42.tagtunesa.domain
 
+import kotlin.math.ceil
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.min
 
 /**
  * The maths of the nine-nines winter charts (九九消寒图) of Zen mode: 81 units (petals of a plum
@@ -50,28 +53,6 @@ object Xiaohan {
         }
         return total
     }
-
-    /**
-     * The point [distance] along a polyline of x, y pairs, clamped to its ends, with the index of
-     * the segment it lies on (0 for the first).
-     */
-    fun along(points: FloatArray, distance: Float): PolylinePoint {
-        val segments = points.size / 2 - 1
-        var left = distance.coerceAtLeast(0f)
-        for (segment in 0 until segments) {
-            val x0 = points[segment * 2]
-            val y0 = points[segment * 2 + 1]
-            val x1 = points[segment * 2 + 2]
-            val y1 = points[segment * 2 + 3]
-            val d = hypot(x1 - x0, y1 - y0)
-            if (left <= d || segment == segments - 1) {
-                val t = if (d == 0f) 1f else (left / d).coerceAtMost(1f)
-                return PolylinePoint(segment, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)
-            }
-            left -= d
-        }
-        return PolylinePoint(0, points[0], points[1])
-    }
 }
 
 /** See [Xiaohan.at]. The unit being coloured is number [filled] (0-based), when below 81. */
@@ -93,5 +74,106 @@ data class XiaohanState(val filled: Int, val depth: Float) {
     }
 }
 
-/** A point on a polyline, on its [segment]-th segment. */
-data class PolylinePoint(val segment: Int, val x: Float, val y: Float)
+/**
+ * How far along a stroke's [spine] (a polyline of x, y pairs) any point beside it lies, for colour
+ * soaking along the stroke. It's the mean of the distances along the spine, those of the spine's
+ * points near the given one counting most: beside a straight spine just the distance to the point
+ * across from it, and round a bend a value that turns with it, without the jump that the nearest
+ * point makes on a bend's inner side. [spread] is how far along the spine the mean reaches.
+ */
+class SoakField(spine: FloatArray, private val spread: Float) {
+    val length = Xiaohan.length(spine)
+
+    /** Points evenly along the spine, which goes straight on at both ends, or the mean would lean there. */
+    private val x: FloatArray
+    private val y: FloatArray
+    private val s: FloatArray
+
+    init {
+        val count = ceil((length + 2 * REACH * spread) / (spread * STEP)).toInt() + 1
+        s = FloatArray(count) { -REACH * spread + it * spread * STEP }
+        x = FloatArray(count)
+        y = FloatArray(count)
+        val last = spine.size / 2 - 2
+        var segment = 0
+        var start = 0f
+        var size = Xiaohan.length(spine.copyOfRange(0, 4))
+        for (i in 0 until count) {
+            while (segment < last && s[i] > start + size) {
+                segment++
+                start += size
+                size = Xiaohan.length(spine.copyOfRange(segment * 2, segment * 2 + 4))
+            }
+            val t = (s[i] - start) / size
+            x[i] = spine[segment * 2] + (spine[segment * 2 + 2] - spine[segment * 2]) * t
+            y[i] = spine[segment * 2 + 1] + (spine[segment * 2 + 3] - spine[segment * 2 + 1]) * t
+        }
+    }
+
+    /** How far along the spine (px, py) lies, from 0 to [length]. */
+    fun at(px: Float, py: Float): Float {
+        fun square(i: Int) = (x[i] - px) * (x[i] - px) + (y[i] - py) * (y[i] - py)
+        var nearest = Float.MAX_VALUE
+        for (i in s.indices) nearest = min(nearest, square(i))
+        var sum = 0f
+        var weights = 0f
+        for (i in s.indices) {
+            val weight = exp((nearest - square(i)) / (2 * spread * spread))
+            sum += weight * s[i]
+            weights += weight
+        }
+        return (sum / weights).coerceIn(0f, length)
+    }
+
+    /**
+     * [at] the middles of a grid's cells of size [cell], row by row, [width] to a row, the first at
+     * ([left], [top]); [ink] tells which cells the stroke is in. Where a stroke turns back on itself
+     * (a hook) its two sides lie so close that the values still climb steeply between them: in the
+     * ink they are evened out, to climb at most [STEEPEST] times as fast as along a straight spine.
+     */
+    fun grid(left: Float, top: Float, width: Int, cell: Float, ink: BooleanArray): FloatArray {
+        val values = FloatArray(ink.size) { at(left + (it % width + 0.5f) * cell, top + (it / width + 0.5f) * cell) }
+        // Halfway between the highest values that stay under these and climb no faster, and the lowest that stay over them.
+        val under = limited(values, width, cell * STEEPEST, ink)
+        val over = limited(FloatArray(values.size) { -values[it] }, width, cell * STEEPEST, ink)
+        return FloatArray(values.size) { (under[it] - over[it]) / 2 }
+    }
+
+    /** The highest values no higher than [values] that differ by at most [step] from a cell to the next in the [ink]. */
+    private fun limited(values: FloatArray, width: Int, step: Float, ink: BooleanArray): FloatArray {
+        val out = values.copyOf()
+        val height = values.size / width
+        var changed = true
+        fun pass(cells: IntProgression) {
+            for (i in cells) {
+                if (!ink[i]) continue
+                for (dy in -1..1) for (dx in -1..1) {
+                    val column = i % width + dx
+                    val row = i / width + dy
+                    if (column !in 0 until width || row !in 0 until height || !ink[row * width + column]) continue
+                    val most = out[row * width + column] + step * hypot(dx.toFloat(), dy.toFloat())
+                    if (most < out[i]) {
+                        out[i] = most
+                        changed = true
+                    }
+                }
+            }
+        }
+        // There and back carries a value along a straight way; again, for one round corners.
+        while (changed) {
+            changed = false
+            pass(out.indices)
+            pass(out.indices.reversed())
+        }
+        return out
+    }
+
+    private companion object {
+        /** In spreads: how far the spine goes on past its ends, and how far apart its points are. */
+        const val REACH = 3f
+        const val STEP = 0.5f
+
+        /** See [grid]. */
+        const val STEEPEST = 2f
+    }
+}

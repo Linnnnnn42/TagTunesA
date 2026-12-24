@@ -90,14 +90,44 @@ class XiaohanTest {
         assertEquals(60f, mid.endInclusive, 1e-4f)
     }
 
+    /** An L: 300 right, then 400 down. */
+    private val bend = SoakField(floatArrayOf(0f, 0f, 300f, 0f, 300f, 400f), spread = 40f)
+
     @Test
-    fun polylineLengthAndPointsAlongIt() {
-        // An L: 30 right, then 40 down.
-        val l = floatArrayOf(0f, 0f, 30f, 0f, 30f, 40f)
-        assertEquals(70f, Xiaohan.length(l), 1e-4f)
-        assertEquals(PolylinePoint(0, 15f, 0f), Xiaohan.along(l, 15f))
-        assertEquals(PolylinePoint(1, 30f, 10f), Xiaohan.along(l, 40f))
-        assertEquals(PolylinePoint(0, 0f, 0f), Xiaohan.along(l, -5f))
-        assertEquals(PolylinePoint(1, 30f, 40f), Xiaohan.along(l, 500f))
+    fun besideAStraightSpineAPointLiesAsFarAlongAsAcrossFromIt() {
+        assertEquals(700f, bend.length, 1e-3f)
+        for (side in listOf(-60f, 0f, 60f)) {
+            for (s in listOf(0f, 20f, 100f)) assertEquals("$s, $side", s, bend.at(s, side), 1f)
+            for (s in listOf(500f, 600f, 700f)) assertEquals("$s, $side", s, bend.at(300f + side, s - 300f), 1f)
+        }
+        // Past its ends it's as far along as the end.
+        assertEquals(0f, bend.at(-80f, 10f), 0f)
+        assertEquals(700f, bend.at(310f, 480f), 0f)
+    }
+
+    @Test
+    fun roundABendTheDistanceAlongGoesOnWithoutAJump() {
+        // Across the bend's bisector on its inner side, where the nearest point of the spine jumps.
+        for (inside in listOf(20f, 40f, 60f)) {
+            val across = (-100..100).map { bend.at(300f - inside + it * 0.7f, inside + it * 0.7f) }
+            assertTrue(across.zipWithNext().all { (a, b) -> b - a in 0f..6f })
+        }
+    }
+
+    @Test
+    fun inAHookTheDistanceAlongClimbsNoFasterThanTwice() {
+        // 300 right, then sharply back.
+        val hook = SoakField(floatArrayOf(0f, 0f, 300f, 0f, 180f, 110f), spread = 40f)
+        // Ink along the horizontal and in the hook, but not in the gap between them.
+        val ink = BooleanArray(45 * 25) { (it / 45 - 7) * 8 < it % 45 * 8 - 100 || it / 45 in 6..8 }
+        val grid = hook.grid(0f, -60f, 45, cell = 8f, ink)
+        for (i in grid.indices) {
+            if (i % 45 > 0 && ink[i] && ink[i - 1]) assertEquals(grid[i - 1], grid[i], 16.1f)
+            if (i >= 45 && ink[i] && ink[i - 45]) assertEquals(grid[i - 45], grid[i], 16.1f)
+        }
+        // Along a straight spine there is nothing to even out.
+        val straight = SoakField(floatArrayOf(0f, 0f, 300f, 0f), spread = 40f)
+        val plain = straight.grid(0f, -60f, 45, cell = 8f, ink)
+        for (i in plain.indices) assertEquals(straight.at(i % 45 * 8f + 4, i / 45 * 8f - 56), plain[i], 0.01f)
     }
 }

@@ -10,13 +10,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toRect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.domain.Xiaohan
+import io.github.linnnnnn42.tagtunesa.domain.XiaohanState
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -110,6 +113,51 @@ class XiaohanSamplesTest {
         val unit = 7 * Xiaohan.PER_GROUP + 3
         val big = text(dark = false, phone * 2f, zoom = 2f)
         big.save("closeup", (unit + 0.5f) / Xiaohan.UNITS, big.around(7, margin = 0.06f))
+    }
+
+    /** Strokes as the colour soaks along them, a row each, from just begun to nearly done, larger than on a phone. */
+    @Test
+    fun soaking() {
+        // A dot, a horizontal turning down, a hook, two sharp ones and the longest curves: character and stroke, from 0.
+        val strokes = listOf(0 to 0, 0 to 3, 0 to 6, 1 to 4, 3 to 6, 7 to 3, 8 to 1)
+        val zoom = 1.3f
+        val depths = listOf(0.1f, 0.25f, 0.4f, 0.55f, 0.7f, 0.85f, 0.95f)
+        for (dark in listOf(false, true)) {
+            val spec = XiaohanPageSpec(phone * zoom, safe(phone * zoom, zoom), density * zoom, dark)
+            val painter = TextPainter(spec, glyphs)
+            val cell = painter.area(0).width
+            render("soaking_${if (dark) "dark" else "light"}", Size(cell * depths.size, cell * strokes.size), zoom) {
+                drawRect(if (dark) Color(0xFF24201D) else Color(0xFFF5EDE0))
+                strokes.forEachIndexed { row, (character, stroke) ->
+                    val area = painter.area(character)
+                    depths.forEachIndexed { column, depth ->
+                        translate(column * cell - area.left, row * cell - area.top) {
+                            with(painter) { drawGroup(character, XiaohanState(character * Xiaohan.PER_GROUP + stroke, depth)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** The same for the plum's petals: one blossom, each of its petals in turn. */
+    @Test
+    fun soakingPetals() {
+        val spec = XiaohanPageSpec(phone * 1.3f, safe(phone * 1.3f, 1.3f), density * 1.3f, false)
+        val painter = PlumPainter(spec)
+        val depths = listOf(0.1f, 0.25f, 0.4f, 0.55f, 0.7f, 0.85f, 0.95f)
+        val cell = (2..7).maxOf { maxOf(painter.area(it).width, painter.area(it).height) }
+        render("soaking_petals", Size(cell * depths.size, cell * 6), 1.3f) {
+            drawRect(Color(0xFFE6DCC6))
+            for (row in 0..5) {
+                val area = painter.area(row + 2)
+                depths.forEachIndexed { column, depth ->
+                    translate(column * cell - area.left, row * cell - area.top) {
+                        with(painter) { drawGroup(row + 2, XiaohanState((row + 2) * Xiaohan.PER_GROUP + row, depth)) }
+                    }
+                }
+            }
+        }
     }
 
     /**
