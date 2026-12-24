@@ -60,5 +60,16 @@ class ZenSettingsTest {
         repo.setZenSessionLive(true)
         repo.setZenSessionLive(false)
         assertFalse(repo.takeZenSessionLive())
+
+        // The time in all adds up, also from where an earlier run of the app left it, and isn't reset.
+        assertEquals(0L, repo.zenTotalMs.first())
+        repo.addZenTotal(40_000L)
+        repo.addZenTotal(30_000L)
+        assertEquals(70_000L, repo.zenTotalMs.first())
+        val later = SettingsRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        later.addZenTotal(5_000L)
+        assertEquals(75_000L, later.zenTotalMs.first())
+        later.resetToDefaults()
+        assertEquals(75_000L, later.zenTotalMs.first())
     }
 }

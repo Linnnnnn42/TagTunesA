@@ -134,4 +134,9 @@ class ZenHub(context: Context, private val settings: SettingsRepository, private
     internal fun publish(state: ZenState?) {
         _state.value = state
     }
+
+    /** A session has run [ms] more: added to what Zen mode has run in all. */
+    internal fun ran(ms: Long) {
+        scope.launch { settings.addZenTotal(ms) }
+    }
 }

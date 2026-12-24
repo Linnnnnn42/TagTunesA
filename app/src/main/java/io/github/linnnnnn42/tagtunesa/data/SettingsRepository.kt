@@ -333,6 +333,9 @@ class SettingsRepository(private val context: Context) {
         /** A Zen session runs: set at its start, cleared at its end (left set if the system kills it). */
         val zenLive = booleanPreferencesKey("zen_session_live")
 
+        /** How long Zen mode has run in all, in milliseconds. */
+        val zenTotal = longPreferencesKey("zen_total_ms")
+
         /** What "reset to defaults" clears: the options on the settings pages. */
         val resettable: List<Preferences.Key<*>> = listOf(
             onlyMusicDir, libraryScope, libraryFolders, themeMode, themeColorSource, themePreset, songThemeStyle,
@@ -595,6 +598,13 @@ class SettingsRepository(private val context: Context) {
             it[Keys.zenClock] = display.clock.name
             it[Keys.zenKeepScreenOn] = display.keepScreenOn
         }
+    }
+
+    /** How long Zen mode has run in all, in milliseconds: focus and rests, without the pauses. */
+    val zenTotalMs: Flow<Long> = context.dataStore.data.map { it[Keys.zenTotal] ?: 0L }
+
+    suspend fun addZenTotal(ms: Long) {
+        context.dataStore.edit { it[Keys.zenTotal] = (it[Keys.zenTotal] ?: 0L) + ms }
     }
 
     suspend fun setZenSessionLive(live: Boolean) {

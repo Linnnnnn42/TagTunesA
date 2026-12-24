@@ -123,6 +123,9 @@ class ZenSession(private val flow: ZenFlow) {
     /** Focus time that ran in the focus phases already left (skipped ones only as far as they ran). */
     private var focusBeforeMs = 0L
 
+    /** The same for all the phases already left, rests included. */
+    private var totalBeforeMs = 0L
+
     val started: Boolean get() = phase != null || finished
 
     val paused: Boolean get() = phase != null && !finished && runningSince == null
@@ -146,6 +149,12 @@ class ZenSession(private val flow: ZenFlow) {
      * the current one included; time paused, and rests, don't count.
      */
     fun focusMs(now: Long): Long = focusBeforeMs + if (phase?.kind == ZenPhaseKind.Focus) ranMs(now) else 0L
+
+    /**
+     * The time the session has run at [now]: every phase so far, focus or rest, as far as it ran; time
+     * paused (or held between phases) doesn't count. It never goes back, and stays once finished.
+     */
+    fun totalMs(now: Long): Long = totalBeforeMs + ranMs(now)
 
     fun remainingMs(now: Long): Long =
         if (phase == null || finished) 0L else (phaseMs - elapsedMs(now)).coerceAtLeast(0L)
@@ -197,9 +206,11 @@ class ZenSession(private val flow: ZenFlow) {
     /** How long the current phase has run, at most its length. */
     private fun ranMs(now: Long): Long = elapsedMs(now).coerceAtMost(phaseMs)
 
-    /** The current phase is left at [now]: a focus phase adds the time it ran to the session's focus. */
+    /** The current phase is left at [now]: the time it ran is the session's, and a focus phase's its focus too. */
     private fun leave(now: Long) {
-        if (phase?.kind == ZenPhaseKind.Focus && !finished) focusBeforeMs += ranMs(now)
+        val ran = ranMs(now)
+        totalBeforeMs += ran
+        if (phase?.kind == ZenPhaseKind.Focus) focusBeforeMs += ran
     }
 
     private fun enter(next: ZenPhase, now: Long) {

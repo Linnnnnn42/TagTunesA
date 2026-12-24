@@ -43,10 +43,13 @@ internal class ZenEngine(
     private val request: ZenRequest,
     private val bells: ZenBellPlayer,
     private val onState: (ZenState?) -> Unit,
+    /** The session has run this much more, in milliseconds (see [ZenTally]). */
+    onRan: (Long) -> Unit,
 ) {
     private val context = context.applicationContext
     private val flow = request.flow
     private val session = ZenSession(flow)
+    private val tally = ZenTally(onRan)
     private val commands = Channel<ZenCommand>(Channel.UNLIMITED)
     private var controller: MediaController? = null
 
@@ -117,6 +120,7 @@ internal class ZenEngine(
                     // A change cut short is still leaving its phase: its own end bell is the next one.
                     ZenCommand.End -> session.end(now(), leaving)
                 }
+                tally.note(session.totalMs(now()), all = step != null || session.paused)
                 // A preset that ran out starts over only if its phase goes on: music about to fade
                 // out isn't restarted, and the place just noted (played through) still holds.
                 if (step != null) perform(step) else keepMusicGoing()
@@ -125,6 +129,8 @@ internal class ZenEngine(
             if (t is kotlinx.coroutines.CancellationException) throw t
             Log.e(TAG, "Zen mode stopped", t)
         } finally {
+            // Stopped in the middle, by an error or with its service: what ran until now counts.
+            tally.note(session.totalMs(now()), all = true)
             withContext(NonCancellable) {
                 controller?.let { c ->
                     if (c.volume != 1f) c.volume = 1f
