@@ -2,6 +2,8 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -9,13 +11,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
@@ -27,22 +34,29 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.center
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.unit.toSize
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.domain.Xiaohan
+import io.github.linnnnnn42.tagtunesa.domain.XiaohanChart
 import io.github.linnnnnn42.tagtunesa.domain.XiaohanState
 import io.github.linnnnnn42.tagtunesa.playback.ZenService
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
@@ -179,54 +193,157 @@ internal class XiaohanPicture private constructor(
     }
 }
 
-/**
- * The chart for [spec], painted off the main thread with the painter from [painterFor] once it is
- * [wanted], and kept from then on; null until it's ready.
- */
-@Composable
-internal fun rememberXiaohanPicture(
-    spec: XiaohanPageSpec?,
-    wanted: Boolean,
-    painterFor: (XiaohanPageSpec) -> XiaohanPainter,
-): XiaohanPicture? {
-    var painted by remember { mutableStateOf<Pair<XiaohanPageSpec, XiaohanPicture>?>(null) }
-    // Once wanted, it's finished even if the page is swiped away from meanwhile.
-    var started by remember { mutableStateOf(false) }
-    LaunchedEffect(wanted) { if (wanted) started = true }
-    LaunchedEffect(spec, started) {
-        if (started && spec != null && painted?.first != spec) painted = spec to XiaohanPicture.paint(spec, painterFor)
-    }
-    return painted?.takeIf { it.first == spec }?.second
+/** The charts painted for a page so far; [coming] tells whether any will be (not for a page too small). */
+internal class XiaohanPictures(private val painted: Map<XiaohanChart, XiaohanPicture>, private val coming: Boolean) {
+    operator fun get(chart: XiaohanChart): XiaohanPicture? = painted[chart]
+
+    /** Whether there's nothing more to wait for before [chart] is shown. */
+    fun ready(chart: XiaohanChart): Boolean = !coming || chart in painted
 }
 
 /**
- * A winter chart as a style's page: nothing but the picture, over the whole screen, on the ground
- * [drawGround] draws. The [picture] fades in on it if it wasn't ready. Coloured the same in focus and
- * in a rest. Screen readers hear the phase and how much of it has gone.
+ * Both charts for [spec], painted off the main thread with the painters from [painterFor] once they
+ * are [wanted], and kept from then on: [first] the one that shows, then the other.
+ */
+@Composable
+internal fun rememberXiaohanPictures(
+    spec: XiaohanPageSpec?,
+    wanted: Boolean,
+    first: XiaohanChart,
+    painterFor: (XiaohanChart, XiaohanPageSpec) -> XiaohanPainter = { chart, page ->
+        when (chart) {
+            XiaohanChart.Plum -> PlumPainter(page)
+            XiaohanChart.Characters -> TextPainter(page, XiaohanGlyphs())
+        }
+    },
+): XiaohanPictures {
+    var painted by remember(spec) { mutableStateOf(emptyMap<XiaohanChart, XiaohanPicture>()) }
+    // Once wanted, they're finished even if the page is swiped away from meanwhile.
+    var started by remember { mutableStateOf(false) }
+    LaunchedEffect(wanted) { if (wanted) started = true }
+    LaunchedEffect(spec, started) {
+        if (!started || spec == null) return@LaunchedEffect
+        for (chart in listOf(first, first.other)) {
+            painted = painted + (chart to XiaohanPicture.paint(spec) { painterFor(chart, it) })
+        }
+    }
+    return remember(spec, painted) { XiaohanPictures(painted, coming = spec != null) }
+}
+
+/**
+ * The winter chart style's page: nothing but the picture of [chart], over the whole screen, on its
+ * ground from [groundOf]. Coloured the same in focus and in a rest. A tap asks for the other one with
+ * [onChart], unless that is null; when [chart] changes, the new one spreads over the old from there,
+ * ground and all (see [XiaohanSwitch]). Screen readers hear the phase, which chart it is and how much
+ * of the phase has gone, and can switch too.
  */
 @Composable
 internal fun ZenChartPage(
     session: ZenState,
     covered: Boolean,
-    picture: XiaohanPicture?,
-    drawGround: DrawScope.() -> Unit,
+    chart: XiaohanChart,
+    pictures: XiaohanPictures,
+    groundOf: (XiaohanChart) -> (DrawScope.() -> Unit),
+    onChart: ((XiaohanChart) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val density = LocalDensity.current.density
     val shown = rememberZenShown(session, units = Xiaohan.UNITS, running = !covered)
     val progress = shown.progress
     // Only a step that can be seen draws the page again: in a short phase progress moves every frame.
     val state = remember(progress) { derivedStateOf { Xiaohan.stepped(progress.value) } }
     // In whole percent: a screen reader needn't hear of every redraw.
     val percent by remember(progress) { derivedStateOf { (progress.value * 100).toInt() } }
-    val description = stringResource(R.string.zen_chart_description, ZenService.statusLine(LocalContext.current, shown.state))
+    val switch = remember { XiaohanSwitch(chart) }
+    val now by rememberUpdatedState(pictures)
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    LaunchedEffect(chart) {
+        switch.show(chart, animated = context.animationScale() > 0f, ready = { now.ready(chart) }) { touch ->
+            InkSpread(size.toSize(), touch ?: size.center.toOffset(), density)
+        }
+    }
+    // Until the other one is ready the page still shows the one before.
+    val seen = if (switch.above == null) switch.below else chart
+    val description = stringResource(
+        R.string.zen_chart_description, ZenService.statusLine(context, shown.state), stringResource(seen.label),
+    )
+    val other = stringResource(R.string.zen_chart_switch, stringResource(chart.other.label))
+    val onTap by rememberUpdatedState { touch: Offset? ->
+        if (onChart != null) {
+            switch.touched = touch
+            onChart(chart.other)
+        }
+    }
+    Box(
+        modifier
+            .onSizeChanged { size = it }
+            .pointerInput(Unit) { detectPlainTap { onTap(it) } }
+            .semantics {
+                contentDescription = description
+                progressBarRangeInfo = ProgressBarRangeInfo(percent / 100f, 0f..1f)
+                if (onChart != null) onClick(other) { onTap(null); true }
+            },
+    ) {
+        for (sheet in listOfNotNull(switch.below, switch.above)) {
+            // One that has spread all over goes on as the one below, with all it has recorded.
+            key(sheet) {
+                XiaohanSheet(
+                    state = state,
+                    picture = pictures[sheet],
+                    drawGround = groundOf(sheet),
+                    modifier = Modifier.drawWithContent {
+                        val spread = switch.spread
+                        if (sheet == switch.above && spread != null) {
+                            with(spread) { drawSpread(switch.progress.value) { this@drawWithContent.drawContent() } }
+                        } else {
+                            drawContent()
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** The name of the chart, as screen readers hear it. */
+private val XiaohanChart.label: Int
+    get() = when (this) {
+        XiaohanChart.Plum -> R.string.zen_chart_plum
+        XiaohanChart.Characters -> R.string.zen_chart_characters
+    }
+
+/**
+ * Hears a tap: one finger down and soon up again, in its place. Never the touch of a swipe, however it
+ * goes on, nor one that something else has taken, nor a finger resting on the page.
+ */
+private suspend fun PointerInputScope.detectPlainTap(onTap: (Offset) -> Unit) = awaitEachGesture {
+    val down = awaitFirstDown()
+    while (true) {
+        val change = awaitPointerEvent().changes.singleOrNull() ?: return@awaitEachGesture
+        if (change.isConsumed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
+        if (change.changedToUp()) {
+            // By the touch's own clock, so a busy moment doesn't turn a tap into a rest.
+            if (change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) {
+                change.consume()
+                onTap(change.position)
+            }
+            return@awaitEachGesture
+        }
+    }
+}
+
+/** One chart on its ground from [drawGround], filling the page. The [picture] fades in on it if it wasn't ready. */
+@Composable
+private fun XiaohanSheet(
+    state: State<XiaohanState>,
+    picture: XiaohanPicture?,
+    drawGround: DrawScope.() -> Unit,
+    modifier: Modifier,
+) {
     val alpha = remember { Animatable(if (picture != null) 1f else 0f) }
     LaunchedEffect(picture != null) { if (picture != null) alpha.animateTo(1f, tween(FADE_IN_MS)) else alpha.snapTo(0f) }
-    Box(
-        modifier.semantics {
-            contentDescription = description
-            progressBarRangeInfo = ProgressBarRangeInfo(percent / 100f, 0f..1f)
-        },
-    ) {
+    Box(modifier.fillMaxSize()) {
         Spacer(
             Modifier
                 .fillMaxSize()

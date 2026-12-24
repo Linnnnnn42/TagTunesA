@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -27,6 +28,7 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.XiaohanChart
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
@@ -125,6 +127,7 @@ class ZenScreenTest {
                 onEnd = {},
                 onStyle = { display = display.copy(style = it) },
                 onClock = { display = display.copy(clock = it) },
+                onChart = { display = display.copy(chart = it) },
                 onKeepScreenOn = { display = display.copy(keepScreenOn = it) },
             ),
         )
@@ -222,7 +225,8 @@ class ZenScreenTest {
             ::skippingPausingAndEndingDuringASilentChange,
             ::aSilentChangeOutOfSightIsNotShownLater,
             ::theWinterChartsFollowTheSessionLikeTheWall,
-            ::theWinterChartsAreSwipedToAfterTheWall,
+            ::theWinterChartIsSwipedToAfterTheWallAndSwipesLeaveItsPicture,
+            ::aTapOnTheWinterChartShowsTheOtherPicture,
         )) {
             open = false
             covered = false
@@ -597,11 +601,11 @@ class ZenScreenTest {
     }
 
     private fun theWinterChartsFollowTheSessionLikeTheWall() {
-        for (style in listOf(ZenStyle.Plum, ZenStyle.Characters)) {
-            display = ZenDisplay(style = style)
+        for (chart in XiaohanChart.entries) {
+            display = ZenDisplay(style = ZenStyle.WinterChart, chart = chart)
             openSession()
             assertEquals(56, wall())
-            assertTrue(shows("Focus · round 2 of 4, this phase so far"))
+            assertTrue(chartShown(chart))
             goTo(rest)
             val left = List(120) {
                 pass(16)
@@ -621,13 +625,81 @@ class ZenScreenTest {
         }
     }
 
-    private fun theWinterChartsAreSwipedToAfterTheWall() {
+    /** Whether the winter chart shows [chart], as screen readers hear it. */
+    private fun chartShown(chart: XiaohanChart): Boolean {
+        val name = if (chart == XiaohanChart.Plum) "plum winter chart" else "calligraphy winter chart"
+        return shows("Focus · round 2 of 4, $name, this phase so far")
+    }
+
+    private fun tap(x: Float, y: Float, hold: Long = 50) {
+        val down = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, x, y, down)
+        pass(hold)
+        touch(MotionEvent.ACTION_UP, x, y, down)
+        pass(32)
+    }
+
+    private fun theWinterChartIsSwipedToAfterTheWallAndSwipesLeaveItsPicture() {
         openWall()
-        for (style in listOf(ZenStyle.Plum, ZenStyle.Characters)) {
-            drag(width * 0.8f, height / 2, -width * 0.7f, 0f)
-            pass(1_000)
-            assertEquals(style, display.style)
-            assertEquals(56, wall())
+        drag(width * 0.8f, height / 2, -width * 0.7f, 0f)
+        pass(1_000)
+        assertEquals(ZenStyle.WinterChart, display.style)
+        assertEquals(56, wall())
+        // On past the last page, a little and back, slowly down, and up for the panel.
+        drag(width * 0.8f, height / 2, -width * 0.7f, 0f)
+        drag(width / 2, height / 2, width * 0.1f, 0f)
+        drag(width / 2, height / 2, 0f, height * 0.05f)
+        pass(1_000)
+        drag(width / 2, height * 0.7f, 0f, -height * 0.2f)
+        pass(500)
+        assertTrue(shows("Pause the timer"))
+        // Beside the open panel a tap isn't for the picture; nor is a finger resting on it.
+        tap(width / 2, height * 0.3f)
+        assertEquals(XiaohanChart.Plum, display.chart)
+        back()
+        tap(width / 2, height * 0.3f, hold = 1_000)
+        assertEquals(ZenStyle.WinterChart, display.style)
+        assertEquals(XiaohanChart.Plum, display.chart)
+        assertTrue(chartShown(XiaohanChart.Plum))
+    }
+
+    /** Waits for the charts, which are painted on threads of their own, until [chart] shows. */
+    private fun awaitChart(chart: XiaohanChart) {
+        val end = System.nanoTime() + 20_000_000_000
+        while (!chartShown(chart) && System.nanoTime() < end) {
+            Thread.sleep(10)
+            pass(16)
         }
+        assertTrue("$chart", chartShown(chart))
+    }
+
+    private fun aTapOnTheWinterChartShowsTheOtherPicture() {
+        display = ZenDisplay(style = ZenStyle.WinterChart)
+        openSession()
+        assertTrue(chartShown(XiaohanChart.Plum))
+        // Also once the page lines have faded.
+        pass(5_000)
+        tap(width * 0.3f, height * 0.4f)
+        assertEquals(XiaohanChart.Characters, display.chart)
+        awaitChart(XiaohanChart.Characters)
+        pass(200)
+        // Again while it spreads: it turns round.
+        tap(width * 0.6f, height * 0.6f)
+        assertEquals(XiaohanChart.Plum, display.chart)
+        awaitChart(XiaohanChart.Plum)
+        pass(1_000)
+        // Without a touch.
+        val switch = nodes().firstNotNullOf { node ->
+            node.config.getOrNull(SemanticsActions.OnClick)?.takeIf { it.label == "show the calligraphy winter chart" }
+        }
+        assertTrue(switch.action!!())
+        pass(32)
+        awaitChart(XiaohanChart.Characters)
+        pass(1_000)
+        // It is there again next time.
+        back()
+        openSession()
+        assertTrue(chartShown(XiaohanChart.Characters))
+        assertEquals(ZenStyle.WinterChart, display.style)
     }
 }

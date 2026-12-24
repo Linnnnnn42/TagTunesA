@@ -271,7 +271,16 @@ class ZenDisplayTest {
         assertEquals(ZenStyle.Wall, ZenStyle.fromName("Wall"))
         assertEquals(ZenStyle.Digits, ZenStyle.fromName(null))
         assertEquals(ZenStyle.Digits, ZenStyle.fromName("nope"))
-        assertEquals(listOf(ZenStyle.Digits, ZenStyle.Wall, ZenStyle.Plum, ZenStyle.Characters), ZenStyle.entries)
+        assertEquals(listOf(ZenStyle.Digits, ZenStyle.Wall, ZenStyle.WinterChart), ZenStyle.entries)
+        // Each chart was a style of its own once.
+        assertEquals(ZenStyle.WinterChart, ZenStyle.fromName("Plum"))
+        assertEquals(ZenStyle.WinterChart, ZenStyle.fromName("Characters"))
+        fun chart(style: String?, chart: String?) = ZenDisplay.of(style, clock = null, chart, keepScreenOn = null).chart
+        assertEquals(XiaohanChart.Characters, chart("Characters", null))
+        assertEquals(XiaohanChart.Plum, chart("Plum", null))
+        assertEquals(XiaohanChart.Plum, chart("Wall", null))
+        assertEquals(XiaohanChart.Characters, chart("WinterChart", "Characters"))
+        assertEquals(ZenDisplay(), ZenDisplay.of(null, null, null, null))
         assertEquals(ZenClockMode.Elapsed, ZenClockMode.fromName("Elapsed"))
         assertEquals(ZenClockMode.Remaining, ZenClockMode.fromName("nope"))
     }

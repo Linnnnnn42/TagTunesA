@@ -15,6 +15,7 @@ import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptSet
 import io.github.linnnnnn42.tagtunesa.domain.MixSuggestions
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
 import io.github.linnnnnn42.tagtunesa.domain.SortOrder
+import io.github.linnnnnn42.tagtunesa.domain.XiaohanChart
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
@@ -325,9 +326,10 @@ class SettingsRepository(private val context: Context) {
         val repeatMode = intPreferencesKey("session_repeat_mode")
         val shuffle = booleanPreferencesKey("session_shuffle")
 
-        /** How the running Zen page shows the time: a [ZenStyle] and a [ZenClockMode], by name. */
+        /** How the running Zen page shows the time: a [ZenStyle], a [ZenClockMode] and a [XiaohanChart], by name. */
         val zenStyle = stringPreferencesKey("zen_style")
         val zenClock = stringPreferencesKey("zen_clock")
+        val zenChart = stringPreferencesKey("zen_chart")
         val zenKeepScreenOn = booleanPreferencesKey("zen_keep_screen_on")
 
         /** A Zen session runs: set at its start, cleared at its end (left set if the system kills it). */
@@ -585,17 +587,14 @@ class SettingsRepository(private val context: Context) {
 
     /** How the running Zen page looks, as last left (not a settings-page option either). */
     val zenDisplay: Flow<ZenDisplay> = context.dataStore.data.map {
-        ZenDisplay(
-            style = ZenStyle.fromName(it[Keys.zenStyle]),
-            clock = ZenClockMode.fromName(it[Keys.zenClock]),
-            keepScreenOn = it[Keys.zenKeepScreenOn] ?: false,
-        )
+        ZenDisplay.of(it[Keys.zenStyle], it[Keys.zenClock], it[Keys.zenChart], it[Keys.zenKeepScreenOn])
     }
 
     suspend fun setZenDisplay(display: ZenDisplay) {
         context.dataStore.edit {
             it[Keys.zenStyle] = display.style.name
             it[Keys.zenClock] = display.clock.name
+            it[Keys.zenChart] = display.chart.name
             it[Keys.zenKeepScreenOn] = display.keepScreenOn
         }
     }

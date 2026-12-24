@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.XiaohanChart
 import io.github.linnnnnn42.tagtunesa.domain.ZenBellBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
@@ -97,6 +98,7 @@ class ZenActions(
     val onEnd: () -> Unit,
     val onStyle: (ZenStyle) -> Unit,
     val onClock: (ZenClockMode) -> Unit,
+    val onChart: (XiaohanChart) -> Unit,
     val onKeepScreenOn: (Boolean) -> Unit,
 )
 

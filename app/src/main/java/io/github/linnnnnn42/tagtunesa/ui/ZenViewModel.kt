@@ -3,6 +3,7 @@ package io.github.linnnnnn42.tagtunesa.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.AppContainer
+import io.github.linnnnnn42.tagtunesa.domain.XiaohanChart
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
@@ -63,6 +64,8 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
     fun setStyle(style: ZenStyle) = updateDisplay { it.copy(style = style) }
 
     fun setClock(clock: ZenClockMode) = updateDisplay { it.copy(clock = clock) }
+
+    fun setChart(chart: XiaohanChart) = updateDisplay { it.copy(chart = chart) }
 
     fun setKeepScreenOn(value: Boolean) = updateDisplay { it.copy(keepScreenOn = value) }
 

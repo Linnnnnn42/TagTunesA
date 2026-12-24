@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.domain.Xiaohan
+import io.github.linnnnnn42.tagtunesa.domain.XiaohanChart
 import io.github.linnnnnn42.tagtunesa.domain.XiaohanState
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
@@ -43,7 +44,8 @@ import java.time.Duration
  * painters' own tests never go through.
  */
 @RunWith(AndroidJUnit4::class)
-@Config(qualifiers = "w411dp-h891dp-420dpi")
+// A sandbox of its own, as ZenSetupTest has: Compose's main dispatcher keeps to the frame clock of the first class to use it.
+@Config(qualifiers = "w411dp-h891dp-420dpi", instrumentedPackages = ["io.github.linnnnnn42.tagtunesa.xiaohanpage"])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class XiaohanPageTest {
     init {
@@ -52,7 +54,8 @@ class XiaohanPageTest {
     }
 
     private val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-    private var picture by mutableStateOf<XiaohanPicture?>(null)
+    private var pictures by mutableStateOf(XiaohanPictures(emptyMap(), coming = true))
+    private var chart by mutableStateOf(XiaohanChart.Plum)
 
     /** Paused, so that nothing moves: [units] of the 81 through. */
     private fun session(units: Float) = ZenState(
@@ -93,24 +96,39 @@ class XiaohanPageTest {
         node.endRecording()
     }
 
+    // One test for all: Compose's main dispatcher keeps to the first test's frame clock.
     @Test
-    fun aPartlyColouredChartIsDrawnByItsPage() {
+    fun theChartsAreDrawnByTheirPage() {
         val density = activity.resources.displayMetrics.density
         val size = Size(411 * density, 891 * density)
         val spec = XiaohanPageSpec(size, Rect(0f, 72 * density, size.width, size.height - 56 * density), density, dark = false)
         activity.setContent {
             TagTunesTheme(darkTheme = false) {
-                val ground = remember { plumGround(dark = false, density) }
-                // A page of its own for each chart: a page never goes back within a phase.
-                key(picture) { ZenChartPage(state, covered = false, picture, ground, Modifier.fillMaxSize()) }
+                val silk = remember { plumGround(dark = false, density) }
+                val paper = remember { textGround(dark = false, density, spec.safe) }
+                val groundOf = { of: XiaohanChart -> if (of == XiaohanChart.Plum) silk else paper }
+                // A page of its own for each round of checks: a page never goes back within a phase.
+                key(pictures) {
+                    ZenChartPage(state, covered = false, chart, pictures, groundOf, { chart = it }, Modifier.fillMaxSize())
+                }
             }
         }
-        val glyphs = XiaohanGlyphs()
-        val painters = mapOf("plum" to PlumPainter(spec), "text" to TextPainter(spec, glyphs))
-        for ((name, painter) in painters) {
-            val watched = Watched(painter)
+        val painters = mapOf(
+            XiaohanChart.Plum to Watched(PlumPainter(spec)),
+            XiaohanChart.Characters to Watched(TextPainter(spec, XiaohanGlyphs())),
+        )
+        val painted = painters.mapValues { (_, painter) -> runBlocking { XiaohanPicture.paint(spec) { painter } } }
+        aPartlyColouredChartIsDrawn(painters, painted, density)
+        oneChartSpreadsOverTheOther(painters, painted)
+    }
+
+    private fun aPartlyColouredChartIsDrawn(
+        painters: Map<XiaohanChart, Watched>, painted: Map<XiaohanChart, XiaohanPicture>, density: Float,
+    ) {
+        for ((name, watched) in painters) {
             state = session(0f)
-            picture = runBlocking { XiaohanPicture.paint(spec) { watched } }
+            chart = name
+            pictures = XiaohanPictures(painted, coming = true)
             drawPage()
             watched.painted.clear()
             // Petals and strokes half coloured, some of every blossom and character.
@@ -121,5 +139,39 @@ class XiaohanPageTest {
                 watched.painted.clear()
             }
         }
+    }
+
+    private fun oneChartSpreadsOverTheOther(painters: Map<XiaohanChart, Watched>, painted: Map<XiaohanChart, XiaohanPicture>) {
+        val (plum, characters) = XiaohanChart.entries.map { painters.getValue(it).painted }
+        /** The charts that draw their coloured part now; a step on, or they would have it from before. */
+        fun drawn(units: Float): List<XiaohanChart> {
+            state = session(units)
+            drawPage()
+            return painters.keys.filter { painters.getValue(it).painted.isNotEmpty() }.also { plum.clear(); characters.clear() }
+        }
+        state = session(0f)
+        chart = XiaohanChart.Plum
+        // The other one isn't painted yet.
+        pictures = XiaohanPictures(painted - XiaohanChart.Characters, coming = true)
+        assertEquals(listOf(XiaohanChart.Plum), drawn(4.1f))
+        chart = XiaohanChart.Characters
+        repeat(20) { drawPage() }
+        assertEquals("waiting", listOf(XiaohanChart.Plum), drawn(4.2f))
+
+        // Both there: only the one that shows is drawn, but for the time one spreads over it.
+        chart = XiaohanChart.Plum
+        pictures = XiaohanPictures(painted, coming = true)
+        assertEquals(listOf(XiaohanChart.Plum), drawn(4.3f))
+        chart = XiaohanChart.Characters
+        val end = System.nanoTime() + 20_000_000_000
+        var units = 4.4f
+        // Its way over the page is worked out on another thread.
+        while (drawn(units) != XiaohanChart.entries && System.nanoTime() < end) {
+            Thread.sleep(5)
+            units += 0.01f
+        }
+        assertEquals("spreading", XiaohanChart.entries.toList(), drawn(units + 0.1f))
+        repeat(15) { drawPage() }
+        assertEquals("spread", listOf(XiaohanChart.Characters), drawn(units + 0.2f))
     }
 }

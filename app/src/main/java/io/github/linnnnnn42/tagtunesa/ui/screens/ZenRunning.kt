@@ -118,6 +118,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.XiaohanChart
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
@@ -223,12 +224,13 @@ internal fun ZenRunning(
                 song = song,
                 isPlaying = isPlaying,
                 covered = covered,
+                panelShown = panelShown,
                 safe = bars.add(WindowInsets(top = LINES_HEIGHT, bottom = HANDLE_HEIGHT)).asPaddingValues(),
                 actions = actions,
             )
         }
         // The colour of what lies over the pages, changing over as a swipe passes half way.
-        val ink by animateColorAsState(styles[pager?.currentPage ?: 0].ink(), label = "zen ink")
+        val ink by animateColorAsState(styles[pager?.currentPage ?: 0].ink(display?.chart ?: XiaohanChart.DEFAULT), label = "zen ink")
         if (pager != null) {
             Box(
                 Modifier
@@ -309,6 +311,7 @@ private fun ZenStylePages(
     song: Song?,
     isPlaying: Boolean,
     covered: Boolean,
+    panelShown: Boolean,
     safe: PaddingValues,
     actions: ZenActions,
 ) {
@@ -321,11 +324,10 @@ private fun ZenStylePages(
     val spec = rememberXiaohanPageSpec(size, safe)
     val dark = xiaohanDark()
     val density = LocalDensity.current.density
-    fun near(style: ZenStyle) = abs(pager.currentPage - style.ordinal) <= 1
-    val plum = rememberXiaohanPicture(spec, wanted = near(ZenStyle.Plum)) { PlumPainter(it) }
-    val characters = rememberXiaohanPicture(spec, wanted = near(ZenStyle.Characters)) {
-        TextPainter(it, XiaohanGlyphs())
-    }
+    val near = abs(pager.currentPage - ZenStyle.WinterChart.ordinal) <= 1
+    val charts = rememberXiaohanPictures(spec, wanted = near, first = display.chart)
+    val silk = remember(dark, density) { plumGround(dark, density) }
+    val paper = remember(dark, density, spec?.safe) { textGround(dark, density, spec?.safe) }
     HorizontalPager(
         state = pager,
         key = { styles[it].name },
@@ -344,30 +346,28 @@ private fun ZenStylePages(
                     .padding(safe)
                     .padding(horizontal = SIDE_PADDING),
             )
-            ZenStyle.Plum -> ZenChartPage(
+            ZenStyle.WinterChart -> ZenChartPage(
                 session = state,
                 covered = covered,
-                picture = plum,
-                drawGround = remember(dark, density) { plumGround(dark, density) },
-                modifier = Modifier.fillMaxSize(),
-            )
-            ZenStyle.Characters -> ZenChartPage(
-                session = state,
-                covered = covered,
-                picture = characters,
-                drawGround = remember(dark, density, spec?.safe) { textGround(dark, density, spec?.safe) },
+                chart = display.chart,
+                pictures = charts,
+                groundOf = { if (it == XiaohanChart.Plum) silk else paper },
+                // With the panel open a touch beside it isn't meant for the picture.
+                onChart = actions.onChart.takeUnless { panelShown },
                 modifier = Modifier.fillMaxSize(),
             )
         }
     }
 }
 
-/** The colour of the page lines and the chevron over a style: one that shows on its background. */
+/** The colour of the page lines and the chevron over a style, showing [chart]: one that shows on its background. */
 @Composable
-private fun ZenStyle.ink(): Color = when (this) {
+private fun ZenStyle.ink(chart: XiaohanChart): Color = when (this) {
     ZenStyle.Digits, ZenStyle.Wall -> MaterialTheme.colorScheme.onBackground
-    // The charts' own ink, on their silk and paper.
-    ZenStyle.Plum, ZenStyle.Characters -> XiaohanPalette.of(xiaohanDark()).ink
+    ZenStyle.WinterChart -> when (chart) {
+        // The same ink on silk and on paper.
+        XiaohanChart.Plum, XiaohanChart.Characters -> XiaohanPalette.of(xiaohanDark()).ink
+    }
 }
 
 /**
@@ -719,8 +719,7 @@ private val ZenStyle.label: Int
     get() = when (this) {
         ZenStyle.Digits -> R.string.zen_style_digits
         ZenStyle.Wall -> R.string.zen_style_wall
-        ZenStyle.Plum -> R.string.zen_style_plum
-        ZenStyle.Characters -> R.string.zen_style_characters
+        ZenStyle.WinterChart -> R.string.zen_style_winter_chart
     }
 
 /**

@@ -830,9 +830,11 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="zen_paused">Paused</string>
     <string name="zen_style_digits">Digits</string>
     <string name="zen_style_wall">Wall of squares</string>
-    <string name="zen_style_plum">Plum winter chart</string>
-    <string name="zen_style_characters">Calligraphy winter chart</string>
-    <string name="zen_chart_description">%1$s, this phase so far</string>
+    <string name="zen_style_winter_chart">Winter chart</string>
+    <string name="zen_chart_plum">plum winter chart</string>
+    <string name="zen_chart_characters">calligraphy winter chart</string>
+    <string name="zen_chart_switch">show the %1$s</string>
+    <string name="zen_chart_description">%1$s, %2$s, this phase so far</string>
     <string name="zen_wall_description">%1$s, %2$s, this phase so far</string>
     <plurals name="zen_wall_focus_minutes">
         <item quantity="one">%d minute of focus in this session</item>

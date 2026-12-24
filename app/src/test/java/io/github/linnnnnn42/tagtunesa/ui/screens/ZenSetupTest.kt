@@ -74,7 +74,7 @@ class ZenSetupTest {
                     covered = false,
                     actions = ZenActions(
                         onClose = {}, onUpdate = { flow = it(flow) }, onStart = {}, onPause = {}, onResume = {}, onSkip = {},
-                        onEnd = {}, onStyle = {}, onClock = {}, onKeepScreenOn = {},
+                        onEnd = {}, onStyle = {}, onClock = {}, onChart = {}, onKeepScreenOn = {},
                     ),
                 )
             }

@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.data
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.linnnnnn42.tagtunesa.domain.XiaohanChart
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
@@ -45,7 +46,8 @@ class ZenSettingsTest {
         // How the running page looks: digits counting down until changed, then as left, and not
         // reset with the options either.
         assertEquals(ZenDisplay(ZenStyle.Digits, ZenClockMode.Remaining, keepScreenOn = false), repo.zenDisplay.first())
-        val display = ZenDisplay(ZenStyle.Wall, ZenClockMode.Elapsed, keepScreenOn = true)
+        assertEquals(XiaohanChart.Plum, repo.zenDisplay.first().chart)
+        val display = ZenDisplay(ZenStyle.Wall, ZenClockMode.Elapsed, XiaohanChart.Characters, keepScreenOn = true)
         repo.setZenDisplay(display)
         assertEquals(display, repo.zenDisplay.first())
         repo.resetToDefaults()

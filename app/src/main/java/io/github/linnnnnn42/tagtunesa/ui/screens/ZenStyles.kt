@@ -205,7 +205,7 @@ internal fun rememberZenShown(state: ZenState, units: Int, running: Boolean): Ze
 }
 
 /** The system's setting for how long animations take: 1 as designed, 0 for none. */
-private fun Context.animationScale(): Float =
+internal fun Context.animationScale(): Float =
     Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
 
 /**

@@ -17,18 +17,35 @@ enum class ZenStyle {
     /** A wall of small squares filling up one by one, like a contribution graph. */
     Wall,
 
-    /** A plum branch whose 81 petals are coloured one by one: a nine-nines winter chart, see [Xiaohan]. */
-    Plum,
-
-    /** The other winter chart: nine characters of nine strokes, coloured stroke by stroke. */
-    Characters,
+    /** A nine-nines winter chart, coloured in 81 steps: one of the [XiaohanChart]s. */
+    WinterChart,
     ;
 
     companion object {
         val DEFAULT = Digits
 
-        /** A stored name; the default for none or one this build doesn't know. */
-        fun fromName(name: String?): ZenStyle = entries.firstOrNull { it.name == name } ?: DEFAULT
+        /** A stored name; the default for none or one this build doesn't know. Each chart was a style of its own once. */
+        fun fromName(name: String?): ZenStyle = entries.firstOrNull { it.name == name }
+            ?: if (XiaohanChart.entries.any { it.name == name }) WinterChart else DEFAULT
+    }
+}
+
+/** The pictures of the winter chart style, one at a time, see [Xiaohan]; the first is the default. */
+enum class XiaohanChart {
+    /** A plum branch whose 81 petals are coloured one by one. */
+    Plum,
+
+    /** Nine characters of nine strokes, coloured stroke by stroke. */
+    Characters,
+    ;
+
+    /** The one a tap on this one shows. */
+    val other: XiaohanChart get() = if (this == Plum) Characters else Plum
+
+    companion object {
+        val DEFAULT = Plum
+
+        fun fromName(name: String?): XiaohanChart = entries.firstOrNull { it.name == name } ?: DEFAULT
     }
 }
 
@@ -49,9 +66,21 @@ enum class ZenClockMode {
 data class ZenDisplay(
     val style: ZenStyle = ZenStyle.DEFAULT,
     val clock: ZenClockMode = ZenClockMode.DEFAULT,
+    /** The picture the winter chart shows. */
+    val chart: XiaohanChart = XiaohanChart.DEFAULT,
     /** The screen stays on while the page shows a session that isn't paused. */
     val keepScreenOn: Boolean = false,
-)
+) {
+    companion object {
+        /** From the stored names, each null if there is none. Before [chart] was kept on its own, the style's name told it. */
+        fun of(style: String?, clock: String?, chart: String?, keepScreenOn: Boolean?) = ZenDisplay(
+            style = ZenStyle.fromName(style),
+            clock = ZenClockMode.fromName(clock),
+            chart = XiaohanChart.fromName(chart ?: style),
+            keepScreenOn = keepScreenOn ?: false,
+        )
+    }
+}
 
 /** A phase's progress: how much of it has gone, from 0 (just begun) to 1 (over). */
 object ZenProgress {
