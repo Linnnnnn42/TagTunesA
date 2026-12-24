@@ -6,7 +6,8 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 /**
  * One stroke of a character of the text nine-nines winter chart, in font units with y down
  * from the em box's top: the [mask] polygon around its ink (x, y pairs), the [spine] the
- * colour soaks along, and the half [brush] width it soaks with.
+ * colour soaks along, and half the width of the [brush], which tells how far beyond the spine's
+ * ends it starts and ends.
  */
 internal class XiaohanStroke(val mask: FloatArray, val spine: FloatArray, val brush: Float)
 
@@ -66,13 +67,13 @@ internal val XiaohanStrokes: List<List<XiaohanStroke>> = listOf(
             80f,
         ),
         XiaohanStroke(
-            floatArrayOf(178f, 495f, 815f, 495f, 870f, 445f, 1000f, 545f, 830f, 672f, 722f, 672f, 722f, 632f, 660f, 632f, 660f, 560f, 178f, 560f),
-            floatArrayOf(180f, 522f, 895f, 522f, 770f, 640f),
+            floatArrayOf(178f, 495f, 815f, 495f, 870f, 445f, 1000f, 545f, 830f, 672f, 811f, 643f, 800f, 560f, 178f, 560f),
+            floatArrayOf(180f, 522f, 890f, 522f, 825f, 640f),
             95f,
         ),
         XiaohanStroke(
-            floatArrayOf(180f, 620f, 722f, 620f, 722f, 672f, 180f, 672f),
-            floatArrayOf(195f, 646f, 720f, 646f),
+            floatArrayOf(180f, 620f, 660f, 620f, 700f, 550f, 730f, 550f, 811f, 641f, 825f, 672f, 180f, 672f),
+            floatArrayOf(195f, 646f, 790f, 646f),
             60f,
         ),
         XiaohanStroke(
@@ -155,7 +156,7 @@ internal val XiaohanStrokes: List<List<XiaohanStroke>> = listOf(
             95f,
         ),
         XiaohanStroke(
-            floatArrayOf(665f, 330f, 800f, 330f, 800f, 680f, 665f, 680f),
+            floatArrayOf(665f, 330f, 800f, 330f, 800f, 560f, 772f, 640f, 760f, 668f, 665f, 680f),
             floatArrayOf(722f, 343f, 722f, 655f),
             95f,
         ),
@@ -197,12 +198,12 @@ internal val XiaohanStrokes: List<List<XiaohanStroke>> = listOf(
             70f,
         ),
         XiaohanStroke(
-            floatArrayOf(420f, 120f, 550f, 30f, 700f, 105f, 660f, 130f, 454f, 190f, 420f, 170f),
+            floatArrayOf(420f, 120f, 550f, 30f, 668f, 100f, 668f, 125f, 454f, 190f, 420f, 170f),
             floatArrayOf(620f, 75f, 440f, 155f),
             70f,
         ),
         XiaohanStroke(
-            floatArrayOf(369f, 100f, 455f, 100f, 455f, 560f, 540f, 540f, 536f, 628f, 395f, 752f, 318f, 765f, 318f, 640f, 369f, 600f),
+            floatArrayOf(369f, 100f, 455f, 100f, 455f, 560f, 532f, 540f, 532f, 587f, 529f, 628f, 395f, 752f, 318f, 765f, 318f, 640f, 369f, 600f),
             floatArrayOf(411f, 120f, 411f, 620f, 360f, 700f, 525f, 595f),
             80f,
         ),
@@ -229,7 +230,7 @@ internal val XiaohanStrokes: List<List<XiaohanStroke>> = listOf(
             95f,
         ),
         XiaohanStroke(
-            floatArrayOf(30f, 400f, 278f, 400f, 324f, 330f, 400f, 400f, 400f, 445f, 30f, 445f),
+            floatArrayOf(30f, 400f, 278f, 400f, 324f, 330f, 404f, 406f, 371f, 442f, 371f, 445f, 30f, 445f),
             floatArrayOf(45f, 423f, 365f, 423f),
             95f,
         ),
@@ -244,12 +245,12 @@ internal val XiaohanStrokes: List<List<XiaohanStroke>> = listOf(
             80f,
         ),
         XiaohanStroke(
-            floatArrayOf(575f, 15f, 745f, 60f, 705f, 130f, 640f, 200f, 585f, 290f, 530f, 360f, 420f, 460f, 360f, 520f, 310f, 490f, 395f, 410f, 460f, 250f),
+            floatArrayOf(575f, 15f, 745f, 60f, 738f, 88f, 695f, 87f, 680f, 98f, 676f, 145f, 650f, 200f, 585f, 290f, 530f, 360f, 420f, 460f, 360f, 520f, 310f, 490f, 395f, 410f, 460f, 250f),
             floatArrayOf(650f, 55f, 520f, 280f, 330f, 492f),
             90f,
         ),
         XiaohanStroke(
-            floatArrayOf(745f, 55f, 1000f, 365f, 995f, 400f, 915f, 490f, 870f, 470f, 840f, 420f, 785f, 350f, 740f, 280f, 700f, 200f, 690f, 120f),
+            floatArrayOf(745f, 55f, 1000f, 365f, 995f, 400f, 915f, 490f, 870f, 470f, 840f, 420f, 785f, 350f, 740f, 280f, 700f, 200f, 678f, 130f, 678f, 96f, 695f, 84f),
             floatArrayOf(690f, 95f, 830f, 300f, 955f, 430f),
             80f,
         ),
@@ -286,7 +287,7 @@ internal val XiaohanStrokes: List<List<XiaohanStroke>> = listOf(
             95f,
         ),
         XiaohanStroke(
-            floatArrayOf(261f, 290f, 890f, 290f, 890f, 710f, 735f, 710f, 735f, 392f, 261f, 392f),
+            floatArrayOf(261f, 290f, 890f, 290f, 890f, 664f, 840f, 672f, 798f, 686f, 780f, 697f, 735f, 697f, 735f, 392f, 261f, 392f),
             floatArrayOf(262f, 375f, 783f, 375f, 783f, 685f),
             95f,
         ),
