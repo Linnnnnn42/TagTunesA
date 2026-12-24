@@ -97,6 +97,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -777,27 +778,7 @@ private fun PresetPicker(presetId: Long?, presets: List<PresetCard>, onPick: (Lo
                 Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            presets.forEach { item ->
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                pluralStringResource(R.plurals.songs_count, item.songs.size, item.songs.size),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    leadingIcon = { if (item.id == presetId) Icon(Icons.Rounded.Check, contentDescription = null) },
-                    onClick = {
-                        open = false
-                        onPick(item.id)
-                    },
-                )
-            }
-        }
+        PresetMenu(open, { open = false }, presetId, presets, onPick)
     }
     val warning = when {
         preset == null -> R.string.zen_preset_missing
@@ -807,6 +788,48 @@ private fun PresetPicker(presetId: Long?, presets: List<PresetCard>, onPick: (Lo
     if (warning != null) {
         Spacer(Modifier.height(8.dp))
         InfoLine(stringResource(warning))
+    }
+}
+
+/**
+ * The menu a phase's preset is picked from, the one it has ([presetId]) ticked. With [onNone] it leads
+ * with no music, ticked when there is no [presetId].
+ */
+@Composable
+internal fun PresetMenu(
+    open: Boolean,
+    onDismiss: () -> Unit,
+    presetId: Long?,
+    presets: List<PresetCard>,
+    onPick: (Long) -> Unit,
+    onNone: (() -> Unit)? = null,
+) {
+    DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
+        @Composable
+        fun item(chosen: Boolean, onClick: () -> Unit, text: @Composable () -> Unit) = DropdownMenuItem(
+            text = text,
+            leadingIcon = { if (chosen) Icon(Icons.Rounded.Check, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                onClick()
+            },
+            modifier = Modifier.semantics { if (chosen) selected = true },
+        )
+        if (onNone != null) {
+            item(chosen = presetId == null, onClick = onNone) { Text(stringResource(R.string.zen_music_off)) }
+        }
+        presets.forEach { preset ->
+            item(chosen = preset.id == presetId, onClick = { onPick(preset.id) }) {
+                Column {
+                    Text(preset.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        pluralStringResource(R.plurals.songs_count, preset.songs.size, preset.songs.size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }
 
