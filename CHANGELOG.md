@@ -75,6 +75,10 @@ by kind.
   pause icon stays in the arrow's place.
 - **Added** "Keep the screen on", with the buttons: the screen stays on while the session shows, except
   while it is paused. Off by default; your choice is kept.
+- **Added** Change the music during a session: swipe up and tap the preset's name to give the current phase
+  another preset, or no music; a quiet phase can be given one too. The old music fades out and the new comes
+  in while the timer runs on; while the session is paused, the new preset waits until you resume. The
+  phase keeps it each time the session comes round to it again. Other phases, and your setup, stay as they are.
 - **Added** Swipe sideways on a running session for another page: the phase, the digits in their
   ring, Tagi and the song as before, or nothing but a wall of squares like a contribution graph,
   filling the screen and filled row by row. Each square is an equal share of the phase: the filled ones
