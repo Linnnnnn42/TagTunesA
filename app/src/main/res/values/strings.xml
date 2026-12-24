@@ -735,6 +735,19 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
 
     <!-- Zen mode: a focus timer with music per phase and bells -->
     <string name="zen_title">Zen mode</string>
+    <!-- How long Zen mode has run, breaks included; TalkBack reads the units in full. -->
+    <string name="zen_total_minutes" tools:ignore="PluralsCandidate">%1$d min in all</string>
+    <string name="zen_total_hours">%1$d h %2$d min in all</string>
+    <string name="zen_total_minutes_spoken">%1$s in all</string>
+    <string name="zen_total_hours_spoken">%1$s %2$s in all</string>
+    <plurals name="zen_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="zen_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
     <string name="zen_phase_focus">Focus</string>
     <string name="zen_phase_rest">Break</string>
     <string name="zen_bell_start">Into stillness</string>

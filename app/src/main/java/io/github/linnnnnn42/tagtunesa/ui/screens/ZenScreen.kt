@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.os.Build
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -56,8 +58,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -106,6 +111,8 @@ fun ZenScreen(
     open: Boolean,
     /** The setup; null until it is loaded. */
     flow: ZenFlow?,
+    /** How long Zen mode has run in all, for the setup page. */
+    totalMs: Long,
     state: ZenState?,
     /** How the running page looks; null until it is loaded. */
     display: ZenDisplay?,
@@ -145,7 +152,7 @@ fun ZenScreen(
             enter = if (sessionSeen) EnterTransition.None else slideInHorizontally { it } + fadeIn(),
             exit = if (open) ExitTransition.None else slideOutHorizontally { it } + fadeOut(),
         ) {
-            ZenSetupScreen(flow, presets, actions)
+            ZenSetupScreen(flow, totalMs, presets, actions)
         }
 
         var panelShown by rememberSaveable { mutableStateOf(false) }
@@ -200,9 +207,32 @@ private fun ZenState.ended(): ZenState {
     )
 }
 
-/** The setup, with its own top bar. */
+/** A line of [text], and how a screen reader says it. */
+internal data class ZenTotal(val text: String, val spoken: String)
+
+/** "12 h 34 min in all" for how long Zen mode has run, or "34 min in all"; null before the first full minute. */
+internal fun zenTotal(resources: Resources, ms: Long): ZenTotal? {
+    val total = ms / 60_000L
+    if (total <= 0L) return null
+    val hours = (total / 60).toInt()
+    val minutes = (total % 60).toInt()
+    val spokenMinutes = resources.getQuantityString(R.plurals.zen_minutes, minutes, minutes)
+    if (hours == 0) {
+        return ZenTotal(
+            resources.getString(R.string.zen_total_minutes, minutes),
+            resources.getString(R.string.zen_total_minutes_spoken, spokenMinutes),
+        )
+    }
+    val spokenHours = resources.getQuantityString(R.plurals.zen_hours, hours, hours)
+    return ZenTotal(
+        resources.getString(R.string.zen_total_hours, hours, minutes),
+        resources.getString(R.string.zen_total_hours_spoken, spokenHours, spokenMinutes),
+    )
+}
+
+/** The setup, with its own top bar, which also tells how long Zen mode has run in all. */
 @Composable
-private fun ZenSetupScreen(flow: ZenFlow?, presets: List<PresetCard>, actions: ZenActions) {
+private fun ZenSetupScreen(flow: ZenFlow?, totalMs: Long, presets: List<PresetCard>, actions: ZenActions) {
     var confirmRestore by rememberSaveable { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(
@@ -212,20 +242,31 @@ private fun ZenSetupScreen(flow: ZenFlow?, presets: List<PresetCard>, actions: Z
                 .navigationBarsPadding(),
         ) {
             Row(
+                // The usual height of a page's bar, but its two lines of text may use all of it: in
+                // larger font sizes they still fit without making it taller.
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                    .heightIn(min = 64.dp)
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = actions.onClose) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.settings_back))
                 }
                 Spacer(Modifier.width(4.dp))
-                Text(
-                    stringResource(R.string.zen_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.zen_title), style = MaterialTheme.typography.titleLarge)
+                    zenTotal(LocalResources.current, totalMs)?.let { total ->
+                        Text(
+                            total.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { contentDescription = total.spoken },
+                        )
+                    }
+                }
                 IconButton(onClick = { confirmRestore = true }, enabled = flow != null && flow != ZenFlow()) {
                     Icon(Icons.Rounded.RestartAlt, contentDescription = stringResource(R.string.zen_restore))
                 }

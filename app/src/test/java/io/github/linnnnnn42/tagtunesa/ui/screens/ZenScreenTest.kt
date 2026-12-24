@@ -108,6 +108,7 @@ class ZenScreenTest {
         ZenScreen(
             open = open,
             flow = ZenFlow(),
+            totalMs = 0L,
             state = state,
             display = display,
             presets = emptyList(),

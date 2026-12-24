@@ -55,6 +55,7 @@ class ZenSetupTest {
 
     private val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
     private var flow by mutableStateOf(ZenFlow())
+    private var totalMs by mutableStateOf(0L)
 
     // ---- Tools ---------------------------------------------------------------------------------
 
@@ -64,6 +65,7 @@ class ZenSetupTest {
                 ZenScreen(
                     open = true,
                     flow = flow,
+                    totalMs = totalMs,
                     state = null,
                     display = ZenDisplay(),
                     presets = emptyList(),
@@ -176,6 +178,7 @@ class ZenSetupTest {
     fun aFlowIsArranged() {
         show()
         for (check in listOf(
+            ::theTimeInAllTakesNoRoomFromTheFlow,
             ::oneRowOpensAtATime,
             ::blocksAreDraggedIntoOrder,
             ::blocksAreDraggedIntoAndOutOfALoop,
@@ -192,6 +195,21 @@ class ZenSetupTest {
         )) {
             check()
         }
+    }
+
+    private fun theTimeInAllTakesNoRoomFromTheFlow() {
+        val flowTop = bounds("50 min").top
+        val back = bounds("Back")
+        totalMs = 754 * 60_000L
+        pass(100)
+        assertTrue(shows("12 h 34 min in all"))
+        assertTrue(shows("12 hours 34 minutes in all"))
+        assertTrue(bounds("12 h 34 min in all").top >= bounds("Zen mode").bottom)
+        assertEquals(flowTop, bounds("50 min").top, 0f)
+        assertEquals(back, bounds("Back"))
+        totalMs = 0L
+        pass(100)
+        assertFalse(shows("12 h 34 min in all"))
     }
 
     private fun oneRowOpensAtATime() {

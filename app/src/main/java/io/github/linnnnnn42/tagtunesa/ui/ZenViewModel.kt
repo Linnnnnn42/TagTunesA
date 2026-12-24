@@ -12,9 +12,11 @@ import io.github.linnnnnn42.tagtunesa.playback.ZenMusic
 import io.github.linnnnnn42.tagtunesa.playback.ZenPlaylist
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Zen mode's page: its setup, kept as it is left, and the running session. */
@@ -29,6 +31,9 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
     /** How the running session's page looks; null until it is loaded. Saved behind, like the setup. */
     private val _display = MutableStateFlow<ZenDisplay?>(null)
     val display: StateFlow<ZenDisplay?> = _display.asStateFlow()
+
+    /** How long Zen mode has run in all, in milliseconds; 0 until it is loaded. */
+    val totalMs: StateFlow<Long> = settings.zenTotalMs.stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
 
     /** The running session, null when none runs. */
     val state: StateFlow<ZenState?> = hub.state

@@ -679,6 +679,16 @@
 
     <!-- 禅模式 -->
     <string name="zen_title">禅模式</string>
+    <string name="zen_total_minutes">累计 %1$d 分钟</string>
+    <string name="zen_total_hours">累计 %1$d 小时 %2$d 分钟</string>
+    <string name="zen_total_minutes_spoken">累计 %1$s</string>
+    <string name="zen_total_hours_spoken">累计 %1$s %2$s</string>
+    <plurals name="zen_hours">
+        <item quantity="other">%d 小时</item>
+    </plurals>
+    <plurals name="zen_minutes">
+        <item quantity="other">%d 分钟</item>
+    </plurals>
     <string name="zen_phase_focus">专注</string>
     <string name="zen_phase_rest">休息</string>
     <string name="zen_bell_start">入定</string>

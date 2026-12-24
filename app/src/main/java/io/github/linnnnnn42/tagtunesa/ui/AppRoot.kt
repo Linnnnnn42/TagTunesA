@@ -713,6 +713,7 @@ private fun MainScaffoldContent(
                 ZenScreen(
                     open = zenOpen,
                     flow = zenVm.flow.collectAsStateWithLifecycle().value,
+                    totalMs = zenVm.totalMs.collectAsStateWithLifecycle().value,
                     state = zenState,
                     display = zenVm.display.collectAsStateWithLifecycle().value,
                     presets = presets,
