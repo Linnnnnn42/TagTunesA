@@ -1,19 +1,15 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
-import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -29,7 +25,6 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /*
  * The text nine-nines winter chart (文字消寒图): 亭前垂柳珍重待春風, nine characters of nine strokes,
@@ -131,14 +126,13 @@ internal class TextPainter(spec: XiaohanPageSpec, private val glyphs: XiaohanGly
 /**
  * The colour soaking along one [stroke], whose ink is [region]: solid behind its front, fading out
  * over a short way ahead of it, and round the bends without a break. How far along the stroke each
- * point lies never changes, so it's worked out once, as a small [map] over the stroke, and a colour
- * matrix makes the colour at any depth of it. The spine is lengthened a little at both ends, so the
+ * point lies never changes, so it's worked out once, as a small [map] over the stroke (see [SoakMap]). The spine is lengthened a little at both ends, so the
  * colour arrives gradually at the stroke's head and tail too.
  */
 internal class XiaohanSoak(stroke: XiaohanStroke, private val region: Path) {
     private val field = SoakField(extended(stroke.spine, stroke.brush * 0.8f, stroke.brush * 0.5f), SPREAD)
     private val topLeft: IntOffset
-    private val map: ImageBitmap
+    private val map: SoakMap
 
     init {
         // Pixels to spare all round, for the smooth scaling.
@@ -147,16 +141,7 @@ internal class XiaohanSoak(stroke: XiaohanStroke, private val region: Path) {
         val width = ceil((bounds.right - topLeft.x) / PIXEL).toInt()
         val height = ceil((bounds.bottom - topLeft.y) / PIXEL).toInt()
         val along = field.grid(topLeft.x.toFloat(), topLeft.y.toFloat(), width, PIXEL.toFloat(), ink(width, height))
-        val pixels = IntArray(width * height) { i ->
-            // Red fills up first, then green, then blue: their sum has three times the steps of one, so
-            // no bands show, and stays right when pixels are blended in scaling.
-            val value = (along[i] / field.length * LEVELS).roundToInt()
-            val red = min(value, 255)
-            val green = (value - 255).coerceIn(0, 255)
-            val blue = (value - 510).coerceIn(0, 255)
-            0xFF shl 24 or (red shl 16) or (green shl 8) or blue
-        }
-        map = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
+        map = SoakMap(along, width, field.length)
     }
 
     /** Which of the map's pixels the stroke's ink is in, or near enough to that they show in it once scaled. */
@@ -177,22 +162,12 @@ internal class XiaohanSoak(stroke: XiaohanStroke, private val region: Path) {
     /** Draws it in [color], in font units, soaked to [depth]. */
     fun DrawScope.drawSoak(depth: Float, color: Color) {
         val front = Xiaohan.soak(depth, field.length, FEATHER).endInclusive
-        // Opaque a feather's length behind the front, and nothing from there on.
-        val fade = -255f / FEATHER * field.length / LEVELS
-        val matrix = ColorMatrix(
-            floatArrayOf(
-                0f, 0f, 0f, 0f, color.red * 255,
-                0f, 0f, 0f, 0f, color.green * 255,
-                0f, 0f, 0f, 0f, color.blue * 255,
-                fade, fade, fade, 0f, 255f / FEATHER * front,
-            ),
-        )
         clipPath(region) {
             drawImage(
-                map,
+                map.image,
                 dstOffset = topLeft,
-                dstSize = IntSize(map.width * PIXEL, map.height * PIXEL),
-                colorFilter = ColorFilter.colorMatrix(matrix),
+                dstSize = IntSize(map.image.width * PIXEL, map.image.height * PIXEL),
+                colorFilter = map.filter(front, FEATHER, color),
             )
         }
     }
@@ -205,9 +180,6 @@ internal class XiaohanSoak(stroke: XiaohanStroke, private val region: Path) {
 
         /** How many pixels beyond the ink the map is good for. */
         const val SPARE = 1.5f
-
-        /** The steps of the map's values. */
-        const val LEVELS = 765f
     }
 }
 
