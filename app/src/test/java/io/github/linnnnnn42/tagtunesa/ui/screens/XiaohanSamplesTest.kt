@@ -11,8 +11,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -72,10 +74,17 @@ class XiaohanSamplesTest {
             println("$name $mode ${size.width.toInt()} x ${size.height.toInt()} painted in ${(System.nanoTime() - start) / 1_000_000} ms")
         }
 
-        fun save(suffix: String, progress: Float, crop: Rect? = null) = render("${name}_${mode}_$suffix", size, zoom, crop) {
+        fun save(suffix: String, progress: Float, crop: Rect? = null) =
+            render("${name}_${mode}_$suffix", size, zoom, crop) { draw(progress) }
+
+        private fun DrawScope.draw(progress: Float) {
             drawGround()
             with(picture) { drawChart(Xiaohan.at(progress)) }
         }
+
+        fun page(progress: Float) = renderHardware(size.width.toInt(), size.height.toInt()) { canvas ->
+            CanvasDrawScope().draw(Density(density * zoom), LayoutDirection.Ltr, Canvas(canvas), size) { draw(progress) }
+        }.asImageBitmap()
 
         /** The part of the page round [group], with [margin] of its width left on every side. */
         fun around(group: Int, margin: Float): Rect = picture.area(group).toRect().let { it.inflate(it.width * margin) }
@@ -113,6 +122,30 @@ class XiaohanSamplesTest {
         val unit = 7 * Xiaohan.PER_GROUP + 3
         val big = text(dark = false, phone * 2f, zoom = 2f)
         big.save("closeup", (unit + 0.5f) / Xiaohan.UNITS, big.around(7, margin = 0.06f))
+    }
+
+    /** One chart spreading over the other from a tap, a few moments of it side by side. */
+    @Test
+    fun spreading() {
+        val moments = listOf(0.08f, 0.22f, 0.42f, 0.7f)
+        for (dark in listOf(false, true)) {
+            // Each page is painted once: its texture takes long without a graphics card.
+            val pages = listOf(plum(dark, phone), text(dark, phone)).map { it.name to it.page(0.5f) }
+            for ((below, above) in listOf(pages, pages.reversed())) {
+                val spread = InkSpread(phone, Offset(phone.width * 0.35f, phone.height * 0.6f), density)
+                val image = Bitmap.createBitmap((phone.width * moments.size).toInt(), phone.height.toInt(), Bitmap.Config.ARGB_8888)
+                moments.forEachIndexed { i, moment ->
+                    val canvas = android.graphics.Canvas(image).apply { translate(phone.width * i, 0f) }
+                    CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, Canvas(canvas), phone) {
+                        clipRect {
+                            drawImage(below.second)
+                            with(spread) { drawSpread(moment) { drawImage(above.second) } }
+                        }
+                    }
+                }
+                save("spreading_${above.first}_${if (dark) "dark" else "light"}", image)
+            }
+        }
     }
 
     /** Strokes as the colour soaks along them, a row each, from just begun to nearly done, larger than on a phone. */
@@ -194,6 +227,10 @@ class XiaohanSamplesTest {
             canvas.translate(-area.left, -area.top)
             CanvasDrawScope().draw(Density(density * zoom), LayoutDirection.Ltr, Canvas(canvas), size, draw)
         }
+        save(name, image)
+    }
+
+    private fun save(name: String, image: Bitmap) {
         out!!.mkdirs()
         File(out, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
