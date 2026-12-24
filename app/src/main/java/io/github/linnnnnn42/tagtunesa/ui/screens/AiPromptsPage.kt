@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -199,6 +200,7 @@ private fun problemText(problem: PromptFileProblem): String = when (problem) {
 @Composable
 fun AiPromptsPage(prompts: AiPromptSet, actions: AiSettingsActions, onOpen: (AiPromptId) -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(prompts)
     var confirmRestoreAll by rememberSaveable { mutableStateOf(false) }
@@ -224,9 +226,9 @@ fun AiPromptsPage(prompts: AiPromptSet, actions: AiSettingsActions, onOpen: (AiP
                 }.getOrDefault(false)
             }
             val message = if (saved) {
-                context.resources.getQuantityString(R.plurals.ai_prompts_exported, count, count)
+                resources.getQuantityString(R.plurals.ai_prompts_exported, count, count)
             } else {
-                context.getString(R.string.ai_prompts_export_failed)
+                resources.getString(R.string.ai_prompts_export_failed)
             }
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
@@ -313,7 +315,7 @@ fun AiPromptsPage(prompts: AiPromptSet, actions: AiSettingsActions, onOpen: (AiP
                 actions.onImportPrompts(read)
                 Toast.makeText(
                     context,
-                    context.resources.getQuantityString(R.plurals.ai_prompts_imported, read.size, read.size),
+                    resources.getQuantityString(R.plurals.ai_prompts_imported, read.size, read.size),
                     Toast.LENGTH_SHORT,
                 ).show()
             },

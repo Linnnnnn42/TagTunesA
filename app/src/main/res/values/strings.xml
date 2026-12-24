@@ -603,7 +603,7 @@
     <string name="ai_prompts_import_unknown_prompt">It has a prompt this version doesn\'t know: \"%1$s\".</string>
     <string name="ai_prompts_import_bad_part">The prompt \"%1$s\" has a part this version doesn\'t know, or one that isn\'t text: \"%2$s\".</string>
     <string name="ai_prompts_import_bad_prompt">The prompt \"%1$s\" isn\'t written as a list of its parts.</string>
-    <string name="ai_prompts_import_too_long">The part \"%2$s\" of the prompt \"%1$s\" is longer than %3$d characters.</string>
+    <string name="ai_prompts_import_too_long" tools:ignore="PluralsCandidate">The part \"%2$s\" of the prompt \"%1$s\" is longer than %3$d characters.</string>
     <string name="ai_prompt_part_role">Role</string>
     <string name="ai_prompt_part_rules">Rules</string>
     <string name="ai_prompt_fixed_tag_list">Tag list</string>
@@ -618,7 +618,7 @@
     <string name="ai_mix_count_section">Suggestions</string>
     <string name="ai_prompt_no_placeholders">The app fills in no values in this prompt.</string>
     <string name="ai_prompt_library_rules_note">Keep the limit on operations and the rule on name length: without them, answers can grow too long and fail.</string>
-    <string name="ai_prompt_length">%1$d / %2$d characters</string>
+    <string name="ai_prompt_length" tools:ignore="PluralsCandidate">%1$d / %2$d characters</string>
     <string name="ai_prompt_placeholder_language">App language</string>
     <string name="ai_prompt_placeholder_name_limit">Tag name length limit</string>
     <string name="ai_prompt_placeholder_mix_count">Combinations per suggestion</string>
