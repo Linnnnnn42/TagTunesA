@@ -38,6 +38,8 @@ data class ZenState(
      * (The user may still play something in it.)
      */
     val silent: Boolean,
+    /** The preset set for this phase, even one without songs; null for no music. */
+    val preset: ZenPreset? = null,
     /** The time spent in focus in the session so far, as of [atElapsed] (see `ZenSession.focusMs`). */
     val focusMs: Long = 0L,
     /** What comes after [phase]; null when the session ends with it. */
@@ -60,17 +62,54 @@ data class ZenState(
         else focusMs + (nowElapsed - atElapsed).coerceIn(0L, remainingMs)
 }
 
-/** A phase block's songs in play order, taken from its preset when the session starts. */
-data class ZenPlaylist(val presetId: Long, val songs: List<Song>)
+/** A preset as a session knows it: [name] is what it was called when the session took it. */
+data class ZenPreset(val id: Long, val name: String)
 
-/** The music of a session: the songs of each phase block by its id; none for one that stays quiet. */
-data class ZenMusic(private val playlists: Map<Long, ZenPlaylist>) {
+/** A preset's songs in play order, as they were when the session took them. */
+data class ZenPlaylist(val preset: ZenPreset, val songs: List<Song>)
+
+/**
+ * The music of a session: the preset of each phase block by its id; none for one set to no music.
+ * [taken] are the songs of every preset the session has had, by the preset's id: a preset keeps them
+ * for the session, so that a place noted in it (see [ZenPlaces]) stays the same song.
+ */
+data class ZenMusic(
+    private val playlists: Map<Long, ZenPlaylist>,
+    private val taken: Map<Long, List<Song>> = playlists.values.filter { it.songs.isNotEmpty() }
+        .associate { it.preset.id to it.songs },
+) {
+    /** What [block] plays; null when it stays quiet. */
     fun of(block: Long): ZenPlaylist? = playlists[block]?.takeIf { it.songs.isNotEmpty() }
+
+    /** The preset set for [block], even one without songs. */
+    fun presetOf(block: Long): ZenPreset? = playlists[block]?.preset
+
+    /**
+     * This with [picked] for [block] (null: no music), every time the session comes to it. The same
+     * object when [block] has it already.
+     */
+    fun with(block: Long, picked: ZenPlaylist?): ZenMusic {
+        val before = playlists[block]
+        if (picked == null) return if (before == null) this else copy(playlists = playlists - block)
+        // Set already; one that had no songs may have some by now.
+        if (before?.preset?.id == picked.preset.id && (before.songs.isNotEmpty() || picked.songs.isEmpty())) return this
+        if (picked.songs.isEmpty()) return copy(playlists = playlists + (block to picked))
+        val songs = taken[picked.preset.id] ?: picked.songs
+        return ZenMusic(playlists + (block to picked.copy(songs = songs)), taken + (picked.preset.id to songs))
+    }
 }
 
 internal data class ZenRequest(val flow: ZenFlow, val music: ZenMusic)
 
-internal enum class ZenCommand { Pause, Resume, Skip, End }
+internal sealed interface ZenCommand {
+    data object Pause : ZenCommand
+    data object Resume : ZenCommand
+    data object Skip : ZenCommand
+    data object End : ZenCommand
+
+    /** Play [playlist] in [phase] from now on (null: no music); too late once the session has left it. */
+    data class Music(val phase: ZenPhase, val playlist: ZenPlaylist?) : ZenCommand
+}
 
 /**
  * The app's side of Zen mode: starts a session in [ZenService], which runs it in the foreground
@@ -106,6 +145,14 @@ class ZenHub(context: Context, private val settings: SettingsRepository, private
 
     fun end() {
         engine?.send(ZenCommand.End)
+    }
+
+    /**
+     * Changes the music of [phase], the one the session is in, to [playlist] (null: none), for as
+     * long as the session runs. The flow it was started from stays as it is.
+     */
+    fun changeMusic(phase: ZenPhase, playlist: ZenPlaylist?) {
+        engine?.send(ZenCommand.Music(phase, playlist))
     }
 
     internal fun takePending(): ZenRequest? = pending.also { pending = null }

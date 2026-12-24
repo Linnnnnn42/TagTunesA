@@ -7,10 +7,12 @@ import io.github.linnnnnn42.tagtunesa.domain.XiaohanChart
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
+import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.playback.ZenMusic
 import io.github.linnnnnn42.tagtunesa.playback.ZenPlaylist
+import io.github.linnnnnn42.tagtunesa.playback.ZenPreset
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -85,10 +87,22 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
         val flow = _flow.value ?: return
         val playlists = flow.blocks.filterIsInstance<ZenPhaseBlock>().mapNotNull { block ->
             val preset = presets.firstOrNull { block.stage.music && it.id == block.stage.presetId }
-            preset?.songs?.takeIf { it.isNotEmpty() }?.let { block.id to ZenPlaylist(preset.id, it) }
+            preset?.let { block.id to it.playlist() }
         }
         hub.start(flow, ZenMusic(playlists.toMap()))
     }
+
+    /**
+     * Changes the music of [phase], the one the running session is in, to the preset [presetId] (null:
+     * no music), in this session only: the setup stays as it is.
+     */
+    fun changeMusic(phase: ZenPhase, presetId: Long?, presets: List<PresetCard>) {
+        // Gone since it was shown: nothing to change to.
+        val preset = presetId?.let { id -> presets.firstOrNull { it.id == id } ?: return }
+        hub.changeMusic(phase, preset?.playlist())
+    }
+
+    private fun PresetCard.playlist() = ZenPlaylist(ZenPreset(id, name), songs)
 
     fun pause() = hub.pause()
 
