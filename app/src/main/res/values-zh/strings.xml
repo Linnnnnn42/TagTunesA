@@ -710,6 +710,7 @@
     <string name="zen_minutes_hint">1 到 180 分钟</string>
     <string name="zen_music">音乐</string>
     <string name="zen_music_off">不放音乐，只计时</string>
+    <string name="zen_music_none">不放音乐</string>
     <string name="zen_music_change">更换本阶段的音乐</string>
     <string name="zen_preset_pick">选择预设</string>
     <string name="zen_preset_missing">还没选预设：这一阶段会保持安静</string>

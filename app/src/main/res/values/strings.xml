@@ -769,6 +769,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="zen_minutes_hint">1 to 180 minutes</string>
     <string name="zen_music">Music</string>
     <string name="zen_music_off">No music, just the timer</string>
+    <string name="zen_music_none">No music</string>
     <string name="zen_music_change">Change this phase\'s music</string>
     <string name="zen_preset_pick">Choose a preset</string>
     <string name="zen_preset_missing">No preset chosen: this phase will be quiet</string>

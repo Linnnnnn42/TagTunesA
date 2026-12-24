@@ -592,7 +592,7 @@ private fun ZenPanelMusic(state: ZenState, presets: List<PresetCard>, onMusic: (
             Row(Modifier.weight(1f)) {
                 Text(
                     // As it is called now; one deleted since keeps the name the session knows.
-                    if (preset == null) stringResource(R.string.zen_music_off)
+                    if (preset == null) stringResource(R.string.zen_music_none)
                     else presets.firstOrNull { it.id == preset.id }?.name ?: preset.name,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,

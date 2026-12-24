@@ -816,7 +816,7 @@ internal fun PresetMenu(
             modifier = Modifier.semantics { if (chosen) selected = true },
         )
         if (onNone != null) {
-            item(chosen = presetId == null, onClick = onNone) { Text(stringResource(R.string.zen_music_off)) }
+            item(chosen = presetId == null, onClick = onNone) { Text(stringResource(R.string.zen_music_none)) }
         }
         presets.forEach { preset ->
             item(chosen = preset.id == presetId, onClick = { onPick(preset.id) }) {

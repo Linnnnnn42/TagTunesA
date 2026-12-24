@@ -426,7 +426,7 @@ class ZenScreenTest {
                         assertEquals("$preset", before, places())
                     }
                 }
-                assertTrue(shows(preset?.name ?: "No music, just the timer"))
+                assertTrue(shows(preset?.name ?: "No music"))
                 assertEquals(preset?.id == 3L, shows(" · 0 songs"))
             }
             open = false
@@ -445,7 +445,7 @@ class ZenScreenTest {
         openMenu()
         val items = menuItems()
         assertEquals(61, items.size)
-        assertEquals("No music, just the timer", items[0].text())
+        assertEquals("No music", items[0].text())
         assertEquals(listOf("Preset 2, 1 song"), items.filter { it.config.getOrNull(SemanticsProperties.Selected) == true }.map { it.text() })
         // It fits on the screen, and scrolls.
         assertTrue(menu()!!.height <= height)
