@@ -167,6 +167,33 @@ class LibraryScanTest {
     }
 
     @Test
+    fun `moved songs under new ids keep what they have, and can still be put back`() = runBlocking {
+        val journal = File(context.noBackupFilesDir, "last_move.json")
+        val target = "/storage/emulated/0/Music/T"
+        MoveJournal(journal).set(
+            MoveLog(MoveRecord("t", target, listOf(MovedSong(10, path("A")), MovedSong(20, path("V/B"))))),
+        )
+        // The app was closed before it knew of the first one's move.
+        give(10L to "A", 20L to "T/B", 30L to "C")
+        val told = mutableListOf<Map<Long, Long>>()
+        val listening = launch(start = CoroutineStart.UNDISPATCHED) { library.renumbered.collect { told += it } }
+        // Another song has taken its place since.
+        mediaStore.rows = listOf(row(41, "A").copy(path = "$target/A.mp3"), row(42, "T/B"), row(30, "C").copy(path = path("A")))
+
+        assertEquals(0, library.scan()?.removed)
+        yield()
+        assertEquals(mapOf(20L to 42L, 10L to 41L), told.fold(emptyMap<Long, Long>()) { all, new -> all + new })
+        val songs = songs()
+        assertEquals(listOf("$target/A.mp3", "A"), songs[41]?.take(2))
+        assertEquals(song("T/B"), songs[42])
+        assertEquals(listOf(41L, 42L, 30L), settings.loadSession()?.queue)
+        assertEquals(LastMove("t", target, 2), library.lastMove.first())
+        listening.cancel()
+        journal.delete()
+        Unit
+    }
+
+    @Test
     fun `a new library doesn't take up what the settings say of another phone's`() = runBlocking {
         val marks = setOf(NotDuplicates(DuplicateKind.Certain, setOf(10, 20)))
         val flow = ZenFlow.classic(focus = ZenStage(minutes = 25, presetId = 1)).addLoop()
