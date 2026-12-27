@@ -22,6 +22,9 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE id IN (:ids)")
     suspend fun getAll(ids: List<Long>): List<Song>
 
+    @Query("SELECT * FROM songs WHERE id = :id")
+    suspend fun get(id: Long): Song?
+
     @Query("SELECT EXISTS (SELECT 1 FROM songs WHERE id = :id)")
     suspend fun exists(id: Long): Boolean
 
@@ -59,7 +62,19 @@ interface SongDao {
     /** Makes the next scan that finds the files of [ids] read them again. */
     @Query("UPDATE songs SET dateModified = 0 WHERE id IN (:ids)")
     suspend fun markOutdated(ids: List<Long>)
+
+    @Query("UPDATE songs SET path = :path, filename = :filename, inMusicDir = :inMusicDir WHERE id = :id")
+    suspend fun setPlace(id: Long, path: String, filename: String, inMusicDir: Boolean)
+
+    /** Sets where the files of moved songs lie now, in one transaction so the song list updates once. */
+    @Transaction
+    suspend fun setPlaces(places: List<SongPlace>) {
+        places.forEach { setPlace(it.id, it.path, it.filename, it.inMusicDir) }
+    }
 }
+
+/** Where a song's file lies. */
+data class SongPlace(val id: Long, val path: String, val filename: String, val inMusicDir: Boolean)
 
 data class SongLyrics(val id: Long, val lyrics: String?, val lyricsSearchText: String?)
 

@@ -13,9 +13,11 @@ import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongStamp
 import io.github.linnnnnn42.tagtunesa.domain.AlbumNames
+import io.github.linnnnnn42.tagtunesa.domain.FolderMoving
 import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
 import io.github.linnnnnn42.tagtunesa.domain.LyricsText
+import io.github.linnnnnn42.tagtunesa.domain.SongLocation
 import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -32,6 +34,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,11 +54,18 @@ data class ScanResult(val added: Int, val changed: Int, val removed: Int, val to
     val hasChanges: Boolean get() = added + changed + removed > 0
 }
 
+/** Songs being moved into a folder, or put back from it. */
+data class MoveProgress(val done: Int, val total: Int, val undo: Boolean)
+
+/** The last move, which can be undone, and how many of its songs are in [target] now. */
+data class LastMove(val tagName: String, val target: String, val count: Int)
+
 /**
  * Keeps the Room song table in sync with MediaStore. Scans are incremental: only new files and
  * files whose modification time / size / path changed are (re)parsed; vanished files are removed
  * together with their tag links, which a deleted duplicate hands over first (see [SongRemover]).
- * A song MediaStore merely doesn't list stays (see [MissingSongs]).
+ * A song MediaStore merely doesn't list stays (see [MissingSongs]), and one that was moved keeps its
+ * tags (see [SongMover]).
  */
 class LibraryRepository(
     private val context: Context,
@@ -64,8 +76,12 @@ class LibraryRepository(
     private val reader = MetadataReader(context)
     private val coverDir = File(context.filesDir, "covers").apply { mkdirs() }
     private val scanMutex = Mutex()
-    private val remover = SongRemover(db, settings)
+
+    // Not backed up: on another phone it would be about files that aren't there.
+    private val moveJournal = MoveJournal(File(context.noBackupFilesDir, "last_move.json"))
+    private val remover = SongRemover(db, settings, moveJournal)
     private val storage = PhoneStorage(source)
+    private val mover = SongMover(db, moveJournal, source, ::renumber)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val parseDispatcher = Dispatchers.IO.limitedParallelism(4)
@@ -108,6 +124,19 @@ class LibraryRepository(
     /** Every scanned song's file path, whatever the library scope: what the folders are picked from. */
     val allPaths: Flow<List<String>> = db.songDao().observeAll().map { songs -> songs.map { it.path } }
 
+    private val _moveProgress = MutableStateFlow<MoveProgress?>(null)
+
+    /** Null while no songs are being moved. */
+    val moveProgress: StateFlow<MoveProgress?> = _moveProgress.asStateFlow()
+
+    /** Null when there is no move to undo, or none of its songs is in the folder any more. */
+    val lastMove: Flow<LastMove?> = combine(moveJournal.changes, db.songDao().observeAll()) { record, songs ->
+        if (record == null) return@combine null
+        val ids = record.songs.mapTo(HashSet()) { it.id }
+        val count = songs.count { it.id in ids && FolderMoving.folderOf(it.path).equals(record.target, ignoreCase = true) }
+        LastMove(record.tagName, record.target, count).takeIf { count > 0 }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
     /** Emits when MediaStore reports changes to the audio collection. */
     fun mediaStoreChanges(): Flow<Unit> = source.changes()
 
@@ -140,16 +169,21 @@ class LibraryRepository(
         if (missing.kept.isNotEmpty()) Log.i(TAG, "${missing.kept.size} songs aren't listed, but not gone either")
 
         var stamps = before.associateBy { it.id }
-        if (missing.renumbered.isNotEmpty() || missing.gone.isNotEmpty()) {
+        var gone = missing.gone
+        var kept = missing.kept
+        if (missing.renumbered.isNotEmpty() || gone.isNotEmpty()) {
             // New ids first, so that a deleted duplicate's copy is found under its own.
-            remover.renumber(missing.renumbered)
-            if (missing.renumbered.isNotEmpty()) _renumbered.tryEmit(missing.renumbered.mapValues { it.value.id })
-            remover.removeGone(missing.gone).let { if (it.isNotEmpty()) _trashed.tryEmit(it) }
+            renumber(missing.renumbered)
+            // Songs that were moved aren't where the library has them, but may be there still.
+            val moved = mover.followVanished(gone, audio)
+            gone = gone - moved.renumbered.keys - moved.held
+            kept = kept + moved.held
+            remover.removeGone(gone).let { if (it.isNotEmpty()) _trashed.tryEmit(it) }
             stamps = dao.getStamps().associateBy { it.id }
             val covers = stamps.values.mapTo(HashSet()) { it.coverPath }
             before.mapNotNull { it.coverPath }.filter { it !in covers }.forEach { File(it).delete() }
         }
-        _unlisted.value = missing.kept
+        _unlisted.value = kept
         val toParse = audio.filter { file ->
             val stamp = stamps[file.id]
             stamp == null ||
@@ -177,11 +211,19 @@ class LibraryRepository(
 
         rebuildLyricsSearchText()
         val parsed = toParse.mapTo(HashSet()) { it.id }
-        recheckAlbums(audio.filter { it.id !in parsed }, missing.kept)
+        recheckAlbums(audio.filter { it.id !in parsed }, kept)
 
-        val result = ScanResult(added, toParse.size - added, missing.gone.size, audio.size)
+        val result = ScanResult(added, toParse.size - added, gone.size, audio.size)
         Log.i(TAG, "Scan finished in ${System.currentTimeMillis() - started} ms: $result")
         return result
+    }
+
+    /** MediaStore lists the files of songs under new ids: old id -> the file. Everything about them follows. */
+    private suspend fun renumber(files: Map<Long, AudioFile>) {
+        if (files.isEmpty()) return
+        remover.renumber(files)
+        // Only now, as whoever hears of a new id looks for it in the library.
+        _renumbered.emit(files.mapValues { it.value.id })
     }
 
     /**
@@ -290,6 +332,86 @@ class LibraryRepository(
             delay(LOOK_AGAIN_MS)
         }
         return null
+    }
+
+    /** The songs with an `.lrc` file beside them that the app can read. */
+    suspend fun withSidecarLyrics(songs: List<SongLocation>): Set<Long> = withContext(Dispatchers.IO) {
+        songs.filter { MetadataReader.sidecarLrc(File(it.path)) != null }.mapTo(HashSet()) { it.id }
+    }
+
+    /**
+     * The folder songs moved to [target] would end up in: as it is written on the storage when only
+     * its capitals differ. Null when it is hidden from music apps by a `.nomedia` file, as songs
+     * would vanish from every library there.
+     */
+    suspend fun checkTarget(target: String): String? = withContext(Dispatchers.IO) {
+        val folder = File(target)
+        val known = folder.parentFile?.list()?.firstOrNull { it.equals(folder.name, ignoreCase = true) }
+        val hidden = MissingSongs.isHidden("$target/song", storage)
+        if (hidden) null else File(folder.parentFile, known ?: folder.name).path
+    }
+
+    /**
+     * What the user has to be asked so that the songs [ids] can be moved: the requests' songs, for
+     * [writeRequest]. None for songs the user let the app change since the phone started.
+     */
+    @RequiresApi(Build.VERSION_CODES.R)
+    suspend fun unwritable(ids: Collection<Long>): List<List<AudioFile>> = withContext(Dispatchers.IO) {
+        val files = checkNotNull(source.find(ids)) { "MediaStore doesn't answer" }
+        files.filterNot(source::isWritable).chunked(MediaStoreSource.MAX_PER_REQUEST)
+    }
+
+    /** As [unwritable], for the songs [undoMove] would put back. */
+    @RequiresApi(Build.VERSION_CODES.R)
+    suspend fun unwritableForUndo(): List<List<AudioFile>> = withContext(Dispatchers.IO) {
+        val files = checkNotNull(mover.undoable()) { "MediaStore doesn't answer" }
+        files.filterNot(source::isWritable).chunked(MediaStoreSource.MAX_PER_REQUEST)
+    }
+
+    /** The system's dialog for [files]. Making another one takes this one back: show and answer it first. */
+    @RequiresApi(Build.VERSION_CODES.R)
+    suspend fun writeRequest(files: List<AudioFile>): PendingIntent = withContext(Dispatchers.IO) { source.writeRequest(files) }
+
+    /**
+     * Moves the files of [songs] into [target] for the tag [tagName], once the user has agreed to
+     * every [writeRequest]. No scan runs meanwhile, and the next one finds nothing changed.
+     */
+    suspend fun moveSongs(tagName: String, target: String, songs: List<Song>): MoveOutcome =
+        moving(songs.size, undo = false) { onProgress ->
+            includeInScope(target)
+            mover.move(tagName, target, songs, onProgress)
+        }
+
+    /** Puts the songs of the last move back. Null when there is none. */
+    suspend fun undoMove(): MoveOutcome? {
+        val count = withContext(Dispatchers.IO) { mover.undoable() }?.size ?: 0
+        return moving(count, undo = true) { onProgress -> mover.undo(onProgress) }
+    }
+
+    private suspend fun <T> moving(total: Int, undo: Boolean, move: suspend (onProgress: (Int) -> Unit) -> T): T {
+        _moveProgress.value = MoveProgress(0, total, undo)
+        try {
+            return scanMutex.withLock {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    move { _moveProgress.value = MoveProgress(it, total, undo) }
+                }
+            }
+        } finally {
+            _moveProgress.value = null
+        }
+    }
+
+    /** Adds the folder to the library, so that songs moved there still show. */
+    private suspend fun includeInScope(target: String) {
+        val now = settings.settings.first()
+        LibraryFolders.scopeWith(
+            target,
+            db.songDao().getStamps(),
+            all = now.libraryScope == LibraryScope.All,
+            folders = now.libraryFolders,
+            path = { it.path },
+            inMusicDir = { it.inMusicDir },
+        )?.let { settings.setLibraryFolders(it) }
     }
 
     private fun buildSong(file: AudioFile, oldCoverPath: String?, coverStamp: Long = file.dateModified): Song {

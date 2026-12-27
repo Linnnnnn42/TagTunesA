@@ -55,7 +55,7 @@ class SongRemoverTest {
             .allowMainThreadQueries()
             .addCallback(AppDatabase.AppTagRows)
             .build()
-        remover = SongRemover(db, journal, { now }, waitForSystem = { waits++ })
+        remover = SongRemover(db, journal, now = { now },waitForSystem = { waits++ })
         db.songDao().upsert((1L..4L).map { Song(id = it, uri = "content://$it", title = "song $it") })
         listOf(10L to "a", 11L to "b", 12L to "c").forEach { (id, name) -> db.tagDao().insertTag(Tag(id = id, name = name)) }
         listOf(1L to 10L, 1L to 11L, 2L to 11L, 2L to 12L, 3L to 12L).forEach { (s, t) -> db.tagDao().insertLink(SongTag(s, t)) }

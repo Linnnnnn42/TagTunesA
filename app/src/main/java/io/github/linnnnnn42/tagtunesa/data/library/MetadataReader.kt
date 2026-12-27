@@ -124,10 +124,7 @@ class MetadataReader(private val context: Context) {
 
     /** Best effort: on Android 11+ non-media files are usually not readable through paths. */
     private fun readSidecarLrc(audioFile: File): String? {
-        val lrc = File(audioFile.parentFile, audioFile.nameWithoutExtension + ".lrc")
-        return runCatching {
-            if (lrc.isFile && lrc.canRead() && lrc.length() < 1_000_000) decodeText(lrc.readBytes()) else null
-        }.getOrNull()
+        return runCatching { sidecarLrc(audioFile)?.let { decodeText(it.readBytes()) } }.getOrNull()
     }
 
     /** Synced lyrics win over plain ones; embedded lyrics win over the sidecar file. */
@@ -138,6 +135,11 @@ class MetadataReader(private val context: Context) {
 
     companion object {
         private const val TAG = "MetadataReader"
+
+        /** The `.lrc` file beside a song, null when there is none or it can't be read. */
+        fun sidecarLrc(audioFile: File): File? =
+            File(audioFile.parentFile, audioFile.nameWithoutExtension + ".lrc")
+                .takeIf { it.isFile && it.canRead() && it.length() < 1_000_000 }
 
         /** Parses the raw lyrics payload of a SYLT frame: (text, terminator, 4-byte timestamp)*. */
         fun parseSylt(data: ByteArray, encoding: Int): List<LyricLine> {

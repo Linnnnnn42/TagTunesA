@@ -156,7 +156,8 @@ data class MissingSongs(
         private fun tookOver(file: AudioFile, own: SongStamp?): Boolean =
             own != null && !own.path.equals(file.path, ignoreCase = true)
 
-        private fun isHidden(path: String, storage: StorageCheck, known: HashMap<String, Boolean>): Boolean {
+        /** Whether a `.nomedia` hides the file at [path] from music apps. [known] are folders looked at before. */
+        internal fun isHidden(path: String, storage: StorageCheck, known: HashMap<String, Boolean> = HashMap()): Boolean {
             val volume = LibraryFolders.volumeOf(path) ?: return false
             return generateSequence(path.substringBeforeLast('/')) { it.substringBeforeLast('/') }
                 .takeWhile { LibraryFolders.isUnder(it, volume) }

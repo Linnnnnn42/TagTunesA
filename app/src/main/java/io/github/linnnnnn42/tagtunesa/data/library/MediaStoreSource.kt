@@ -2,17 +2,25 @@ package io.github.linnnnnn42.tagtunesa.data.library
 
 import android.app.PendingIntent
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.provider.MediaStore
+import android.system.Os
 import androidx.annotation.RequiresApi
+import io.github.linnnnnn42.tagtunesa.domain.FolderMoving
+import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import java.io.File
 
 /** An audio file as reported by MediaStore. */
 data class AudioFile(
@@ -31,7 +39,7 @@ data class AudioFile(
     val size: Long,
 )
 
-class MediaStoreSource(private val context: Context) {
+class MediaStoreSource(private val context: Context) : SongFiles {
 
     private val collection: Uri =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -129,6 +137,12 @@ class MediaStoreSource(private val context: Context) {
         }
     }
 
+    override fun find(ids: Collection<Long>): List<AudioFile>? = queryAudio(ids)
+
+    override fun findAll(): List<AudioFile>? = queryAudio()
+
+    override fun exists(path: String): Boolean = File(path).exists()
+
     /**
      * Those of [ids] MediaStore knows, but [queryAudio] leaves out. Asked in one query, as a song
      * may come to be listed between two. Null when MediaStore doesn't answer.
@@ -152,6 +166,59 @@ class MediaStoreSource(private val context: Context) {
     @RequiresApi(Build.VERSION_CODES.R)
     fun trashRequest(ids: Collection<Long>): PendingIntent =
         MediaStore.createTrashRequest(context.contentResolver, ids.map { ContentUris.withAppendedId(collection, it) }, true)
+
+    /**
+     * The song's uri on the volume it lies on. MediaStore takes the collection of all volumes for
+     * the internal storage when it moves files, in its older versions.
+     */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun volumeUri(file: AudioFile): Uri {
+        val volume = LibraryFolders.volumeOf(file.path)
+        val name = if (volume == null || LibraryFolders.isInternal(volume)) {
+            MediaStore.VOLUME_EXTERNAL_PRIMARY
+        } else {
+            volume.substringAfterLast('/').lowercase()
+        }
+        return ContentUris.withAppendedId(MediaStore.Audio.Media.getContentUri(name), file.id)
+    }
+
+    /** Whether the user has let the app change this file, which lasts until the phone restarts. */
+    @RequiresApi(Build.VERSION_CODES.R)
+    fun isWritable(file: AudioFile): Boolean = context.checkUriPermission(
+        volumeUri(file), Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+    ) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * A request for the system to ask the user whether the app may change [files], at most
+     * [MAX_PER_REQUEST]: to [move] them. Making another request takes back the one before, so it has
+     * to be answered first.
+     */
+    @RequiresApi(Build.VERSION_CODES.R)
+    fun writeRequest(files: List<AudioFile>): PendingIntent =
+        MediaStore.createWriteRequest(context.contentResolver, files.map(::volumeUri))
+
+    /**
+     * MediaStore moves a file when its row gets another folder, and gives it a number when its name
+     * is taken there. It only takes songs into its audio folders though, even to put one back. Any
+     * other folder needs the file renamed by its path, which goes through MediaStore too (it
+     * changes the row, and asks for the same permission). Either way the row stays, with its id.
+     */
+    override fun move(file: AudioFile, folder: String, name: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) throw UnsupportedOperationException("Moving files needs Android 11")
+        if (FolderMoving.isAudioFolder(folder)) {
+            val values = ContentValues().apply {
+                put(MediaStore.Audio.Media.RELATIVE_PATH, FolderMoving.relativeOf(folder) + "/")
+                if (name != file.filename) put(MediaStore.Audio.Media.DISPLAY_NAME, name)
+            }
+            context.contentResolver.update(volumeUri(file), values, null, null)
+        } else {
+            val directory = File(folder)
+            directory.mkdirs()
+            // A rename takes the place of a file that is there.
+            val free = FolderMoving.numbered(name).map { File(directory, it) }.first { !it.exists() }
+            Os.rename(file.path, free.path)
+        }
+    }
 
     /** Emits whenever the audio collection changes (files added, edited or removed). */
     fun changes(): Flow<Unit> = callbackFlow {

@@ -62,6 +62,8 @@ data class RemovalOutcome(val removed: Set<Long>, val trashed: Int, val failed: 
 class SongRemover(
     private val db: AppDatabase,
     private val journal: RemovalJournal,
+    /** Knows songs by their ids too. */
+    private val moves: MoveJournal? = null,
     private val now: () -> Long = System::currentTimeMillis,
     private val waitForSystem: suspend () -> Unit = { delay(1_000) },
 ) {
@@ -141,7 +143,9 @@ class SongRemover(
     suspend fun renumber(files: Map<Long, AudioFile>) {
         if (files.isEmpty()) return
         // First, as only the old rows tell a scan which songs got new ids: cut short, it starts over.
-        journal.renumberSongs(files.mapValues { it.value.id })
+        val newIds = files.mapValues { it.value.id }
+        journal.renumberSongs(newIds)
+        moves?.renumber(newIds)
         db.withTransaction {
             // In small parts, as the rows hold the lyrics.
             files.keys.chunked(100).forEach { ids ->

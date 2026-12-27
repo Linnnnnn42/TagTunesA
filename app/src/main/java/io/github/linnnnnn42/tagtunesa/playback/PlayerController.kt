@@ -91,6 +91,9 @@ class PlayerController(
     /** Deleted songs to take out of the queue, once the player is connected if it isn't. */
     private val deleted = mutableSetOf<Long>()
 
+    /** Old id -> new id of songs the queue has to follow, once the player is connected if it isn't. */
+    private var renumbered = emptyMap<Long, Long>()
+
     /** Whether the saved session has been considered for the current controller connection. */
     private var restoreDone = false
 
@@ -132,6 +135,7 @@ class PlayerController(
                 controller = c
                 c.addListener(listener)
                 restoreDone = false
+                followRenumbered(c)
                 dropDeleted(c)
                 publish()
                 updateProgressTicker()
@@ -222,6 +226,20 @@ class PlayerController(
         if (deleted.isEmpty()) return
         c.removeSongs(deleted)
         deleted.clear()
+    }
+
+    /**
+     * Songs of the library have got other ids ([newIds], old id -> new id): the queue follows (see
+     * [renumberSongs]), as soon as the player is connected. The saved one has been seen to.
+     */
+    fun renumber(newIds: Map<Long, Long>) {
+        renumbered = renumbered.then(newIds)
+        controller?.let { followRenumbered(it) }
+    }
+
+    private fun followRenumbered(c: MediaController) {
+        c.renumberSongs(renumbered)
+        renumbered = emptyMap()
     }
 
     /** Keeps the queue in sync with edited metadata (e.g. after a rescan) without interrupting playback. */
