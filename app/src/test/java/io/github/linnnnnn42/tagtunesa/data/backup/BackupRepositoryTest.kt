@@ -21,6 +21,7 @@ import io.github.linnnnnn42.tagtunesa.data.library.WaitingSongs
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
+import io.github.linnnnnn42.tagtunesa.domain.ZenBellBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
 import io.github.linnnnnn42.tagtunesa.domain.ZenStage
 import kotlinx.coroutines.flow.first
@@ -411,6 +412,26 @@ class BackupRepositoryTest {
 
         restore(new, """{"format":"tagtunes-backup","version":1,"settings":{"zen_total_ms":${total + 9000}}}""", all)
         assertEquals(total + 9000, settings.zenTotalMs.first())
+
+        // Nor do values the app itself never writes.
+        val before = settings.current()
+        listOf("[]", """["Nope", 3]""").forEach { list ->
+            val none = """{"format":"tagtunes-backup","version":1,"settings":{"search_fields":$list,"ai_song_fields":$list,"ai_library_fields":$list}}"""
+            assertEquals(true, restore(new, none, all).settings)
+        }
+        listOf("9223372036854775807", "1e300", "-5", "\"7\"").forEach {
+            assertEquals(true, restore(new, """{"format":"tagtunes-backup","version":1,"settings":{"zen_total_ms":$it}}""", all).settings)
+        }
+        assertEquals(before, settings.current())
+        assertEquals(total + 9000, settings.zenTotalMs.first())
+        listOf("file:///sdcard/a.mp3", "https://example.com/a.mp3").forEach { address ->
+            // Even if it could be played.
+            phone.sounds = mapOf(address to "Bell")
+            val other = file.replace("content://sound/1", address).replace("content:\\/\\/sound\\/1", address)
+            assertFalse("sound/1" in other)
+            assertEquals(true, restore(new, other, all).settings)
+            assertEquals(ZenBell(), settings.zenFlow.first().blocks.filterIsInstance<ZenBellBlock>().first().bell)
+        }
         settings.resetToDefaults()
         settings.setAiApiKey("")
         settings.resetAiPrompts(AiPromptId.entries)

@@ -111,6 +111,14 @@ class BackupFileTest {
         damaged("\"size\":7", "\"size\":{}")
     }
 
+    @Test
+    fun `numbers that are none, or too large for one, are damage among the settings too`() {
+        fun settings(value: String) = read("""{"format":"tagtunes-backup","version":1,"settings":{"a":$value,"b":[$value]}}""")
+        assertTrue(settings("1.5e3") is BackupReadResult.Read)
+        listOf("NaN", "-Infinity", "1e999", "-1e999").forEach { assertEquals(it, BackupReadResult.Damaged, settings(it)) }
+        assertEquals(BackupReadResult.Damaged, read("""{"format":"tagtunes-backup","version":1,"settings":{"b":[1e999]}}"""))
+    }
+
     @Test(expected = IOException::class)
     fun `a file that can't be read says so`() {
         BackupFile.read(object : InputStream() {

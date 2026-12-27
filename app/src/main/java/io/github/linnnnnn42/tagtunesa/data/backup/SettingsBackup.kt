@@ -63,9 +63,9 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
 
     private inline fun <reified E : Enum<E>> choices(key: Preferences.Key<Set<String>>, noinline get: (Current) -> Set<E>) =
         Option(key.name, { current -> JSONArray(get(current).map { it.name }.sorted()) }) { value ->
-            if (value is JSONArray) {
-                this[key] = value.items().mapNotNullTo(HashSet()) { name -> enumValues<E>().firstOrNull { it.name == name }?.name }
-            }
+            val names = (value as? JSONArray)?.items().orEmpty().mapNotNullTo(HashSet()) { name -> enumValues<E>().firstOrNull { it.name == name }?.name }
+            // The settings don't let the last one be taken out either.
+            if (names.isNotEmpty()) this[key] = names
         }
 
     private fun switch(key: Preferences.Key<Boolean>, get: (Current) -> Boolean) =
@@ -146,8 +146,9 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
                     val id = idsByName[block.get(PRESET).toString()]
                     if (id == null) block.remove(PRESET) else block.put(PRESET, id)
                 }
-                val sound = block.opt(SOUND) as? String
-                if (sound != null && !phone.hasSound(sound, block.opt(SOUND_NAME) as? String)) {
+                // Only what the system's picker gives: not a file, nor an address on the net.
+                val sound = (block.opt(SOUND) as? String)?.takeIf { it.startsWith("content://") }
+                if (sound == null || !phone.hasSound(sound, block.opt(SOUND_NAME) as? String)) {
                     block.remove(SOUND)
                     block.remove(SOUND_NAME)
                 }
@@ -169,7 +170,7 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
             }
             if (flow != null) prefs.setZenFlow(flow)
             val total = (backup.opt(Keys.zenTotal.name) as? Number)?.toLong() ?: 0L
-            if (total > (prefs[Keys.zenTotal] ?: 0L)) prefs[Keys.zenTotal] = total
+            if (total <= MAX_ZEN_TOTAL_MS && total > (prefs[Keys.zenTotal] ?: 0L)) prefs[Keys.zenTotal] = total
         }
     }
 
@@ -211,5 +212,8 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
         const val PRESET = "preset"
         const val SOUND = "sound"
         const val SOUND_NAME = "name"
+
+        /** Ten years on end: nobody's total. */
+        const val MAX_ZEN_TOTAL_MS = 10L * 365 * 24 * 60 * 60 * 1000
     }
 }

@@ -9,6 +9,7 @@ import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import io.github.linnnnnn42.tagtunesa.domain.StoragePath
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.EOFException
 import java.io.InputStream
@@ -132,6 +133,9 @@ object BackupFile {
             reading.failed()
         } catch (_: IllegalArgumentException) {
             // Not a number where there should be one, or a check that failed.
+            reading.failed()
+        } catch (_: JSONException) {
+            // A number among the settings that JSON doesn't have.
             reading.failed()
         }
     }
@@ -380,7 +384,8 @@ object BackupFile {
                 endArray()
             }
             JsonToken.BOOLEAN -> nextBoolean()
-            JsonToken.NUMBER -> nextString().let { it.toLongOrNull() ?: it.toDouble() }
+            // A list would take one that is too large for a number, and couldn't be written any more.
+            JsonToken.NUMBER -> nextString().let { text -> text.toLongOrNull() ?: text.toDouble().also { require(it.isFinite()) } }
             JsonToken.NULL -> {
                 nextNull()
                 JSONObject.NULL
