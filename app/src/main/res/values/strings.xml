@@ -300,8 +300,8 @@
     <string name="duplicates_handed_over">Tags and plays go to the song that stays</string>
     <string name="duplicates_trash">Move to trash</string>
     <plurals name="duplicates_trashed">
-        <item quantity="one">Moved %d song to the system\'s trash, which usually keeps it for 30 days</item>
-        <item quantity="other">Moved %d songs to the system\'s trash, which usually keeps them for 30 days</item>
+        <item quantity="one">Moved %d song to the system\'s trash</item>
+        <item quantity="other">Moved %d songs to the system\'s trash</item>
     </plurals>
     <plurals name="duplicates_trash_failed">
         <item quantity="one">%d song couldn\'t be moved</item>

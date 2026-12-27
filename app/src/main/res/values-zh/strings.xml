@@ -266,7 +266,7 @@
     <string name="duplicates_handed_over">标签和播放记录会转给留下的歌</string>
     <string name="duplicates_trash">移到回收站</string>
     <plurals name="duplicates_trashed">
-        <item quantity="other">已将 %d 首歌移到系统回收站，一般会保留 30 天</item>
+        <item quantity="other">已将 %d 首歌移到系统回收站</item>
     </plurals>
     <plurals name="duplicates_trash_failed">
         <item quantity="other">有 %d 首没能移动</item>
