@@ -118,8 +118,12 @@ class PlaybackService : MediaSessionService() {
      * 12+ may refuse to bring it back to the foreground from the background when the next phase's
      * music starts: the music would play (Zen mode's own service keeps the app alive) without its
      * notification and lock-screen controls.
+     *
+     * Media3 lets it go at once when the queue is empty, as after all songs of a phase were deleted.
+     * The notification then stays as it was until the next phase's music, or the session's end.
      */
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        if (zenRunning && session.player.mediaItemCount == 0) return
         super.onUpdateNotification(session, startInForegroundRequired || zenRunning)
     }
 
