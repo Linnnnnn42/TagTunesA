@@ -108,7 +108,7 @@ internal fun DuplicatesPage(
     val context = LocalContext.current
     val resources = LocalResources.current
     val state = viewModel.state.collectAsStateWithLifecycle().value
-    val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val busy by viewModel.busy.collectAsStateWithLifecycle(initialValue = false)
     val snackbar = remember { SnackbarHostState() }
     // Asking the system for its trash came with Android 11.
     val canDelete = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R

@@ -96,6 +96,7 @@ import io.github.linnnnnn42.tagtunesa.ui.screens.AiSettingsActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.DuplicatesPage
 import io.github.linnnnnn42.tagtunesa.ui.screens.duplicatesSummary
 import io.github.linnnnnn42.tagtunesa.data.library.MoveOutcome
+import io.github.linnnnnn42.tagtunesa.data.library.MoveResult
 import io.github.linnnnnn42.tagtunesa.data.library.ScanState
 import io.github.linnnnnn42.tagtunesa.ui.screens.StartupSplash
 import io.github.linnnnnn42.tagtunesa.ui.screens.PermissionScreen
@@ -366,16 +367,17 @@ private fun MainScaffoldContent(
     LaunchedEffect(Unit) {
         moveVm.requests.collect { moveRequests.launch(IntentSenderRequest.Builder(it).build()) }
     }
-    var moveFailed by remember { mutableStateOf<MoveOutcome?>(null) }
+    var moveProblems by remember { mutableStateOf<MoveOutcome?>(null) }
     LaunchedEffect(Unit) {
-        // The sheet was closed before the move was done.
+        // The sheet, or the whole screen, was closed before the move was done.
         moveVm.missedResults.collect { result ->
-            moveVm.onResultSeen()
             val outcome = (result as? MoveResult.Done)?.outcome
             if (outcome != null && outcome.hasProblems) {
-                moveFailed = outcome
+                // Seen once the dialog is closed: until then, a new screen shows it again.
+                moveProblems = outcome
                 return@collect
             }
+            moveVm.onResultSeen()
             launch {
                 val action = snackbar.showSnackbar(
                     outcome?.let { moveOutcomeText(resources, it) } ?: resources.getString(R.string.move_error),
@@ -387,7 +389,15 @@ private fun MainScaffoldContent(
             }
         }
     }
-    moveFailed?.let { outcome -> MoveProblemsDialog(outcome, onDismiss = { moveFailed = null }) }
+    moveProblems?.let { outcome ->
+        MoveProblemsDialog(
+            outcome,
+            onDismiss = {
+                moveProblems = null
+                moveVm.onResultSeen()
+            },
+        )
+    }
     LaunchedEffect(Unit) {
         playerVm.skipped.collect { title ->
             snackbar.showSnackbar(resources.getString(R.string.player_skip_unplayable, title))

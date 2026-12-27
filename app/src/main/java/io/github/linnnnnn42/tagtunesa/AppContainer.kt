@@ -8,7 +8,9 @@ import io.github.linnnnnn42.tagtunesa.data.TagRepository
 import io.github.linnnnnn42.tagtunesa.data.ai.AiAutoSuggester
 import io.github.linnnnnn42.tagtunesa.data.ai.AiTagHelper
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
+import io.github.linnnnnn42.tagtunesa.data.library.FileJobs
 import io.github.linnnnnn42.tagtunesa.data.library.LibraryRepository
+import io.github.linnnnnn42.tagtunesa.data.library.SongMoves
 import io.github.linnnnnn42.tagtunesa.playback.PlayerController
 import io.github.linnnnnn42.tagtunesa.playback.ZenHub
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +30,8 @@ class AppContainer(app: Application) {
     val player = PlayerController(app, settings, appScope)
     val zen = ZenHub(app, settings, appScope)
     val ai = AiTagHelper()
+    val fileJobs = FileJobs()
+    val songMoves = SongMoves(appScope, fileJobs)
 
     init {
         appScope.launch {

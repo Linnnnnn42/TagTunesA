@@ -7,6 +7,7 @@ import androidx.annotation.RequiresApi
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.AppContainer
+import io.github.linnnnnn42.tagtunesa.data.library.FileJob
 import io.github.linnnnnn42.tagtunesa.data.library.MediaStoreSource
 import io.github.linnnnnn42.tagtunesa.domain.DuplicateTicks
 import io.github.linnnnnn42.tagtunesa.domain.Duplicates
@@ -19,7 +20,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -73,10 +73,16 @@ class DuplicatesViewModel(private val container: AppContainer) : ViewModel() {
         found.copy(ticked = DuplicateTicks.valid(ticks, found.groups))
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    private val _busy = MutableStateFlow(false)
+    private val jobs = container.fileJobs
 
-    /** The system is being asked to move songs to the trash, or they are being taken out of the library. */
-    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+    /**
+     * The system is being asked to move songs to the trash, or they are being taken out of the
+     * library, or songs are being moved to a folder.
+     */
+    val busy: Flow<Boolean> = jobs.current.map { it != null }
+
+    /** The system's dialog shows, or is about to. */
+    private var isAsking = false
 
     private val _events = Channel<DuplicatesEvent>(Channel.BUFFERED)
     val events: Flow<DuplicatesEvent> = _events.receiveAsFlow()
@@ -120,12 +126,13 @@ class DuplicatesViewModel(private val container: AppContainer) : ViewModel() {
         val current = state.value ?: return
         // From the state as it is shown: what the user sees is what goes.
         val removals = DuplicateTicks.removals(current.ticked, current.groups)
-        if (removals.isEmpty() || _busy.value) return
+        if (removals.isEmpty()) return
         if (removals.size > MediaStoreSource.MAX_PER_REQUEST) {
             _events.trySend(DuplicatesEvent.TooMany)
             return
         }
-        _busy.value = true
+        if (!jobs.begin(FileJob.Trash)) return
+        isAsking = true
         viewModelScope.launch {
             var prepared = false
             try {
@@ -133,7 +140,7 @@ class DuplicatesViewModel(private val container: AppContainer) : ViewModel() {
                 prepared = true
                 onRequest(request.intentSender)
             } catch (e: Exception) {
-                _busy.value = false
+                stopAsking()
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Can't ask to move ${removals.size} songs to the trash", e)
                 if (prepared) library.cancelTrashing()
@@ -147,7 +154,9 @@ class DuplicatesViewModel(private val container: AppContainer) : ViewModel() {
      * was cut short at its work. Outlives this page: the files are gone already.
      */
     fun onAnswer(agreed: Boolean) {
-        _busy.value = true
+        isAsking = false
+        // It runs already, unless the app was closed behind the dialog.
+        jobs.begin(FileJob.Trash)
         container.appScope.launch {
             try {
                 val outcome = library.finishTrashing(agreed)
@@ -165,9 +174,17 @@ class DuplicatesViewModel(private val container: AppContainer) : ViewModel() {
                 Log.e(TAG, "Couldn't finish moving songs to the trash", e)
                 _events.send(DuplicatesEvent.Failed)
             } finally {
-                _busy.value = false
+                jobs.end(FileJob.Trash)
             }
         }
+    }
+
+    /** No answer will come any more: the next scan sees to what the system's dialog may have done. */
+    override fun onCleared() = stopAsking()
+
+    private fun stopAsking() {
+        if (isAsking) jobs.end(FileJob.Trash)
+        isAsking = false
     }
 
     private companion object {

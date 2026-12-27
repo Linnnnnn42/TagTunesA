@@ -70,11 +70,11 @@ import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.data.library.LastMove
 import io.github.linnnnnn42.tagtunesa.data.library.MoveOutcome
 import io.github.linnnnnn42.tagtunesa.data.library.MoveProgress
+import io.github.linnnnnn42.tagtunesa.data.library.MoveResult
 import io.github.linnnnnn42.tagtunesa.domain.FolderMoving
 import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
 import io.github.linnnnnn42.tagtunesa.domain.MovePreview
 import io.github.linnnnnn42.tagtunesa.ui.MoveData
-import io.github.linnnnnn42.tagtunesa.ui.MoveResult
 import io.github.linnnnnn42.tagtunesa.ui.MoveViewModel
 
 private val StringSetSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
@@ -90,7 +90,7 @@ internal fun MoveSheet(tag: TagWithCount, viewModel: MoveViewModel, onDismiss: (
     val data by remember(tag.id) { viewModel.dataOf(tag.id) }.collectAsStateWithLifecycle(initialValue = null)
     val lastMove by viewModel.lastMove.collectAsStateWithLifecycle(initialValue = null)
     val progress by viewModel.progress.collectAsStateWithLifecycle()
-    val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val busy by viewModel.busy.collectAsStateWithLifecycle(initialValue = false)
     val result by viewModel.result.collectAsStateWithLifecycle()
     DisposableEffect(viewModel) {
         viewModel.onSheet(open = true)
@@ -111,7 +111,7 @@ internal fun MoveSheet(tag: TagWithCount, viewModel: MoveViewModel, onDismiss: (
             val current = result
             when {
                 running != null -> Running(running)
-                current is MoveResult.Done -> Done(current.outcome, lastMove, viewModel::undo, close)
+                current is MoveResult.Done -> Done(current.outcome, lastMove, busy, viewModel::undo, close)
                 else -> Choosing(tag, data, lastMove, busy, current, viewModel)
             }
         }
@@ -318,7 +318,7 @@ private fun Running(progress: MoveProgress) {
 }
 
 @Composable
-private fun ColumnScope.Done(outcome: MoveOutcome, lastMove: LastMove?, onUndo: () -> Unit, onClose: () -> Unit) {
+private fun ColumnScope.Done(outcome: MoveOutcome, lastMove: LastMove?, busy: Boolean, onUndo: () -> Unit, onClose: () -> Unit) {
     // Of this move, or of what is left after an undo; not of the move before one that did nothing.
     val canUndo = lastMove != null && (outcome.undo || outcome.moved > 0)
     Column(Modifier.padding(horizontal = 24.dp)) {
@@ -344,7 +344,7 @@ private fun ColumnScope.Done(outcome: MoveOutcome, lastMove: LastMove?, onUndo: 
         Spacer(Modifier.weight(1f))
         // After an undo, for the songs that couldn't be put back.
         if (canUndo) {
-            TextButton(onClick = onUndo) {
+            TextButton(onClick = onUndo, enabled = !busy) {
                 Text(stringResource(if (outcome.undo) R.string.move_undo_again else R.string.alert_undo))
             }
             Spacer(Modifier.width(8.dp))
