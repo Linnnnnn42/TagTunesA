@@ -1,0 +1,120 @@
+package io.github.linnnnnn42.tagtunesa.data.backup
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.linnnnnn42.tagtunesa.domain.SongTraits
+import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+
+@RunWith(AndroidJUnit4::class)
+class BackupFileTest {
+    private val full = BackupData(
+        createdAt = 1_766_800_000_000,
+        songs = listOf(
+            SongTraits(1, "/storage/emulated/0/Music/雨 \"1\".mp3", 5_242_880, "雨 \"1\"\n", "A", 215_000),
+            SongTraits(2, "/storage/1234-ABCD/Music/Sea.flac", 7, "Sea", null, 0),
+        ),
+        tags = listOf(
+            BackupTag("Mood", isGroup = true, createdAt = 5, parents = emptyList(), songs = emptyList()),
+            BackupTag("Calm", isGroup = false, createdAt = 6, parents = listOf("Mood"), songs = listOf(1, 2)),
+        ),
+        presets = listOf(
+            BackupPreset(
+                "Evening", createdAt = 7, pinned = true, cover = 1,
+                rule = listOf(BackupRule("Calm", null, TagFilterState.Require), BackupRule(null, "untagged", TagFilterState.Exclude)),
+            ),
+            BackupPreset("Empty", createdAt = 8, pinned = false, cover = null, rule = emptyList()),
+        ),
+        plays = listOf(BackupPlay(1, 100, 30_000, 215_000, true), BackupPlay(1, 200, 5_000, 215_000, false), BackupPlay(2, 150, 9, 0, true)),
+        settings = JSONObject("""{"a":true,"b":[1,"x",null],"c":{"d":2}}"""),
+    )
+
+    private fun text(data: BackupData) = ByteArrayOutputStream().also { BackupFile.write(data, it) }.toString("UTF-8")
+    private fun read(text: String) = BackupFile.read(text.toByteArray().inputStream())
+
+    @Test
+    fun `what is written is read back`() {
+        val read = (read(text(full)) as BackupReadResult.Read).data
+        assertEquals(full.settings.toString(), read.settings.toString())
+        assertEquals(full.copy(settings = null), read.copy(settings = null))
+        BackupSection.entries.forEach { left ->
+            val part = full.copy(
+                tags = full.tags.takeIf { left == BackupSection.Tags },
+                presets = full.presets.takeIf { left == BackupSection.Presets },
+                plays = full.plays.takeIf { left == BackupSection.Plays },
+                settings = full.settings.takeIf { left == BackupSection.Settings },
+            )
+            assertEquals(setOf(left), (read(text(part)) as BackupReadResult.Read).data.sections)
+        }
+    }
+
+    @Test
+    fun `a line for each song, tag and preset`() {
+        val lines = text(full).lines()
+        assertEquals(1, lines.count { "\"title\":\"Sea\"" in it && "\"card\":\"1234-ABCD\"" in it && "\"path\":\"Music/Sea.flac\"" in it })
+        assertEquals(1, lines.count { "\"name\":\"Calm\"" in it && "\"songs\":[1,2]" in it })
+    }
+
+    @Test
+    fun `a file cut short anywhere is damaged or no backup, never half a backup`() {
+        val text = text(full).trimEnd()
+        for (end in 0 until text.length) {
+            val result = read(text.take(end))
+            assertTrue("cut at $end: $result", result == BackupReadResult.Damaged || result == BackupReadResult.NotBackup)
+        }
+        assertEquals(BackupReadResult.Damaged, read(text.dropLast(1)))
+        assertEquals(BackupReadResult.Damaged, read("$text x"))
+    }
+
+    @Test
+    fun `other files are told apart`() {
+        listOf("", "hello", "[]", "{}", """{"musicSheets": [{"id": 1}]}""", """{"format":"tagtunes-prompts","version":1}""", "\u0000\u0001").forEach {
+            assertEquals(it, BackupReadResult.NotBackup, read(it))
+        }
+        assertEquals(BackupReadResult.NotBackup, BackupFile.read(byteArrayOf(-1, -40, -1, -32).inputStream()))
+        assertEquals(BackupReadResult.Newer, read("""{"format":"tagtunes-backup","version":2,"tags":"something else"}"""))
+        assertEquals(BackupReadResult.Newer, read("""{"version":2,"format":"tagtunes-backup"}"""))
+        assertEquals("nothing in it", BackupReadResult.Damaged, read("""{"format":"tagtunes-backup","version":1}"""))
+    }
+
+    @Test
+    fun `what is new in a later version of the same format is skipped`() {
+        val text = text(full).replaceFirst("\"songs\":", "\"later\":{\"x\":[1]},\"songs\":").replace("\"group\":", "\"color\":\"red\",\"group\":")
+        assertNotEquals(text(full), text)
+        assertEquals(full.tags, (read(text) as BackupReadResult.Read).data.tags)
+    }
+
+    @Test
+    fun `a file that doesn't hold together is damaged`() {
+        fun damaged(from: String, to: String) {
+            val text = text(full)
+            assertTrue(from, from in text)
+            assertEquals("$from -> $to", BackupReadResult.Damaged, read(text.replace(from, to)))
+        }
+        damaged("\"songs\":[1,2]", "\"songs\":[1,3]")
+        damaged("\"parents\":[\"Mood\"]", "\"parents\":[\"Gone\"]")
+        damaged("\"id\":2", "\"id\":1")
+        damaged("\"cover\":1", "\"cover\":9")
+        damaged("\"require\"", "\"maybe\"")
+        damaged("\"name\":\"Calm\"", "\"name\":\" \"")
+        damaged("\"name\":\"Calm\"", "\"name\":\"\u200Duntagged\"")
+        damaged("[150,9,0,1]", "[150,9]")
+        damaged("[150,9,0,1]", "[150,-9,0,1]")
+        damaged("[150,9,0,1]", "[150,\"x\",0,1]")
+        damaged("\"size\":7", "\"size\":{}")
+    }
+
+    @Test(expected = IOException::class)
+    fun `a file that can't be read says so`() {
+        BackupFile.read(object : InputStream() {
+            override fun read(): Int = throw IOException("gone")
+        })
+    }
+}

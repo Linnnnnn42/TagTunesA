@@ -1,0 +1,321 @@
+package io.github.linnnnnn42.tagtunesa.data.backup
+
+import android.util.Log
+import androidx.room.withTransaction
+import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
+import io.github.linnnnnn42.tagtunesa.data.db.PlayRecord
+import io.github.linnnnnn42.tagtunesa.data.db.Preset
+import io.github.linnnnnn42.tagtunesa.data.db.RestoredSong
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.SongTag
+import io.github.linnnnnn42.tagtunesa.data.db.Tag
+import io.github.linnnnnn42.tagtunesa.data.db.TagParent
+import io.github.linnnnnn42.tagtunesa.data.library.handOver
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.SongMatcher
+import io.github.linnnnnn42.tagtunesa.domain.SongTraits
+import io.github.linnnnnn42.tagtunesa.domain.TagEdge
+import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import io.github.linnnnnn42.tagtunesa.domain.TagGraph
+import kotlinx.coroutines.CancellationException
+import java.util.TreeMap
+
+/** How restoring went, for each section that was; null for the others. */
+data class RestoreReport(
+    val tags: RestoredTags? = null,
+    val presets: RestoredPresets? = null,
+    /** How many listens were added. */
+    val plays: Int? = null,
+    /** False when the settings couldn't be written. */
+    val settings: Boolean? = null,
+    /** How many songs aren't on the phone yet and get what the backup has for them once they are. */
+    val waitingSongs: Int = 0,
+)
+
+data class RestoredTags(
+    val added: Int,
+    /** How many songs of the library got tags they didn't have. */
+    val songs: Int,
+    /** How many places in the hierarchy were left out, as the tag would have come under itself. */
+    val circles: Int,
+    /** Tags with songs in the backup that are groups here, which can't have any. */
+    val groups: List<String>,
+)
+
+data class RestoredPresets(
+    val added: Int,
+    /** Those that were there with another rule, and kept it. */
+    val different: List<String>,
+    /** Those left out, as they ask for tags that aren't there. */
+    val incomplete: List<String>,
+)
+
+/** Makes backups of the app's own data, and puts them back by adding what is missing. */
+class BackupRepository(private val db: AppDatabase, private val settings: SettingsBackup) {
+    private val dao = db.backupDao()
+
+    suspend fun collect(sections: Set<BackupSection>, now: Long = System.currentTimeMillis()): BackupData {
+        var presetNames = emptyMap<Long, String>()
+        val data = db.withTransaction {
+            val presets = dao.getPresets()
+            presetNames = presets.associate { it.id to it.name }
+            BackupData(
+                createdAt = now,
+                tags = if (BackupSection.Tags in sections) collectTags() else null,
+                presets = if (BackupSection.Presets in sections) collectPresets(presets) else null,
+                plays = if (BackupSection.Plays in sections) {
+                    dao.getPlays().map { BackupPlay(it.songId, it.startedAt, it.listenedMs, it.durationMs, it.counted) }
+                } else {
+                    null
+                },
+            ).withSongs(dao.getTraits())
+        }
+        return if (BackupSection.Settings in sections) data.copy(settings = settings.collect(presetNames)) else data
+    }
+
+    private suspend fun collectTags(): List<BackupTag> {
+        val tags = db.tagDao().getAllTags().sortedWith(compareBy({ it.createdAt }, { it.id }))
+        val names = tags.associate { it.id to it.name }
+        val parents = db.tagDao().getTagEdges().groupBy({ it.childId }, { it.parentId })
+        val songs = db.tagDao().getAllLinks().groupBy({ it.tagId }, { it.songId })
+        return tags.map { tag ->
+            BackupTag(tag.name, tag.isGroup, tag.createdAt, parents[tag.id].orEmpty().mapNotNull { names[it] }, songs[tag.id].orEmpty())
+        }
+    }
+
+    private suspend fun collectPresets(presets: List<Preset>): List<BackupPreset> {
+        val names = db.tagDao().getAllTags().associate { it.id to it.name }
+        val rules = db.presetDao().getAllPresetTags().groupBy { it.presetId }
+        return presets.map { preset ->
+            val rule = rules[preset.id].orEmpty().mapNotNull { row ->
+                val state = TagFilterState.fromCode(row.state)
+                val appKey = AppTag.of(row.tagId)?.key
+                val name = names[row.tagId]
+                if (state == TagFilterState.Neutral || (appKey == null && name == null)) null else BackupRule(name, appKey, state)
+            }
+            BackupPreset(preset.name, preset.createdAt, preset.pinned, preset.coverSongId, rule)
+        }
+    }
+
+    /** With the songs it is about out of [library], and numbers for them in place of the ids here. */
+    private fun BackupData.withSongs(library: List<SongTraits>): BackupData {
+        val used = HashSet<Long>()
+        tags?.forEach { used += it.songs }
+        presets?.forEach { preset -> preset.cover?.let { used += it } }
+        plays?.forEach { used += it.song }
+        val songs = library.filter { it.id in used }.sortedWith(compareBy({ it.path }, { it.id }))
+        val numbers = HashMap<Long, Long>()
+        songs.forEachIndexed { i, song -> numbers[song.id] = i + 1L }
+        return copy(
+            songs = songs.map { it.copy(id = numbers.getValue(it.id)) },
+            tags = tags?.map { tag -> tag.copy(songs = tag.songs.mapNotNull { numbers[it] }.sorted()) },
+            // The song of a cover may be gone.
+            presets = presets?.map { preset -> preset.copy(cover = preset.cover?.let { numbers[it] }) },
+            plays = plays?.mapNotNull { play -> numbers[play.song]?.let { play.copy(song = it) } },
+        )
+    }
+
+    /**
+     * Adds what [data] has in [sections] and isn't here. The songs' ids mustn't change meanwhile, see
+     * `LibraryRepository.withSongsAtRest`. The settings come last and on their own, as they are kept
+     * elsewhere: tags, presets and plays are there even if that fails.
+     */
+    suspend fun restore(data: BackupData, sections: Set<BackupSection>): RestoreReport {
+        val report = db.withTransaction { Restoring(data, sections).run() }
+        val stored = data.settings?.takeIf { BackupSection.Settings in sections } ?: return report
+        val written = try {
+            settings.restore(stored, dao.getPresets().associate { it.name to it.id })
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Restoring the settings failed", e)
+            false
+        }
+        return report.copy(settings = written)
+    }
+
+    /** One restore of the database's part. */
+    private inner class Restoring(data: BackupData, sections: Set<BackupSection>) {
+        private val songs = data.songs
+        private val tags = data.tags.takeIf { BackupSection.Tags in sections }
+        private val presets = data.presets.takeIf { BackupSection.Presets in sections }
+        private val plays = data.plays.takeIf { BackupSection.Plays in sections }
+
+        // What the backup has for each of its songs that is to be put here.
+        private val newLinks = HashMap<Long, MutableSet<Long>>()
+        private val newPlays = HashMap<Long, MutableList<BackupPlay>>()
+        private val newCovers = HashMap<Long, MutableList<Long>>()
+
+        suspend fun run(): RestoreReport {
+            val restoredTags = tags?.let { restoreTags(it) }
+            val restoredPresets = presets?.let { restorePresets(it) }
+            val addedPlays = plays?.let { selectPlays(it) }
+            val placed = placeSongs()
+            return RestoreReport(
+                tags = restoredTags?.copy(songs = placed.tagged),
+                presets = restoredPresets,
+                plays = addedPlays,
+                waitingSongs = placed.waiting,
+            )
+        }
+
+        private suspend fun restoreTags(tags: List<BackupTag>): RestoredTags {
+            val dao = db.tagDao()
+            val byName = tagsByName()
+            var added = 0
+            tags.forEach { tag ->
+                if (tag.name !in byName) {
+                    val new = Tag(name = tag.name, createdAt = tag.createdAt, isGroup = tag.isGroup)
+                    byName[tag.name] = new.copy(id = dao.insertTag(new))
+                    added++
+                }
+            }
+
+            val ids = byName.values.map { it.id }
+            val edges = dao.getTagEdges().mapTo(LinkedHashSet()) { TagEdge(it.parentId, it.childId) }
+            var graph = TagGraph(ids, edges)
+            var circles = 0
+            tags.forEach { tag ->
+                tag.parents.forEach { parent ->
+                    val edge = TagEdge(byName.getValue(parent).id, byName.getValue(tag.name).id)
+                    when {
+                        edge in edges -> Unit
+                        graph.canLink(edge.parentId, edge.childId) -> {
+                            dao.insertTagEdge(TagParent(edge.parentId, edge.childId))
+                            edges += edge
+                            graph = TagGraph(ids, edges)
+                        }
+                        else -> circles++
+                    }
+                }
+            }
+
+            val groups = ArrayList<String>()
+            tags.filter { it.songs.isNotEmpty() }.forEach { tag ->
+                val here = byName.getValue(tag.name)
+                if (here.isGroup) groups += here.name else tag.songs.forEach { newLinks.getOrPut(it, ::LinkedHashSet) += here.id }
+            }
+            return RestoredTags(added, songs = 0, circles, groups)
+        }
+
+        private suspend fun restorePresets(presets: List<BackupPreset>): RestoredPresets {
+            val dao = db.presetDao()
+            val tagsByName = tagsByName()
+            val here = TreeMap<String, Long>(String.CASE_INSENSITIVE_ORDER)
+            this@BackupRepository.dao.getPresets().associateTo(here) { it.name to it.id }
+            var added = 0
+            val different = ArrayList<String>()
+            val incomplete = ArrayList<String>()
+            presets.forEach { preset ->
+                // Null when a tag isn't here, such as when the tags were left out.
+                val rule: Map<Long, TagFilterState>? = preset.rule.map { part ->
+                    (part.appTag?.id ?: part.name?.let { tagsByName[it]?.id }) to part.state
+                }.takeIf { parts -> parts.none { it.first == null } }?.associate { (id, state) -> requireNotNull(id) to state }
+                val existing = here[preset.name]
+                when {
+                    existing != null -> {
+                        val own = dao.getTagsOfPreset(existing).associate { it.tagId to TagFilterState.fromCode(it.state) }
+                        if (own.filterValues { it != TagFilterState.Neutral } != rule) different += preset.name
+                    }
+                    rule == null -> incomplete += preset.name
+                    else -> {
+                        val id = dao.insertPreset(Preset(name = preset.name, createdAt = preset.createdAt, pinned = preset.pinned))
+                        rule.forEach { (tagId, state) -> dao.restorePresetTag(id, tagId, state.code) }
+                        preset.cover?.let { newCovers.getOrPut(it, ::ArrayList) += id }
+                        here[preset.name] = id
+                        added++
+                    }
+                }
+            }
+            return RestoredPresets(added, different, incomplete)
+        }
+
+        /**
+         * Leaves out the listens there are already. Only one song plays at a time, so the moment one
+         * began tells it, even when its song's plays went to a copy of it since.
+         */
+        private suspend fun selectPlays(plays: List<BackupPlay>): Int {
+            val times = dao.getPlayTimes().toHashSet()
+            var added = 0
+            plays.forEach { play ->
+                if (times.add(play.startedAt)) {
+                    newPlays.getOrPut(play.song, ::ArrayList) += play
+                    added++
+                }
+            }
+            return added
+        }
+
+        private suspend fun tagsByName(): TreeMap<String, Tag> =
+            db.tagDao().getAllTags().associateByTo(TreeMap(String.CASE_INSENSITIVE_ORDER)) { it.name }
+
+        /** Finds the backup's songs here, or lets them wait, and gives them what is theirs. */
+        private suspend fun placeSongs(): Placed {
+            val (waiting, library) = dao.getTraits().partition { it.id < 0 }
+            // All of them, whatever is restored: it takes both of two copies to tell them apart.
+            val inLibrary = SongMatcher.match(songs, library)
+            val inWaiting = SongMatcher.match(songs, waiting)
+            var nextId = minOf(0L, waiting.minOfOrNull { it.id } ?: 0L) - 1
+            val links = ArrayList<SongTag>()
+            val records = ArrayList<PlayRecord>()
+            val newSongs = ArrayList<Song>()
+            val covers = ArrayList<Pair<Long, Long>>()
+            var stillWaiting = 0
+            songs.forEach { song ->
+                val found = inLibrary[song.id]
+                val kept = inWaiting[song.id]
+                if (found != null && kept != null) {
+                    db.handOver(kept, found)
+                    db.songDao().deleteByIds(listOf(kept))
+                }
+                val hasNew = song.id in newLinks || song.id in newPlays || song.id in newCovers
+                val target = found ?: kept ?: if (hasNew) nextId-- else return@forEach
+                if (found == null) stillWaiting++
+                if (found == null && kept == null) newSongs += waitingSong(target, song)
+                newLinks[song.id]?.mapTo(links) { SongTag(target, it) }
+                newPlays[song.id]?.mapTo(records) {
+                    PlayRecord(
+                        songId = target,
+                        startedAt = it.startedAt,
+                        listenedMs = it.listenedMs,
+                        durationMs = it.durationMs,
+                        counted = it.counted,
+                    )
+                }
+                newCovers[song.id]?.mapTo(covers) { it to target }
+            }
+            newSongs.chunked(500).forEach { db.songDao().upsert(it) }
+            val rows = links.chunked(1000).flatMap { dao.insertLinks(it) }
+            records.chunked(1000).forEach { dao.insertPlays(it) }
+            covers.forEach { (preset, song) -> db.presetDao().setCover(preset, song) }
+
+            if (dao.hasWaiting()) {
+                dao.markRestored(inLibrary.values.map(::RestoredSong))
+            } else {
+                dao.clearRestored()
+            }
+            val tagged = links.zip(rows).filter { (link, row) -> row != -1L && link.songId > 0 }.mapTo(HashSet()) { it.first.songId }
+            return Placed(tagged.size, stillWaiting)
+        }
+
+        private fun waitingSong(id: Long, song: SongTraits) = Song(
+            id = id,
+            uri = "",
+            path = song.path,
+            filename = song.path.substringAfterLast('/'),
+            inMusicDir = false,
+            title = song.title,
+            artist = song.artist,
+            durationMs = song.durationMs,
+            size = song.size,
+        )
+    }
+
+    /** [tagged]: songs of the library that got tags. [waiting]: songs that aren't in it. */
+    private class Placed(val tagged: Int, val waiting: Int)
+
+    private companion object {
+        const val TAG = "BackupRepository"
+    }
+}

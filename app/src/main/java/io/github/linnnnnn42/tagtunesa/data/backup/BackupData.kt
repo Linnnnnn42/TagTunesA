@@ -1,0 +1,68 @@
+package io.github.linnnnnn42.tagtunesa.data.backup
+
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.SongTraits
+import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import org.json.JSONObject
+
+/** The parts of a backup, each of which can be left out of the file or of what is restored. */
+enum class BackupSection { Tags, Presets, Plays, Settings }
+
+/**
+ * What a backup holds. It is about no phone in particular: songs go by numbers of the backup's own,
+ * tags and presets by their names. A section that is null isn't in it.
+ */
+data class BackupData(
+    /** When it was made (epoch ms). */
+    val createdAt: Long,
+    /** The songs the other sections are about; their ids are the backup's own. */
+    val songs: List<SongTraits> = emptyList(),
+    val tags: List<BackupTag>? = null,
+    val presets: List<BackupPreset>? = null,
+    val plays: List<BackupPlay>? = null,
+    /** See [SettingsBackup]. */
+    val settings: JSONObject? = null,
+) {
+    val sections: Set<BackupSection>
+        get() = setOfNotNull(
+            BackupSection.Tags.takeIf { tags != null },
+            BackupSection.Presets.takeIf { presets != null },
+            BackupSection.Plays.takeIf { plays != null },
+            BackupSection.Settings.takeIf { settings != null },
+        )
+
+    val taggedSongCount: Int get() = tags.orEmpty().flatMapTo(HashSet()) { it.songs }.size
+}
+
+data class BackupTag(
+    val name: String,
+    val isGroup: Boolean,
+    val createdAt: Long,
+    /** The names of the tags right above it. */
+    val parents: List<String>,
+    /** The songs carrying it directly. */
+    val songs: List<Long>,
+)
+
+data class BackupPreset(
+    val name: String,
+    val createdAt: Long,
+    val pinned: Boolean,
+    /** The song whose cover was picked for it. */
+    val cover: Long?,
+    val rule: List<BackupRule>,
+)
+
+/** One tag of a preset's rule: a tag of the user's by its [name], or one of the app's own by its [appKey]. */
+data class BackupRule(val name: String?, val appKey: String?, val state: TagFilterState) {
+    val appTag: AppTag? get() = AppTag.entries.firstOrNull { it.key == appKey }
+}
+
+/** One listen, see `PlayRecord`. */
+data class BackupPlay(
+    val song: Long,
+    val startedAt: Long,
+    val listenedMs: Long,
+    val durationMs: Long,
+    val counted: Boolean,
+)

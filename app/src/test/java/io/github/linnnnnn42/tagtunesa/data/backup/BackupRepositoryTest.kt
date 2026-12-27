@@ -1,0 +1,348 @@
+package io.github.linnnnnn42.tagtunesa.data.backup
+
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.linnnnnn42.tagtunesa.data.LibraryScope
+import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
+import io.github.linnnnnn42.tagtunesa.data.TagRepository
+import io.github.linnnnnn42.tagtunesa.data.ThemeMode
+import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptId
+import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptTemplates
+import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
+import io.github.linnnnnn42.tagtunesa.data.db.PlayRecord
+import io.github.linnnnnn42.tagtunesa.data.db.Preset
+import io.github.linnnnnn42.tagtunesa.data.db.PresetTag
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.SongTag
+import io.github.linnnnnn42.tagtunesa.data.db.Tag
+import io.github.linnnnnn42.tagtunesa.data.db.TagParent
+import io.github.linnnnnn42.tagtunesa.data.library.WaitingSongs
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import io.github.linnnnnn42.tagtunesa.domain.ZenBell
+import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
+import io.github.linnnnnn42.tagtunesa.domain.ZenStage
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+
+/** Backups go through the file each time: from one database ("the old phone") into another. */
+@RunWith(AndroidJUnit4::class)
+class BackupRepositoryTest {
+    private class FakePhone : BackupPhone {
+        override var internalRoot = "/storage/emulated/0"
+        var cards = setOf("1234-ABCD")
+        var sounds = mapOf("content://sound/1" to "Bell")
+        override fun cards() = cards
+        override fun hasSound(uri: String, name: String?) = sounds[uri] == name
+    }
+
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val phone = FakePhone()
+    private val settings = SettingsRepository(context)
+    private val databases = ArrayList<AppDatabase>()
+    private val old = database()
+    private val new = database()
+
+    private val data = setOf(BackupSection.Tags, BackupSection.Presets, BackupSection.Plays)
+
+    private fun database(): AppDatabase = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+        .allowMainThreadQueries()
+        .addCallback(AppDatabase.AppTagRows)
+        .build()
+        .also { databases += it }
+
+    @After
+    fun tearDown() = databases.forEach { it.close() }
+
+    private fun repository(db: AppDatabase) = BackupRepository(db, SettingsBackup(settings, phone))
+
+    private suspend fun export(db: AppDatabase, sections: Set<BackupSection> = data): String {
+        val out = ByteArrayOutputStream()
+        BackupFile.write(repository(db).collect(sections), out)
+        return out.toString("UTF-8")
+    }
+
+    private suspend fun restore(db: AppDatabase, file: String, sections: Set<BackupSection> = data): RestoreReport {
+        val read = BackupFile.read(file.toByteArray().inputStream()) as BackupReadResult.Read
+        return repository(db).restore(read.data, sections)
+    }
+
+    private fun song(id: Long, name: String, folder: String = "Music") = Song(
+        id = id, uri = "content://$id", path = "/storage/emulated/0/$folder/$name.mp3", filename = "$name.mp3", title = name, artist = "Artist",
+        size = name.hashCode().toLong() and 0xffff, durationMs = 100_000L + (name.hashCode() and 0xffff),
+    )
+
+    private suspend fun AppDatabase.tag(name: String, vararg songs: Long, group: Boolean = false, under: Long? = null): Long {
+        val id = tagDao().insertTag(Tag(name = name, isGroup = group, createdAt = name.hashCode().toLong() and 0xffff))
+        songs.forEach { tagDao().insertLink(SongTag(it, id)) }
+        under?.let { tagDao().insertTagEdge(TagParent(it, id)) }
+        return id
+    }
+
+    private suspend fun AppDatabase.preset(name: String, rule: Map<Long, TagFilterState>, cover: Long? = null, pinned: Boolean = false): Long {
+        val id = presetDao().insertPreset(Preset(name = name, createdAt = 1, coverSongId = cover, pinned = pinned))
+        rule.forEach { (tag, state) -> presetDao().upsertPresetTag(PresetTag(id, tag, state.code)) }
+        return id
+    }
+
+    private suspend fun AppDatabase.play(song: Long, at: Long, counted: Boolean = true) =
+        playDao().insert(PlayRecord(songId = song, startedAt = at, listenedMs = 60_000, durationMs = 100_000, counted = counted))
+
+    /** Everything but the ids, with the songs by their titles; those waiting have a "?". */
+    private suspend fun AppDatabase.content(): List<Any> {
+        val songs = backupDao().getTraits().associate { it.id to if (it.id < 0) it.title + "?" else it.title }
+        val tags = tagDao().getAllTags().associateBy { it.id }
+        val names = tags.mapValues { it.value.name } + AppTag.entries.associate { it.id to it.key }
+        return listOf(
+            tags.values.map { Triple(it.name, it.isGroup, it.createdAt) }.toSet(),
+            tagDao().getTagEdges().map { names[it.parentId] to names[it.childId] }.toSet(),
+            tagDao().getAllLinks().map { songs[it.songId] to names[it.tagId] }.toSet(),
+            backupDao().getPresets().map { listOf(it.name, it.createdAt, it.pinned, it.coverSongId?.let(songs::get)) }.toSet(),
+            presetDao().getAllPresetTags().map { row ->
+                Triple(presetDao().getPreset(row.presetId)?.name, names[row.tagId], TagFilterState.fromCode(row.state))
+            }.toSet(),
+            backupDao().getPlays().map { listOf(songs[it.songId], it.startedAt, it.listenedMs, it.durationMs, it.counted) },
+        )
+    }
+
+    private suspend fun AppDatabase.links() = tagDao().getAllLinks().let { links ->
+        val songs = backupDao().getTraits().associate { it.id to it.title }
+        val names = tagDao().getAllTags().associate { it.id to it.name }
+        links.map { (if (it.songId < 0) "?" else "") + songs[it.songId] + ":" + names[it.tagId] }.toSortedSet().toList()
+    }
+
+    /** Songs A to C with some of everything. */
+    private suspend fun fillOld() {
+        old.songDao().upsert(listOf(song(1, "A"), song(2, "B"), song(3, "C"), song(4, "D")))
+        val mood = old.tag("Mood", group = true)
+        val calm = old.tag("Calm", 1, 2, under = mood)
+        val rain = old.tag("雨", 2, under = calm)
+        old.tag("Empty")
+        old.preset("Evening", mapOf(calm to TagFilterState.Require, rain to TagFilterState.Exclude), cover = 3, pinned = true)
+        old.preset("Rest", mapOf(AppTag.Untagged.id to TagFilterState.Include, AppTag.AllSongs.id to TagFilterState.Include))
+        old.preset("Nothing", emptyMap(), cover = 99)
+        old.play(1, at = 1000)
+        old.play(1, at = 2000, counted = false)
+        old.play(3, at = 1500)
+    }
+
+    @Test
+    fun `an empty library with the same songs gets the same, and nothing more the second time`() = runBlocking {
+        fillOld()
+        new.songDao().upsert(listOf(song(11, "D"), song(12, "C"), song(13, "B"), song(14, "A")))
+        val file = export(old)
+        assertFalse("a song without anything isn't in it", "D.mp3" in file)
+
+        val report = restore(new, file)
+        assertEquals(RestoredTags(added = 4, songs = 2, circles = 0, groups = emptyList()), report.tags)
+        assertEquals(RestoredPresets(added = 3, different = emptyList(), incomplete = emptyList()), report.presets)
+        assertEquals(3, report.plays)
+        assertEquals(0, report.waitingSongs)
+        val expected = old.content()
+        assertEquals(expected, new.content())
+        assertEquals("its song is gone", null, new.backupDao().getPresets().first { it.name == "Nothing" }.coverSongId)
+
+        val again = restore(new, file)
+        assertEquals(RestoredTags(0, 0, 0, emptyList()), again.tags)
+        assertEquals(RestoredPresets(0, emptyList(), emptyList()), again.presets)
+        assertEquals(0, again.plays)
+        assertEquals(new.content(), expected)
+        assertEquals("nor on the phone it came from", 0, restore(old, file).tags?.songs)
+        assertEquals(expected, old.content())
+    }
+
+    @Test
+    fun `songs that aren't there wait, unseen, and get everything later`() = runBlocking {
+        fillOld()
+        val file = export(old)
+        val report = restore(new, file)
+        assertEquals(0, report.tags?.songs)
+        assertEquals(3, report.waitingSongs)
+        assertEquals(3, new.backupDao().observeWaitingCount().first())
+        assertEquals(0, new.songDao().count())
+        assertEquals(emptyList<Song>(), new.songDao().observeAll().first())
+        assertEquals(emptyList<SongTag>(), new.tagDao().observeLinks().first())
+        assertEquals(0, new.tagDao().observeTagRows().first().sumOf { it.songCount })
+        assertEquals(emptyList<Any>(), new.playDao().observeStats().first())
+
+        val waiting = new.content()
+        assertEquals(3, restore(new, file).waitingSongs)
+        assertEquals("the same songs wait", waiting, new.content())
+        val third = database()
+        restore(third, export(new))
+        assertEquals("and are in a backup made now", waiting, third.content())
+
+        new.songDao().upsert(listOf(song(12, "C"), song(13, "B")))
+        WaitingSongs(new).settle()
+        assertEquals(listOf("?A:Calm", "B:Calm", "B:雨"), new.links())
+        assertEquals(12L, new.backupDao().getPresets().first { it.name == "Evening" }.coverSongId)
+        assertEquals(listOf(12L, 13L), new.backupDao().getRestored().sorted())
+
+        // Restored once more in between: the one waiting goes to the song that is there now.
+        new.songDao().upsert(listOf(song(14, "A")))
+        assertEquals(0, restore(new, file).waitingSongs)
+        assertEquals(old.links(), new.links())
+        assertEquals(3, new.backupDao().getPlays().size)
+        assertFalse(new.backupDao().hasWaiting())
+        assertEquals(emptyList<Long>(), new.backupDao().getRestored())
+    }
+
+    @Test
+    fun `what waits follows its tags`() = runBlocking {
+        old.songDao().upsert(listOf(song(1, "A"), song(2, "B")))
+        old.tag("Calm", 1, 2)
+        old.tag("Rain", 1)
+        old.tag("Sea", 2)
+        restore(new, export(old))
+        val tags = TagRepository(new)
+        val ids = new.tagDao().getAllTags().associate { it.name to it.id }
+        tags.renameTag(ids.getValue("Calm"), "Quiet")
+        tags.deleteTags(listOf(ids.getValue("Rain")))
+        val deleted = tags.deleteTags(listOf(ids.getValue("Sea")))
+        tags.restoreTags(deleted)
+
+        new.songDao().upsert(listOf(song(11, "A"), song(12, "B")))
+        WaitingSongs(new).settle()
+        assertEquals(listOf("A:Quiet", "B:Quiet", "B:Sea"), new.links())
+    }
+
+    @Test
+    fun `two copies don't land on one song`() = runBlocking {
+        old.songDao().upsert(listOf(song(1, "A"), song(2, "A", folder = "Copies")))
+        old.tag("First", 1)
+        old.tag("Second", 2)
+        new.songDao().upsert(listOf(song(11, "A")))
+        val file = export(old)
+        assertEquals(1, restore(new, file).waitingSongs)
+        assertEquals(listOf("?A:Second", "A:First"), new.links())
+        WaitingSongs(new).settle()
+        assertEquals("not at a scan either", listOf("?A:Second", "A:First"), new.links())
+        restore(new, file)
+        assertEquals("nor restored again", listOf("?A:Second", "A:First"), new.links())
+
+        new.songDao().upsert(listOf(song(12, "A", folder = "Elsewhere")))
+        WaitingSongs(new).settle()
+        assertEquals(mapOf(11L to 1, 12L to 1), new.tagDao().getAllLinks().groupingBy { it.songId }.eachCount())
+        assertFalse(new.backupDao().hasWaiting())
+    }
+
+    @Test
+    fun `what the user has stays, and only what is missing is added`() = runBlocking {
+        old.songDao().upsert(listOf(song(1, "A"), song(2, "B")))
+        val a = old.tag("rain", 1)
+        val b = old.tag("Sea", 1, under = a)
+        old.tag("Mood", 2)
+        old.preset("evening", mapOf(a to TagFilterState.Include))
+        old.preset("Same", mapOf(b to TagFilterState.Include), pinned = true)
+        old.play(1, 1000)
+
+        new.songDao().upsert(listOf(song(11, "A"), song(12, "B")))
+        val sea = new.tag("Sea", 12)
+        val rain = new.tag("Rain", under = sea)
+        new.tag("Mood", group = true)
+        new.preset("Evening", mapOf(rain to TagFilterState.Exclude))
+        new.preset("Same", mapOf(sea to TagFilterState.Include))
+        // The play is on a copy since.
+        new.play(12, 1000)
+
+        val report = restore(new, export(old))
+        assertEquals(RestoredTags(added = 0, songs = 1, circles = 1, groups = listOf("Mood")), report.tags)
+        assertEquals(RestoredPresets(added = 0, different = listOf("evening"), incomplete = emptyList()), report.presets)
+        assertEquals(0, report.plays)
+        assertEquals(listOf("A:Rain", "A:Sea", "B:Sea"), new.links())
+        assertEquals(listOf(TagParent(sea, rain)), new.tagDao().getTagEdges())
+        assertEquals(TagFilterState.Exclude.code, new.presetDao().getAllPresetTags().first { it.tagId == rain }.state)
+        assertEquals("nothing waits, though B had only a tag that can't be given", 0, report.waitingSongs)
+    }
+
+    @Test
+    fun `only the sections asked for`() = runBlocking {
+        fillOld()
+        new.songDao().upsert(listOf(song(11, "A"), song(12, "B"), song(13, "C")))
+        val file = export(old)
+        val presets = restore(new, file, setOf(BackupSection.Presets))
+        assertEquals(RestoredPresets(added = 2, different = emptyList(), incomplete = listOf("Evening")), presets.presets)
+        assertEquals(null, presets.tags)
+        assertEquals(emptyList<String>(), new.links())
+        assertEquals(0, new.backupDao().getPlays().size)
+        assertEquals("with its tags it can be had later", 1, restore(new, file).presets?.added)
+        assertEquals(setOf(BackupSection.Plays), (BackupFile.read(export(old, setOf(BackupSection.Plays)).toByteArray().inputStream()) as BackupReadResult.Read).data.sections)
+    }
+
+    // One test for the store: the settings file is one per process.
+    @Test
+    fun `settings come back, without the key, fitted to the phone`() = runBlocking {
+        val all = setOf(BackupSection.Settings)
+        val role = AiPromptTemplates.of(AiPromptId.Mix).editable.first().key
+        val evening = old.preset("Evening", emptyMap())
+        val gone = 77L
+        settings.setAiApiKey("sk-secret-123")
+        settings.setThemeMode(ThemeMode.Dark)
+        settings.setLibraryScope(LibraryScope.Folders)
+        settings.setLibraryFolders(setOf("/storage/emulated/0/Music", "/storage/1234-ABCD/Songs"))
+        settings.setAiPrompt(AiPromptId.Mix, mapOf(role to "Mine"))
+        settings.addZenTotal(5000)
+        val total = settings.zenTotalMs.first()
+        val flow = ZenFlow.classic(
+            startBell = ZenBell(soundUri = "content://sound/1", soundName = "Bell"),
+            focus = ZenStage(minutes = 33, presetId = evening),
+            endBell = ZenBell(soundUri = "content://sound/2", soundName = "Other"),
+            rest = ZenStage(minutes = 7, presetId = gone),
+        )
+        settings.setZenFlow(flow)
+        val file = export(old, BackupSection.entries.toSet())
+        assertFalse("sk-secret" in file)
+        assertFalse("api_key" in file.lowercase())
+
+        settings.setAiApiKey("sk-other")
+        settings.setThemeMode(ThemeMode.Light)
+        settings.setLibraryFolders(emptySet())
+        settings.setAiPrompt(AiPromptId.Mix, emptyMap())
+        settings.setAiPrompt(AiPromptId.SongTags, mapOf(AiPromptTemplates.of(AiPromptId.SongTags).editable.first().key to "Newer"))
+        settings.addZenTotal(1000)
+        settings.setZenFlow(ZenFlow())
+        phone.internalRoot = "/storage/emulated/10"
+        phone.cards = setOf("9999-FFFF")
+        repeat(3) { new.preset("Other $it", emptyMap()) }
+        val here = new.preset("evening", emptyMap())
+
+        assertEquals(true, restore(new, file, all).settings)
+        val now = settings.current()
+        assertEquals("sk-other", now.ai.apiKey)
+        assertEquals(ThemeMode.Dark, now.themeMode)
+        assertEquals(setOf("/storage/emulated/10/Music", "/storage/9999-FFFF/Songs"), now.libraryFolders)
+        assertEquals("Mine", now.ai.prompts.text(AiPromptId.Mix, role))
+        assertTrue("one that isn't in the backup stays", now.ai.prompts.isCustom(AiPromptId.SongTags))
+        assertEquals("the larger", total + 1000, settings.zenTotalMs.first())
+        val restored = settings.zenFlow.first()
+        assertEquals(
+            ZenFlow.classic(
+                startBell = ZenBell(soundUri = "content://sound/1", soundName = "Bell"),
+                focus = ZenStage(minutes = 33, presetId = here),
+                endBell = ZenBell(),
+                rest = ZenStage(minutes = 7, presetId = null),
+            ),
+            restored,
+        )
+
+        // Values it doesn't know, or that aren't there, change nothing.
+        val odd = """{"format":"tagtunes-backup","version":1,"settings":{"theme_mode":"Sepia","sort_order":3,"library_folders":7,"zen_flow":{"items":4},"ai_prompts":[]}}"""
+        assertEquals(true, restore(new, odd, all).settings)
+        assertEquals(now, settings.current())
+        assertEquals(restored, settings.zenFlow.first())
+
+        restore(new, """{"format":"tagtunes-backup","version":1,"settings":{"zen_total_ms":${total + 9000}}}""", all)
+        assertEquals(total + 9000, settings.zenTotalMs.first())
+        settings.resetToDefaults()
+        settings.setAiApiKey("")
+        settings.resetAiPrompts(AiPromptId.entries)
+    }
+}

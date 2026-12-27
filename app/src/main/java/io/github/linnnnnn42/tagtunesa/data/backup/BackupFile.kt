@@ -1,0 +1,388 @@
+package io.github.linnnnnn42.tagtunesa.data.backup
+
+import android.util.JsonReader
+import android.util.JsonToken
+import android.util.JsonWriter
+import android.util.MalformedJsonException
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.SongTraits
+import io.github.linnnnnn42.tagtunesa.domain.StoragePath
+import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.EOFException
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.io.OutputStream
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
+
+/** What reading a file as a backup gave: the backup, or why it isn't one that can be restored. */
+sealed interface BackupReadResult {
+    data class Read(val data: BackupData) : BackupReadResult
+
+    /** Not JSON, or that of another app. */
+    data object NotBackup : BackupReadResult
+
+    /** A backup, but cut short or changed so that it doesn't hold together. */
+    data object Damaged : BackupReadResult
+
+    /** Written by a later version of the app, in a format this one doesn't know. */
+    data object Newer : BackupReadResult
+}
+
+/**
+ * The backup as a JSON file, a line for each song, tag and preset:
+ *
+ * ```
+ * {"format": "tagtunes-backup", "version": 1, "createdAt": 1766800000000,
+ *  "songs": [{"id": 1, "path": "Music/Rain.mp3", "size": 5242880, "title": "Rain", "artist": "A", "duration": 215000},
+ *            {"id": 2, "card": "1234-ABCD", "path": "Music/Sea.flac", …}],
+ *  "tags": [{"name": "Calm", "createdAt": 1700000000000, "group": false, "parents": ["Mood"], "songs": [1, 2]}],
+ *  "presets": [{"name": "Evening", "createdAt": …, "pinned": true, "cover": 1,
+ *               "rule": [{"tag": "Calm", "state": "include"}, {"appTag": "untagged", "state": "exclude"}]}],
+ *  "plays": [{"song": 1, "records": [[startedAt, listenedMs, durationMs, 1 if it counts as a play], …]}],
+ *  "settings": {…}}
+ * ```
+ *
+ * A section that was left out has no key. Keys that aren't known are skipped, so that something can
+ * be added without a new [VERSION]; that is for changes an older app would get wrong.
+ */
+object BackupFile {
+    const val FORMAT = "tagtunes-backup"
+    const val VERSION = 1
+
+    /** Deeper than anything in the settings. */
+    private const val MAX_DEPTH = 32
+
+    fun write(data: BackupData, out: OutputStream) {
+        val writer = JsonWriter(out.bufferedWriter())
+        writer.setIndent(INDENT)
+        writer.beginObject()
+        writer.name("format").value(FORMAT)
+        writer.name("version").value(VERSION)
+        writer.name("createdAt").value(data.createdAt)
+        writer.lines("songs", data.songs) { song ->
+            val place = StoragePath.of(song.path)
+            name("id").value(song.id)
+            place.card?.let { name("card").value(it) }
+            name("path").value(place.path)
+            name("size").value(song.size)
+            name("title").value(song.title)
+            song.artist?.let { name("artist").value(it) }
+            name("duration").value(song.durationMs)
+        }
+        data.tags?.let { tags ->
+            writer.lines("tags", tags) { tag ->
+                name("name").value(tag.name)
+                name("createdAt").value(tag.createdAt)
+                name("group").value(tag.isGroup)
+                name("parents").array(tag.parents) { value(it) }
+                name("songs").array(tag.songs) { value(it) }
+            }
+        }
+        data.presets?.let { presets ->
+            writer.lines("presets", presets) { preset ->
+                name("name").value(preset.name)
+                name("createdAt").value(preset.createdAt)
+                name("pinned").value(preset.pinned)
+                preset.cover?.let { name("cover").value(it) }
+                name("rule").array(preset.rule) { rule ->
+                    beginObject()
+                    rule.name?.let { name("tag").value(it) }
+                    rule.appKey?.let { name("appTag").value(it) }
+                    name("state").value(STATES.getValue(rule.state))
+                    endObject()
+                }
+            }
+        }
+        data.plays?.let { plays ->
+            writer.lines("plays", plays.groupBy { it.song }.entries) { (song, records) ->
+                name("song").value(song)
+                name("records").array(records) {
+                    beginArray()
+                    value(it.startedAt).value(it.listenedMs).value(it.durationMs).value(if (it.counted) 1 else 0)
+                    endArray()
+                }
+            }
+        }
+        data.settings?.let { writer.name("settings").tree(it) }
+        writer.endObject()
+        writer.flush()
+    }
+
+    /** Reads and checks all of it. Throws an `IOException` when the file itself can't be read. */
+    fun read(input: InputStream): BackupReadResult {
+        // Text that isn't UTF-8 is an error, or names would come out garbled.
+        val decoder = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+        val reading = Reading(JsonReader(InputStreamReader(input, decoder)))
+        return try {
+            reading.file()
+        } catch (_: MalformedJsonException) {
+            reading.failed()
+        } catch (_: EOFException) {
+            reading.failed()
+        } catch (_: CharacterCodingException) {
+            reading.failed()
+        } catch (_: IllegalStateException) {
+            // Something else than expected, such as a text for a list.
+            reading.failed()
+        } catch (_: IllegalArgumentException) {
+            // Not a number where there should be one, or a check that failed.
+            reading.failed()
+        }
+    }
+
+    private class Reading(private val json: JsonReader) {
+        private var isBackup = false
+
+        /** What the file is when it can't be read any further. */
+        fun failed(): BackupReadResult = if (isBackup) BackupReadResult.Damaged else BackupReadResult.NotBackup
+
+        fun file(): BackupReadResult {
+            var version = 0
+            var createdAt = 0L
+            var songs = emptyList<SongTraits>()
+            var tags: List<BackupTag>? = null
+            var presets: List<BackupPreset>? = null
+            var plays: List<BackupPlay>? = null
+            var settings: JSONObject? = null
+            json.beginObject()
+            while (json.hasNext()) {
+                when (json.nextName()) {
+                    "format" -> {
+                        if (json.nextString() != FORMAT) return BackupReadResult.NotBackup
+                        isBackup = true
+                    }
+                    "version" -> {
+                        version = json.nextInt()
+                        if (isBackup && version > VERSION) return BackupReadResult.Newer
+                    }
+                    "createdAt" -> createdAt = json.nextLong()
+                    "songs" -> songs = list(::song)
+                    "tags" -> tags = list(::tag)
+                    "presets" -> presets = list(::preset)
+                    "plays" -> plays = list(::plays).flatten()
+                    "settings" -> settings = json.tree(0) as? JSONObject ?: return failed()
+                    else -> json.skipValue()
+                }
+            }
+            json.endObject()
+            require(json.peek() == JsonToken.END_DOCUMENT)
+            if (!isBackup) return BackupReadResult.NotBackup
+            if (version > VERSION) return BackupReadResult.Newer
+            require(version >= 1)
+            return BackupReadResult.Read(BackupData(createdAt, songs, tags, presets, plays, settings).also(::check))
+        }
+
+        /** Whether it holds together: nothing refers to what isn't there. */
+        private fun check(data: BackupData) {
+            require(data.sections.isNotEmpty())
+            val songs = data.songs.mapTo(HashSet()) { it.id }
+            require(songs.size == data.songs.size)
+            data.tags?.let { tags ->
+                val names = tags.mapTo(sortedSetOf(String.CASE_INSENSITIVE_ORDER)) { it.name }
+                tags.forEach { tag ->
+                    require(tag.name.isNotEmpty() && AppTag.entries.none { AppTag.storedName(it).equals(tag.name, ignoreCase = true) })
+                    require(names.containsAll(tag.parents) && songs.containsAll(tag.songs))
+                }
+            }
+            data.presets?.forEach { preset ->
+                require(preset.name.isNotEmpty() && (preset.cover == null || preset.cover in songs))
+            }
+            data.plays?.forEach { play ->
+                require(play.song in songs && play.startedAt > 0 && play.listenedMs >= 0 && play.durationMs >= 0)
+            }
+        }
+
+        private fun song(): SongTraits {
+            var id: Long? = null
+            var card: String? = null
+            var path = ""
+            var size = 0L
+            var title = ""
+            var artist: String? = null
+            var duration = 0L
+            fields { name ->
+                when (name) {
+                    "id" -> id = json.nextLong()
+                    "card" -> card = json.nextString()
+                    "path" -> path = json.nextString()
+                    "size" -> size = json.nextLong()
+                    "title" -> title = json.nextString()
+                    "artist" -> artist = json.nextString()
+                    "duration" -> duration = json.nextLong()
+                    else -> json.skipValue()
+                }
+            }
+            // One whose path isn't known has none on this phone either.
+            val absolute = if (path.isEmpty()) "" else StoragePath(card, path).absolute()
+            return SongTraits(requireNotNull(id), absolute, size, title, artist, duration)
+        }
+
+        private fun tag(): BackupTag {
+            var name = ""
+            var createdAt = 0L
+            var isGroup = false
+            var parents = emptyList<String>()
+            var songs = emptyList<Long>()
+            fields { field ->
+                when (field) {
+                    "name" -> name = json.nextString().trim()
+                    "createdAt" -> createdAt = json.nextLong()
+                    "group" -> isGroup = json.nextBoolean()
+                    "parents" -> parents = list { json.nextString().trim() }
+                    "songs" -> songs = list { json.nextLong() }
+                    else -> json.skipValue()
+                }
+            }
+            return BackupTag(name, isGroup, createdAt, parents, songs)
+        }
+
+        private fun preset(): BackupPreset {
+            var name = ""
+            var createdAt = 0L
+            var pinned = false
+            var cover: Long? = null
+            var rule = emptyList<BackupRule>()
+            fields { field ->
+                when (field) {
+                    "name" -> name = json.nextString().trim()
+                    "createdAt" -> createdAt = json.nextLong()
+                    "pinned" -> pinned = json.nextBoolean()
+                    "cover" -> cover = json.nextLong()
+                    "rule" -> rule = list(::rule)
+                    else -> json.skipValue()
+                }
+            }
+            return BackupPreset(name, createdAt, pinned, cover, rule)
+        }
+
+        private fun rule(): BackupRule {
+            var name: String? = null
+            var appKey: String? = null
+            var state: TagFilterState? = null
+            fields { field ->
+                when (field) {
+                    "tag" -> name = json.nextString().trim()
+                    "appTag" -> appKey = json.nextString()
+                    "state" -> {
+                        val text = json.nextString()
+                        state = STATES.entries.firstOrNull { it.value == text }?.key
+                    }
+                    else -> json.skipValue()
+                }
+            }
+            require((name == null) != (appKey == null))
+            return BackupRule(name, appKey, requireNotNull(state))
+        }
+
+        private fun plays(): List<BackupPlay> {
+            var song: Long? = null
+            var records = emptyList<LongArray>()
+            fields { field ->
+                when (field) {
+                    "song" -> song = json.nextLong()
+                    "records" -> records = list {
+                        json.beginArray()
+                        val record = LongArray(4) { json.nextLong() }
+                        while (json.hasNext()) json.skipValue()
+                        json.endArray()
+                        record
+                    }
+                    else -> json.skipValue()
+                }
+            }
+            val id = requireNotNull(song)
+            return records.map { (startedAt, listenedMs, durationMs, counted) ->
+                BackupPlay(id, startedAt, listenedMs, durationMs, counted != 0L)
+            }
+        }
+
+        private inline fun fields(read: (String) -> Unit) {
+            json.beginObject()
+            while (json.hasNext()) read(json.nextName())
+            json.endObject()
+        }
+
+        private inline fun <T> list(read: () -> T): List<T> {
+            val items = ArrayList<T>()
+            json.beginArray()
+            while (json.hasNext()) items += read()
+            json.endArray()
+            return items
+        }
+    }
+
+    private val STATES = mapOf(
+        TagFilterState.Include to "include",
+        TagFilterState.Exclude to "exclude",
+        TagFilterState.Require to "require",
+    )
+
+    private const val INDENT = " "
+
+    /** An array under [name] with a line for each of [items], an object with what [write] puts in it. */
+    private inline fun <T> JsonWriter.lines(name: String, items: Collection<T>, write: JsonWriter.(T) -> Unit) {
+        name(name)
+        beginArray()
+        items.forEach { item ->
+            beginObject()
+            setIndent("")
+            write(item)
+            endObject()
+            setIndent(INDENT)
+        }
+        endArray()
+    }
+
+    private inline fun <T> JsonWriter.array(items: Collection<T>, write: JsonWriter.(T) -> Unit) {
+        beginArray()
+        items.forEach { write(it) }
+        endArray()
+    }
+
+    private fun JsonWriter.tree(value: Any?) {
+        when (value) {
+            is JSONObject -> {
+                beginObject()
+                value.keys().asSequence().sorted().forEach { key ->
+                    name(key)
+                    tree(value.get(key))
+                }
+                endObject()
+            }
+            is JSONArray -> array(List(value.length()) { value.get(it) }) { tree(it) }
+            is Boolean -> value(value)
+            is Number -> value(value)
+            is String -> value(value)
+            else -> nullValue()
+        }
+    }
+
+    /** The next value as a [JSONObject], a [JSONArray], a text, a number, a boolean or [JSONObject.NULL]. */
+    private fun JsonReader.tree(depth: Int): Any {
+        require(depth <= MAX_DEPTH)
+        return when (peek()) {
+            JsonToken.BEGIN_OBJECT -> JSONObject().also { json ->
+                beginObject()
+                while (hasNext()) json.put(nextName(), tree(depth + 1))
+                endObject()
+            }
+            JsonToken.BEGIN_ARRAY -> JSONArray().also { json ->
+                beginArray()
+                while (hasNext()) json.put(tree(depth + 1))
+                endArray()
+            }
+            JsonToken.BOOLEAN -> nextBoolean()
+            JsonToken.NUMBER -> nextString().let { it.toLongOrNull() ?: it.toDouble() }
+            JsonToken.NULL -> {
+                nextNull()
+                JSONObject.NULL
+            }
+            else -> nextString()
+        }
+    }
+}

@@ -46,9 +46,15 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
     val interrupted: StateFlow<Boolean> = _interrupted.asStateFlow()
 
     init {
-        viewModelScope.launch { _flow.value = settings.zenFlow.first() }
-        viewModelScope.launch { _display.value = settings.zenDisplay.first() }
+        viewModelScope.launch { load() }
+        // Or the next edit here would undo what came from a backup.
+        viewModelScope.launch { settings.replaced.collect { load() } }
         viewModelScope.launch { if (hub.takeInterrupted()) _interrupted.value = true }
+    }
+
+    private suspend fun load() {
+        _flow.value = settings.zenFlow.first()
+        _display.value = settings.zenDisplay.first()
     }
 
     fun interruptedShown() {

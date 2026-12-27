@@ -27,6 +27,9 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.domain.withoutPresets
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -289,7 +292,7 @@ data class SavedSession(
 )
 
 class SettingsRepository(private val context: Context) : RemovalJournal {
-    private object Keys {
+    internal object Keys {
         /** Before folders could be chosen: true showed only the Music folder. */
         val onlyMusicDir = booleanPreferencesKey("only_music_dir")
         val libraryScope = stringPreferencesKey("library_scope")
@@ -368,6 +371,17 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
     }
 
     suspend fun current(): AppSettings = settings.first()
+
+    private val _replaced = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Settings have come from a backup: whoever holds a copy of some has to read them again. */
+    val replaced: SharedFlow<Unit> = _replaced.asSharedFlow()
+
+    /** Changes many settings in one go, for a backup that is restored. The API key isn't among them. */
+    internal suspend fun replace(change: (MutablePreferences) -> Unit) {
+        context.dataStore.edit(change)
+        _replaced.emit(Unit)
+    }
 
     private fun Preferences.toSettings() = AppSettings(
         libraryScope = this[Keys.libraryScope]
@@ -449,12 +463,12 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
 
     /** Sets each prompt in [prompts] as [setAiPrompt] does, in one go. */
     suspend fun setAiPrompts(prompts: Map<AiPromptId, Map<String, String>>) {
-        context.dataStore.edit { prefs ->
-            prompts.forEach { (id, texts) ->
-                val parts = AiPromptSet.customParts(id, texts)
-                if (parts.isEmpty()) prefs.remove(Keys.aiPrompt(id)) else prefs[Keys.aiPrompt(id)] = JSONObject(parts).toString()
-            }
-        }
+        context.dataStore.edit { prefs -> prompts.forEach { (id, texts) -> prefs.setAiPrompt(id, texts) } }
+    }
+
+    internal fun MutablePreferences.setAiPrompt(id: AiPromptId, texts: Map<String, String>) {
+        val parts = AiPromptSet.customParts(id, texts)
+        if (parts.isEmpty()) remove(Keys.aiPrompt(id)) else this[Keys.aiPrompt(id)] = JSONObject(parts).toString()
     }
 
     suspend fun setAiMixCount(count: Int) {
