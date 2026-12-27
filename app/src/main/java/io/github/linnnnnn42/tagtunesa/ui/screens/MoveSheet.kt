@@ -325,7 +325,7 @@ private fun ColumnScope.Done(outcome: MoveOutcome, lastMove: LastMove?, busy: Bo
         Text(moveOutcomeText(LocalResources.current, outcome), style = MaterialTheme.typography.titleLarge)
         if (!outcome.undo && canUndo) {
             Text(
-                stringResource(R.string.move_undo_later),
+                stringResource(R.string.move_undo_later, lastMove.tagName),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),

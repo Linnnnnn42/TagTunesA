@@ -279,7 +279,7 @@
         <item quantity="one">%d got there, but the system changed its file name:</item>
         <item quantity="other">%d got there, but the system changed their file names:</item>
     </plurals>
-    <string name="move_undo_later">You can undo the last move from \"Move to a folder\" on any tag.</string>
+    <string name="move_undo_later">You can undo the last move from \"Move to a folder\" on \"%1$s\".</string>
     <string name="move_undo_again">Try again</string>
     <plurals name="move_last">
         <item quantity="one">The last move took the songs of \"%2$s\" to %3$s; %1$d can be put back</item>
