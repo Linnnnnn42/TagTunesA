@@ -4,7 +4,9 @@ import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.data.db.SongStamp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -104,7 +106,19 @@ class MissingSongsTest {
 
         assertEquals(Sorted(emptyMap(), gone = setOf(2), kept = setOf(1, 3)), with("$INTERNAL/Music/x/y"))
         assertEquals(Sorted(emptyMap(), gone = setOf(2), kept = setOf(1, 3)), with("$INTERNAL/Music/x"))
-        assertEquals(Sorted(emptyMap(), gone = setOf(1, 2, 3), kept = emptySet()), with("$INTERNAL/Music"))
+        assertEquals("Android doesn't heed one there", Sorted(emptyMap(), gone = emptySet(), kept = setOf(1, 2, 3)), with(INTERNAL))
+    }
+
+    @Test
+    fun `which folders a nomedia file hides`() {
+        fun hides(folder: String, sdk: Int) = MissingSongs.canBeHidden(folder, INTERNAL, sdk)
+        assertFalse(hides(INTERNAL, 28))
+        assertFalse(hides(INTERNAL, 36))
+        assertTrue(hides("$INTERNAL/Music", 30))
+        assertFalse(hides("$INTERNAL/Music", 31))
+        assertFalse(hides("$INTERNAL/download", 31))
+        assertTrue(hides("$INTERNAL/Songs", 31))
+        assertTrue(hides("$INTERNAL/Music/Music", 31))
     }
 
     @Test

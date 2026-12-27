@@ -1,5 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.data.library
 
+import android.os.Build
 import android.os.Environment
 import android.system.ErrnoException
 import android.system.Os
@@ -152,7 +153,23 @@ data class MissingSongs(
             val volume = LibraryFolders.volumeOf(path) ?: return false
             return generateSequence(path.substringBeforeLast('/')) { it.substringBeforeLast('/') }
                 .takeWhile { LibraryFolders.isUnder(it, volume) }
+                .filter { canBeHidden(it, volume) }
                 .any { folder -> known.getOrPut(folder) { storage.hasNoMedia(folder) } }
         }
+
+        /**
+         * Whether Android heeds a `.nomedia` in [folder]. It shows a whole [volume] whatever lies at
+         * its root, and since Android 12 the standard folders there as well.
+         */
+        internal fun canBeHidden(folder: String, volume: String, sdk: Int = Build.VERSION.SDK_INT): Boolean {
+            if (folder == volume) return false
+            val top = folder.removePrefix("$volume/")
+            return sdk < Build.VERSION_CODES.S || STANDARD_FOLDERS.none { it.equals(top, ignoreCase = true) }
+        }
+
+        private val STANDARD_FOLDERS = listOf(
+            "Music", "Podcasts", "Ringtones", "Alarms", "Notifications", "Pictures", "Movies", "Download", "DCIM",
+            "Documents", "Audiobooks", "Recordings",
+        )
     }
 }

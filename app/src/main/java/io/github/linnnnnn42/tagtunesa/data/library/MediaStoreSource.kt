@@ -51,6 +51,10 @@ class MediaStoreSource(private val context: Context) {
     private val musicSelection = "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${inMusicFolder.first} LIKE ?)"
     private val musicArgs = arrayOf(inMusicFolder.second)
 
+    /** The opposite of [musicSelection], with the same [musicArgs]: SQL's NOT leaves out rows without a value. */
+    private val notMusicSelection = "((${MediaStore.Audio.Media.IS_MUSIC} IS NULL OR ${MediaStore.Audio.Media.IS_MUSIC} = 0) " +
+        "AND (${inMusicFolder.first} IS NULL OR ${inMusicFolder.first} NOT LIKE ?))"
+
     /**
      * Every music file on shared storage: files flagged as music plus anything inside a `Music/`
      * folder. Whether a song is *shown* depends on the "only Music folder" setting. Only volumes
@@ -132,7 +136,7 @@ class MediaStoreSource(private val context: Context) {
     fun notMusic(ids: Collection<Long>): Set<Long>? {
         val found = HashSet<Long>()
         ids.chunked(1_000).forEach { chunk ->
-            val selection = "NOT $musicSelection AND ${MediaStore.Audio.Media._ID} IN (${chunk.joinToString(",")})"
+            val selection = "$notMusicSelection AND ${MediaStore.Audio.Media._ID} IN (${chunk.joinToString(",")})"
             context.contentResolver.query(collection, arrayOf(MediaStore.Audio.Media._ID), selection, musicArgs, null)
                 ?.use { c -> while (c.moveToNext()) found += c.getLong(0) }
                 ?: return null
