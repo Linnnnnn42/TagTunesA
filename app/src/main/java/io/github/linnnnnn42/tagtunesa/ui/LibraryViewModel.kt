@@ -150,7 +150,9 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
             // Before the last queue is restored.
             library.settle()
             markReady()
-            runScan(reportChanges = !firstScan)
+            // A scan that gets no answer just waits for the next one, unless there is nothing to show
+            // until then, or the user asked for it.
+            runScan(reportChanges = !firstScan, reportFailure = firstScan)
             watchMediaStore()
         }
     }
@@ -253,12 +255,11 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { settingsRepo.setLibraryFolders(folders) }
     }
 
-    private suspend fun runScan(reportChanges: Boolean, always: Boolean = false) {
+    private suspend fun runScan(reportChanges: Boolean, always: Boolean = false, reportFailure: Boolean = always) {
         try {
             val result = library.scan()
             when {
-                // Only the user's own rescan needs an answer; any other just waits for the next one.
-                result == null -> if (always) _events.emit(LibraryEvent.LoadFailed)
+                result == null -> if (reportFailure) _events.emit(LibraryEvent.LoadFailed)
                 reportChanges && (result.hasChanges || always) -> _events.emit(LibraryEvent.Updated(result))
             }
         } catch (t: Throwable) {
