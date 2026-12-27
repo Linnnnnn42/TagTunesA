@@ -80,6 +80,8 @@ class PlayerController(
     private val _skipped = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val skipped: SharedFlow<String> = _skipped.asSharedFlow()
 
+    private val failures = FailureStreak()
+
     private var controller: MediaController? = null
     private var connectJob: Job? = null
     private var progressJob: Job? = null
@@ -112,7 +114,7 @@ class PlayerController(
             val player = controller ?: return
             Log.w(TAG, "Playback error", error)
             player.currentMediaItem?.mediaMetadata?.title?.toString()?.let { _skipped.tryEmit(it) }
-            if (player.hasNextMediaItem()) {
+            if (failures.goOnAfterFailure(player.mediaItemCount) && player.hasNextMediaItem()) {
                 player.seekToNextMediaItem()
                 player.prepare()
                 player.play()
@@ -194,6 +196,7 @@ class PlayerController(
             if (!c.isPlaying) togglePlayPause()
             return
         }
+        failures.end()
         c.setMediaItems(songs.map { it.toMediaItem() }, startIndex, 0L)
         c.prepare()
         c.play()
@@ -331,6 +334,8 @@ class PlayerController(
                 var ticks = 0
                 while (isActive) {
                     publish()
+                    // Not at once: a damaged file may play for a moment before it fails.
+                    if (ticks == TICKS_TO_COUNT_AS_PLAYING) failures.end()
                     // Save the position every ~10 s so it survives the process being killed.
                     if (++ticks % 50 == 0) persistSession()
                     delay(PROGRESS_INTERVAL_MS)
@@ -360,6 +365,7 @@ class PlayerController(
     companion object {
         private const val TAG = "PlayerController"
         private const val PROGRESS_INTERVAL_MS = 200L
+        private const val TICKS_TO_COUNT_AS_PLAYING = 5
 
         fun Song.toMediaItem(): MediaItem {
             val mediaUri = uri.toUri()

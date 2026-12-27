@@ -25,6 +25,10 @@ by kind.
 - **Changed** When you nest a tag, the groups among its parent tags and sub-tags stand out as they do in
   the Mix tab, with a colored border and a group icon after the name.
 
+### Player & lyrics
+- **Fixed** With repeat all on and no song in the queue playable, playback stops after trying each once,
+  instead of skipping from one to the next forever.
+
 ### Settings & more
 - **Added** Duplicate songs: Settings → Music library → Duplicate songs lists the songs you have more than
   once, found on the phone by title, artist and length, and always up to date. Songs that are almost
