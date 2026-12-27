@@ -25,6 +25,13 @@ interface SongDao {
     @Query("SELECT EXISTS (SELECT 1 FROM songs WHERE id = :id)")
     suspend fun exists(id: Long): Boolean
 
+    @Query("SELECT path FROM songs WHERE id = :id")
+    suspend fun getPath(id: Long): String?
+
+    /** Fails when one of the ids is taken. */
+    @Insert
+    suspend fun insert(songs: List<Song>)
+
     /**
      * Inserts or updates in place. Never use REPLACE here: it deletes the row first, which would
      * cascade and drop the song's tag links.

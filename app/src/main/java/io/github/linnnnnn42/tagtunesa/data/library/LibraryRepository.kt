@@ -25,8 +25,11 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -70,6 +73,15 @@ class LibraryRepository(
     private val _scanState = MutableStateFlow<ScanState>(ScanState.Idle)
     val scanState: StateFlow<ScanState> = _scanState.asStateFlow()
 
+    private val _renumbered = MutableSharedFlow<Map<Long, Long>>(extraBufferCapacity = 16)
+
+    /**
+     * Songs that got new ids: old id -> new id, to be applied all at once, as one song's new id may
+     * be another's old one. The library and the settings have them already; whoever else holds on
+     * to ids, such as the player's queue, has to follow.
+     */
+    val renumbered: SharedFlow<Map<Long, Long>> = _renumbered.asSharedFlow()
+
     /** Songs visible with the current library scope setting, unsorted. */
     val songs: Flow<List<Song>> = combine(db.songDao().observeAll(), settings.settings) { songs, s ->
         LibraryFolders.inLibrary(
@@ -89,35 +101,61 @@ class LibraryRepository(
 
     suspend fun hasCachedSongs(): Boolean = db.songDao().count() > 0
 
-    /** Null when MediaStore doesn't answer: nothing has changed then, and the next scan sees to it. */
-    suspend fun scan(): ScanResult? = scanMutex.withLock {
+    /**
+     * Whatever reads or changes the songs' ids goes through here: one at a time, and only once the
+     * songs' new ids are everywhere, should the app have stopped while handing them out.
+     */
+    private suspend fun <T> exclusively(block: suspend () -> T): T = scanMutex.withLock {
         withContext(Dispatchers.IO) {
-            try {
-                doScan()
-            } finally {
-                _scanState.value = ScanState.Idle
-            }
+            remover.settle()
+            block()
         }
     }
 
-    private suspend fun doScan(): ScanResult? {
+    /** Call before anything goes by the ids stored in the settings, such as the last queue. */
+    suspend fun settle() = exclusively {}
+
+    /** Null when MediaStore doesn't answer: nothing has changed then, and the next scan sees to it. */
+    suspend fun scan(): ScanResult? = exclusively { doScan()?.result }
+
+    /** [newIds]: old id -> new id of the songs that got another one. */
+    private class Scan(val result: ScanResult, val newIds: Map<Long, Long>)
+
+    private suspend fun doScan(): Scan? = try {
+        scanNow()
+    } finally {
+        _scanState.value = ScanState.Idle
+    }
+
+    private suspend fun scanNow(): Scan? {
         val started = System.currentTimeMillis()
         val dao = db.songDao()
-        val audio = source.queryAudio()
+        val version = source.version()
+        val storedVersion = settings.mediaStoreVersion()
+        // Not what was listed while the numbering changed.
+        val audio = source.queryAudio()?.takeIf { source.version() == version }
         val before = dao.getStamps()
-        val missing = audio?.let { MissingSongs.sort(before, it, storage) }
+        val numbering = Numbering.of(storedVersion, version)
+        val missing = audio?.let { MissingSongs.sort(before, it, storage, numbering) }
         if (audio == null || missing == null) {
             Log.w(TAG, "MediaStore doesn't answer, scan skipped")
             return null
         }
 
-        if (missing.kept.isNotEmpty()) Log.i(TAG, "${missing.kept.size} songs aren't listed, but not gone either")
+        val newIds = missing.newIds
+        val gone = missing.gone.mapTo(HashSet()) { newIds[it] ?: it }
+        val kept = missing.kept.mapTo(HashSet()) { newIds[it] ?: it }
+        if (kept.isNotEmpty()) Log.i(TAG, "${kept.size} songs aren't listed, but not gone either")
 
         var stamps = before.associateBy { it.id }
-        if (missing.renumbered.isNotEmpty() || missing.gone.isNotEmpty()) {
+        if (newIds.isNotEmpty() || gone.isNotEmpty()) {
             // New ids first, so that a deleted duplicate's copy is found under its own.
-            remover.renumber(missing.renumbered)
-            remover.removeGone(missing.gone)
+            remover.renumber(missing.renumbered, missing.parked)
+            if (newIds.isNotEmpty()) {
+                Log.i(TAG, "${newIds.size} songs got new ids, MediaStore's numbering: $numbering")
+                _renumbered.tryEmit(newIds)
+            }
+            remover.removeGone(gone)
             stamps = dao.getStamps().associateBy { it.id }
         }
         val toParse = audio.filter { file ->
@@ -144,15 +182,17 @@ class LibraryRepository(
             }
             dao.upsert(songs)
         }
-        if (toParse.isNotEmpty() || missing.gone.isNotEmpty()) deleteUnusedCovers()
+        // Only now that the database has every song under the id of this version.
+        if (version != null && version != storedVersion) settings.setMediaStoreVersion(version)
+        if (toParse.isNotEmpty() || gone.isNotEmpty()) deleteUnusedCovers()
 
         rebuildLyricsSearchText()
         val parsed = toParse.mapTo(HashSet()) { it.id }
-        recheckAlbums(audio.filter { it.id !in parsed }, missing.kept)
+        recheckAlbums(audio.filter { it.id !in parsed }, kept)
 
-        val result = ScanResult(added, toParse.size - added, missing.gone.size, audio.size)
+        val result = ScanResult(added, toParse.size - added, gone.size, audio.size)
         Log.i(TAG, "Scan finished in ${System.currentTimeMillis() - started} ms: $result")
-        return result
+        return Scan(result, newIds)
     }
 
     /**
@@ -201,13 +241,20 @@ class LibraryRepository(
      */
     suspend fun refreshSongs(ids: Collection<Long>): List<Song> {
         if (ids.isEmpty()) return emptyList()
-        return scanMutex.withLock {
-            withContext(Dispatchers.IO) {
-                val songs = source.queryAudio(ids).orEmpty().map(::buildSong)
-                db.songDao().upsert(songs)
-                deleteUnusedCovers()
-                songs
+        return exclusively {
+            val version = source.version()
+            // The ids may be those of other files by now: it takes a whole scan to tell.
+            val newIds = if (Numbering.of(settings.mediaStoreVersion(), version) == Numbering.Same) {
+                emptyMap()
+            } else {
+                doScan()?.newIds ?: return@exclusively emptyList()
             }
+            val files = source.queryAudio(ids.map { newIds[it] ?: it }).orEmpty()
+            if (source.version() != version) return@exclusively emptyList()
+            val songs = files.map(::buildSong)
+            db.songDao().upsert(songs)
+            deleteUnusedCovers()
+            songs
         }
     }
 
@@ -217,27 +264,25 @@ class LibraryRepository(
      * left, its file gone since the last scan, or when MediaStore has other files than the library.
      */
     @RequiresApi(Build.VERSION_CODES.R)
-    suspend fun startTrashing(removals: List<SongRemoval>): PendingIntent = scanMutex.withLock {
-        withContext(Dispatchers.IO) {
-            val ids = removals.flatMapTo(HashSet()) { it.keepers + it.songId }
-            val listed = checkNotNull(source.queryAudio(ids)) { "MediaStore doesn't answer" }.associateBy { it.id }
-            val plan = storage.verify(removals, db.songDao().getStamps().associateBy { it.id }, listed)
-            val request = source.trashRequest(plan.map { it.songId })
-            remover.begin(plan)
-            request
-        }
+    suspend fun startTrashing(removals: List<SongRemoval>): PendingIntent = exclusively {
+        val ids = removals.flatMapTo(HashSet()) { it.keepers + it.songId }
+        val listed = checkNotNull(source.queryAudio(ids)) { "MediaStore doesn't answer" }.associateBy { it.id }
+        val plan = storage.verify(removals, db.songDao().getStamps().associateBy { it.id }, listed)
+        val request = source.trashRequest(plan.map { it.songId })
+        remover.begin(plan)
+        request
     }
 
     /** The request of [startTrashing] couldn't be shown. */
-    suspend fun cancelTrashing() = scanMutex.withLock { remover.cancel() }
+    suspend fun cancelTrashing() = exclusively { remover.cancel() }
 
     /**
      * The request of [startTrashing] was answered, with a yes ([agreed]) or otherwise: takes the
      * songs that are gone out of the library, their tags and plays handed over. Null when it can't
      * be told which are; the next scan sees to them.
      */
-    suspend fun finishTrashing(agreed: Boolean): RemovalOutcome? = scanMutex.withLock {
-        withContext(NonCancellable + Dispatchers.IO) {
+    suspend fun finishTrashing(agreed: Boolean): RemovalOutcome? = exclusively {
+        withContext(NonCancellable) {
             val stamps = db.songDao().getStamps().associateBy { it.id }
             val outcome = remover.finish(agreed) { lookFor(it, stamps) }
             if (outcome != null && outcome.removed.isNotEmpty()) deleteUnusedCovers()
@@ -289,7 +334,7 @@ class LibraryRepository(
 
     /** Deletes the covers no song has any more. Only when no song built is still to be stored. */
     private suspend fun deleteUnusedCovers() {
-        val used = db.songDao().getStamps().mapNotNullTo(HashSet()) { it.coverPath?.substringAfterLast('/') }
+        val used = db.songDao().getStamps().mapNotNullTo(HashSet()) { stamp -> stamp.coverPath?.let { File(it).name } }
         coverDir.listFiles()?.filter { it.name !in used }?.forEach { it.delete() }
     }
 

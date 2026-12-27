@@ -147,6 +147,8 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
             // refreshed; on the first launch an empty one fills up as the songs are read (the
             // Songs tab shows the progress). Only later scans report what changed.
             val firstScan = !library.hasCachedSongs()
+            // Before the last queue is restored.
+            library.settle()
             markReady()
             runScan(reportChanges = !firstScan)
             watchMediaStore()
