@@ -19,6 +19,9 @@ interface SongDao {
     @Query("SELECT COUNT(*) FROM songs")
     suspend fun count(): Int
 
+    @Query("SELECT * FROM songs WHERE id IN (:ids)")
+    suspend fun getAll(ids: List<Long>): List<Song>
+
     @Query("SELECT EXISTS (SELECT 1 FROM songs WHERE id = :id)")
     suspend fun exists(id: Long): Boolean
 
@@ -214,6 +217,10 @@ interface AiSuggestionDao {
 
     @Upsert
     suspend fun upsert(entry: AiSuggestionCache)
+
+    /** Hands what was suggested for one song to another that has nothing yet. */
+    @Query("UPDATE OR IGNORE ai_suggestion SET songId = :toSongId WHERE songId = :fromSongId")
+    suspend fun move(fromSongId: Long, toSongId: Long)
 }
 
 @Dao

@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.data
 
 import android.content.Context
 import androidx.datastore.core.DataMigration
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -566,8 +567,24 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
     private fun Preferences.notDuplicates(): Set<NotDuplicates> =
         this[Keys.notDuplicates].orEmpty().mapNotNullTo(HashSet()) { NotDuplicates.decode(it) }
 
-    override suspend fun removalPlan(): RemovalPlan? {
-        val stored = context.dataStore.data.first()[Keys.removalPlan] ?: return null
+    override suspend fun renumberSongs(newIds: Map<Long, Long>) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.notDuplicates]?.let {
+                prefs[Keys.notDuplicates] = prefs.notDuplicates().mapTo(HashSet()) { marked ->
+                    marked.copy(ids = marked.ids.mapTo(HashSet()) { newIds[it] ?: it }).encode()
+                }
+            }
+            prefs.removalPlan()?.let { prefs.setRemovalPlan(it.renumbered(newIds)) }
+            prefs[Keys.queue]?.let { queue ->
+                prefs[Keys.queue] = queue.split(',').joinToString(",") { (newIds[it.toLongOrNull()] ?: it).toString() }
+            }
+        }
+    }
+
+    override suspend fun removalPlan(): RemovalPlan? = context.dataStore.data.first().removalPlan()
+
+    private fun Preferences.removalPlan(): RemovalPlan? {
+        val stored = this[Keys.removalPlan] ?: return null
         return try {
             val json = JSONObject(stored)
             val songs = json.getJSONObject("songs")
@@ -584,14 +601,16 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
     }
 
     override suspend fun setRemovalPlan(plan: RemovalPlan?) {
-        context.dataStore.edit { prefs ->
-            if (plan == null) {
-                prefs.remove(Keys.removalPlan)
-            } else {
-                val songs = JSONObject()
-                plan.removals.forEach { songs.put(it.songId.toString(), JSONArray(it.keepers)) }
-                prefs[Keys.removalPlan] = JSONObject().put("createdAt", plan.createdAt).put("songs", songs).toString()
-            }
+        context.dataStore.edit { it.setRemovalPlan(plan) }
+    }
+
+    private fun MutablePreferences.setRemovalPlan(plan: RemovalPlan?) {
+        if (plan == null) {
+            remove(Keys.removalPlan)
+        } else {
+            val songs = JSONObject()
+            plan.removals.forEach { songs.put(it.songId.toString(), JSONArray(it.keepers)) }
+            this[Keys.removalPlan] = JSONObject().put("createdAt", plan.createdAt).put("songs", songs).toString()
         }
     }
 

@@ -1,9 +1,12 @@
 package io.github.linnnnnn42.tagtunesa.data.library
 
+import android.net.Uri
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.linnnnnn42.tagtunesa.data.SavedSession
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
+import io.github.linnnnnn42.tagtunesa.data.db.AiSuggestionCache
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.PlayRecord
 import io.github.linnnnnn42.tagtunesa.data.db.Preset
@@ -35,6 +38,9 @@ class SongRemoverTest {
         override suspend fun removalPlan() = plan
         override suspend fun setRemovalPlan(plan: RemovalPlan?) {
             this.plan = plan
+        }
+        override suspend fun renumberSongs(newIds: Map<Long, Long>) {
+            plan = plan?.renumbered(newIds)
         }
     }
 
@@ -140,6 +146,41 @@ class SongRemoverTest {
         assertEquals(setOf(4L), library().songs)
     }
 
+    private fun file(id: Long, path: String) = AudioFile(
+        id = id, uri = Uri.parse("content://$id"), path = path, filename = path.substringAfterLast('/'),
+        inMusicDir = true, title = null, artist = null, album = null, albumId = 7, durationMs = 0,
+        dateModified = 0, dateAdded = 99, size = 0,
+    )
+
+    @Test
+    fun `a song under a new id keeps everything`() = runBlocking {
+        val before = library()
+        val song = db.songDao().getAll(listOf(2)).single().copy(lyrics = "la", dateAdded = 5, coverPath = "cover")
+        db.songDao().upsert(listOf(song))
+        db.aiSuggestionDao().upsert(AiSuggestionCache(songId = 2, tagIds = "10", libraryKey = "k", createdAt = 1))
+
+        remover.renumber(mapOf(2L to file(20, "/storage/emulated/0/Music/a.mp3")))
+
+        val after = library()
+        assertEquals(setOf(1L, 3L, 4L, 20L), after.songs)
+        assertEquals(before.tags - 2L + (20L to before.tags[2]), after.tags)
+        assertEquals(before.plays - 2L + (20L to before.plays[2]), after.plays)
+        assertEquals(20L, after.cover)
+        assertEquals("10", db.aiSuggestionDao().get(20)?.tagIds)
+        assertEquals(
+            song.copy(id = 20, uri = "content://20", path = "/storage/emulated/0/Music/a.mp3", filename = "a.mp3", albumId = 7),
+            db.songDao().getAll(listOf(20)).single(),
+        )
+    }
+
+    @Test
+    fun `a new id that is in the library already gets the tags on top`() = runBlocking {
+        val row = db.songDao().getAll(listOf(1)).single()
+        remover.renumber(mapOf(2L to file(1, "/storage/emulated/0/Music/a.mp3")))
+        assertEquals(merged, library())
+        assertEquals(row, db.songDao().getAll(listOf(1)).single())
+    }
+
     // One test for the store: the settings file is one per process.
     @Test
     fun `the plan and the marks are kept`() = runBlocking {
@@ -156,6 +197,19 @@ class SongRemoverTest {
         settings.updateNotDuplicates { it + marks }
         settings.resetToDefaults()
         assertEquals(marks, settings.notDuplicates.first())
+
+        // Songs that get new ids take all of it along.
+        settings.setRemovalPlan(plan.copy(removals = plan.removals.take(1)))
+        settings.saveSession(SavedSession(listOf(3, 2, 9), index = 1, positionMs = 4, repeatMode = 0, shuffle = false))
+        settings.renumberSongs(mapOf(2L to 20L, 3L to 30L))
+        assertEquals(
+            setOf(NotDuplicates(DuplicateKind.Certain, setOf(1, 20)), NotDuplicates(DuplicateKind.Versions, setOf(1, 20, 30))),
+            settings.notDuplicates.first(),
+        )
+        assertEquals(RemovalPlan(listOf(SongRemoval(20, listOf(1, 30))), createdAt = 7), settings.removalPlan())
+        assertEquals(listOf(30L, 20L, 9L), settings.loadSession()?.queue)
+        settings.setRemovalPlan(null)
+
         settings.updateNotDuplicates { emptySet() }
         assertEquals(emptySet<NotDuplicates>(), settings.notDuplicates.first())
     }
