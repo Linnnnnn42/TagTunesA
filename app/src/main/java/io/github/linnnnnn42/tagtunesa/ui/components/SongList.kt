@@ -12,7 +12,6 @@ import kotlin.math.abs
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,6 +48,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 
@@ -211,10 +211,12 @@ fun SongListItem(
         ) {
             CoverArt(path = song.coverPath, modifier = Modifier.size(52.dp))
             Spacer(Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = song.title,
                     style = MaterialTheme.typography.titleMedium,
+                    // Tighter than the style's, so the subtitle sits as close as in the player's queue.
+                    lineHeight = 21.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isCurrent) highlight else MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
