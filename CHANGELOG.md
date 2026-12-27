@@ -18,6 +18,10 @@ by kind.
 - **Fixed** A song without an album tag no longer takes its folder's name for its album. Songs already in
   the library are corrected on the first launch after the update.
 
+### Tags
+- **Changed** When you nest a tag, the groups among its parent tags and sub-tags stand out as they do in
+  the Mix tab, with a colored border and a group icon after the name.
+
 ### Settings & more
 - **Added** Duplicate songs: Settings → Music library → Duplicate songs lists the songs you have more than
   once, found on the phone by title, artist and length, and always up to date. Songs that are almost
