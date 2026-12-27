@@ -226,10 +226,7 @@ fun SongListItem(
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(
-                        text = listOfNotNull(
-                            song.artist ?: stringResource(R.string.player_empty_artist),
-                            song.durationMs.takeIf { it > 0 }?.let(::formatDuration),
-                        ).joinToString("  ·  "),
+                        text = songSubtitle(song.artist, song.album, stringResource(R.string.player_empty_artist)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -240,6 +237,10 @@ fun SongListItem(
         }
     }
 }
+
+/** "artist - album", or the artist alone without an album; [unknownArtist] stands in for no artist. */
+internal fun songSubtitle(artist: String?, album: String?, unknownArtist: String): String =
+    listOfNotNull(artist ?: unknownArtist, album?.takeIf { it.isNotBlank() }).joinToString(" - ")
 
 private const val FLASH_MS = 1_200L
 
