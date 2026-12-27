@@ -1,9 +1,12 @@
 package io.github.linnnnnn42.tagtunesa.data.library
 
+import android.app.PendingIntent
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Build
 import android.util.Log
+import androidx.annotation.RequiresApi
 import io.github.linnnnnn42.tagtunesa.data.LibraryScope
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
@@ -12,8 +15,10 @@ import io.github.linnnnnn42.tagtunesa.domain.AlbumNames
 import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
 import io.github.linnnnnn42.tagtunesa.domain.LyricsText
+import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -42,7 +47,7 @@ data class ScanResult(val added: Int, val changed: Int, val removed: Int, val to
 /**
  * Keeps the Room song table in sync with MediaStore. Scans are incremental: only new files and
  * files whose modification time / size / path changed are (re)parsed; vanished files are removed
- * together with their tag links.
+ * together with their tag links, which a deleted duplicate hands over first (see [SongRemover]).
  */
 class LibraryRepository(
     private val context: Context,
@@ -53,6 +58,7 @@ class LibraryRepository(
     private val reader = MetadataReader(context)
     private val coverDir = File(context.filesDir, "covers").apply { mkdirs() }
     private val scanMutex = Mutex()
+    private val remover = SongRemover(db, settings)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val parseDispatcher = Dispatchers.IO.limitedParallelism(4)
@@ -108,7 +114,7 @@ class LibraryRepository(
         val added = toParse.count { stamps[it.id] == null }
 
         if (removed.isNotEmpty()) {
-            removed.map { it.id }.chunked(500).forEach { dao.deleteByIds(it) }
+            remover.removeGone(removed.mapTo(HashSet()) { it.id })
             removed.forEach { it.coverPath?.let { path -> File(path).delete() } }
         }
 
@@ -191,6 +197,36 @@ class LibraryRepository(
                 dao.upsert(songs)
                 songs
             }
+        }
+    }
+
+    /**
+     * Gets ready to move songs to the system's trash, and gives the request to show the user. The
+     * answer goes to [finishTrashing] or [cancelTrashing]; until then nothing changes. Fails when a
+     * song has no copy left, its file gone since the last scan.
+     */
+    @RequiresApi(Build.VERSION_CODES.R)
+    suspend fun startTrashing(removals: List<SongRemoval>): PendingIntent = withContext(Dispatchers.IO) {
+        val there = source.existing(removals.flatMapTo(HashSet()) { it.keepers }).orEmpty()
+        val plan = removals.map { removal -> removal.copy(keepers = removal.keepers.filter { it in there }) }
+        check(plan.none { it.keepers.isEmpty() }) { "The copies to keep are gone" }
+        val request = source.trashRequest(plan.map { it.songId })
+        remover.begin(plan)
+        request
+    }
+
+    suspend fun cancelTrashing() = remover.cancel()
+
+    /**
+     * The user agreed to [startTrashing]: takes the songs that are gone out of the library, their
+     * tags and plays handed over. Null when it can't be told which are; the next scan sees to them.
+     */
+    suspend fun finishTrashing(): RemovalOutcome? = scanMutex.withLock {
+        withContext(NonCancellable + Dispatchers.IO) {
+            val covers = db.songDao().getStamps().associate { it.id to it.coverPath }
+            val outcome = remover.finish { source.existing(it) }
+            outcome?.removed?.forEach { id -> covers[id]?.let { File(it).delete() } }
+            outcome
         }
     }
 

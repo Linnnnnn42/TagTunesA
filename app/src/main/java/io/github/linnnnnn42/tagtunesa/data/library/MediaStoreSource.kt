@@ -1,5 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.data.library
 
+import android.app.PendingIntent
 import android.content.ContentUris
 import android.content.Context
 import android.database.ContentObserver
@@ -8,6 +9,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import androidx.annotation.RequiresApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -118,6 +120,23 @@ class MediaStoreSource(private val context: Context) {
         return result
     }
 
+    /** Those of [ids] MediaStore still lists; files in the trash aren't. Null when it doesn't answer. */
+    fun existing(ids: Collection<Long>): Set<Long>? {
+        val selection = "${MediaStore.Audio.Media._ID} IN (${ids.joinToString(",")})" // numbers only, safe to inline
+        return context.contentResolver.query(collection, arrayOf(MediaStore.Audio.Media._ID), selection, null, null)?.use { c ->
+            buildSet { while (c.moveToNext()) add(c.getLong(0)) }
+        }
+    }
+
+    /**
+     * A request for the system to ask the user whether to move the files of [ids], at most
+     * [MAX_PER_REQUEST], to the trash. The answer comes once they are there, but it says yes even if
+     * some couldn't be moved: see [existing].
+     */
+    @RequiresApi(Build.VERSION_CODES.R)
+    fun trashRequest(ids: Collection<Long>): PendingIntent =
+        MediaStore.createTrashRequest(context.contentResolver, ids.map { ContentUris.withAppendedId(collection, it) }, true)
+
     /** Emits whenever the audio collection changes (files added, edited or removed). */
     fun changes(): Flow<Unit> = callbackFlow {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -129,7 +148,10 @@ class MediaStoreSource(private val context: Context) {
         awaitClose { context.contentResolver.unregisterContentObserver(observer) }
     }
 
-    private companion object {
-        val MUSIC_DIR = Regex("""^/storage/[^/]+(?:/\d+)?/Music/""", RegexOption.IGNORE_CASE)
+    companion object {
+        /** From Android 16 on, the system turns down requests for more files than this. */
+        const val MAX_PER_REQUEST = 2_000
+
+        private val MUSIC_DIR = Regex("""^/storage/[^/]+(?:/\d+)?/Music/""", RegexOption.IGNORE_CASE)
     }
 }
