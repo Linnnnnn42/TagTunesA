@@ -85,7 +85,7 @@ private fun Set<BackupSection>.with(section: BackupSection, ticked: Boolean): Se
 @Composable
 fun BackupPage(
     state: BackupState,
-    /** How many songs of a restored backup aren't on the phone yet. */
+    /** How many songs of a restored backup weren't found for sure yet. */
     waitingSongs: Int,
     scanning: Boolean,
     backups: Backups,

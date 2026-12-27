@@ -419,7 +419,7 @@
     <string name="backup_restoring">正在恢复…</string>
     <string name="backup_restoring_after_scan">等扫描完成后开始恢复…</string>
     <plurals name="backup_waiting">
-        <item quantity="other">备份里有 %d 首歌还不在音乐库里。以后扫描到它们时，会自动补上属于它们的内容。</item>
+        <item quantity="other">备份里有 %d 首歌没有找到，或者有几首相似的分不清。以后扫描到能确定的，会自动补上属于它们的内容。</item>
     </plurals>
     <string name="backup_preview_title">恢复这个备份？</string>
     <string name="backup_made">备份时间：%1$s</string>

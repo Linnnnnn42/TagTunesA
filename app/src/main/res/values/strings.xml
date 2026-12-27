@@ -468,8 +468,8 @@
     <string name="backup_restoring">Restoring…</string>
     <string name="backup_restoring_after_scan">Restoring starts after the scan…</string>
     <plurals name="backup_waiting">
-        <item quantity="one">%d song of the backup isn\'t in your library yet. It gets what is its own once a scan finds it.</item>
-        <item quantity="other">%d songs of the backup aren\'t in your library yet. They get what is theirs once a scan finds them.</item>
+        <item quantity="one">%d song of the backup wasn\'t found, or can\'t be told from others like it. Once a scan is sure of it, it gets what is its own.</item>
+        <item quantity="other">%d songs of the backup weren\'t found, or can\'t be told from others like them. Once a scan is sure of one, it gets what is its own.</item>
     </plurals>
     <string name="backup_preview_title">Restore this backup?</string>
     <string name="backup_made">Made on %1$s</string>
