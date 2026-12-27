@@ -1,0 +1,162 @@
+package io.github.linnnnnn42.tagtunesa.data.library
+
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
+import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
+import io.github.linnnnnn42.tagtunesa.data.db.PlayRecord
+import io.github.linnnnnn42.tagtunesa.data.db.Preset
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.SongTag
+import io.github.linnnnnn42.tagtunesa.data.db.Tag
+import io.github.linnnnnn42.tagtunesa.domain.DuplicateKind
+import io.github.linnnnnn42.tagtunesa.domain.NotDuplicates
+import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Deleted duplicates hand over their tags, plays and preset covers, against a real database. */
+@RunWith(AndroidJUnit4::class)
+class SongRemoverTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private lateinit var db: AppDatabase
+    private lateinit var remover: SongRemover
+    private var now = 1_000L
+
+    private val journal = object : RemovalJournal {
+        var plan: RemovalPlan? = null
+        override suspend fun removalPlan() = plan
+        override suspend fun setRemovalPlan(plan: RemovalPlan?) {
+            this.plan = plan
+        }
+    }
+
+    private var preset = 0L
+
+    @Before
+    fun setUp() = runBlocking {
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .addCallback(AppDatabase.AppTagRows)
+            .build()
+        remover = SongRemover(db, journal) { now }
+        db.songDao().upsert((1L..4L).map { Song(id = it, uri = "content://$it", title = "song $it") })
+        listOf(10L to "a", 11L to "b", 12L to "c").forEach { (id, name) -> db.tagDao().insertTag(Tag(id = id, name = name)) }
+        listOf(1L to 10L, 1L to 11L, 2L to 11L, 2L to 12L, 3L to 12L).forEach { (s, t) -> db.tagDao().insertLink(SongTag(s, t)) }
+        listOf(1L, 1L, 2L, 2L, 2L, 3L).forEach { db.playDao().insert(PlayRecord(songId = it, startedAt = 5, counted = true)) }
+        preset = db.presetDao().insertPreset(Preset(name = "p", coverSongId = 2))
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    private data class Library(val songs: Set<Long>, val tags: Map<Long, Set<Long>>, val plays: Map<Long, Int>, val cover: Long?)
+
+    private suspend fun library() = Library(
+        songs = db.songDao().getStamps().mapTo(HashSet()) { it.id },
+        tags = db.tagDao().getAllLinks().groupBy({ it.songId }, { it.tagId }).mapValues { it.value.toSet() },
+        plays = db.playDao().observeStats().first().associate { it.songId to it.playCount },
+        cover = db.presetDao().getPreset(preset)?.coverSongId,
+    )
+
+    private val merged = Library(
+        songs = setOf(1, 3, 4),
+        tags = mapOf(1L to setOf(10L, 11L, 12L), 3L to setOf(12L)),
+        plays = mapOf(1L to 5, 3L to 1),
+        cover = 1,
+    )
+
+    @Test
+    fun `tags join, plays add up and the cover moves`() = runBlocking {
+        remover.begin(listOf(SongRemoval(2, listOf(1, 3))))
+        assertEquals(RemovalOutcome(setOf(2), 0), remover.finish { emptySet() })
+        assertEquals(merged, library())
+        assertNull(journal.plan)
+    }
+
+    @Test
+    fun `a scan that notices first hands over the same`() = runBlocking {
+        remover.begin(listOf(SongRemoval(2, listOf(1))))
+        remover.removeGone(setOf(2))
+        assertEquals(merged, library())
+        // The answer then finds it done, and still tells what went.
+        assertEquals(RemovalOutcome(setOf(2), 0), remover.finish { emptySet() })
+        assertEquals(merged, library())
+    }
+
+    @Test
+    fun `a request turned down changes nothing`() = runBlocking {
+        val before = library()
+        remover.begin(listOf(SongRemoval(2, listOf(1))))
+        assertEquals("nothing moves while the user is asked", before, library())
+        remover.cancel()
+        assertEquals(before, library())
+
+        // Later the file goes for another reason: that is no longer this app's doing.
+        remover.removeGone(setOf(2))
+        assertEquals(before.tags - 2L, library().tags)
+        assertEquals(before.plays - 2L, library().plays)
+    }
+
+    @Test
+    fun `files that couldn't be moved keep everything`() = runBlocking {
+        val before = library()
+        remover.begin(listOf(SongRemoval(1, listOf(4)), SongRemoval(2, listOf(4))))
+        assertEquals("can't tell: wait for the scan", null, remover.finish { null })
+        assertEquals(before, library())
+
+        assertEquals(RemovalOutcome(setOf(1), 1), remover.finish { setOf(2) })
+        val after = library()
+        assertEquals(setOf(2L, 3L, 4L), after.songs)
+        assertEquals(before.tags[1], after.tags[4])
+        assertEquals(before.tags[2], after.tags[2])
+        assertEquals(before.plays[2], after.plays[2])
+
+        // It went after all, a little later.
+        remover.removeGone(setOf(2))
+        assertEquals(setOf(10L, 11L, 12L), library().tags[4])
+        assertEquals(5, library().plays[4])
+        assertEquals(4L, library().cover)
+    }
+
+    @Test
+    fun `the next copy steps in, and an old plan is void`() = runBlocking {
+        remover.begin(listOf(SongRemoval(2, listOf(99, 1, 4))))
+        // 99 doesn't exist, and 1 vanished along with it.
+        remover.removeGone(setOf(1, 2))
+        assertEquals(setOf(11L, 12L), library().tags[4])
+
+        remover.begin(listOf(SongRemoval(3, listOf(4))))
+        now += 25 * 60 * 60_000L
+        remover.removeGone(setOf(3))
+        assertEquals(3, library().plays[4])
+        assertEquals(setOf(4L), library().songs)
+    }
+
+    // One test for the store: the settings file is one per process.
+    @Test
+    fun `the plan and the marks are kept`() = runBlocking {
+        val settings = SettingsRepository(context)
+        assertNull(settings.removalPlan())
+        val plan = RemovalPlan(listOf(SongRemoval(2, listOf(1, 3)), SongRemoval(5, listOf(4))), createdAt = 7)
+        settings.setRemovalPlan(plan)
+        assertEquals(plan, settings.removalPlan()?.let { it.copy(removals = it.removals.sortedBy { r -> r.songId }) })
+        settings.setRemovalPlan(null)
+        assertNull(settings.removalPlan())
+
+        assertEquals(emptySet<NotDuplicates>(), settings.notDuplicates.first())
+        val marks = setOf(NotDuplicates(DuplicateKind.Certain, setOf(1, 2)), NotDuplicates(DuplicateKind.Versions, setOf(1, 2, 3)))
+        settings.updateNotDuplicates { it + marks }
+        settings.resetToDefaults()
+        assertEquals(marks, settings.notDuplicates.first())
+        settings.updateNotDuplicates { emptySet() }
+        assertEquals(emptySet<NotDuplicates>(), settings.notDuplicates.first())
+    }
+}

@@ -19,6 +19,9 @@ interface SongDao {
     @Query("SELECT COUNT(*) FROM songs")
     suspend fun count(): Int
 
+    @Query("SELECT EXISTS (SELECT 1 FROM songs WHERE id = :id)")
+    suspend fun exists(id: Long): Boolean
+
     /**
      * Inserts or updates in place. Never use REPLACE here: it deletes the row first, which would
      * cascade and drop the song's tag links.
@@ -62,6 +65,10 @@ interface PlayDao {
 
     @Query("UPDATE play_history SET listenedMs = :listenedMs, durationMs = :durationMs, counted = :counted WHERE id = :id")
     suspend fun update(id: Long, listenedMs: Long, durationMs: Long, counted: Boolean)
+
+    /** Hands the listens of one song to another, which adds them to its own. */
+    @Query("UPDATE play_history SET songId = :toSongId WHERE songId = :fromSongId")
+    suspend fun moveRecords(fromSongId: Long, toSongId: Long)
 
     @Query(
         """
@@ -174,6 +181,10 @@ interface TagDao {
     )
     suspend fun linkExistingSongs(tagId: Long, songIds: List<Long>)
 
+    /** Gives [toSongId] the tags of [fromSongId] that it lacks. */
+    @Query("INSERT OR IGNORE INTO song_tag (songId, tagId) SELECT :toSongId, tagId FROM song_tag WHERE songId = :fromSongId")
+    suspend fun copyLinks(fromSongId: Long, toSongId: Long)
+
     @Query("SELECT id FROM tags WHERE appKey IS NULL ORDER BY createdAt, id")
     suspend fun getAllTagIds(): List<Long>
 
@@ -230,6 +241,10 @@ interface PresetDao {
 
     @Query("UPDATE presets SET coverSongId = :songId WHERE id = :id")
     suspend fun setCover(id: Long, songId: Long?)
+
+    /** Presets that chose the cover of [fromSongId] get that of [toSongId]. */
+    @Query("UPDATE presets SET coverSongId = :toSongId WHERE coverSongId = :fromSongId")
+    suspend fun moveCovers(fromSongId: Long, toSongId: Long)
 
     @Query("UPDATE presets SET pinned = :pinned WHERE id = :id")
     suspend fun setPinned(id: Long, pinned: Boolean)

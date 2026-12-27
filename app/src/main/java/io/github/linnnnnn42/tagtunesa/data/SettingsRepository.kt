@@ -12,8 +12,12 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptId
 import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptSet
+import io.github.linnnnnn42.tagtunesa.data.library.RemovalJournal
+import io.github.linnnnnn42.tagtunesa.data.library.RemovalPlan
 import io.github.linnnnnn42.tagtunesa.domain.MixSuggestions
+import io.github.linnnnnn42.tagtunesa.domain.NotDuplicates
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
+import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
 import io.github.linnnnnn42.tagtunesa.domain.SortOrder
 import io.github.linnnnnn42.tagtunesa.domain.XiaohanChart
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
@@ -22,8 +26,10 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -280,7 +286,7 @@ data class SavedSession(
     val shuffle: Boolean,
 )
 
-class SettingsRepository(private val context: Context) {
+class SettingsRepository(private val context: Context) : RemovalJournal {
     private object Keys {
         /** Before folders could be chosen: true showed only the Music folder. */
         val onlyMusicDir = booleanPreferencesKey("only_music_dir")
@@ -338,6 +344,12 @@ class SettingsRepository(private val context: Context) {
 
         /** How long Zen mode has run in all, in milliseconds. */
         val zenTotal = longPreferencesKey("zen_total_ms")
+
+        /** The groups the user marked as no duplicates, see [NotDuplicates.encode]. */
+        val notDuplicates = stringSetPreferencesKey("not_duplicates")
+
+        /** The [RemovalPlan] of the songs the system was asked to move to the trash, as JSON. */
+        val removalPlan = stringPreferencesKey("removal_plan")
 
         /** What "reset to defaults" clears: the options on the settings pages. */
         val resettable: List<Preferences.Key<*>> = listOf(
@@ -494,7 +506,7 @@ class SettingsRepository(private val context: Context) {
     /**
      * Puts every option on the settings pages (the AI helper's included) back to its default.
      * The API key, the AI's prompts (they have their own reset), the playback session, the sort
-     * order and search fields, and the library itself are kept.
+     * order and search fields, the groups marked as no duplicates, and the library itself are kept.
      */
     suspend fun resetToDefaults() {
         context.dataStore.edit { prefs -> Keys.resettable.forEach { prefs.remove(it) } }
@@ -539,6 +551,48 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAlbumNamesVersion(version: Int) {
         context.dataStore.edit { it[Keys.albumVersion] = version }
+    }
+
+    /** The groups the user marked as no duplicates. */
+    val notDuplicates: Flow<Set<NotDuplicates>> =
+        context.dataStore.data.map { it.notDuplicates() }.distinctUntilChanged()
+
+    suspend fun updateNotDuplicates(change: (Set<NotDuplicates>) -> Set<NotDuplicates>) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.notDuplicates] = change(prefs.notDuplicates()).mapTo(HashSet()) { it.encode() }
+        }
+    }
+
+    private fun Preferences.notDuplicates(): Set<NotDuplicates> =
+        this[Keys.notDuplicates].orEmpty().mapNotNullTo(HashSet()) { NotDuplicates.decode(it) }
+
+    override suspend fun removalPlan(): RemovalPlan? {
+        val stored = context.dataStore.data.first()[Keys.removalPlan] ?: return null
+        return try {
+            val json = JSONObject(stored)
+            val songs = json.getJSONObject("songs")
+            RemovalPlan(
+                removals = songs.keys().asSequence().map { id ->
+                    val keepers = songs.getJSONArray(id)
+                    SongRemoval(id.toLong(), List(keepers.length()) { keepers.getLong(it) })
+                }.toList(),
+                createdAt = json.getLong("createdAt"),
+            )
+        } catch (_: JSONException) {
+            null
+        }
+    }
+
+    override suspend fun setRemovalPlan(plan: RemovalPlan?) {
+        context.dataStore.edit { prefs ->
+            if (plan == null) {
+                prefs.remove(Keys.removalPlan)
+            } else {
+                val songs = JSONObject()
+                plan.removals.forEach { songs.put(it.songId.toString(), JSONArray(it.keepers)) }
+                prefs[Keys.removalPlan] = JSONObject().put("createdAt", plan.createdAt).put("songs", songs).toString()
+            }
+        }
     }
 
     suspend fun setLyricsWordByWord(value: Boolean) {
