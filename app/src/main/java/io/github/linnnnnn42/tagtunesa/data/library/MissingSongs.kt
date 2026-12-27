@@ -6,11 +6,12 @@ import android.system.Os
 import android.system.OsConstants
 import io.github.linnnnnn42.tagtunesa.data.db.SongStamp
 import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
+import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
 import java.io.File
 
 enum class FileState { There, Gone, Unknown }
 
-/** What [MissingSongs] asks about songs MediaStore didn't list. */
+/** What tells whether songs' files are there, whatever MediaStore says. */
 interface StorageCheck {
     fun fileAt(path: String): FileState
 
@@ -22,6 +23,41 @@ interface StorageCheck {
 
     /** Those of [ids] MediaStore knows but doesn't count as music, null when it doesn't answer. */
     fun notMusic(ids: Collection<Long>): Set<Long>?
+
+    /**
+     * Where the files of the songs [ids] are, by their paths as MediaStore has them in [listed],
+     * else as the database does in [stamps]. Unknown while the volume is out.
+     */
+    fun lookFor(ids: Collection<Long>, stamps: Map<Long, SongStamp>, listed: Map<Long, AudioFile>): Map<Long, FileState> {
+        val states = ids.associateWith { id ->
+            val path = listed[id]?.path ?: stamps[id]?.path
+            if (path.isNullOrEmpty()) FileState.Gone else fileAt(path)
+        }
+        // Only now, as a card pulled out in the meantime takes its files along.
+        val mounted = HashMap<String, Boolean>()
+        return states.mapValues { (id, state) ->
+            val volume = (listed[id]?.path ?: stamps[id]?.path)?.let(LibraryFolders::volumeOf)
+            val known = state != FileState.Gone || volume == null || mounted.getOrPut(volume) { isMounted(volume) }
+            if (known) state else FileState.Unknown
+        }
+    }
+
+    /**
+     * [removals] as they can be asked for: with those keepers only whose files are there. Fails when
+     * one has none, or when MediaStore's id of a song to delete stands for another file than the
+     * library's row does: [listed] are MediaStore's files of all of them.
+     */
+    fun verify(removals: List<SongRemoval>, stamps: Map<Long, SongStamp>, listed: Map<Long, AudioFile>): List<SongRemoval> {
+        fun isSame(id: Long): Boolean = listed[id]?.path?.equals(stamps[id]?.path, ignoreCase = true) == true
+        check(removals.all { isSame(it.songId) && listed[it.songId]?.size == stamps[it.songId]?.size }) {
+            "MediaStore has other files for the songs to delete"
+        }
+        val checked = removals.map { removal ->
+            removal.copy(keepers = removal.keepers.filter { isSame(it) && fileAt(listed.getValue(it).path) == FileState.There })
+        }
+        check(checked.none { it.keepers.isEmpty() }) { "The copies to keep are gone" }
+        return checked
+    }
 }
 
 class PhoneStorage(private val source: MediaStoreSource) : StorageCheck {

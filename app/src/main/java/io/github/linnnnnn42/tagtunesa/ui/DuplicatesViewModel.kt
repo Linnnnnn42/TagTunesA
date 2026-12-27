@@ -125,32 +125,36 @@ class DuplicatesViewModel(private val container: AppContainer) : ViewModel() {
         }
         _busy.value = true
         viewModelScope.launch {
+            var prepared = false
             try {
-                onRequest(library.startTrashing(removals).intentSender)
+                val request = library.startTrashing(removals)
+                prepared = true
+                onRequest(request.intentSender)
             } catch (e: Exception) {
                 _busy.value = false
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Can't ask to move ${removals.size} songs to the trash", e)
-                library.cancelTrashing()
+                if (prepared) library.cancelTrashing()
                 _events.send(DuplicatesEvent.Failed)
             }
         }
     }
 
-    /** The user answered the system's dialog. Outlives this page: the files are gone already. */
+    /**
+     * The system's dialog is closed. Songs may be gone even without a yes ([agreed]), when the dialog
+     * was cut short at its work. Outlives this page: the files are gone already.
+     */
     fun onAnswer(agreed: Boolean) {
         _busy.value = true
         container.appScope.launch {
             try {
-                if (!agreed) {
-                    library.cancelTrashing()
-                    return@launch
-                }
-                val outcome = library.finishTrashing()
+                val outcome = library.finishTrashing(agreed)
                 if (outcome == null) {
-                    _events.send(DuplicatesEvent.Failed)
+                    if (agreed) _events.send(DuplicatesEvent.Failed)
                     return@launch
                 }
+                // The user said no, and that was it.
+                if (!agreed && outcome.removed.isEmpty()) return@launch
                 container.player.removeDeleted(outcome.removed)
                 ticks.update { it - outcome.removed }
                 _events.send(DuplicatesEvent.Trashed(outcome.removed.size, outcome.failed))

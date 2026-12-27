@@ -11,6 +11,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.PlayRecord
 import io.github.linnnnnn42.tagtunesa.data.db.Preset
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.SongStamp
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.domain.DuplicateKind
@@ -21,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -82,10 +84,14 @@ class SongRemoverTest {
     @Test
     fun `tags join, plays add up and the cover moves`() = runBlocking {
         remover.begin(listOf(SongRemoval(2, listOf(1, 3))))
-        assertEquals(RemovalOutcome(setOf(2), 0), remover.finish { emptySet() })
+        assertEquals(RemovalOutcome(setOf(2), 0), remover.finish(lookFor = gone(2)))
         assertEquals(merged, library())
         assertNull(journal.plan)
     }
+
+    /** The files of [ids] are gone, those of the other songs there. */
+    private fun gone(vararg ids: Long): suspend (Set<Long>) -> Map<Long, FileState> =
+        { all -> all.associateWith { if (it in ids) FileState.Gone else FileState.There } }
 
     @Test
     fun `a scan that notices first hands over the same`() = runBlocking {
@@ -93,7 +99,7 @@ class SongRemoverTest {
         remover.removeGone(setOf(2))
         assertEquals(merged, library())
         // The answer then finds it done, and still tells what went.
-        assertEquals(RemovalOutcome(setOf(2), 0), remover.finish { emptySet() })
+        assertEquals(RemovalOutcome(setOf(2), 0), remover.finish(lookFor = gone(2)))
         assertEquals(merged, library())
     }
 
@@ -102,13 +108,93 @@ class SongRemoverTest {
         val before = library()
         remover.begin(listOf(SongRemoval(2, listOf(1))))
         assertEquals("nothing moves while the user is asked", before, library())
-        remover.cancel()
+        assertEquals(RemovalOutcome(emptySet(), 0), remover.finish(agreed = false, lookFor = gone()))
         assertEquals(before, library())
+        assertNull(journal.plan)
 
         // Later the file goes for another reason: that is no longer this app's doing.
         remover.removeGone(setOf(2))
         assertEquals(before.tags - 2L, library().tags)
         assertEquals(before.plays - 2L, library().plays)
+    }
+
+    @Test
+    fun `without a yes, what is gone still hands over`() = runBlocking {
+        remover.begin(listOf(SongRemoval(2, listOf(1)), SongRemoval(4, listOf(1))))
+        assertNull("can't tell", remover.finish(agreed = false) { null })
+        assertEquals(2, journal.plan?.removals?.size)
+        // On a card that is out: that doesn't tell either.
+        remover.finish(agreed = false) { ids -> ids.associateWith { if (it == 2L) FileState.Unknown else FileState.There } }
+        assertEquals(2, journal.plan?.removals?.size)
+
+        assertEquals(RemovalOutcome(setOf(2), 1), remover.finish(agreed = false, lookFor = gone(2)))
+        assertEquals(merged, library())
+        assertEquals("the other one may still go", listOf(4L), journal.plan?.removals?.map { it.songId })
+    }
+
+    @Test
+    fun `a new request leaves an open one alone`() = runBlocking {
+        remover.begin(listOf(SongRemoval(2, listOf(1))))
+        remover.finish { null }
+
+        remover.begin(listOf(SongRemoval(4, listOf(3))))
+        remover.cancel()
+        assertEquals(listOf(SongRemoval(2, listOf(1))), journal.plan?.removals)
+
+        remover.begin(listOf(SongRemoval(4, listOf(3))))
+        assertEquals(RemovalOutcome(emptySet(), 0), remover.finish(agreed = false, lookFor = gone()))
+        assertEquals(listOf(SongRemoval(2, listOf(1))), journal.plan?.removals)
+
+        // The song that was to take over goes itself.
+        remover.begin(listOf(SongRemoval(1, listOf(3))))
+        assertEquals(RemovalOutcome(setOf(1, 2), 0), remover.finish(lookFor = gone(1, 2)))
+        assertEquals(mapOf(3L to setOf(10L, 11L, 12L)), library().tags)
+        assertEquals(mapOf(3L to 6), library().plays)
+        assertNull(journal.plan)
+
+        remover.begin(listOf(SongRemoval(3, listOf(4))))
+        now += 25 * 60 * 60_000L
+        remover.begin(listOf(SongRemoval(4, listOf(3))))
+        assertEquals("an old one is void", listOf(4L), journal.plan?.removals?.map { it.songId })
+    }
+
+    @Test
+    fun `a copy with its file takes over before one without`() = runBlocking {
+        remover.begin(listOf(SongRemoval(2, listOf(4, 1))))
+        remover.finish(lookFor = gone(2, 4))
+        assertEquals(merged, library())
+        // With no better one, the row is better than nothing.
+        remover.begin(listOf(SongRemoval(1, listOf(4))))
+        remover.finish(lookFor = gone(1, 4))
+        assertEquals(setOf(10L, 11L, 12L), library().tags[4])
+    }
+
+    @Test
+    fun `only the files the library knows are asked for`() = runBlocking {
+        val folder = "/storage/emulated/0/Music"
+        val there = mutableSetOf("$folder/1.mp3", "$folder/2.mp3", "$folder/3.mp3")
+        val storage = object : StorageCheck {
+            override fun fileAt(path: String) = if (path in there) FileState.There else FileState.Gone
+            override fun isMounted(volume: String) = false
+            override fun hasNoMedia(folder: String) = false
+            override fun notMusic(ids: Collection<Long>) = emptySet<Long>()
+        }
+        val stamps = (1L..4L).associateWith { SongStamp(it, 0, 0, "$folder/$it.mp3", true, null) }
+        val listed = (1L..3L).associateWith { file(it, "$folder/$it.mp3") }
+        fun verify(files: Map<Long, AudioFile>) = runCatching { storage.verify(listOf(SongRemoval(2, listOf(4, 3, 1))), stamps, files) }
+
+        assertEquals(listOf(SongRemoval(2, listOf(3, 1))), verify(listed).getOrThrow())
+        assertTrue("another file", verify(listed + (2L to file(2, "$folder/x.mp3"))).isFailure)
+        assertTrue("replaced", verify(listed + (2L to file(2, "$folder/2.mp3").copy(size = 5))).isFailure)
+        assertTrue("not listed", verify(listed - 2L).isFailure)
+        there -= listOf("$folder/1.mp3", "$folder/3.mp3")
+        assertTrue("no copy has its file", verify(listed).isFailure)
+
+        assertEquals(
+            "moved as MediaStore says, unlisted, and gone from a card that is out",
+            mapOf(1L to FileState.There, 2L to FileState.There, 3L to FileState.Unknown, 9L to FileState.Gone),
+            storage.lookFor(listOf(1, 2, 3, 9), stamps, mapOf(1L to file(1, "$folder/2.mp3"))),
+        )
     }
 
     @Test
@@ -118,7 +204,7 @@ class SongRemoverTest {
         assertEquals("can't tell: wait for the scan", null, remover.finish { null })
         assertEquals(before, library())
 
-        assertEquals(RemovalOutcome(setOf(1), 1), remover.finish { setOf(2) })
+        assertEquals(RemovalOutcome(setOf(1), 1), remover.finish(lookFor = gone(1)))
         val after = library()
         assertEquals(setOf(2L, 3L, 4L), after.songs)
         assertEquals(before.tags[1], after.tags[4])
@@ -139,6 +225,7 @@ class SongRemoverTest {
         remover.removeGone(setOf(1, 2))
         assertEquals(setOf(11L, 12L), library().tags[4])
 
+        journal.plan = null
         remover.begin(listOf(SongRemoval(3, listOf(4))))
         now += 25 * 60 * 60_000L
         remover.removeGone(setOf(3))
@@ -213,7 +300,7 @@ class SongRemoverTest {
     fun `the plan and the marks are kept`() = runBlocking {
         val settings = SettingsRepository(context)
         assertNull(settings.removalPlan())
-        val plan = RemovalPlan(listOf(SongRemoval(2, listOf(1, 3)), SongRemoval(5, listOf(4))), createdAt = 7)
+        val plan = RemovalPlan(listOf(SongRemoval(2, listOf(1, 3)), SongRemoval(5, listOf(4))), createdAt = 7, asked = setOf(2))
         settings.setRemovalPlan(plan)
         assertEquals(plan, settings.removalPlan()?.let { it.copy(removals = it.removals.sortedBy { r -> r.songId }) })
         settings.setRemovalPlan(null)

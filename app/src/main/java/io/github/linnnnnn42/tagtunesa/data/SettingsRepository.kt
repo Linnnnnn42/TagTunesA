@@ -588,17 +588,17 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         return try {
             val json = JSONObject(stored)
             val songs = json.getJSONObject("songs")
-            RemovalPlan(
-                removals = songs.keys().asSequence().map { id ->
-                    val keepers = songs.getJSONArray(id)
-                    SongRemoval(id.toLong(), List(keepers.length()) { keepers.getLong(it) })
-                }.toList(),
+            val plan = RemovalPlan(
+                removals = songs.keys().asSequence().map { SongRemoval(it.toLong(), songs.getJSONArray(it).toLongs()) }.toList(),
                 createdAt = json.getLong("createdAt"),
             )
+            json.optJSONArray("asked")?.let { plan.copy(asked = it.toLongs().toSet()) } ?: plan
         } catch (_: JSONException) {
             null
         }
     }
+
+    private fun JSONArray.toLongs(): List<Long> = List(length()) { getLong(it) }
 
     override suspend fun setRemovalPlan(plan: RemovalPlan?) {
         context.dataStore.edit { it.setRemovalPlan(plan) }
@@ -610,7 +610,8 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         } else {
             val songs = JSONObject()
             plan.removals.forEach { songs.put(it.songId.toString(), JSONArray(it.keepers)) }
-            this[Keys.removalPlan] = JSONObject().put("createdAt", plan.createdAt).put("songs", songs).toString()
+            this[Keys.removalPlan] = JSONObject().put("createdAt", plan.createdAt).put("songs", songs)
+                .put("asked", JSONArray(plan.asked)).toString()
         }
     }
 

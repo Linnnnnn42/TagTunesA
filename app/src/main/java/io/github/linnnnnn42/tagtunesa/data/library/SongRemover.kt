@@ -5,14 +5,30 @@ import androidx.room.withTransaction
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
 
-/** Songs the system was asked to move to the trash, and who takes over their tags and plays. */
-data class RemovalPlan(val removals: List<SongRemoval>, val createdAt: Long) {
+/**
+ * Songs the system was asked to move to the trash, and who takes over their tags and plays. [asked]
+ * are those of the latest request; the others are left from earlier ones, as it couldn't be told
+ * what became of them.
+ */
+data class RemovalPlan(
+    val removals: List<SongRemoval>,
+    val createdAt: Long,
+    val asked: Set<Long> = removals.mapTo(HashSet()) { it.songId },
+) {
     /** The plan after songs got new ids (old id -> new id). */
     fun renumbered(newIds: Map<Long, Long>): RemovalPlan = copy(
         removals = removals.map { removal ->
             SongRemoval(newIds[removal.songId] ?: removal.songId, removal.keepers.map { newIds[it] ?: it })
         },
+        asked = asked.mapTo(HashSet()) { newIds[it] ?: it },
     )
+
+    /** What is left of the plan with the [removals] that [stay], or null when none do. */
+    fun only(stay: (SongRemoval) -> Boolean): RemovalPlan? {
+        val left = removals.filter(stay)
+        val ids = left.mapTo(HashSet()) { it.songId }
+        return RemovalPlan(left, createdAt, asked intersect ids).takeIf { left.isNotEmpty() }
+    }
 }
 
 /** Keeps the [RemovalPlan] across restarts. */
@@ -24,7 +40,7 @@ interface RemovalJournal {
     suspend fun renumberSongs(newIds: Map<Long, Long>)
 }
 
-/** What became of the songs that were to go to the trash. */
+/** What became of the songs that were to go to the trash: [failed] of those just asked for are left. */
 data class RemovalOutcome(val removed: Set<Long>, val failed: Int)
 
 /**
@@ -36,38 +52,55 @@ data class RemovalOutcome(val removed: Set<Long>, val failed: Int)
  * From then on it doesn't matter who notices first that a file is gone, the answer to that request
  * ([finish]) or a library scan ([removeGone]), even after a restart: both go by the plan. And as
  * nothing is handed over before a file is gone, a request that is turned down changes nothing.
+ *
+ * Not to be run at the same time as a library scan: `LibraryRepository` sees to that.
  */
 class SongRemover(
     private val db: AppDatabase,
     private val journal: RemovalJournal,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    /** Call before asking the system to delete the files. */
-    suspend fun begin(removals: List<SongRemoval>) = journal.setRemovalPlan(RemovalPlan(removals, now()))
+    /** Call before asking the system to delete the files. What is open of earlier requests stays. */
+    suspend fun begin(removals: List<SongRemoval>) {
+        val going = removals.associateBy { it.songId }
+        val open = openPlan()?.removals.orEmpty().filter { it.songId !in going }.map { old ->
+            // A song that was to take over may go itself now: then whoever takes over from it does.
+            val next = old.keepers.flatMap { going[it]?.keepers.orEmpty() }
+            old.copy(keepers = (old.keepers + next).distinct() - old.songId)
+        }
+        journal.setRemovalPlan(RemovalPlan(open + removals, now(), asked = going.keys))
+    }
 
-    /** The system wasn't asked after all, or the user said no. */
-    suspend fun cancel() = journal.setRemovalPlan(null)
+    /** The system wasn't asked after all: nothing of the latest request holds. */
+    suspend fun cancel() {
+        val plan = journal.removalPlan() ?: return
+        journal.setRemovalPlan(plan.only { it.songId !in plan.asked })
+    }
 
     /**
-     * The files were deleted, as far as the system says; it doesn't tell if some couldn't be.
-     * [stillThere] gives those of some songs whose files are left, or null when that can't be told
-     * now. The plan stays for any that are left, in case their files go a little later.
+     * The system's dialog is closed, with a yes ([agreed]) or any other answer. Neither tells what
+     * became of the files: some may not have been moved, and a dialog that was cut short may have
+     * moved some. So [lookFor] tells where the files of some songs are, or null when it can't now.
+     *
+     * The plan stays for songs whose files are left, in case they go a little later, unless the
+     * answer was no and all of them are there.
      */
-    suspend fun finish(stillThere: suspend (Set<Long>) -> Set<Long>?): RemovalOutcome? {
+    suspend fun finish(agreed: Boolean = true, lookFor: suspend (Set<Long>) -> Map<Long, FileState>?): RemovalOutcome? {
         val plan = journal.removalPlan() ?: return RemovalOutcome(emptySet(), 0)
         val ids = plan.removals.mapTo(LinkedHashSet()) { it.songId }
-        val left = stillThere(ids) ?: return null
-        val gone = ids - left
-        removeRows(gone, plan)
-        journal.setRemovalPlan(plan.copy(removals = plan.removals.filter { it.songId in left }).takeIf { left.isNotEmpty() })
-        return RemovalOutcome(gone, left.size)
+        val files = lookFor(ids + plan.removals.flatMap { it.keepers }) ?: return null
+        val gone = ids.filterTo(LinkedHashSet()) { files[it] == FileState.Gone }
+        val turnedDown = !agreed && plan.asked.all { files[it] == FileState.There }
+        removeRows(gone, plan) { files[it] == FileState.There }
+        journal.setRemovalPlan(plan.only { it.songId !in gone && !(turnedDown && it.songId in plan.asked) })
+        return RemovalOutcome(gone, failed = if (turnedDown) 0 else (plan.asked - gone).size)
     }
 
     /** The files of [ids] are gone, for whatever reason. */
-    suspend fun removeGone(ids: Set<Long>) {
-        val plan = journal.removalPlan()?.takeIf { now() - it.createdAt in 0..PLAN_LIFETIME_MS }
-        removeRows(ids, plan)
-    }
+    suspend fun removeGone(ids: Set<Long>) = removeRows(ids, openPlan())
+
+    private suspend fun openPlan(): RemovalPlan? =
+        journal.removalPlan()?.takeIf { now() - it.createdAt in 0..PLAN_LIFETIME_MS }
 
     /**
      * MediaStore lists the files of songs under new ids: hands all that is known of each song (by
@@ -109,11 +142,13 @@ class SongRemover(
         db.presetDao().moveCovers(fromSongId, toSongId)
     }
 
-    private suspend fun removeRows(ids: Set<Long>, plan: RemovalPlan?) {
+    /** [hasFile]: whether a song that may take over is known to have its file; those come first. */
+    private suspend fun removeRows(ids: Set<Long>, plan: RemovalPlan?, hasFile: (Long) -> Boolean = { true }) {
         if (ids.isEmpty()) return
         db.withTransaction {
             plan?.removals?.filter { it.songId in ids }?.forEach { removal ->
-                val keeper = removal.keepers.firstOrNull { it !in ids && db.songDao().exists(it) }
+                val keepers = removal.keepers.filter { it !in ids && db.songDao().exists(it) }
+                val keeper = keepers.firstOrNull(hasFile) ?: keepers.firstOrNull()
                 if (keeper == null) {
                     Log.w(TAG, "No copy of song ${removal.songId} is left to take over its tags")
                     return@forEach

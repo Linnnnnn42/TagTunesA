@@ -11,6 +11,7 @@ import io.github.linnnnnn42.tagtunesa.data.LibraryScope
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.SongStamp
 import io.github.linnnnnn42.tagtunesa.domain.AlbumNames
 import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
@@ -22,6 +23,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -216,32 +218,49 @@ class LibraryRepository(
 
     /**
      * Gets ready to move songs to the system's trash, and gives the request to show the user. The
-     * answer goes to [finishTrashing] or [cancelTrashing]; until then nothing changes. Fails when a
-     * song has no copy left, its file gone since the last scan.
+     * answer goes to [finishTrashing]; until then nothing changes. Fails when a song has no copy
+     * left, its file gone since the last scan, or when MediaStore has other files than the library.
      */
     @RequiresApi(Build.VERSION_CODES.R)
-    suspend fun startTrashing(removals: List<SongRemoval>): PendingIntent = withContext(Dispatchers.IO) {
-        val there = source.existing(removals.flatMapTo(HashSet()) { it.keepers }).orEmpty()
-        val plan = removals.map { removal -> removal.copy(keepers = removal.keepers.filter { it in there }) }
-        check(plan.none { it.keepers.isEmpty() }) { "The copies to keep are gone" }
-        val request = source.trashRequest(plan.map { it.songId })
-        remover.begin(plan)
-        request
+    suspend fun startTrashing(removals: List<SongRemoval>): PendingIntent = scanMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val ids = removals.flatMapTo(HashSet()) { it.keepers + it.songId }
+            val listed = checkNotNull(source.queryAudio(ids)) { "MediaStore doesn't answer" }.associateBy { it.id }
+            val plan = storage.verify(removals, db.songDao().getStamps().associateBy { it.id }, listed)
+            val request = source.trashRequest(plan.map { it.songId })
+            remover.begin(plan)
+            request
+        }
     }
 
-    suspend fun cancelTrashing() = remover.cancel()
+    /** The request of [startTrashing] couldn't be shown. */
+    suspend fun cancelTrashing() = scanMutex.withLock { remover.cancel() }
 
     /**
-     * The user agreed to [startTrashing]: takes the songs that are gone out of the library, their
-     * tags and plays handed over. Null when it can't be told which are; the next scan sees to them.
+     * The request of [startTrashing] was answered, with a yes ([agreed]) or otherwise: takes the
+     * songs that are gone out of the library, their tags and plays handed over. Null when it can't
+     * be told which are; the next scan sees to them.
      */
-    suspend fun finishTrashing(): RemovalOutcome? = scanMutex.withLock {
+    suspend fun finishTrashing(agreed: Boolean): RemovalOutcome? = scanMutex.withLock {
         withContext(NonCancellable + Dispatchers.IO) {
-            val covers = db.songDao().getStamps().associate { it.id to it.coverPath }
-            val outcome = remover.finish { source.existing(it) }
-            outcome?.removed?.forEach { id -> covers[id]?.let { File(it).delete() } }
+            val stamps = db.songDao().getStamps().associateBy { it.id }
+            val outcome = remover.finish(agreed) { lookFor(it, stamps) }
+            outcome?.removed?.forEach { id -> stamps[id]?.coverPath?.let { File(it).delete() } }
             outcome
         }
+    }
+
+    /** Where the files of the songs [ids] are now, null when MediaStore doesn't answer. */
+    private suspend fun lookFor(ids: Set<Long>, stamps: Map<Long, SongStamp>): Map<Long, FileState>? {
+        repeat(LOOKS) { look ->
+            val listed = source.queryAudio(ids)?.associateBy { it.id } ?: return null
+            val states = storage.lookFor(ids, stamps, listed)
+            // The system may show a file at its old path for a moment after MediaStore moved it.
+            val settled = states.none { (id, state) -> state == FileState.There && id !in listed }
+            if (settled || look == LOOKS - 1) return states
+            delay(LOOK_AGAIN_MS)
+        }
+        return null
     }
 
     private fun buildSong(file: AudioFile, oldCoverPath: String?, coverStamp: Long = file.dateModified): Song {
@@ -307,5 +326,7 @@ class LibraryRepository(
     private companion object {
         const val TAG = "LibraryRepository"
         const val MAX_COVER_SIZE = 1200
+        const val LOOKS = 5
+        const val LOOK_AGAIN_MS = 200L
     }
 }

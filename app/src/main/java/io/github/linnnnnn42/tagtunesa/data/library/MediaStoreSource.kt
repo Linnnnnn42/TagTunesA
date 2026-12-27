@@ -140,18 +140,10 @@ class MediaStoreSource(private val context: Context) {
         return found
     }
 
-    /** Those of [ids] MediaStore still lists; files in the trash aren't. Null when it doesn't answer. */
-    fun existing(ids: Collection<Long>): Set<Long>? {
-        val selection = "${MediaStore.Audio.Media._ID} IN (${ids.joinToString(",")})" // numbers only, safe to inline
-        return context.contentResolver.query(collection, arrayOf(MediaStore.Audio.Media._ID), selection, null, null)?.use { c ->
-            buildSet { while (c.moveToNext()) add(c.getLong(0)) }
-        }
-    }
-
     /**
      * A request for the system to ask the user whether to move the files of [ids], at most
-     * [MAX_PER_REQUEST], to the trash. The answer comes once they are there, but it says yes even if
-     * some couldn't be moved: see [existing].
+     * [MAX_PER_REQUEST], to the trash. A yes comes once they are there, but also if some couldn't be
+     * moved, and any other answer doesn't prove that none was.
      */
     @RequiresApi(Build.VERSION_CODES.R)
     fun trashRequest(ids: Collection<Long>): PendingIntent =
