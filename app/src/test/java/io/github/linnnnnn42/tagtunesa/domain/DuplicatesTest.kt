@@ -134,6 +134,39 @@ class DuplicatesTest {
         assertEquals("liveforever", SongVersions.baseTitle("Live Forever"))
         assertEquals("abtitle", SongVersions.baseTitle("A - B Title - Live"))
         assertEquals("1+1", SongVersions.baseTitle("1+1"))
+        assertEquals("晚风心里吹", SongVersions.baseTitle("晚风心里吹 DJ 0.9x 降调版"))
+        assertEquals("晚风心里吹", SongVersions.baseTitle("晚风心里吹 粤语 DJ版本"))
+        assertEquals("hello", SongVersions.baseTitle("Hello Live Acoustic Version"))
+        assertEquals("hello", SongVersions.baseTitle("Hello Karaoke Versions"))
+        assertEquals("hellolivefromhere", SongVersions.baseTitle("Hello Live from here Remix"))
+        assertEquals("djgotus", SongVersions.baseTitle("DJ Got Us"))
+    }
+
+    @Test
+    fun `a title full of version words is quick`() {
+        val started = System.nanoTime()
+        assertEquals("djsong", SongVersions.baseTitle("DJ Song " + "dj ".repeat(200)))
+        assertEquals("a" + "dj".repeat(200) + "song", SongVersions.baseTitle("A " + "dj ".repeat(200) + "Song"))
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 1_000)
+    }
+
+    @Test
+    fun `an album of versions tells its songs apart`() {
+        val words = listOf(
+            "Instrumentals", "Instrumental", "Remixes", "Re-mixes", "Remix", "Mixes", "Demos", "Covers", "Acoustics",
+            "Karaoke Versions", "Acapella", "Acappella", "A Cappella", "Acapellas", "Off-Vocal", "Off Vocals", "Off Vocal",
+            "Backing Tracks", "卡拉OK",
+        )
+        for (word in words) {
+            val pair = arrayOf(song(1, "Song", 200.0, album = "Album"), song(2, "Song", 200.0, album = "Album ($word)"))
+            assertEquals(word, setOf(versions(1, 2)), find(*pair))
+            assertEquals("$word, without brackets", "song", SongVersions.baseTitle("Song $word"))
+        }
+        // Words that only hold one of them, or that say something else.
+        for (word in listOf("Discovers", "Discover", "Remixer", "Remixers", "Mixer", "Demosthenes", "Democracy", "Covered", "Instant", "デート・ア・ライブ", "Concert")) {
+            val pair = arrayOf(song(1, "Song", 200.0, album = "Album"), song(2, "Song", 200.0, album = "Album $word"))
+            assertEquals(word, setOf(certain(1, 2)), find(*pair))
+        }
     }
 
     @Test

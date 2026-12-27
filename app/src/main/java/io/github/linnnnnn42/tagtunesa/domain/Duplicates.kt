@@ -123,11 +123,13 @@ internal object SongVersions {
     private val patterns: Map<String, String> = mapOf(
         // Also "djx0.9".
         "dj" to """(?<![a-z])dj(?=x?[0-9]|[^a-z]|$)""",
-        "remix" to word("re-?mix(?:ed)?|mix") + "|混音",
+        // Plurals too: albums say "Instrumentals" or "The Remixes".
+        "remix" to word("re-?mix(?:es|ed)?|mix(?:es)?") + "|混音",
         "live" to word("live") + "|现场|現場|演唱会|演唱會|音乐会|音樂會",
-        "backing" to "(?<![无無])伴奏|" + word("instrumental|inst|karaoke|off vocal|backing track") + "|カラオケ|无人声|無人聲|消音",
+        "backing" to "(?<![无無])伴奏|" + word("instrumentals?|inst|karaoke|off(?: |-)?vocals?|backing tracks?") +
+            "|カラオケ|卡拉ok|无人声|無人聲|消音",
         "music" to "纯音乐|純音樂",
-        "a cappella" to "清唱|[无無]伴奏|" + word("a ?cappella"),
+        "a cappella" to "清唱|[无無]伴奏|" + word("a ?capp?ellas?"),
         "cantonese" to """[粤粵][语語]|[粤粵]版|[(\[【]\s*[粤粵]\s*[)\]】]|""" + word("cantonese"),
         "mandarin" to """[国國][语語]|普通话|普通話|[国國]版|[(\[【]\s*[国國]\s*[)\]】]|""" + word("mandarin"),
         "female" to "女版|女声|女聲|女生版|女调|女調",
@@ -136,16 +138,15 @@ internal object SongVersions {
         "speed" to "[变變加减減慢倍]速|" + word("sped ?-?up|speed ?-?up|slowed|nightcore") +
             """|[x×]\s*[0-2]\.[0-9]+|(?<![0-9.])[0-2]\.[0-9]+\s*[x×倍]""",
         "pitch" to "[变變升降][调調]|[升降]key",
-        "acoustic" to "不插电|不插電|吉他版|钢琴版|鋼琴版|" + word("acoustic|unplugged|piano ver(?:sion)?"),
-        "cover" to "翻唱|翻自|" + word("cover"),
-        "demo" to "小样|小樣|" + word("demo"),
+        "acoustic" to "不插电|不插電|吉他版|钢琴版|鋼琴版|" + word("acoustics?|unplugged|piano ver(?:sions?)?"),
+        "cover" to "翻唱|翻自|" + word("covers?"),
+        "demo" to "小样|小樣|" + word("demos?"),
         "edit" to word("extended|edit|tv size"),
         "remaster" to "重制版|重製版|重录|重錄|" + word("remaster(?:ed)?|re-?recorded|taylor.?s version"),
         "surround" to "环绕|環繞|(?<![a-z0-9])[38]d(?![a-z0-9])",
     )
     private val versions: Map<String, Regex> = patterns.mapValues { Regex(it.value) }
-    private val any = patterns.values.joinToString("|", "(?:", ")")
-    private val anyVersion = Regex(any)
+    private val anyVersion = Regex(patterns.values.joinToString("|"))
 
     /** "(…版)": a version this list doesn't know, unless it only names the edition of an album. */
     private val otherVersion = Regex("""[(\[【]([^()\[\]【】]*版)[)\]】]""")
@@ -154,7 +155,9 @@ internal object SongVersions {
     private val bracketed = Regex("""\([^()]*\)|\[[^\[\]]*\]|\{[^\{\}]*\}|【[^【】]*】|〔[^〔〕]*〕|〖[^〖〗]*〗|<[^<>]*>""")
     /** What follows the last dash. */
     private val dashTail = Regex("""\s[\-–—]\s(?:(?!\s[\-–—]\s).)*$""")
-    private val versionTail = Regex("""(?:$any[^()]{0,4}?)*$any(?:[^()]{0,4}?(?:版本?|version|ver\.?|mix|edit))?\s*$""")
+    /** What may follow the last version at a title's end; "本" is left of "粤版本". */
+    private val versionEnd = Regex("""(?:本|[^()]{0,4}?(?:版本?|versions?|ver\.?|mix|edit))?\s*""")
+    private const val MAX_VERSION_GAP = 4
 
     /** The versions [song] claims to be, in its title and its album together; most claim none. */
     fun of(song: Song): Set<String> = of(song.title) + song.album?.let { of(it) }.orEmpty()
@@ -183,8 +186,24 @@ internal object SongVersions {
         dashTail.find(text)?.takeIf { anyVersion.containsMatchIn(it.value) }?.let { tail ->
             text = text.removeRange(tail.range).orIfBlank(text)
         }
-        text = versionTail.replace(text, "").orIfBlank(text)
+        text = withoutVersionTail(text).orIfBlank(text)
         return TitleText.key(text)
+    }
+
+    /**
+     * [text] without the versions it ends with, each close to the next. Step by step rather than
+     * with one pattern, which would try every way to split a title full of version words.
+     */
+    private fun withoutVersionTail(text: String): String {
+        val found = anyVersion.findAll(text).map { it.range }.toList()
+        val last = found.lastOrNull()?.takeIf { versionEnd.matches(text.substring(it.last + 1)) } ?: return text
+        var start = last.first
+        for (range in found.asReversed().drop(1)) {
+            val between = text.substring(range.last + 1, start)
+            if (between.length > MAX_VERSION_GAP || between.any { it == '(' || it == ')' }) break
+            start = range.first
+        }
+        return text.substring(0, start)
     }
 
     private fun String.orIfBlank(whole: String) = if (TitleText.key(this).none { it.isLetterOrDigit() }) whole else this
