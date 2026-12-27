@@ -1,0 +1,191 @@
+package io.github.linnnnnn42.tagtunesa.domain
+
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import java.text.Collator
+import java.text.Normalizer
+import java.util.Locale
+import kotlin.math.abs
+
+enum class DuplicateKind(val key: String) {
+    /** The same recording as far as the names and the length tell. */
+    Certain("certain"),
+
+    /** The same song, but maybe another version of it (live, instrumental, sped up…). */
+    Versions("versions"),
+}
+
+/** Songs that may be copies of each other. A song is in at most one group of each kind. */
+data class DuplicateGroup(val kind: DuplicateKind, val songs: List<Song>) {
+    val ids: Set<Long> = songs.mapTo(LinkedHashSet()) { it.id }
+}
+
+/**
+ * Finds songs that are in the library more than once, by their titles, artists, albums and
+ * durations alone. Any two songs of a group have an artist in common and are at most
+ * [MAX_GAP_MS] apart in length. Beyond that:
+ * - [DuplicateKind.Certain]: the same title, and the same version words (see [SongVersions]) in
+ *   the title and the album.
+ * - [DuplicateKind.Versions]: the same title but for what stands in brackets or names a version, or
+ *   different version words. Such a group holds whole certain groups, never a part of one.
+ */
+object Duplicates {
+    const val MAX_GAP_MS = 2_000L
+
+    /** What players write for a missing artist; no artist to have in common. */
+    private val noArtist = setOf("<unknown>", "unknown", "unknownartist", "未知", "未知歌手", "未知艺术家", "未知艺人")
+
+    private class Entry(val song: Song, val title: String, val artists: Set<String>)
+
+    /** Songs known to be the same recording, often just one. */
+    private class Recording(val entries: List<Entry>) {
+        /** The shortest of its titles without the version: "A (x)" and "A x" are the same title. */
+        val baseTitle: String = entries.map { SongVersions.baseTitle(it.song.title) }.minWith(compareBy({ it.length }, { it }))
+        val shortestMs: Long = entries.minOf { it.song.durationMs }
+    }
+
+    fun find(songs: List<Song>, locale: Locale = Locale.getDefault()): List<DuplicateGroup> {
+        val entries = songs.mapNotNull { song ->
+            val artists = ArtistNames.of(song).mapTo(HashSet()) { TitleText.key(it) }.apply { removeAll(noArtist) }
+            if (song.durationMs <= 0 || artists.isEmpty()) null else Entry(song, TitleText.key(song.title), artists)
+        }
+        // Only songs whose names agree are compared with each other, never every pair.
+        val recordings = entries.groupBy { it.title }.values.flatMap { sameTitle ->
+            val byVersion = if (sameTitle.size == 1) listOf(sameTitle) else sameTitle.groupBy { SongVersions.of(it.song) }.values
+            byVersion.flatMap { same -> cluster(same.map(::listOf), { it.first().song.durationMs }, { it }) }
+                .map { Recording(it.flatten()) }
+        }
+        val certain = recordings.filter { it.entries.size > 1 }.map { group(DuplicateKind.Certain, it.entries) }
+        val versions = recordings.groupBy { it.baseTitle }.values
+            .filter { it.size > 1 }
+            .flatMap { same -> cluster(same, { it.shortestMs }, { it.entries }) }
+            .filter { it.size > 1 }
+            .map { same -> group(DuplicateKind.Versions, same.flatMap { it.entries }) }
+
+        val collator = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
+        val byTitle = Comparator<DuplicateGroup> { a, b -> collator.compare(a.songs.first().title, b.songs.first().title) }
+            .thenBy { it.songs.first().id }
+        return certain.sortedWith(byTitle) + versions.sortedWith(byTitle)
+    }
+
+    private fun group(kind: DuplicateKind, entries: List<Entry>) =
+        DuplicateGroup(kind, entries.map { it.song }.sortedWith(compareBy({ it.title.length }, { it.title }, { it.id })))
+
+    /**
+     * Puts [items] together so that every song of a cluster fits every other one: comparing only
+     * neighbours would let a chain of small gaps join songs far apart in length.
+     */
+    private fun <T> cluster(items: List<T>, length: (T) -> Long, entries: (T) -> List<Entry>): List<List<T>> {
+        val clusters = mutableListOf<MutableList<T>>()
+        for (item in items.sortedWith(compareBy({ length(it) }, { entries(it).first().song.id }))) {
+            val fitting = clusters.firstOrNull { cluster ->
+                cluster.all { other -> entries(other).all { a -> entries(item).all { b -> fits(a, b) } } }
+            }
+            if (fitting != null) fitting += item else clusters += mutableListOf(item)
+        }
+        return clusters
+    }
+
+    private fun fits(a: Entry, b: Entry): Boolean =
+        abs(a.song.durationMs - b.song.durationMs) <= MAX_GAP_MS && a.artists.any { it in b.artists }
+}
+
+/** Brings names to one form to compare them. */
+internal object TitleText {
+    private val punctuation = setOf(
+        CharCategory.CONNECTOR_PUNCTUATION, CharCategory.DASH_PUNCTUATION, CharCategory.START_PUNCTUATION,
+        CharCategory.END_PUNCTUATION, CharCategory.INITIAL_QUOTE_PUNCTUATION, CharCategory.FINAL_QUOTE_PUNCTUATION,
+        CharCategory.OTHER_PUNCTUATION, CharCategory.CONTROL, CharCategory.FORMAT,
+    )
+
+    /** One width and one case, spaces and punctuation kept. */
+    fun fold(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
+
+    /**
+     * [fold] without spaces and punctuation; a name made of nothing else keeps it. "#" stays, as it
+     * tells keys apart (C and C#).
+     */
+    fun key(text: String): String {
+        val folded = fold(text)
+        return folded.filterNot { it != '#' && (it.isWhitespace() || it in "~`^|" || it.category in punctuation) }
+            .ifEmpty { folded.trim() }
+    }
+}
+
+/** The words that tell one version of a song from another, in its title or on its album. */
+internal object SongVersions {
+    // The patterns run on Android's own regex engine (ICU) but are tested on Java's: keep to the
+    // syntax they share, and escape brackets inside character classes.
+
+    /** An English word standing by itself; Chinese right next to it is fine ("DJ版"). */
+    private fun word(pattern: String) = "(?<![a-z])(?:$pattern)(?![a-z])"
+
+    /** What marks a version -> its pattern in text brought to one form by [TitleText.fold]. */
+    private val patterns: Map<String, String> = mapOf(
+        // Also "djx0.9".
+        "dj" to """(?<![a-z])dj(?=x?[0-9]|[^a-z]|$)""",
+        "remix" to word("re-?mix(?:ed)?|mix") + "|混音",
+        "live" to word("live") + "|现场|現場|演唱会|演唱會|音乐会|音樂會",
+        "backing" to "(?<![无無])伴奏|" + word("instrumental|inst|karaoke|off vocal|backing track") + "|カラオケ|无人声|無人聲|消音",
+        "music" to "纯音乐|純音樂",
+        "a cappella" to "清唱|[无無]伴奏|" + word("a ?cappella"),
+        "cantonese" to """[粤粵][语語]|[粤粵]版|[(\[【]\s*[粤粵]\s*[)\]】]|""" + word("cantonese"),
+        "mandarin" to """[国國][语語]|普通话|普通話|[国國]版|[(\[【]\s*[国國]\s*[)\]】]|""" + word("mandarin"),
+        "female" to "女版|女声|女聲|女生版|女调|女調",
+        "male" to "男版|男声|男聲|男生版|男调|男調",
+        "duet" to "合唱|对唱|對唱|" + word("duet"),
+        "speed" to "[变變加减減慢倍]速|" + word("sped ?-?up|speed ?-?up|slowed|nightcore") +
+            """|[x×]\s*[0-2]\.[0-9]+|(?<![0-9.])[0-2]\.[0-9]+\s*[x×倍]""",
+        "pitch" to "[变變升降][调調]|[升降]key",
+        "acoustic" to "不插电|不插電|吉他版|钢琴版|鋼琴版|" + word("acoustic|unplugged|piano ver(?:sion)?"),
+        "cover" to "翻唱|翻自|" + word("cover"),
+        "demo" to "小样|小樣|" + word("demo"),
+        "edit" to word("extended|edit|tv size"),
+        "remaster" to "重制版|重製版|重录|重錄|" + word("remaster(?:ed)?|re-?recorded|taylor.?s version"),
+        "surround" to "环绕|環繞|(?<![a-z0-9])[38]d(?![a-z0-9])",
+    )
+    private val versions: Map<String, Regex> = patterns.mapValues { Regex(it.value) }
+    private val any = patterns.values.joinToString("|", "(?:", ")")
+    private val anyVersion = Regex(any)
+
+    /** "(…版)": a version this list doesn't know, unless it only names the edition of an album. */
+    private val otherVersion = Regex("""[(\[【]([^()\[\]【】]*版)[)\]】]""")
+    private val edition = Regex("豪华|豪華|典藏|珍藏|收藏|精选|精選|数字|數字|数位|數位|纪念|紀念|标准|標準|限定|限量|普通|完整|正式|首版|再版|专辑|專輯")
+
+    private val bracketed = Regex("""\([^()]*\)|\[[^\[\]]*\]|\{[^\{\}]*\}|【[^【】]*】|〔[^〔〕]*〕|〖[^〖〗]*〗|<[^<>]*>""")
+    /** What follows the last dash. */
+    private val dashTail = Regex("""\s[\-–—]\s(?:(?!\s[\-–—]\s).)*$""")
+    private val versionTail = Regex("""(?:$any[^()]{0,4}?)*$any(?:[^()]{0,4}?(?:版本?|version|ver\.?|mix|edit))?\s*$""")
+
+    /** The versions [song] claims to be, in its title and its album together; most claim none. */
+    fun of(song: Song): Set<String> = of(song.title) + song.album?.let { of(it) }.orEmpty()
+
+    private fun of(text: String): Set<String> {
+        val folded = TitleText.fold(text)
+        val found = versions.filterValues { it.containsMatchIn(folded) }.keys
+        val others = otherVersion.findAll(folded).map { it.groupValues[1] }
+            .filter { !anyVersion.containsMatchIn(it) && !edition.containsMatchIn(it) }
+        return found + others.map { TitleText.key(it) }
+    }
+
+    /**
+     * [title] (as [TitleText.key] has it) without its bracketed parts and the version at its end:
+     * "离人赋(DJx0.9降调版)", "离人赋 DJ版" and "离人赋" all give "离人赋". A title that is
+     * nothing else stays whole.
+     */
+    fun baseTitle(title: String): String {
+        var text = TitleText.fold(title)
+        while (true) { // From the inside out, for brackets in brackets.
+            val next = bracketed.replace(text, " ")
+            if (next == text) break
+            text = next
+        }
+        text = text.orIfBlank(TitleText.fold(title))
+        dashTail.find(text)?.takeIf { anyVersion.containsMatchIn(it.value) }?.let { tail ->
+            text = text.removeRange(tail.range).orIfBlank(text)
+        }
+        text = versionTail.replace(text, "").orIfBlank(text)
+        return TitleText.key(text)
+    }
+
+    private fun String.orIfBlank(whole: String) = if (TitleText.key(this).none { it.isLetterOrDigit() }) whole else this
+}
