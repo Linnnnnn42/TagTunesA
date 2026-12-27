@@ -41,17 +41,8 @@ class SongRemoverTest {
         override suspend fun setRemovalPlan(plan: RemovalPlan?) {
             this.plan = plan
         }
-
-        var open: Renumbering? = null
-        var crashes = false
-        override suspend fun renumbering() = open
-        override suspend fun beginRenumbering(renumbering: Renumbering) {
-            open = renumbering
-        }
-        override suspend fun endRenumbering(done: Boolean) {
-            if (crashes) error("stopped")
-            if (done) plan = plan?.renumbered(open!!)
-            open = null
+        override suspend fun renumberSongs(newIds: Map<Long, Long>) {
+            plan = plan?.renumbered(newIds)
         }
     }
 
@@ -180,12 +171,13 @@ class SongRemoverTest {
 
     @Test
     fun `only the files the library knows are asked for`() = runBlocking {
+        val folder = "/storage/emulated/0/Music"
         val there = mutableSetOf("$folder/1.mp3", "$folder/2.mp3", "$folder/3.mp3")
         val storage = object : StorageCheck {
             override fun fileAt(path: String) = if (path in there) FileState.There else FileState.Gone
             override fun isMounted(volume: String) = false
             override fun hasNoMedia(folder: String) = false
-            override fun notMusic() = emptyMap<Long, String>()
+            override fun notMusic(ids: Collection<Long>) = emptySet<Long>()
         }
         val stamps = (1L..4L).associateWith { SongStamp(it, 0, 0, "$folder/$it.mp3", true, null) }
         val listed = (1L..3L).associateWith { file(it, "$folder/$it.mp3") }
@@ -268,94 +260,27 @@ class SongRemoverTest {
         )
     }
 
-    private val folder = "/storage/emulated/0/Music"
-
-    private suspend fun giveSongsPaths() =
-        db.songDao().upsert((1L..4L).map { Song(id = it, uri = "content://$it", path = "$folder/$it.mp3", title = "song $it") })
-
-    /** 1 -> 2 -> 3 -> 1, and 4 to an id of its own. */
-    private val circle = mapOf(1L to 2L, 2L to 3L, 3L to 1L)
-    private suspend fun turn() = remover.renumber(circle.mapValues { (old, new) -> file(new, "$folder/$old.mp3") }, mapOf(4L to -1L))
-
-    private suspend fun assertTurned(before: Library) {
-        val newIds = circle + (4L to -1L)
-        assertEquals(
-            Library(
-                songs = setOf(1, 2, 3, -1),
-                tags = before.tags.mapKeys { newIds.getValue(it.key) },
-                plays = before.plays.mapKeys { newIds.getValue(it.key) },
-                cover = 3,
-            ),
-            library(),
-        )
-        val rows = db.songDao().getAll(listOf(1, 2, 3, -1)).associateBy { it.id }
-        newIds.forEach { (old, new) ->
-            assertEquals("song $old", rows.getValue(new).title)
-            assertEquals("$folder/$old.mp3", rows.getValue(new).path)
-            assertEquals("content://$new", rows.getValue(new).uri)
-        }
-        assertEquals(listOf(SongRemoval(3, listOf(2, -1))), journal.plan?.removals)
-        assertNull(journal.open)
-    }
-
     @Test
-    fun `songs take over each other's ids, and nothing is mixed up`() = runBlocking {
-        giveSongsPaths()
-        val before = library()
-        remover.begin(listOf(SongRemoval(2, listOf(1, 4))))
-        turn()
-        assertTurned(before)
-    }
-
-    @Test
-    fun `new ids get everywhere once, wherever the app was stopped`() = runBlocking {
-        giveSongsPaths()
-        val before = library()
-        remover.begin(listOf(SongRemoval(2, listOf(1, 4))))
-
-        // Before the database had them.
-        journal.beginRenumbering(Renumbering(circle, witness = 1, witnessPath = "$folder/1.mp3"))
-        remover.settle()
-        assertNull(journal.open)
-        assertEquals(listOf(SongRemoval(2, listOf(1, 4))), journal.plan?.removals)
-        assertEquals(before, library())
-
-        // Right after.
-        journal.crashes = true
-        assertTrue(runCatching { turn() }.isFailure)
-        journal.crashes = false
-        remover.settle()
-        assertTurned(before)
-        remover.settle()
-        assertTurned(before)
-
-        // The plan still finds who takes over.
-        remover.removeGone(setOf(3))
-        assertEquals(before.tags.getValue(1) + before.tags.getValue(2), library().tags[2])
-        assertEquals(5, library().plays[2])
-    }
-
-    @Test
-    fun `no song is written over for another`() = runBlocking {
-        giveSongsPaths()
-        val before = library()
-        assertTrue(runCatching { remover.renumber(mapOf(2L to file(1, "$folder/2.mp3"))) }.isFailure)
-        remover.settle()
-        assertEquals(before, library())
+    fun `a new id that is in the library already gets the tags on top`() = runBlocking {
+        val row = db.songDao().getAll(listOf(1)).single()
+        remover.renumber(mapOf(2L to file(1, "/storage/emulated/0/Music/a.mp3")))
+        assertEquals(merged, library())
+        assertEquals(row, db.songDao().getAll(listOf(1)).single())
     }
 
     @Test
     fun `a trashed duplicate's tags find its copy under a new id`() = runBlocking {
-        giveSongsPaths()
+        val folder = "/storage/emulated/0/Music"
+        db.songDao().upsert((1L..4L).map { Song(id = it, uri = "content://$it", path = "$folder/$it.mp3", title = "song $it") })
         remover.begin(listOf(SongRemoval(2, listOf(1, 3))))
         // The index is being rebuilt meanwhile: 1 is listed as 100, 3 not yet, and 4 was deleted.
         val storage = object : StorageCheck {
             override fun fileAt(path: String) = if (path == "$folder/3.mp3") FileState.There else FileState.Gone
             override fun isMounted(volume: String) = true
             override fun hasNoMedia(folder: String) = false
-            override fun notMusic() = emptyMap<Long, String>()
+            override fun notMusic(ids: Collection<Long>) = emptySet<Long>()
         }
-        val missing = MissingSongs.sort(db.songDao().getStamps(), listOf(file(100, "$folder/1.mp3")), storage, Numbering.Same)!!
+        val missing = MissingSongs.sort(db.songDao().getStamps(), listOf(file(100, "$folder/1.mp3")), storage)!!
         remover.renumber(missing.renumbered)
         remover.removeGone(missing.gone)
 
@@ -390,27 +315,13 @@ class SongRemoverTest {
         // Songs that get new ids take all of it along.
         settings.setRemovalPlan(plan.copy(removals = plan.removals.take(1)))
         settings.saveSession(SavedSession(listOf(3, 2, 9), index = 1, positionMs = 4, repeatMode = 0, shuffle = false))
-        settings.beginRenumbering(Renumbering(mapOf(2L to 20L, 3L to 30L), witness = 2, witnessPath = "/a \"b\".mp3"))
-        assertEquals(Renumbering(mapOf(2L to 20L, 3L to 30L), 2, "/a \"b\".mp3"), settings.renumbering())
-        settings.endRenumbering(done = true)
-        assertNull(settings.renumbering())
+        settings.renumberSongs(mapOf(2L to 20L, 3L to 30L))
         assertEquals(
             setOf(NotDuplicates(DuplicateKind.Certain, setOf(1, 20)), NotDuplicates(DuplicateKind.Versions, setOf(1, 20, 30))),
             settings.notDuplicates.first(),
         )
         assertEquals(RemovalPlan(listOf(SongRemoval(20, listOf(1, 30))), createdAt = 7), settings.removalPlan())
         assertEquals(listOf(30L, 20L, 9L), settings.loadSession()?.queue)
-
-        // In a circle, and not twice. 1 was a song long gone, whose id another one has now.
-        settings.beginRenumbering(Renumbering(mapOf(20L to 30L, 30L to 20L, 9L to 1L), witness = 20, witnessPath = ""))
-        settings.endRenumbering(done = true)
-        settings.endRenumbering(done = true)
-        assertEquals(setOf(NotDuplicates(DuplicateKind.Versions, setOf(20, 30))), settings.notDuplicates.first())
-        assertEquals(RemovalPlan(listOf(SongRemoval(30, listOf(20))), createdAt = 7), settings.removalPlan())
-        assertEquals(listOf(20L, 30L, 1L), settings.loadSession()?.queue)
-        settings.beginRenumbering(Renumbering(mapOf(20L to 40L), witness = 20, witnessPath = ""))
-        settings.endRenumbering(done = false)
-        assertEquals(listOf(20L, 30L, 1L), settings.loadSession()?.queue)
         settings.setRemovalPlan(null)
 
         settings.updateNotDuplicates { emptySet() }

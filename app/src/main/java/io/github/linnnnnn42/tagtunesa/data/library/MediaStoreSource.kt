@@ -9,7 +9,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
-import android.util.Log
 import androidx.annotation.RequiresApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -131,26 +130,18 @@ class MediaStoreSource(private val context: Context) {
     }
 
     /**
-     * The audio files MediaStore knows, but [queryAudio] leaves out: their paths by id. Asked in one
-     * query, as a song may come to be listed between two. Null when MediaStore doesn't answer.
+     * Those of [ids] MediaStore knows, but [queryAudio] leaves out. Asked in one query, as a song
+     * may come to be listed between two. Null when MediaStore doesn't answer.
      */
-    @Suppress("DEPRECATION") // DATA, as in queryAudio
-    fun notMusic(): Map<Long, String>? {
-        val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DATA)
-        return context.contentResolver.query(collection, projection, notMusicSelection, musicArgs, null)?.use { c ->
-            buildMap { while (c.moveToNext()) put(c.getLong(0), c.getString(1).orEmpty()) }
+    fun notMusic(ids: Collection<Long>): Set<Long>? {
+        val found = HashSet<Long>()
+        ids.chunked(1_000).forEach { chunk ->
+            val selection = "$notMusicSelection AND ${MediaStore.Audio.Media._ID} IN (${chunk.joinToString(",")})"
+            context.contentResolver.query(collection, arrayOf(MediaStore.Audio.Media._ID), selection, musicArgs, null)
+                ?.use { c -> while (c.moveToNext()) found += c.getLong(0) }
+                ?: return null
         }
-    }
-
-    /** MediaStore's version (see [Numbering]). Null when there is none to be had. */
-    fun version(): String? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
-        return try {
-            MediaStore.getVersion(context, MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        } catch (e: Exception) {
-            Log.w("MediaStoreSource", "MediaStore doesn't tell its version", e)
-            null
-        }
+        return found
     }
 
     /**

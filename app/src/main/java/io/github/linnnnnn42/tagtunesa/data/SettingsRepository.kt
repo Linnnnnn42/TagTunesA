@@ -15,7 +15,6 @@ import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptId
 import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptSet
 import io.github.linnnnnn42.tagtunesa.data.library.RemovalJournal
 import io.github.linnnnnn42.tagtunesa.data.library.RemovalPlan
-import io.github.linnnnnn42.tagtunesa.data.library.Renumbering
 import io.github.linnnnnn42.tagtunesa.domain.MixSuggestions
 import io.github.linnnnnn42.tagtunesa.domain.NotDuplicates
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
@@ -353,10 +352,6 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         /** The [RemovalPlan] of the songs the system was asked to move to the trash, as JSON. */
         val removalPlan = stringPreferencesKey("removal_plan")
 
-        /** The [Renumbering] that is under way, as JSON. */
-        val renumbering = stringPreferencesKey("renumbering")
-        val mediaStoreVersion = stringPreferencesKey("media_store_version")
-
         /** What "reset to defaults" clears: the options on the settings pages. */
         val resettable: List<Preferences.Key<*>> = listOf(
             onlyMusicDir, libraryScope, libraryFolders, themeMode, themeColorSource, themePreset, songThemeStyle,
@@ -572,56 +567,17 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
     private fun Preferences.notDuplicates(): Set<NotDuplicates> =
         this[Keys.notDuplicates].orEmpty().mapNotNullTo(HashSet()) { NotDuplicates.decode(it) }
 
-    override suspend fun renumbering(): Renumbering? = context.dataStore.data.first().renumbering()
-
-    private fun Preferences.renumbering(): Renumbering? {
-        val stored = this[Keys.renumbering] ?: return null
-        return try {
-            val json = JSONObject(stored)
-            val ids = json.getJSONObject("ids")
-            Renumbering(
-                newIds = ids.keys().asSequence().associate { it.toLong() to ids.getLong(it) },
-                witness = json.getLong("witness"),
-                witnessPath = json.getString("path"),
-            )
-        } catch (_: JSONException) {
-            null
-        }
-    }
-
-    override suspend fun beginRenumbering(renumbering: Renumbering) {
-        val ids = JSONObject()
-        renumbering.newIds.forEach { (old, new) -> ids.put(old.toString(), new) }
-        val json = JSONObject().put("ids", ids).put("witness", renumbering.witness).put("path", renumbering.witnessPath)
-        context.dataStore.edit { it[Keys.renumbering] = json.toString() }
-    }
-
-    override suspend fun endRenumbering(done: Boolean) {
+    override suspend fun renumberSongs(newIds: Map<Long, Long>) {
         context.dataStore.edit { prefs ->
-            val renumbering = prefs.renumbering()
-            prefs.remove(Keys.renumbering)
-            if (renumbering == null || !done) return@edit
             prefs[Keys.notDuplicates]?.let {
-                prefs[Keys.notDuplicates] = prefs.notDuplicates()
-                    .map { marked -> marked.copy(ids = marked.ids.mapNotNullTo(HashSet(), renumbering::newId)) }
-                    .filter { it.ids.size > 1 }
-                    .mapTo(HashSet()) { it.encode() }
+                prefs[Keys.notDuplicates] = prefs.notDuplicates().mapTo(HashSet()) { marked ->
+                    marked.copy(ids = marked.ids.mapTo(HashSet()) { newIds[it] ?: it }).encode()
+                }
             }
-            prefs.removalPlan()?.let { prefs.setRemovalPlan(it.renumbered(renumbering)) }
+            prefs.removalPlan()?.let { prefs.setRemovalPlan(it.renumbered(newIds)) }
             prefs[Keys.queue]?.let { queue ->
-                // A song that is gone keeps its place, as the index counts it: no song has the id 0.
-                prefs[Keys.queue] = queue.split(',').mapNotNull { it.toLongOrNull() }
-                    .joinToString(",") { (renumbering.newId(it) ?: 0L).toString() }
+                prefs[Keys.queue] = queue.split(',').joinToString(",") { (newIds[it.toLongOrNull()] ?: it).toString() }
             }
-        }
-    }
-
-    /** MediaStore's version (see `Numbering`) when the library's songs last had the ids it gives them. */
-    suspend fun mediaStoreVersion(): String? = context.dataStore.data.first()[Keys.mediaStoreVersion]
-
-    suspend fun setMediaStoreVersion(version: String?) {
-        context.dataStore.edit {
-            if (version == null) it.remove(Keys.mediaStoreVersion) else it[Keys.mediaStoreVersion] = version
         }
     }
 
