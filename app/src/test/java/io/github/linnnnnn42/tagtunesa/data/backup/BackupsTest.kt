@@ -1,6 +1,12 @@
 package io.github.linnnnnn42.tagtunesa.data.backup
 
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.pm.ProviderInfo
+import android.database.Cursor
 import android.net.Uri
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -20,7 +26,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
+import java.io.FileNotFoundException
 
 /** The steps from a file to its result, with real files. */
 @RunWith(AndroidJUnit4::class)
@@ -66,6 +74,44 @@ class BackupsTest {
         assertEquals(listOf("Calm"), db.tagDao().getAllNames())
         assertNull(jobs.current.value)
         assertEquals(BackupState.Idle, backups.state.value)
+    }
+
+    /** A place that can be read, but not written to. */
+    private class FullPlace(private val file: File) : ContentProvider() {
+        var deleted = 0
+
+        override fun onCreate() = true
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            if ('w' in mode) throw FileNotFoundException("No room")
+            return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+
+        override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+            deleted++
+            return null
+        }
+
+        override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): Cursor? = null
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?) = 0
+    }
+
+    @Test
+    fun `an export that can't begin takes the empty document away, but no older backup`() = runBlocking {
+        val place = FullPlace(file).apply { attachInfo(this@BackupsTest.context, ProviderInfo().apply { authority = "full" }) }
+        ShadowContentResolver.registerProviderInternal("full", place)
+        val document = Uri.parse("content://full/document/1")
+        file.writeText("an older backup")
+        backups.export(document, setOf(BackupSection.Tags))
+        assertEquals(BackupResult.ExportFailed, result())
+        assertEquals(0, place.deleted)
+
+        file.writeText("")
+        backups.export(document, setOf(BackupSection.Tags))
+        assertEquals(BackupResult.ExportFailed, result())
+        assertEquals(1, place.deleted)
     }
 
     @Test

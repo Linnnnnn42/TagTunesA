@@ -75,8 +75,9 @@ class Backups(
                 isOpen = true
                 out.use { BackupFile.write(data, it) }
             } catch (e: Exception) {
-                // Half a backup must not lie around as one.
-                if (isOpen) deleteDocument(uri)
+                // Half a backup must not lie around as one, nor the empty document the system made for
+                // it. What was there before and is untouched stays.
+                if (isOpen || isEmpty(uri)) deleteDocument(uri)
                 throw e
             }
             BackupState.Done(BackupResult.Exported)
@@ -129,6 +130,14 @@ class Backups(
                 BackupState.Done(failure)
             }
         }
+    }
+
+    /** False also when that can't be told. */
+    private fun isEmpty(uri: Uri): Boolean = try {
+        resolver.openInputStream(uri)?.use { it.read() == -1 } ?: false
+    } catch (e: Exception) {
+        Log.w(TAG, "The document for the backup can't be read", e)
+        false
     }
 
     private fun deleteDocument(uri: Uri) {
