@@ -44,20 +44,21 @@ interface StorageCheck {
     }
 
     /**
-     * [removals] as they can be asked for: with those keepers only whose files are there. Fails when
-     * one has none, or when MediaStore's id of a song to delete stands for another file than the
-     * library's row does: [listed] are MediaStore's files of all of them.
+     * Checks that [removals] can be asked for: [listed] are MediaStore's files of all their songs.
+     * Fails when any keeper's file isn't there, even with others left: those may be other versions,
+     * and the song to delete the last copy of its recording. Also fails when MediaStore's id of a
+     * song to delete stands for another file than the library's row does.
      */
-    fun verify(removals: List<SongRemoval>, stamps: Map<Long, SongStamp>, listed: Map<Long, AudioFile>): List<SongRemoval> {
+    fun verify(removals: List<SongRemoval>, stamps: Map<Long, SongStamp>, listed: Map<Long, AudioFile>) {
         fun isSame(id: Long): Boolean = listed[id]?.path?.equals(stamps[id]?.path, ignoreCase = true) == true
         check(removals.all { isSame(it.songId) && listed[it.songId]?.size == stamps[it.songId]?.size }) {
             "MediaStore has other files for the songs to delete"
         }
-        val checked = removals.map { removal ->
-            removal.copy(keepers = removal.keepers.filter { isSame(it) && fileAt(listed.getValue(it).path) == FileState.There })
-        }
-        check(checked.none { it.keepers.isEmpty() }) { "The copies to keep are gone" }
-        return checked
+        val keepers = removals.flatMapTo(HashSet()) { it.keepers }
+        check(
+            removals.none { it.keepers.isEmpty() } &&
+                keepers.all { isSame(it) && fileAt(listed.getValue(it).path) == FileState.There },
+        ) { "Not all copies to keep are there" }
     }
 }
 

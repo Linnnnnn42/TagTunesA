@@ -181,14 +181,20 @@ class SongRemoverTest {
         }
         val stamps = (1L..4L).associateWith { SongStamp(it, 0, 0, "$folder/$it.mp3", true, null) }
         val listed = (1L..3L).associateWith { file(it, "$folder/$it.mp3") }
-        fun verify(files: Map<Long, AudioFile>) = runCatching { storage.verify(listOf(SongRemoval(2, listOf(4, 3, 1))), stamps, files) }
+        // 3 is a certain copy, 1 may be another version.
+        fun verify(files: Map<Long, AudioFile>, keepers: List<Long> = listOf(3, 1)) =
+            runCatching { storage.verify(listOf(SongRemoval(2, keepers)), stamps, files) }
 
-        assertEquals(listOf(SongRemoval(2, listOf(3, 1))), verify(listed).getOrThrow())
+        assertTrue(verify(listed).isSuccess)
+        assertTrue("no copy at all", verify(listed, keepers = emptyList()).isFailure)
+        assertTrue("one of three not listed", verify(listed, keepers = listOf(4, 3, 1)).isFailure)
         assertTrue("another file", verify(listed + (2L to file(2, "$folder/x.mp3"))).isFailure)
         assertTrue("replaced", verify(listed + (2L to file(2, "$folder/2.mp3").copy(size = 5))).isFailure)
         assertTrue("not listed", verify(listed - 2L).isFailure)
-        there -= listOf("$folder/1.mp3", "$folder/3.mp3")
-        assertTrue("no copy has its file", verify(listed).isFailure)
+        assertTrue("the certain copy isn't listed", verify(listed - 3L).isFailure)
+        there -= "$folder/3.mp3"
+        assertTrue("only another version has its file", verify(listed).isFailure)
+        there -= "$folder/1.mp3"
 
         assertEquals(
             "moved as MediaStore says, unlisted, and gone from a card that is out",

@@ -238,17 +238,17 @@ class LibraryRepository(
 
     /**
      * Gets ready to move songs to the system's trash, and gives the request to show the user. The
-     * answer goes to [finishTrashing]; until then nothing changes. Fails when a song has no copy
-     * left, its file gone since the last scan, or when MediaStore has other files than the library.
+     * answer goes to [finishTrashing]; until then nothing changes. Fails when a copy to keep isn't
+     * there any more, or when MediaStore has other files than the library.
      */
     @RequiresApi(Build.VERSION_CODES.R)
     suspend fun startTrashing(removals: List<SongRemoval>): PendingIntent = scanMutex.withLock {
         withContext(Dispatchers.IO) {
             val ids = removals.flatMapTo(HashSet()) { it.keepers + it.songId }
             val listed = checkNotNull(source.queryAudio(ids)) { "MediaStore doesn't answer" }.associateBy { it.id }
-            val plan = storage.verify(removals, db.songDao().getStamps().associateBy { it.id }, listed)
-            val request = source.trashRequest(plan.map { it.songId })
-            remover.begin(plan)
+            storage.verify(removals, db.songDao().getStamps().associateBy { it.id }, listed)
+            val request = source.trashRequest(removals.map { it.songId })
+            remover.begin(removals)
             request
         }
     }
