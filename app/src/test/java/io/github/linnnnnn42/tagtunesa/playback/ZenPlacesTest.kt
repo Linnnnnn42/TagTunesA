@@ -82,6 +82,36 @@ class ZenPlacesTest {
     }
 
     @Test
+    fun removedSongsLeaveThePlaceAtTheSameSong() {
+        val places = ZenPlaces(Random(1))
+        places.leftAt(preset, 3, 9_000L, listOf(4, 3, 0, 2, 1))
+        places.songsRemoved(preset, setOf(0, 4))
+        assertEquals(ZenStart(2, 9_000L, listOf(2, 1, 0)), places.startOf(preset, 3, shuffle = true))
+        places.songsRemoved(8L, setOf(0))
+    }
+
+    @Test
+    fun aRemovedSongGivesWayToTheNext() {
+        val places = ZenPlaces(Random(1))
+        // In the shuffled order: 0 goes too, then comes 2.
+        places.leftAt(preset, 3, 9_000L, listOf(4, 3, 0, 2, 1))
+        places.songsRemoved(preset, setOf(0, 3))
+        assertEquals(ZenStart(1, 0L, listOf(2, 1, 0)), places.startOf(preset, 3, shuffle = true))
+
+        places.leftAt(preset, 1, 9_000L, order = null)
+        places.songsRemoved(preset, setOf(1, 2))
+        assertEquals(ZenStart(1, 0L), places.startOf(preset, 3, shuffle = false))
+
+        // The last ones: played through.
+        places.leftAt(preset, 1, 9_000L, listOf(2, 0, 1))
+        places.songsRemoved(preset, setOf(1))
+        assertNull(places.startOf(preset, 2, shuffle = true).order)
+        places.leftAt(preset, 1, 9_000L, order = null)
+        places.songsRemoved(preset, setOf(1, 2))
+        assertEquals(ZenStart(0, 0L), places.startOf(preset, 1, shuffle = false))
+    }
+
+    @Test
     fun presetsArePlacedApart() {
         val places = ZenPlaces(Random(1))
         places.leftAt(preset, 5, 61_000L, order = null)

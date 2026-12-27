@@ -66,12 +66,15 @@ data class ZenState(
 data class ZenPreset(val id: Long, val name: String)
 
 /** A preset's songs in play order, as they were when the session took them. */
-data class ZenPlaylist(val preset: ZenPreset, val songs: List<Song>)
+data class ZenPlaylist(val preset: ZenPreset, val songs: List<Song>) {
+    fun without(songIds: Set<Long>): ZenPlaylist = copy(songs = songs.filterNot { it.id in songIds })
+}
 
 /**
  * The music of a session: the preset of each phase block by its id; none for one set to no music.
  * [taken] are the songs of every preset the session has had, by the preset's id: a preset keeps them
- * for the session, so that a place noted in it (see [ZenPlaces]) stays the same song.
+ * for the session, so that a place noted in it (see [ZenPlaces]) stays the same song. Only songs
+ * that are deleted are taken out ([without]), and the places with them.
  */
 data class ZenMusic(
     private val playlists: Map<Long, ZenPlaylist>,
@@ -97,6 +100,17 @@ data class ZenMusic(
         val songs = taken[picked.preset.id] ?: picked.songs
         return ZenMusic(playlists + (block to picked.copy(songs = songs)), taken + (picked.preset.id to songs))
     }
+
+    /** This without the songs [songIds]; a preset with none left is as one that had none. */
+    fun without(songIds: Set<Long>): ZenMusic = ZenMusic(
+        playlists.mapValues { it.value.without(songIds) },
+        taken.mapValues { (_, songs) -> songs.filterNot { it.id in songIds } }.filterValues { it.isNotEmpty() },
+    )
+
+    /** Where the songs [songIds] are in the presets that have them, by the preset's id. */
+    fun placesOf(songIds: Set<Long>): Map<Long, Set<Int>> =
+        taken.mapValues { (_, songs) -> songs.indices.filterTo(HashSet()) { songs[it].id in songIds } }
+            .filterValues { it.isNotEmpty() }
 }
 
 internal data class ZenRequest(val flow: ZenFlow, val music: ZenMusic)
@@ -153,6 +167,12 @@ class ZenHub(context: Context, private val settings: SettingsRepository, private
      */
     fun changeMusic(phase: ZenPhase, playlist: ZenPlaylist?) {
         engine?.send(ZenCommand.Music(phase, playlist))
+    }
+
+    /** Songs were deleted: the session doesn't play them any more. The player's queue is up to the caller. */
+    fun removeDeleted(songIds: Set<Long>) {
+        pending = pending?.let { it.copy(music = it.music.without(songIds)) }
+        engine?.removeDeleted(songIds)
     }
 
     internal fun takePending(): ZenRequest? = pending.also { pending = null }

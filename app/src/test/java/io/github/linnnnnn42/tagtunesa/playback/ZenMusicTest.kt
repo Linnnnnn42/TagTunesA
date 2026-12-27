@@ -55,4 +55,16 @@ class ZenMusicTest {
         val again = music.with(10, null).with(10, preset(1, 12, 11, 13))
         assertEquals(a.songs, again.of(10)?.songs)
     }
+
+    @Test
+    fun deletedSongsAreTakenOut() {
+        assertEquals(mapOf(1L to setOf(1), 2L to setOf(0)), music.placesOf(setOf(12, 21, 99)))
+        val left = music.without(setOf(12, 21))
+        assertEquals(preset(1, 11), left.of(10))
+        assertNull("none left", left.of(20))
+        assertEquals(b.preset, left.presetOf(20))
+        // Nor do they come back with the preset, unless it has other songs by now.
+        assertEquals(preset(1, 11), left.with(10, null).with(10, preset(1, 11, 12)).of(10))
+        assertEquals(preset(2, 22), left.with(20, preset(2, 22)).of(20))
+    }
 }

@@ -68,6 +68,9 @@ internal class ZenEngine(
 
     /** The songs the current phase put in the player, if any. */
     private var playlist: ZenPlaylist? = null
+
+    /** Songs deleted while the session runs. */
+    private val deleted = HashSet<Long>()
     private var changing = false
     private var published: ZenState? = null
     private var ending = false
@@ -104,6 +107,19 @@ internal class ZenEngine(
             publish()
         }
         commands.trySend(command)
+    }
+
+    /**
+     * Songs were deleted, and are taken out of the player's queue by the app: takes them out of what
+     * the phases play and of the places noted, at once, so that no phase brings them back and the
+     * player is still known to hold its phase's preset.
+     */
+    fun removeDeleted(songIds: Set<Long>) {
+        deleted += songIds
+        music.placesOf(songIds).forEach { (presetId, removed) -> places.songsRemoved(presetId, removed) }
+        music = music.without(songIds)
+        playlist = playlist?.without(songIds)?.takeIf { it.songs.isNotEmpty() }
+        publish()
     }
 
     /** Runs the session to its end in [scope]; [onState] gets null at the end. */
@@ -259,12 +275,15 @@ internal class ZenEngine(
      * half way: a shuffle order planned for them must not be left for other songs.
      */
     private suspend fun load(c: Player, list: ZenPlaylist) = withContext(NonCancellable) {
-        val start = places.startOf(list.preset.id, list.songs.size, c.shuffleModeEnabled)
+        var start = places.startOf(list.preset.id, list.songs.size, c.shuffleModeEnabled)
         // Planned first: the player takes the order when the songs are set.
         start.order?.let { planShuffleOrder(c, it) }
-        c.setMediaItems(list.songs.map { it.toMediaItem() }, start.index, start.positionMs)
+        // Some may have been deleted meanwhile; the player drops the plan then, as it doesn't fit.
+        val left = list.without(deleted)
+        if (left.songs.size != list.songs.size) start = places.startOf(left.preset.id, left.songs.size, c.shuffleModeEnabled)
+        c.setMediaItems(left.songs.map { it.toMediaItem() }, start.index, start.positionMs)
         c.prepare()
-        playlist = list
+        playlist = left.takeIf { it.songs.isNotEmpty() }
     }
 
     /**
@@ -280,7 +299,7 @@ internal class ZenEngine(
     private suspend fun changeMusic(command: ZenCommand.Music, scope: CoroutineScope) {
         val phase = session.phase
         if (phase == null || phase != command.phase || endRequested) return
-        val changed = music.with(phase.block, command.playlist)
+        val changed = music.with(phase.block, command.playlist?.without(deleted))
         if (changed === music) return
         music = changed
         stopSwap()
@@ -420,7 +439,8 @@ internal class ZenEngine(
 
     private fun resumeMusic() {
         val c = controller ?: return
-        if (musicWasPlaying && !c.playWhenReady) {
+        // All its songs may have been deleted during the pause.
+        if (musicWasPlaying && !c.playWhenReady && c.mediaItemCount > 0) {
             if (c.playbackState == Player.STATE_IDLE) c.prepare()
             c.play()
         }

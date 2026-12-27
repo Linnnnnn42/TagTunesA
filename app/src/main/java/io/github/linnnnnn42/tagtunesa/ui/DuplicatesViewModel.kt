@@ -155,6 +155,7 @@ class DuplicatesViewModel(private val container: AppContainer) : ViewModel() {
                 }
                 // The user said no, and that was it.
                 if (!agreed && outcome.removed.isEmpty()) return@launch
+                container.zen.removeDeleted(outcome.removed)
                 container.player.removeDeleted(outcome.removed)
                 ticks.update { it - outcome.removed }
                 _events.send(DuplicatesEvent.Trashed(outcome.removed.size, outcome.failed))

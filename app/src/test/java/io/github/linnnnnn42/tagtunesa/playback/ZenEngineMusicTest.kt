@@ -45,6 +45,7 @@ class ZenEngineMusicTest {
     private var volume = 1f
     private var playbackState = Player.STATE_IDLE
     private var timesSet = 0
+    private var timesPlayed = 0
 
     /** Whether anything sounded since this was last set to false. */
     private var heard = false
@@ -60,7 +61,15 @@ class ZenEngineMusicTest {
             "getShuffleModeEnabled" -> false
             "getVolume" -> volume
             "setVolume" -> volume = args[0] as Float
-            "play" -> playing = true
+            "play" -> {
+                playing = true
+                timesPlayed++
+            }
+            "seekTo" -> {
+                index = args[0] as Int
+                position = args[1] as Long
+                playbackState = Player.STATE_READY
+            }
             "pause" -> playing = false
             "prepare" -> playbackState = if (items.isEmpty()) Player.STATE_ENDED else Player.STATE_READY
             "setMediaItems" -> {
@@ -309,6 +318,76 @@ class ZenEngineMusicTest {
         pass(2_000)
         assertPlays(b)
         assertFalse(state!!.silent)
+    }
+
+    /** Songs are deleted, and the app takes them out of the player's queue. */
+    private fun delete(vararg ids: Long) {
+        engine.removeDeleted(ids.toSet())
+        val current = items.getOrNull(index)
+        items = items.filterNot { it.mediaId.toLong() in ids }
+        index = items.indexOf(current).coerceAtLeast(0)
+        if (items.isEmpty()) playbackState = Player.STATE_ENDED
+    }
+
+    private fun assertPlays(vararg ids: Long) {
+        assertEquals(ids.map { "$it" }, items.map { it.mediaId })
+        assertTrue(playing)
+        assertEquals(1f, volume, 0f)
+    }
+
+    @Test
+    fun deletedSongsStayAway() {
+        start()
+        index = 2
+        position = 42_000
+        delete(11, 42)
+        pass(2_000)
+        assertPlays(12, 13)
+        // Noted at the same song, and a later phase leaves out the song it has lost.
+        engine.send(ZenCommand.Skip)
+        pass(5_000)
+        assertPlays(41, 43)
+        // Deleted while its preset waits for its next turn.
+        engine.removeDeleted(setOf(12))
+        engine.send(ZenCommand.Skip)
+        pass(5_000)
+        assertPlays(13)
+        assertEquals(0, index)
+        assertEquals(42_000, position)
+        // Picked from a list that still has them.
+        pick(b)
+        engine.removeDeleted(setOf(21))
+        pass(5_000)
+        assertPlays(22, 23)
+    }
+
+    @Test
+    fun aPresetStillStartsOverWithoutADeletedSong() {
+        start()
+        delete(12)
+        val before = timesPlayed
+        playbackState = Player.STATE_ENDED
+        pass(1_500)
+        assertTrue(timesPlayed > before)
+    }
+
+    @Test
+    fun aPresetWithNoneLeftIsQuiet() {
+        start()
+        delete(11, 12, 13)
+        pass(1_500)
+        assertTrue(state!!.silent)
+        assertEquals(a.preset, state!!.preset)
+        engine.send(ZenCommand.Pause)
+        engine.send(ZenCommand.Resume)
+        pass(1_500)
+        engine.send(ZenCommand.Skip)
+        pass(5_000)
+        assertPlays(r)
+        engine.send(ZenCommand.Skip)
+        pass(5_000)
+        assertStill()
+        assertTrue(state!!.silent)
     }
 
     @Test

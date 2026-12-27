@@ -44,6 +44,31 @@ internal class ZenPlaces(private val random: Random = Random.Default) {
     }
 
     /**
+     * The songs at [removed] were taken out of the preset [presetId]. Left at one of them, it goes on
+     * with the next that stays, from its start; without one, it counts as played through.
+     */
+    fun songsRemoved(presetId: Long, removed: Set<Int>) {
+        val place = places[presetId] ?: return
+        val index = if (place.index !in removed) {
+            place.index
+        } else {
+            val after = place.order?.let { it.drop(it.indexOf(place.index) + 1).asSequence() }
+                ?: generateSequence(place.index + 1) { it + 1 }
+            after.firstOrNull { it !in removed }
+        }
+        if (index == null) {
+            places.remove(presetId)
+            return
+        }
+        fun moved(i: Int) = i - removed.count { it < i }
+        places[presetId] = ZenStart(
+            index = moved(index),
+            positionMs = if (index == place.index) place.positionMs else 0L,
+            order = place.order?.filter { it !in removed }?.map(::moved),
+        )
+    }
+
+    /**
      * A preset of [size] songs started afresh: from its first song, or a random one with
      * [shuffle], other than [after] (the song that just ended) when there is another.
      */
