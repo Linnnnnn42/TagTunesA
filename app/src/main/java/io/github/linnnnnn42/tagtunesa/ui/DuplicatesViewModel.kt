@@ -1,0 +1,171 @@
+package io.github.linnnnnn42.tagtunesa.ui
+
+import android.content.IntentSender
+import android.os.Build
+import android.util.Log
+import androidx.annotation.RequiresApi
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.linnnnnn42.tagtunesa.AppContainer
+import io.github.linnnnnn42.tagtunesa.data.library.MediaStoreSource
+import io.github.linnnnnn42.tagtunesa.domain.DuplicateTicks
+import io.github.linnnnnn42.tagtunesa.domain.Duplicates
+import io.github.linnnnnn42.tagtunesa.domain.NotDuplicates
+import io.github.linnnnnn42.tagtunesa.domain.RatedGroup
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** The duplicates of the library, those the user marked as none ([hidden]) apart. */
+data class DuplicatesState(
+    val groups: List<RatedGroup>,
+    val hidden: List<RatedGroup>,
+    /** The songs ticked to be deleted; at least one of each group isn't. */
+    val ticked: Set<Long> = emptySet(),
+)
+
+sealed interface DuplicatesEvent {
+    /** Songs went to the system's trash; [failed] more couldn't be moved. */
+    data class Trashed(val count: Int, val failed: Int) : DuplicatesEvent
+    data object TooMany : DuplicatesEvent
+    data object Failed : DuplicatesEvent
+}
+
+/**
+ * Songs that are in the library more than once. They are looked for whenever the library changes
+ * while someone is looking, which includes the settings' main page with its count.
+ */
+class DuplicatesViewModel(private val container: AppContainer) : ViewModel() {
+    private val library = container.library
+    private val ticks = MutableStateFlow<Set<Long>>(emptySet())
+
+    private val found: Flow<DuplicatesState> = combine(
+        library.songs.distinctUntilChanged().conflate().map { Duplicates.find(it) },
+        container.tags.songIdsByTag.map { byTag -> byTag.values.flatten().groupingBy { it }.eachCount() },
+        container.playStats.stats.map { stats -> stats.mapValues { it.value.playCount } },
+        container.settings.notDuplicates,
+    ) { groups, tagCounts, playCounts, marks ->
+        val (hidden, shown) = groups.partition { group -> marks.any { it.covers(group) } }
+        DuplicatesState(
+            groups = shown.map { RatedGroup.of(it, tagCounts, playCounts) },
+            hidden = hidden.map { RatedGroup.of(it, tagCounts, playCounts) },
+        )
+    }
+
+    /** Null until the first search is done. */
+    val state: StateFlow<DuplicatesState?> = combine(found, ticks) { found, ticks ->
+        found.copy(ticked = DuplicateTicks.valid(ticks, found.groups))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _busy = MutableStateFlow(false)
+
+    /** The system is being asked to move songs to the trash, or they are being taken out of the library. */
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    private val _events = Channel<DuplicatesEvent>(Channel.BUFFERED)
+    val events: Flow<DuplicatesEvent> = _events.receiveAsFlow()
+
+    /** Ticks or unticks a song; false when it has to stay as the last one of its group. */
+    fun toggle(songId: Long): Boolean {
+        val groups = state.value?.groups ?: return false
+        val ticked = DuplicateTicks.valid(ticks.value, groups)
+        if (songId !in ticked && !DuplicateTicks.canTick(songId, ticked, groups)) return false
+        ticks.value = if (songId in ticked) ticked - songId else ticked + songId
+        return true
+    }
+
+    /** Ticks every song but the recommended one in the certain groups. */
+    fun tickExtras() {
+        val groups = state.value?.groups ?: return
+        ticks.update { DuplicateTicks.extras(it, groups) }
+    }
+
+    fun clearTicks() {
+        ticks.value = emptySet()
+    }
+
+    /** Hides a group for good, or brings it back. */
+    fun setNotDuplicates(group: RatedGroup, marked: Boolean) {
+        // Songs out of sight aren't kept ticked, to come back that way.
+        ticks.update { it - group.ids }
+        viewModelScope.launch {
+            container.settings.updateNotDuplicates { marks ->
+                if (marked) NotDuplicates.add(marks, group.group) else NotDuplicates.remove(marks, group.group)
+            }
+        }
+    }
+
+    /**
+     * Prepares moving the ticked songs to the system's trash. [onRequest] gets the system's dialog
+     * to show, whose answer goes to [onAnswer].
+     */
+    @RequiresApi(Build.VERSION_CODES.R)
+    fun trashTicked(onRequest: (IntentSender) -> Unit) {
+        val current = state.value ?: return
+        // From the state as it is shown: what the user sees is what goes.
+        val removals = DuplicateTicks.removals(current.ticked, current.groups)
+        if (removals.isEmpty() || _busy.value) return
+        if (removals.size > MediaStoreSource.MAX_PER_REQUEST) {
+            _events.trySend(DuplicatesEvent.TooMany)
+            return
+        }
+        _busy.value = true
+        viewModelScope.launch {
+            try {
+                onRequest(library.startTrashing(removals).intentSender)
+            } catch (e: Exception) {
+                _busy.value = false
+                if (e is CancellationException) throw e
+                Log.e(TAG, "Can't ask to move ${removals.size} songs to the trash", e)
+                library.cancelTrashing()
+                _events.send(DuplicatesEvent.Failed)
+            }
+        }
+    }
+
+    /** The user answered the system's dialog. Outlives this page: the files are gone already. */
+    fun onAnswer(agreed: Boolean) {
+        _busy.value = true
+        container.appScope.launch {
+            try {
+                if (!agreed) {
+                    library.cancelTrashing()
+                    return@launch
+                }
+                val outcome = library.finishTrashing()
+                if (outcome == null) {
+                    _events.send(DuplicatesEvent.Failed)
+                    return@launch
+                }
+                container.player.removeDeleted(outcome.removed)
+                ticks.update { it - outcome.removed }
+                _events.send(DuplicatesEvent.Trashed(outcome.removed.size, outcome.failed))
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                // The plan is still written down, so the next scan does what is left.
+                Log.e(TAG, "Couldn't finish moving songs to the trash", e)
+                _events.send(DuplicatesEvent.Failed)
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "DuplicatesViewModel"
+    }
+}

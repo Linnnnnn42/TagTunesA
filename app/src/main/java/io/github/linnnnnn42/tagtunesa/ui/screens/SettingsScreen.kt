@@ -50,6 +50,7 @@ import androidx.compose.material.icons.automirrored.rounded.ShortText
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FormatColorText
 import androidx.compose.material.icons.rounded.LightMode
@@ -112,6 +113,7 @@ import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptId
 private enum class SettingsPage(val depth: Int) {
     Main(0),
     Library(1),
+    Duplicates(1),
     Ai(1),
 
     /** The AI's prompts, opened from [Ai]. */
@@ -146,6 +148,9 @@ fun SettingsScreen(
     onPresetView: (PresetView) -> Unit,
     onResetSettings: () -> Unit,
     aiActions: AiSettingsActions,
+    /** The line under the entry of [duplicatesPage]. */
+    duplicatesSummary: String,
+    duplicatesPage: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     var confirmReset by rememberSaveable { mutableStateOf(false) }
@@ -158,7 +163,7 @@ fun SettingsScreen(
     val back: () -> Unit = {
         when (page) {
             SettingsPage.Main -> onBack()
-            SettingsPage.Library, SettingsPage.Ai -> page = SettingsPage.Main
+            SettingsPage.Library, SettingsPage.Duplicates, SettingsPage.Ai -> page = SettingsPage.Main
             SettingsPage.AiPrompts -> page = SettingsPage.Ai
             SettingsPage.AiPrompt -> if (promptDirty) confirmDiscard = true else page = SettingsPage.AiPrompts
         }
@@ -200,6 +205,7 @@ fun SettingsScreen(
                     when (page) {
                         SettingsPage.Main -> R.string.settings
                         SettingsPage.Library -> R.string.library_scope
+                        SettingsPage.Duplicates -> R.string.duplicates
                         SettingsPage.Ai -> R.string.settings_ai
                         SettingsPage.AiPrompts -> R.string.ai_prompts
                         SettingsPage.AiPrompt -> openPrompt.title
@@ -219,6 +225,11 @@ fun SettingsScreen(
             },
             label = "settings page",
         ) { shown ->
+        if (shown == SettingsPage.Duplicates) {
+            // A long list with a bar under it: it scrolls by itself.
+            duplicatesPage()
+            return@AnimatedContent
+        }
         if (shown != SettingsPage.Main) {
             Column(
                 modifier = Modifier
@@ -280,6 +291,13 @@ fun SettingsScreen(
                             .padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                 }
+                SettingsRow(
+                    icon = Icons.Rounded.FileCopy,
+                    title = stringResource(R.string.duplicates_entry),
+                    subtitle = duplicatesSummary,
+                    modifier = Modifier.clickable { page = SettingsPage.Duplicates },
+                    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
+                )
             }
 
             SettingsSection(stringResource(R.string.settings_appearance)) {

@@ -253,6 +253,62 @@
     <string name="library_storage_internal">Internal storage</string>
     <string name="library_storage_card">SD card %1$s</string>
     <string name="library_scope_note">Tags stay when the scope changes. Only files the system counts as music are included.</string>
+    <string name="duplicates_entry">Duplicate songs…</string>
+    <string name="duplicates">Duplicate songs</string>
+    <string name="duplicates_searching">Looking for duplicates…</string>
+    <string name="duplicates_none">No duplicate songs found</string>
+    <plurals name="duplicates_found">
+        <item quantity="one">%d group found</item>
+        <item quantity="other">%d groups found</item>
+    </plurals>
+    <string name="duplicates_intro">Songs with the same title, an artist in common and at most 2 seconds between their lengths. Tap a song to listen, and tick the ones to delete.</string>
+    <string name="duplicates_needs_android_11">Deleting songs here needs Android 11 or later.</string>
+    <string name="duplicates_certain">Almost certain</string>
+    <string name="duplicates_versions">Maybe other versions</string>
+    <string name="duplicates_versions_desc">Live, instrumental, sped up and the like. Better listen before you delete one.</string>
+    <string name="duplicates_tick_extras">Tick all but the recommended</string>
+    <string name="duplicates_tick">Delete %1$s</string>
+    <string name="duplicates_untick">Untick all</string>
+    <string name="duplicates_keep_one">At least one song of each group has to stay</string>
+    <!-- The song recommended to keep: why, one or more of the reasons below. -->
+    <string name="duplicates_keep">Keep this one: %1$s</string>
+    <string name="duplicates_keep_any">Keep this one, or any other: they are alike</string>
+    <string name="duplicates_keep_lossless">lossless</string>
+    <string name="duplicates_keep_bitrate">higher bitrate</string>
+    <string name="duplicates_keep_tags">more tags</string>
+    <string name="duplicates_keep_plays">played more</string>
+    <string name="duplicates_keep_oldest">added earlier</string>
+    <plurals name="duplicates_tags">
+        <item quantity="one">%d tag</item>
+        <item quantity="other">%d tags</item>
+    </plurals>
+    <plurals name="duplicates_plays">
+        <item quantity="one">%d play</item>
+        <item quantity="other">%d plays</item>
+    </plurals>
+    <string name="duplicates_not">Not duplicates</string>
+    <plurals name="duplicates_hidden">
+        <item quantity="one">%d group marked as not duplicates</item>
+        <item quantity="other">%d groups marked as not duplicates</item>
+    </plurals>
+    <string name="duplicates_restore">Bring back</string>
+    <!-- 1: how many songs, 2: their size, such as "12 MB" -->
+    <plurals name="duplicates_ticked">
+        <item quantity="one">%1$d song, %2$s</item>
+        <item quantity="other">%1$d songs, %2$s</item>
+    </plurals>
+    <string name="duplicates_handed_over">Tags and plays go to the song that stays</string>
+    <string name="duplicates_trash">Move to trash</string>
+    <plurals name="duplicates_trashed">
+        <item quantity="one">Moved %d song to the system\'s trash, which usually keeps it for 30 days</item>
+        <item quantity="other">Moved %d songs to the system\'s trash, which usually keeps them for 30 days</item>
+    </plurals>
+    <plurals name="duplicates_trash_failed">
+        <item quantity="one">%d song couldn\'t be moved</item>
+        <item quantity="other">%d songs couldn\'t be moved</item>
+    </plurals>
+    <string name="duplicates_failed">That didn\'t work. Rescan the library and try again.</string>
+    <string name="duplicates_too_many" tools:ignore="PluralsCandidate">At most %1$d songs can be moved at once</string>
     <string name="settings_theme_color">Theme color</string>
     <string name="theme_color_preset">Fixed color</string>
     <string name="theme_color_song">Follow the playing song</string>

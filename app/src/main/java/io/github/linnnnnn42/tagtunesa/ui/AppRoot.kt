@@ -92,6 +92,9 @@ import io.github.linnnnnn42.tagtunesa.ui.player.currentSyncedLine
 import io.github.linnnnnn42.tagtunesa.ui.player.miniLineSweep
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiAssistantScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiSettingsActions
+import io.github.linnnnnn42.tagtunesa.ui.screens.DuplicatesPage
+import io.github.linnnnnn42.tagtunesa.ui.screens.duplicatesSummary
+import io.github.linnnnnn42.tagtunesa.data.library.ScanState
 import io.github.linnnnnn42.tagtunesa.ui.screens.StartupSplash
 import io.github.linnnnnn42.tagtunesa.ui.screens.PermissionScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.SettingsScreen
@@ -232,6 +235,7 @@ private fun MainScaffoldContent(
     val presetsVm: PresetsViewModel = viewModel { PresetsViewModel(container, libraryVm.songs) }
     val mixSuggestVm: MixSuggestViewModel = viewModel { MixSuggestViewModel(container, libraryVm.songs) }
     val zenVm: ZenViewModel = viewModel { ZenViewModel(container) }
+    val duplicatesVm: DuplicatesViewModel = viewModel { DuplicatesViewModel(container) }
     val zenState by zenVm.state.collectAsStateWithLifecycle()
 
     val songs by libraryVm.songs.collectAsStateWithLifecycle()
@@ -702,6 +706,18 @@ private fun MainScaffoldContent(
                             onRestoreAllPrompts = { aiVm.restoreAllPrompts() },
                             onImportPrompts = { aiVm.importPrompts(it) },
                             onMixCount = { aiVm.setMixCount(it) },
+                        )
+                    },
+                    // Looked for only while the settings are open, like the folder tree.
+                    duplicatesSummary = duplicatesSummary(duplicatesVm.state.collectAsStateWithLifecycle().value),
+                    duplicatesPage = {
+                        DuplicatesPage(
+                            viewModel = duplicatesVm,
+                            currentSongId = playback.currentSongId,
+                            isPlaying = playback.isPlaying,
+                            scanning = scanState is ScanState.Scanning,
+                            onPlay = playerVm::playQueue,
+                            onPlayPause = playerVm::togglePlayPause,
                         )
                     },
                 )

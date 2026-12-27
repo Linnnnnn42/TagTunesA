@@ -224,6 +224,55 @@
     <string name="library_storage_internal">内部存储</string>
     <string name="library_storage_card">存储卡 %1$s</string>
     <string name="library_scope_note">切换范围不会丢失标签。只包括系统识别为音乐的文件。</string>
+    <string name="duplicates_entry">重复的歌曲…</string>
+    <string name="duplicates">重复的歌曲</string>
+    <string name="duplicates_searching">正在查找重复的歌曲…</string>
+    <string name="duplicates_none">没有找到重复的歌曲</string>
+    <plurals name="duplicates_found">
+        <item quantity="other">找到 %d 组</item>
+    </plurals>
+    <string name="duplicates_intro">标题相同、有共同的歌手，而且时长相差不超过 2 秒的歌。点按歌曲可以试听比较，勾选要删除的。</string>
+    <string name="duplicates_needs_android_11">在这里删除歌曲需要 Android 11 或更高版本。</string>
+    <string name="duplicates_certain">基本确定</string>
+    <string name="duplicates_versions">可能是不同版本</string>
+    <string name="duplicates_versions_desc">比如现场版、伴奏或变速版。删除前最好先听一听。</string>
+    <string name="duplicates_tick_extras">只留建议保留的</string>
+    <string name="duplicates_tick">删除《%1$s》</string>
+    <string name="duplicates_untick">取消全部勾选</string>
+    <string name="duplicates_keep_one">每组至少要留一首</string>
+    <!-- 建议保留的那首：原因是下面的一条或几条。 -->
+    <string name="duplicates_keep">建议保留：%1$s</string>
+    <string name="duplicates_keep_any">建议保留，不过这几首都差不多</string>
+    <string name="duplicates_keep_lossless">无损</string>
+    <string name="duplicates_keep_bitrate">码率更高</string>
+    <string name="duplicates_keep_tags">标签更多</string>
+    <string name="duplicates_keep_plays">听得更多</string>
+    <string name="duplicates_keep_oldest">加入得更早</string>
+    <plurals name="duplicates_tags">
+        <item quantity="other">%d 个标签</item>
+    </plurals>
+    <plurals name="duplicates_plays">
+        <item quantity="other">播放 %d 次</item>
+    </plurals>
+    <string name="duplicates_not">不是重复</string>
+    <plurals name="duplicates_hidden">
+        <item quantity="other">已标为不是重复的 %d 组</item>
+    </plurals>
+    <string name="duplicates_restore">恢复显示</string>
+    <!-- 1：几首歌，2：它们的大小，如「12 MB」 -->
+    <plurals name="duplicates_ticked">
+        <item quantity="other">已选 %1$d 首，共 %2$s</item>
+    </plurals>
+    <string name="duplicates_handed_over">标签和播放记录会转给留下的歌</string>
+    <string name="duplicates_trash">移到回收站</string>
+    <plurals name="duplicates_trashed">
+        <item quantity="other">已将 %d 首歌移到系统回收站，一般会保留 30 天</item>
+    </plurals>
+    <plurals name="duplicates_trash_failed">
+        <item quantity="other">有 %d 首没能移动</item>
+    </plurals>
+    <string name="duplicates_failed">没有完成。请重新扫描音乐库后再试。</string>
+    <string name="duplicates_too_many">一次最多移动 %1$d 首</string>
     <string name="settings_theme_color">主题色</string>
     <string name="theme_color_preset">固定颜色</string>
     <string name="theme_color_song">跟随正在播放的歌曲</string>
