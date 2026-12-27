@@ -33,6 +33,11 @@ object FolderMoving {
     /** Those that only take other kinds of files, or belong to other apps. */
     private val CLOSED_DIRS = setOf("android", "dcim", "movies", "pictures")
 
+    /** Those Android gives audio files. */
+    private val EXTENSIONS = listOf(
+        "mp3", "flac", "m4a", "ogg", "oga", "opus", "wav", "aac", "wma", "ape", "amr", "mka", "aif", "aiff", "mid",
+    )
+
     fun folderOf(path: String): String = path.substringBeforeLast('/', "")
 
     /** [folder] as seen from its storage volume ("Music/Voice"), empty for the volume itself. */
@@ -121,6 +126,23 @@ object FolderMoving {
         return sequenceOf(name) + (1..31).asSequence().map { "$stem ($it)$extension" }
     }
 
-    /** Whether a file called [name] may have become one called [now] by a move (see [numbered]). */
-    fun mayBecome(name: String, now: String): Boolean = numbered(name).any { it.equals(now, ignoreCase = true) }
+    /**
+     * The names a file called [name] may get from a move, numbers aside. MediaStore adds the
+     * extension of what is in the file when its own is another one's: a FLAC file called "a.mp3"
+     * becomes "a.mp3.flac".
+     */
+    fun possibleNames(name: String): List<String> = listOf(name) + EXTENSIONS.map { "$name.$it" }
+
+    /** Whether a file called [name] may have become one called [now] by a move. */
+    fun mayBecome(name: String, now: String): Boolean = possibleNames(name).any { isNamed(it, now) }
+
+    /** Whether [now] is [name], with or without a number (see [numbered]). */
+    fun isNamed(name: String, now: String): Boolean = numbered(name).any { it.equals(now, ignoreCase = true) }
+
+    /** Whether a file that was at [from] is back in its folder at [now], but under a name it got from a move. */
+    fun isMisnamed(from: String, now: String): Boolean {
+        val name = from.substringAfterLast('/')
+        val nameNow = now.substringAfterLast('/')
+        return folderOf(now).equals(folderOf(from), ignoreCase = true) && !isNamed(name, nameNow) && mayBecome(name, nameNow)
+    }
 }

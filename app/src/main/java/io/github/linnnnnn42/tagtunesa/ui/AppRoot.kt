@@ -110,7 +110,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import io.github.linnnnnn42.tagtunesa.ui.screens.MixSuggestActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.MixSuggestSheet
-import io.github.linnnnnn42.tagtunesa.ui.screens.MoveFailedDialog
+import io.github.linnnnnn42.tagtunesa.ui.screens.MoveProblemsDialog
+import io.github.linnnnnn42.tagtunesa.ui.screens.hasProblems
 import io.github.linnnnnn42.tagtunesa.ui.screens.moveOutcomeText
 import io.github.linnnnnn42.tagtunesa.ui.screens.PlayingScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.PresetDetailActions
@@ -371,7 +372,7 @@ private fun MainScaffoldContent(
         moveVm.missedResults.collect { result ->
             moveVm.onResultSeen()
             val outcome = (result as? MoveResult.Done)?.outcome
-            if (outcome != null && outcome.failed.isNotEmpty()) {
+            if (outcome != null && outcome.hasProblems) {
                 moveFailed = outcome
                 return@collect
             }
@@ -386,7 +387,7 @@ private fun MainScaffoldContent(
             }
         }
     }
-    moveFailed?.let { outcome -> MoveFailedDialog(outcome, onDismiss = { moveFailed = null }) }
+    moveFailed?.let { outcome -> MoveProblemsDialog(outcome, onDismiss = { moveFailed = null }) }
     LaunchedEffect(Unit) {
         playerVm.skipped.collect { title ->
             snackbar.showSnackbar(resources.getString(R.string.player_skip_unplayable, title))

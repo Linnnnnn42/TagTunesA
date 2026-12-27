@@ -275,11 +275,15 @@
         <item quantity="one">%d couldn\'t be put back:</item>
         <item quantity="other">%d couldn\'t be put back:</item>
     </plurals>
+    <plurals name="move_misnamed">
+        <item quantity="one">%d got there, but the system changed its file name:</item>
+        <item quantity="other">%d got there, but the system changed their file names:</item>
+    </plurals>
     <string name="move_undo_later">You can undo it later too, at the top of \"Move to a folder\" for any tag. Only the last move is kept.</string>
     <string name="move_undo_again">Try again</string>
     <plurals name="move_last">
-        <item quantity="one">The last move took the songs of \"%2$s\" to %3$s; %1$d is still there</item>
-        <item quantity="other">The last move took the songs of \"%2$s\" to %3$s; %1$d are still there</item>
+        <item quantity="one">The last move took the songs of \"%2$s\" to %3$s; %1$d can be put back</item>
+        <item quantity="other">The last move took the songs of \"%2$s\" to %3$s; %1$d can be put back</item>
     </plurals>
     <string name="move_error">Couldn\'t move the songs. Try again later.</string>
     <string name="tags_group_switch">Group only</string>

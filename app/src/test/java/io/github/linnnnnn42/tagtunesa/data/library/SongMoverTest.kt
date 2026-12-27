@@ -65,6 +65,10 @@ class SongMoverTest {
         /** Whether the app is closed once a file has moved, before its row changes. */
         var killHalfway = false
 
+        /** Songs with FLAC in their files, whatever these are called. */
+        val flac = HashSet<Long>()
+        var canRename = true
+
         /** Whether the card everything lies on is out. */
         var isOut = false
 
@@ -87,13 +91,21 @@ class SongMoverTest {
             if (moves >= killAfter) throw Killed()
             moves++
             if (file.id in broken) error("can't")
-            val to = FolderMoving.numbered(name).map { "$folder/$it" }.first { it !in paths }
+            val given = if (file.id in flac && !name.endsWith(".flac")) "$name.flac" else name
+            val to = FolderMoving.numbered(given).map { "$folder/$it" }.first { it !in paths }
             paths -= file.path
             paths += to
             if (killHalfway) throw Killed()
             rows -= file.id
             val id = if (file.id in newIds) newIds[file.id] else file.id
             if (id != null) add(id, to, file.size)
+        }
+
+        override fun rename(file: AudioFile, name: String) {
+            if (!canRename) error("not allowed")
+            val to = FolderMoving.numbered(name).map { "${FolderMoving.folderOf(file.path)}/$it" }.first { it !in paths }
+            paths -= file.path
+            add(file.id, to, file.size)
         }
     }
 
@@ -383,6 +395,58 @@ class SongMoverTest {
         assertEquals(2, mover.undo()?.moved)
         assertEquals("$voice/a.mp3", places()[1L])
         assertEquals(MoveLog(), journal.log())
+    }
+
+    @Test
+    fun `a name MediaStore changes is put right`() = runBlocking {
+        files.flac += 1
+        assertEquals(MoveOutcome(2, emptyList(), target, undo = false), move(1, 2))
+        assertEquals("$target/a.mp3", places()[1L])
+        assertEquals(MoveOutcome(2, emptyList(), target, undo = true), mover.undo())
+        assertEquals("$voice/a.mp3", places()[1L])
+        assertEquals(MoveLog(), journal.log())
+    }
+
+    @Test
+    fun `a name that can't be put right is told, and tried again`() = runBlocking {
+        files.flac += 1
+        files.canRename = false
+        assertEquals(MoveOutcome(2, emptyList(), target, undo = false, misnamed = listOf("song 1")), move(1, 2))
+        assertEquals("$target/a.mp3.flac", places()[1L])
+        assertEquals(MoveOutcome(2, emptyList(), target, undo = true, misnamed = listOf("song 1")), mover.undo())
+        assertEquals("$voice/a.mp3.flac", places()[1L])
+        restart()
+        assertEquals(listOf(1L), mover.undoable()?.map { it.id })
+        // Moved again, it still goes back to its first name.
+        move(1)
+        files.canRename = true
+        assertEquals(MoveOutcome(1, emptyList(), target, undo = true), mover.undo())
+        assertEquals("$voice/a.mp3", places()[1L])
+        assertEquals(MoveLog(), journal.log())
+    }
+
+    @Test
+    fun `a song back home under another name gets its own by undoing again`() = runBlocking {
+        files.flac += 1
+        files.canRename = false
+        move(1)
+        mover.undo()
+        files.canRename = true
+        assertEquals(MoveOutcome(1, emptyList(), target, undo = true), mover.undo())
+        assertEquals("$voice/a.mp3", places()[1L])
+        assertEquals(MoveLog(), journal.log())
+    }
+
+    @Test
+    fun `a song with a new id and another name is found`() = runBlocking {
+        files.flac += 1
+        files.canRename = false
+        files.newIds[1] = null
+        move(1, 2)
+        assertEquals(setOf(1L), mover.follow(setOf(1), files.findAll()).held)
+        files.add(91, "$target/a.mp3.flac", size = 100)
+        assertEquals(mapOf(1L to 91L), mover.follow(setOf(1), files.findAll()).renumbered)
+        assertHandedOver(91, "$target/a.mp3.flac")
     }
 
     @Test

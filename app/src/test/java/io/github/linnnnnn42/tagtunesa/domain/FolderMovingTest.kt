@@ -100,6 +100,17 @@ class FolderMovingTest {
         assertFalse(FolderMoving.mayBecome("a.mp3", "ab.mp3"))
     }
 
+    @Test
+    fun `a name may get the extension of what is in the file`() {
+        assertTrue(FolderMoving.mayBecome("a.mp3", "a.mp3.flac"))
+        assertTrue(FolderMoving.mayBecome("a.mp3", "a.mp3 (1).flac"))
+        assertFalse(FolderMoving.mayBecome("a.mp3", "a.flac"))
+        assertFalse(FolderMoving.isNamed("a.mp3", "a.mp3.flac"))
+        assertTrue(FolderMoving.isMisnamed("$internal/x/a.mp3", "$internal/x/a.mp3.flac"))
+        assertFalse(FolderMoving.isMisnamed("$internal/x/a.mp3", "$internal/x/a (1).mp3"))
+        assertFalse(FolderMoving.isMisnamed("$internal/x/a.mp3", "$internal/y/a.mp3.flac"))
+    }
+
     private data class S(val path: String, val inMusic: Boolean = "/Music/" in path)
 
     private fun scope(target: String, folders: Set<String>?, vararg songs: S, all: Boolean = false) =

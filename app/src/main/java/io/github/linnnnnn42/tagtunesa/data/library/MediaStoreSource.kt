@@ -218,6 +218,13 @@ class MediaStoreSource(private val context: Context) : SongFiles {
         }
     }
 
+    /** Older systems than Android 13 may not let the app do this, even for a file it may change. */
+    override fun rename(file: AudioFile, name: String) {
+        val folder = File(file.path).parentFile
+        val free = FolderMoving.numbered(name).map { File(folder, it) }.first { !it.exists() }
+        Os.rename(file.path, free.path)
+    }
+
     /** Emits whenever the audio collection changes (files added, edited or removed). */
     fun changes(): Flow<Unit> = callbackFlow {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {

@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.data.library
 
 import android.util.AtomicFile
 import android.util.Log
+import io.github.linnnnnn42.tagtunesa.domain.FolderMoving
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,7 +34,11 @@ data class MovedSong(val id: Long, val from: String, val oldId: Long? = null) {
  * Songs that were to be moved into the folder [target], for the tag called [tagName]. Which of them
  * got there isn't kept: where their files lie now tells, however the move ended.
  */
-data class MoveRecord(val tagName: String, val target: String, val songs: List<MovedSong>)
+data class MoveRecord(val tagName: String, val target: String, val songs: List<MovedSong>) {
+    /** Whether [song], now at [path], can be put back: it is in the target, or home under another name than before. */
+    fun isOpen(song: MovedSong, path: String): Boolean =
+        FolderMoving.folderOf(path).equals(target, ignoreCase = true) || FolderMoving.isMisnamed(song.from, path)
+}
 
 /** A song of an earlier move to [target] that MediaStore has lost sight of. */
 data class LostSong(val song: MovedSong, val target: String)

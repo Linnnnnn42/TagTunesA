@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import android.content.res.Resources
 import android.os.Build
+import androidx.annotation.PluralsRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -330,8 +332,8 @@ private fun ColumnScope.Done(outcome: MoveOutcome, lastMove: LastMove?, onUndo: 
             )
         }
     }
-    if (outcome.failed.isNotEmpty()) {
-        FailedSongs(
+    if (outcome.hasProblems) {
+        ProblemSongs(
             outcome,
             Modifier
                 .weight(1f, fill = false)
@@ -358,28 +360,34 @@ internal fun moveOutcomeText(resources: Resources, outcome: MoveOutcome): String
     resources.getQuantityString(R.plurals.move_done, outcome.moved, outcome.moved, folderName(resources, outcome.target))
 }
 
-/** The songs of [outcome] that stayed where they were. */
+/** Whether there are songs the user should know of. */
+internal val MoveOutcome.hasProblems: Boolean get() = failed.isNotEmpty() || misnamed.isNotEmpty()
+
+/** The songs of [outcome] that stayed where they were, and those whose files have other names now. */
 @Composable
-private fun FailedSongs(outcome: MoveOutcome, modifier: Modifier = Modifier) {
-    val count = outcome.failed.size
-    Column(modifier) {
-        ErrorText(pluralStringResource(if (outcome.undo) R.plurals.move_undo_failed else R.plurals.move_failed, count, count))
-        LazyColumn(Modifier.heightIn(max = 280.dp)) {
-            items(outcome.failed) {
-                Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
-            }
-        }
+private fun ProblemSongs(outcome: MoveOutcome, modifier: Modifier = Modifier) {
+    LazyColumn(modifier.heightIn(max = 320.dp)) {
+        problems(if (outcome.undo) R.plurals.move_undo_failed else R.plurals.move_failed, outcome.failed)
+        problems(R.plurals.move_misnamed, outcome.misnamed)
     }
 }
 
-/** Tells of songs that couldn't be moved when the sheet is closed by then. */
+private fun LazyListScope.problems(@PluralsRes title: Int, songs: List<String>) {
+    if (songs.isEmpty()) return
+    item { ErrorText(pluralStringResource(title, songs.size, songs.size)) }
+    items(songs) {
+        Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
+    }
+}
+
+/** Tells of the songs that made trouble when the sheet is closed by then. */
 @Composable
-internal fun MoveFailedDialog(outcome: MoveOutcome, onDismiss: () -> Unit) {
+internal fun MoveProblemsDialog(outcome: MoveOutcome, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null) },
         title = { Text(moveOutcomeText(LocalResources.current, outcome)) },
-        text = { FailedSongs(outcome) },
+        text = { ProblemSongs(outcome) },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.alert_close)) } },
     )
 }

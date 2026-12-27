@@ -57,7 +57,7 @@ data class ScanResult(val added: Int, val changed: Int, val removed: Int, val to
 /** Songs being moved into a folder, or put back from it. */
 data class MoveProgress(val done: Int, val total: Int, val undo: Boolean)
 
-/** The last move, which can be undone, and how many of its songs are in [target] now. */
+/** The last move, to [target], and how many of its songs can be put back now. */
 data class LastMove(val tagName: String, val target: String, val count: Int)
 
 /**
@@ -129,11 +129,11 @@ class LibraryRepository(
     /** Null while no songs are being moved. */
     val moveProgress: StateFlow<MoveProgress?> = _moveProgress.asStateFlow()
 
-    /** Null when there is no move to undo, or none of its songs is in the folder any more. */
+    /** Null when there is no move to undo, or none of its songs can be put back any more. */
     val lastMove: Flow<LastMove?> = combine(moveJournal.changes, db.songDao().observeAll()) { log, songs ->
         val record = log.last ?: return@combine null
-        val ids = record.songs.mapTo(HashSet()) { it.id }
-        val count = songs.count { it.id in ids && FolderMoving.folderOf(it.path).equals(record.target, ignoreCase = true) }
+        val moved = record.songs.associateBy { it.id }
+        val count = songs.count { song -> moved[song.id]?.let { record.isOpen(it, song.path) } == true }
         LastMove(record.tagName, record.target, count).takeIf { count > 0 }
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
