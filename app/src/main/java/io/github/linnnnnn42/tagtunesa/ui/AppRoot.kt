@@ -381,7 +381,8 @@ private fun MainScaffoldContent(
             launch {
                 val action = snackbar.showSnackbar(
                     outcome?.let { moveOutcomeText(resources, it) } ?: resources.getString(R.string.move_error),
-                    actionLabel = resources.getString(R.string.alert_undo).takeIf { outcome?.undo == false },
+                    // Not after a move that did nothing: it would undo the one before.
+                    actionLabel = resources.getString(R.string.alert_undo).takeIf { outcome != null && !outcome.undo && outcome.moved > 0 },
                     duration = SnackbarDuration.Long,
                     withDismissAction = true,
                 )
