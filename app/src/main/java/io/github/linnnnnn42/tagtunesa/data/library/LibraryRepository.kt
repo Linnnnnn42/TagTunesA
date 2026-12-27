@@ -119,8 +119,6 @@ class LibraryRepository(
             remover.renumber(missing.renumbered)
             remover.removeGone(missing.gone)
             stamps = dao.getStamps().associateBy { it.id }
-            val covers = stamps.values.mapTo(HashSet()) { it.coverPath }
-            before.mapNotNull { it.coverPath }.filter { it !in covers }.forEach { File(it).delete() }
         }
         val toParse = audio.filter { file ->
             val stamp = stamps[file.id]
@@ -138,7 +136,7 @@ class LibraryRepository(
             val songs = coroutineScope {
                 batch.map { file ->
                     async(parseDispatcher) {
-                        buildSong(file, stamps[file.id]?.coverPath).also {
+                        buildSong(file).also {
                             _scanState.value = ScanState.Scanning(done.incrementAndGet(), toParse.size)
                         }
                     }
@@ -146,6 +144,7 @@ class LibraryRepository(
             }
             dao.upsert(songs)
         }
+        if (toParse.isNotEmpty() || missing.gone.isNotEmpty()) deleteUnusedCovers()
 
         rebuildLyricsSearchText()
         val parsed = toParse.mapTo(HashSet()) { it.id }
@@ -204,13 +203,9 @@ class LibraryRepository(
         if (ids.isEmpty()) return emptyList()
         return scanMutex.withLock {
             withContext(Dispatchers.IO) {
-                val dao = db.songDao()
-                val stamps = dao.getStamps().associateBy { it.id }
-                val songs = source.queryAudio(ids).orEmpty().map { file ->
-                    // A fresh cover file name, so image caches don't keep showing the old cover.
-                    buildSong(file, stamps[file.id]?.coverPath, coverStamp = System.currentTimeMillis())
-                }
-                dao.upsert(songs)
+                val songs = source.queryAudio(ids).orEmpty().map(::buildSong)
+                db.songDao().upsert(songs)
+                deleteUnusedCovers()
                 songs
             }
         }
@@ -245,7 +240,7 @@ class LibraryRepository(
         withContext(NonCancellable + Dispatchers.IO) {
             val stamps = db.songDao().getStamps().associateBy { it.id }
             val outcome = remover.finish(agreed) { lookFor(it, stamps) }
-            outcome?.removed?.forEach { id -> stamps[id]?.coverPath?.let { File(it).delete() } }
+            if (outcome != null && outcome.removed.isNotEmpty()) deleteUnusedCovers()
             outcome
         }
     }
@@ -263,10 +258,9 @@ class LibraryRepository(
         return null
     }
 
-    private fun buildSong(file: AudioFile, oldCoverPath: String?, coverStamp: Long = file.dateModified): Song {
+    private fun buildSong(file: AudioFile): Song {
         val meta = reader.read(file)
-        oldCoverPath?.let { File(it).delete() }
-        val coverPath = meta.cover?.let { saveCover(file.id, coverStamp, it) }
+        val coverPath = meta.cover?.let { saveCover(file.id, it) }
         val lyrics = LrcParser.parse(meta.lyrics)
         val fallbackTitle = file.filename.substringBeforeLast('.').ifEmpty { file.filename }
 
@@ -293,14 +287,26 @@ class LibraryRepository(
         )
     }
 
+    /** Deletes the covers no song has any more. Only when no song built is still to be stored. */
+    private suspend fun deleteUnusedCovers() {
+        val used = db.songDao().getStamps().mapNotNullTo(HashSet()) { it.coverPath?.substringAfterLast('/') }
+        coverDir.listFiles()?.filter { it.name !in used }?.forEach { it.delete() }
+    }
+
+    /**
+     * Where a new cover goes: a name no other has had, so that it takes no other song's place, even
+     * one that had the same id before, and image caches don't keep showing the song's old cover.
+     */
+    private fun newCoverFile(id: Long): File = File.createTempFile("cover_${id}_", ".img", coverDir)
+
     /** Stores the cover in app storage, downscaling very large artwork to keep the UI snappy. */
-    private fun saveCover(id: Long, stamp: Long, bytes: ByteArray): String? = try {
-        val target = File(coverDir, "${id}_$stamp.img")
+    private fun saveCover(id: Long, bytes: ByteArray): String? = try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
             null // not a decodable image
         } else if (maxOf(bounds.outWidth, bounds.outHeight) <= MAX_COVER_SIZE) {
+            val target = newCoverFile(id)
             target.writeBytes(bytes)
             target.absolutePath
         } else {
@@ -313,6 +319,7 @@ class LibraryRepository(
             if (bitmap == null) {
                 null
             } else {
+                val target = newCoverFile(id)
                 FileOutputStream(target).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
                 bitmap.recycle()
                 target.absolutePath
