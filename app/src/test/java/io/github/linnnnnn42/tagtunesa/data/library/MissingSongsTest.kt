@@ -159,6 +159,16 @@ class MissingSongsTest {
             Sorted(emptyMap(), gone = setOf(1), kept = emptySet()),
             sort(listOf(stamp(1, a), stamp(2, b)), listOf(file(2, a)), Storage(files = setOf(a))),
         )
+        assertEquals(
+            "edited too",
+            Sorted(emptyMap(), gone = setOf(1), kept = emptySet()),
+            sort(listOf(stamp(1, a), stamp(2, b)), listOf(file(2, a, size = 77, modified = 99)), Storage(files = setOf(a))),
+        )
+        assertEquals(
+            "one file with two rows is one song",
+            Sorted(mapOf(1L to 2L), gone = emptySet(), kept = emptySet()),
+            sort(listOf(stamp(1, a), stamp(2, a)), listOf(file(2, a)), Storage(files = setOf(a))),
+        )
     }
 
     @Test

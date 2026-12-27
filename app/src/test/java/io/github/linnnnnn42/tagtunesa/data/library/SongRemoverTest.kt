@@ -261,9 +261,11 @@ class SongRemoverTest {
     }
 
     @Test
-    fun `a new id that is in the library already gets the tags on top`() = runBlocking {
+    fun `a second row of the same file gets the tags on top`() = runBlocking {
+        val path = "/storage/emulated/0/Music/a.mp3"
+        db.songDao().upsert(db.songDao().getAll(listOf(1, 2)).map { it.copy(path = path) })
         val row = db.songDao().getAll(listOf(1)).single()
-        remover.renumber(mapOf(2L to file(1, "/storage/emulated/0/Music/a.mp3")))
+        remover.renumber(mapOf(2L to file(1, path)))
         assertEquals(merged, library())
         assertEquals(row, db.songDao().getAll(listOf(1)).single())
     }

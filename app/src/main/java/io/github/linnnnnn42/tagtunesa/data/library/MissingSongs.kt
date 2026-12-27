@@ -87,6 +87,10 @@ class PhoneStorage(private val source: MediaStoreSource) : StorageCheck {
  * that they are gone: their card may be out, or MediaStore may be building its index anew. As the
  * user's tags go with a song, one only counts as gone when its file is, or when it is no longer
  * meant to be in the library.
+ *
+ * An id that is listed is taken to be the same song's as before, wherever its file is now. Known
+ * limit: up to Android 12, MediaStore counts from the start again once its data is cleared, and may
+ * give a song's id to another file, which then gets the song's tags.
  */
 data class MissingSongs(
     /** Songs whose files are listed under another id now, with that listing. */
@@ -144,10 +148,12 @@ data class MissingSongs(
             return MissingSongs(renumbered, gone, kept)
         }
 
-        /** Whether [file] is the one of another song, [own], renamed to the path of a song that is gone. */
+        /**
+         * Whether [file] is that of another song, [own], which has its id: renamed to the path of a
+         * song that is gone, edited as well or not.
+         */
         private fun tookOver(file: AudioFile, own: SongStamp?): Boolean =
-            own != null && !own.path.equals(file.path, ignoreCase = true) &&
-                own.size == file.size && own.dateModified == file.dateModified
+            own != null && !own.path.equals(file.path, ignoreCase = true)
 
         private fun isHidden(path: String, storage: StorageCheck, known: HashMap<String, Boolean>): Boolean {
             val volume = LibraryFolders.volumeOf(path) ?: return false
