@@ -20,7 +20,14 @@ import java.io.IOException
  * A song of a move and the file path it had before. When MediaStore gave it another id on the way,
  * [id] is the new one and [oldId] the one before.
  */
-data class MovedSong(val id: Long, val from: String, val oldId: Long? = null)
+data class MovedSong(val id: Long, val from: String, val oldId: Long? = null) {
+    /** The song after songs got new ids (old id -> new id), unless that is written down here already. */
+    fun renumbered(newIds: Map<Long, Long>): MovedSong {
+        val newId = newIds[id] ?: return this
+        val isDone = oldId != null && newIds[oldId] == id
+        return if (isDone) this else copy(id = newId, oldId = id)
+    }
+}
 
 /**
  * Songs that were to be moved into the folder [target], for the tag called [tagName]. Which of them
@@ -28,22 +35,47 @@ data class MovedSong(val id: Long, val from: String, val oldId: Long? = null)
  */
 data class MoveRecord(val tagName: String, val target: String, val songs: List<MovedSong>)
 
+/** A song of an earlier move to [target] that MediaStore has lost sight of. */
+data class LostSong(val song: MovedSong, val target: String)
+
+/** What is written down of the moves. */
+data class MoveLog(
+    /** The move that can be undone. */
+    val last: MoveRecord? = null,
+    /** The move before [last], as long as it isn't sure that any song of that one has moved. */
+    val before: MoveRecord? = null,
+    /**
+     * Not to be put back any more, but not to be taken for deleted either, until MediaStore lists
+     * them again or their files are gone.
+     */
+    val lost: List<LostSong> = emptyList(),
+) {
+    /** Every song written down, with the folder it was to be moved to. */
+    fun places(): List<LostSong> =
+        listOfNotNull(last, before).flatMap { move -> move.songs.map { LostSong(it, move.target) } } + lost
+
+    fun renumbered(newIds: Map<Long, Long>): MoveLog {
+        fun MoveRecord.renumbered() = copy(songs = songs.map { it.renumbered(newIds) })
+        return MoveLog(last?.renumbered(), before?.renumbered(), lost.map { it.copy(song = it.song.renumbered(newIds)) })
+    }
+}
+
 /**
- * Keeps the last move in [file], so that it can be undone after a restart. The file changes in one
- * go: it holds either the record before a change or the one after it.
+ * Keeps the [MoveLog] in [file], so that the last move can be undone after a restart. The file
+ * changes in one go: it holds either what was there before a change or what is there after it.
  */
 class MoveJournal(file: File) {
     private val file = AtomicFile(file)
     private val mutex = Mutex()
-    private val state = MutableStateFlow<MoveRecord?>(null)
+    private val state = MutableStateFlow(MoveLog())
     private var loaded = false
 
-    val changes: Flow<MoveRecord?> = flow {
-        record()
+    val changes: Flow<MoveLog> = flow {
+        log()
         emitAll(state)
     }
 
-    suspend fun record(): MoveRecord? = mutex.withLock {
+    suspend fun log(): MoveLog = mutex.withLock {
         if (!loaded) {
             state.value = withContext(Dispatchers.IO) { read() }
             loaded = true
@@ -51,10 +83,10 @@ class MoveJournal(file: File) {
         state.value
     }
 
-    /** Throws when the record can't be written, as nothing may be moved without one. */
-    suspend fun set(record: MoveRecord?) = mutex.withLock {
-        withContext(Dispatchers.IO) { if (record == null) file.delete() else write(record) }
-        state.value = record
+    /** Throws when it can't be written, as nothing may be moved without. */
+    suspend fun set(log: MoveLog) = mutex.withLock {
+        withContext(Dispatchers.IO) { if (log == MoveLog()) file.delete() else write(log) }
+        state.value = log
         loaded = true
     }
 
@@ -63,43 +95,32 @@ class MoveJournal(file: File) {
      * between, a scan does it again, and finds here that it was done.
      */
     suspend fun renumber(newIds: Map<Long, Long>) {
-        val record = record() ?: return
-        val songs = record.songs.map { song ->
-            val newId = newIds[song.id]
-            val isDone = song.oldId != null && newIds[song.oldId] == song.id
-            if (newId == null || isDone) song else song.copy(id = newId, oldId = song.id)
-        }
-        if (songs != record.songs) set(record.copy(songs = songs))
+        val log = log()
+        val renumbered = log.renumbered(newIds)
+        if (renumbered != log) set(renumbered)
     }
 
-    private fun read(): MoveRecord? = try {
+    private fun read(): MoveLog = try {
         val json = JSONObject(file.readFully().decodeToString())
-        val songs = json.getJSONArray("songs")
-        MoveRecord(
-            tagName = json.getString("tag"),
-            target = json.getString("target"),
-            songs = List(songs.length()) { i ->
-                val song = songs.getJSONObject(i)
-                MovedSong(song.getLong("id"), song.getString("from"), song.optLong("oldId").takeIf { song.has("oldId") })
-            },
+        MoveLog(
+            last = json.optJSONObject("last")?.toRecord(),
+            before = json.optJSONObject("before")?.toRecord(),
+            lost = json.getJSONArray("lost").map { LostSong(it.toSong(), it.getString("target")) },
         )
     } catch (e: IOException) {
         // Usually there is just none.
         if (file.baseFile.exists()) Log.e(TAG, "Can't read the last move", e)
-        null
+        MoveLog()
     } catch (e: JSONException) {
         Log.e(TAG, "Can't read the last move", e)
-        null
+        MoveLog()
     }
 
-    private fun write(record: MoveRecord) {
-        val songs = JSONArray()
-        record.songs.forEach { song ->
-            val json = JSONObject().put("id", song.id).put("from", song.from)
-            song.oldId?.let { json.put("oldId", it) }
-            songs.put(json)
-        }
-        val json = JSONObject().put("tag", record.tagName).put("target", record.target).put("songs", songs)
+    private fun write(log: MoveLog) {
+        val json = JSONObject()
+            .putOpt("last", log.last?.toJson())
+            .putOpt("before", log.before?.toJson())
+            .put("lost", JSONArray(log.lost.map { it.song.toJson().put("target", it.target) }))
         val out = file.startWrite()
         try {
             out.write(json.toString().encodeToByteArray())
@@ -109,6 +130,19 @@ class MoveJournal(file: File) {
         }
         file.finishWrite(out)
     }
+
+    private fun MoveRecord.toJson() =
+        JSONObject().put("tag", tagName).put("target", target).put("songs", JSONArray(songs.map { it.toJson() }))
+
+    private fun JSONObject.toRecord() =
+        MoveRecord(getString("tag"), getString("target"), getJSONArray("songs").map { it.toSong() })
+
+    private fun MovedSong.toJson() = JSONObject().put("id", id).put("from", from).putOpt("oldId", oldId)
+
+    private fun JSONObject.toSong() =
+        MovedSong(getLong("id"), getString("from"), if (has("oldId")) getLong("oldId") else null)
+
+    private fun <T> JSONArray.map(transform: (JSONObject) -> T): List<T> = List(length()) { transform(getJSONObject(it)) }
 
     private companion object {
         const val TAG = "MoveJournal"

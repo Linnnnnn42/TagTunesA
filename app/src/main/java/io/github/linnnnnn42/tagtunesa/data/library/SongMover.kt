@@ -5,16 +5,15 @@ import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongPlace
 import io.github.linnnnnn42.tagtunesa.domain.FolderMoving
+import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
 
-/** The songs' files and MediaStore's rows of them, as [SongMover] needs them. */
+/** MediaStore's rows of the songs' files, and what moves them, as [SongMover] needs them. */
 interface SongFiles {
     /** MediaStore's rows of [ids], null when it doesn't answer. */
     fun find(ids: Collection<Long>): List<AudioFile>?
 
     /** MediaStore's rows of every song, null when it doesn't answer. */
     fun findAll(): List<AudioFile>?
-
-    fun exists(path: String): Boolean
 
     /**
      * Moves a song's file into [folder] as [name], or as a numbered name when that is taken. Throws
@@ -38,11 +37,11 @@ data class Vanished(
  * Moves songs' files into a folder and back, and keeps what the app knows of them.
  *
  * A song's tags and plays hang on MediaStore's id of it. Moving a file changes its row in place, so
- * the id should stay, but nothing promises it. So each song is looked at after its move, and one
- * with a new id has its row in the database replaced, tags and plays handed over in the same
- * transaction. Where that can't be told yet, a library scan does it later ([followVanished]).
+ * the id should stay, but nothing promises it. So each song is looked at after its move, and all
+ * that is known of one with a new id goes over to that ([renumber]). Where that can't be told yet,
+ * a library scan does it later ([follow]).
  *
- * The record in [journal] is written before the first file moves. It says where the songs came
+ * The move is written into [journal] before the first file moves. It says where the songs came
  * from; where they are now is always looked up. So a move or an undo that is cut short, by the app
  * being closed say, needs no repair: some songs are at one place, some at the other, and what is in
  * the target can still be put back.
@@ -53,6 +52,7 @@ class SongMover(
     private val db: AppDatabase,
     private val journal: MoveJournal,
     private val files: SongFiles,
+    private val storage: StorageCheck,
     /** Hands all that is known of songs to their files' new ids: old id -> the file (see [SongRemover.renumber]). */
     private val renumber: suspend (Map<Long, AudioFile>) -> Unit,
 ) {
@@ -61,54 +61,98 @@ class SongMover(
      * moved stays where it is and doesn't keep the others from moving.
      */
     suspend fun move(tagName: String, target: String, songs: List<Song>, onProgress: (Int) -> Unit = {}): MoveOutcome {
-        val rows = checkNotNull(files.find(songs.map { it.id })) { "MediaStore doesn't answer" }.associateBy { it.id }
-        val before = journal.record()
+        val rows = rowsOf(songs.map { it.id })
         val here = songs.filter { song -> rows[song.id]?.let { !it.liesIn(target) } == true }
         val unknown = songs.filter { it.id !in rows }
         if (here.isEmpty()) return MoveOutcome(0, unknown.map { it.title }, target, undo = false)
 
-        journal.set(MoveRecord(tagName, target, here.map { MovedSong(it.id, rows.getValue(it.id).path) }))
+        begin(MoveRecord(tagName, target, here.map { MovedSong(it.id, rows.getValue(it.id).path) }))
         val failed = run(here.map { rows.getValue(it.id) }, onProgress) { target to it.filename }
-        if (failed.size == here.size) {
-            // When surely nothing has moved, the move before is still the last one.
-            val left = files.find(failed)
-            if (left?.size == failed.size && left.none { it.liesIn(target) }) journal.set(before)
-        }
+        if (failed.size < here.size) journal.set(journal.log().copy(before = null)) else settle()
         val titles = (unknown + here.filter { it.id in failed }).map { it.title }
         return MoveOutcome(here.size - failed.size, titles, target, undo = false)
     }
 
-    /** The songs of the last move that are still in its target, null when MediaStore doesn't answer. */
+    /** Writes down [next], which is about to move. */
+    private suspend fun begin(next: MoveRecord) {
+        val log = settle()
+        val last = log.last
+        if (last == null) {
+            journal.set(log.copy(last = next))
+            return
+        }
+        val rows = rowsOf(last.songs.map { it.id })
+        val unlisted = last.songs.filter { it.id !in rows && db.songDao().exists(it.id) }
+        val isSame = last.tagName == next.tagName && last.target.equals(next.target, ignoreCase = true)
+        journal.set(
+            if (isSame) {
+                // The same move going on, after it was cut short or some songs failed: undoing it
+                // also puts back those that got there before.
+                val going = next.songs.mapTo(HashSet()) { it.id }
+                val there = last.songs.filter { it.id !in going && rows[it.id]?.liesIn(next.target) == true }
+                log.copy(last = next.copy(songs = there + unlisted + next.songs), before = null)
+            } else {
+                log.copy(last = next, before = last, lost = log.lost + unlisted.map { LostSong(it, last.target) })
+            },
+        )
+    }
+
+    /**
+     * Drops the last move when surely none of its songs has moved, so that the one before it is the
+     * last again: at its end, or later when it was cut short. MediaStore moves a file first and
+     * changes its row after that, so both have to be where they were. Gives what is written down now.
+     */
+    private suspend fun settle(): MoveLog {
+        val log = journal.log()
+        val last = log.last ?: return log
+        val rows = files.find(last.songs.map { it.id }) ?: return log
+        val untouched = rows.size == last.songs.size && rows.none { it.liesIn(last.target) } &&
+            last.songs.all { storage.fileAt(it.from) == FileState.There }
+        if (!untouched) return log
+        return log.copy(last = log.before, before = null).also { journal.set(it) }
+    }
+
+    /** The songs of the last move that can be put back now, null when MediaStore doesn't answer. */
     suspend fun undoable(): List<AudioFile>? {
-        val record = journal.record() ?: return emptyList()
+        val record = settle().last ?: return emptyList()
         return files.find(record.songs.map { it.id })?.filter { it.liesIn(record.target) }
     }
 
     /**
      * Puts the songs of the last move back to where they came from, under their names from then.
-     * Songs that have left the target in the meantime are let be. Those that can't be put back can
-     * be tried again.
+     * Songs that have left the target in the meantime are let be. Those that can't be put back,
+     * also because their card is out, stay written down to be tried again.
      */
     suspend fun undo(onProgress: (Int) -> Unit = {}): MoveOutcome? {
-        val record = journal.record() ?: return null
-        val rows = checkNotNull(undoable()) { "MediaStore doesn't answer" }
+        val record = settle().last ?: return null
+        val rows = rowsOf(record.songs.map { it.id })
+        val there = record.songs.mapNotNull { song -> rows[song.id]?.takeIf { it.liesIn(record.target) } }
+        val unlisted = record.songs.filter { it.id !in rows }.mapNotNull { moved -> db.songDao().get(moved.id)?.let { moved to it } }
+        val listed = if (unlisted.isEmpty()) emptySet() else pathsOf(files.findAll().orEmpty())
+        val isOut = !isMounted(record.target)
+        val (stuck, lost) = unlisted.partition { (moved, song) ->
+            isOut || hasUnlisted(listOf(record.target), namesOf(song, listOf(moved)), listed)
+        }
+
         val from = record.songs.associate { it.id to it.from }
-        val failed = run(rows, onProgress) {
+        val failed = run(there, onProgress) {
             val path = from.getValue(it.id)
             FolderMoving.folderOf(path) to path.substringAfterLast('/')
         }
-        if (failed.isEmpty()) journal.set(heldOf(record))
-        val titles = rows.filter { it.id in failed }.map { db.songDao().get(it.id)?.title ?: it.filename }
-        return MoveOutcome(rows.size - failed.size, titles, record.target, undo = true)
-    }
+        val titles = there.filter { it.id in failed }.map { db.songDao().get(it.id)?.title ?: it.filename } +
+            stuck.map { (_, song) -> song.title }
 
-    /** What is left of [record] for the songs MediaStore has lost sight of (see [followVanished]), or null. */
-    private suspend fun heldOf(record: MoveRecord): MoveRecord? {
-        val ids = record.songs.mapTo(HashSet()) { it.id }
-        val gone = ids - files.find(ids).orEmpty().mapTo(HashSet()) { it.id }
-        if (gone.isEmpty()) return null
-        val held = followVanished(gone, files.findAll().orEmpty()).held
-        return record.copy(songs = record.songs.filter { it.id in held }).takeIf { held.isNotEmpty() }
+        val left = failed + stuck.map { (moved, _) -> moved.id }
+        val log = journal.log()
+        // Some may have got new ids on the way.
+        val songs = log.last?.songs.orEmpty().filter { it.id in left || it.oldId in left }
+        journal.set(
+            MoveLog(
+                last = record.copy(songs = songs).takeIf { songs.isNotEmpty() },
+                lost = log.lost + lost.map { (moved, _) -> LostSong(moved, record.target) },
+            ),
+        )
+        return MoveOutcome(there.size - failed.size, titles, record.target, undo = true)
     }
 
     /** Moves [rows] one by one; the ids of those that didn't get to their folder. */
@@ -120,13 +164,13 @@ class SongMover(
         // up as the row's file, under another id that is in the library already. And a song that is
         // gone itself would count as moved, as MediaStore changes its row all the same.
         val stale = files.findAll().orEmpty()
-            .filter { FolderMoving.folderOf(it.path).lowercase() in folders && !files.exists(it.path) }
+            .filter { FolderMoving.folderOf(it.path).lowercase() in folders && storage.fileAt(it.path) != FileState.There }
             .mapTo(HashSet()) { it.path.lowercase() }
         try {
             rows.forEachIndexed { index, row ->
                 val (folder, name) = to(row)
-                val path = FolderMoving.numbered(name).map { "$folder/$it" }.firstOrNull { !files.exists(it) }
-                val canMove = path != null && path.lowercase() !in stale && files.exists(row.path)
+                val path = FolderMoving.numbered(name).map { "$folder/$it" }.firstOrNull { storage.fileAt(it) == FileState.Gone }
+                val canMove = path != null && path.lowercase() !in stale && storage.fileAt(row.path) == FileState.There
                 val now = if (canMove) moveOne(row, folder, name) else null
                 if (now == null) failed += row.id else moved += now
                 // In batches, as every change of the table reloads the song lists.
@@ -150,43 +194,60 @@ class SongMover(
             Log.w(TAG, "Couldn't move ${row.path} to $folder", e)
         }
         // Whatever was said about it: what counts is where the song is.
+        return rowNow(row)?.takeIf { it.liesIn(folder) }
+    }
+
+    /** MediaStore's row of a song now, even if it has another id than [row]. */
+    private suspend fun rowNow(row: AudioFile): AudioFile? {
         val now = files.find(listOf(row.id)) ?: return null
-        now.singleOrNull()?.let { return it.takeIf { it.liesIn(folder) } }
+        now.singleOrNull()?.let { return it }
         val newId = followVanished(setOf(row.id), files.findAll() ?: return null).renumbered[row.id] ?: return null
-        return files.find(listOf(newId))?.singleOrNull()?.takeIf { it.liesIn(folder) }
+        return files.find(listOf(newId))?.singleOrNull()
     }
 
     /**
-     * Looks after songs of the last move among [gone], which MediaStore doesn't list any more:
-     * [listed] are the ones it does. What it lists under a new id takes over the song's data; a
-     * song whose file is there but isn't listed is held, to be kept until it is.
+     * For a library scan: looks after songs that were moved among [gone], which aren't where the
+     * library has them; [listed] are all MediaStore has. What it has under a new id takes over the
+     * song's data. A song whose file is there but isn't listed is held, to be kept until it is.
      */
-    suspend fun followVanished(gone: Set<Long>, listed: List<AudioFile>): Vanished {
-        val record = journal.record()?.takeIf { it.songs.any { song -> song.id in gone || song.oldId in gone } }
-            ?: return Vanished(emptyMap(), emptySet())
+    suspend fun follow(gone: Set<Long>, listed: List<AudioFile>): Vanished {
+        val vanished = followVanished(gone, listed)
+        val log = if (journal.log().before != null) settle() else journal.log()
+        val ids = listed.mapTo(HashSet()) { it.id }
+        val lost = log.lost.filter { (song, _) ->
+            song.id !in ids && (song.id !in gone || song.id in vanished.held) && db.songDao().exists(song.id)
+        }
+        if (lost != log.lost) journal.set(log.copy(lost = lost))
+        return vanished
+    }
+
+    private suspend fun followVanished(gone: Set<Long>, listed: List<AudioFile>): Vanished {
+        val moves = journal.log().places()
+        val byId = moves.groupBy { it.song.id }
+        val byOldId = moves.groupBy { it.song.oldId }
+        val listedById = listed.associateBy { it.id }
+        val listedPaths by lazy { pathsOf(listed) }
         val found = LinkedHashMap<Long, AudioFile>()
         val held = HashSet<Long>()
-        val listedById = listed.associateBy { it.id }
         for (id in gone) {
-            val moved = record.songs.firstOrNull { it.id == id || it.oldId == id } ?: continue
+            val places = byId[id].orEmpty() + byOldId[id].orEmpty()
+            if (places.isEmpty()) continue
             val song = db.songDao().get(id) ?: continue
-            val folders = listOf(record.target, FolderMoving.folderOf(moved.from))
-            val names = listOf(song.filename, moved.from.substringAfterLast('/'))
-            val new = if (moved.oldId == id) {
-                // Known from before, but the database didn't get to it.
-                listedById[moved.id]
-            } else {
+            val folders = places.flatMap { listOf(it.target, FolderMoving.folderOf(it.song.from)) }.distinct()
+            val names = namesOf(song, places.map { it.song })
+            // Known from before, but the database didn't get to it.
+            val known = byOldId[id]?.firstNotNullOfOrNull { listedById[it.song.id] }
+            val new = known ?: listed.firstOrNull { file ->
                 // One already in the library is another song: every scan goes through here first.
-                listed.firstOrNull { file ->
-                    file.size == song.size && found.values.none { it.id == file.id } &&
-                        folders.any { file.liesIn(it) } &&
-                        names.any { FolderMoving.mayBecome(it, file.filename) } && !db.songDao().exists(file.id)
-                }
+                file.size == song.size && found.values.none { it.id == file.id } &&
+                    folders.any { file.liesIn(it) } &&
+                    names.any { FolderMoving.mayBecome(it, file.filename) } && !db.songDao().exists(file.id)
             }
             if (new != null) {
                 Log.w(TAG, "Song $id has become ${new.id} by its move")
                 found[id] = new
-            } else if (isUnlisted(folders, names, listed)) {
+            } else if (hasUnlisted(folders, names, listedPaths + song.path.lowercase())) {
+                // (Not at the path the library has: a scan has looked there, and has its reasons.)
                 Log.w(TAG, "MediaStore doesn't list ${song.path} after its move, but the file is there")
                 held += id
             }
@@ -195,15 +256,25 @@ class SongMover(
         return Vanished(found.mapValues { it.value.id }, held)
     }
 
-    /** Whether a file that may be the song's lies in [folders] without a row of its own. */
-    private fun isUnlisted(folders: List<String>, names: List<String>, listed: List<AudioFile>): Boolean {
-        val paths = listed.mapTo(HashSet()) { it.path.lowercase() }
-        return folders.any { folder ->
+    /** The names a song may have been moved under. */
+    private fun namesOf(song: Song, moved: List<MovedSong>): List<String> =
+        (moved.map { it.from.substringAfterLast('/') } + song.filename).distinct()
+
+    /** Whether a file that may have been moved as one of [names] lies in [folders], other than those at [listed]. */
+    private fun hasUnlisted(folders: List<String>, names: List<String>, listed: Set<String>): Boolean =
+        folders.any { folder ->
             names.any { name ->
-                FolderMoving.numbered(name).map { "$folder/$it" }.takeWhile { files.exists(it) }.any { it.lowercase() !in paths }
+                FolderMoving.numbered(name).map { "$folder/$it" }.takeWhile { storage.fileAt(it) != FileState.Gone }
+                    .any { it.lowercase() !in listed }
             }
         }
-    }
+
+    private fun pathsOf(rows: List<AudioFile>): Set<String> = rows.mapTo(HashSet()) { it.path.lowercase() }
+
+    private fun rowsOf(ids: List<Long>): Map<Long, AudioFile> =
+        checkNotNull(files.find(ids)) { "MediaStore doesn't answer" }.associateBy { it.id }
+
+    private fun isMounted(folder: String): Boolean = LibraryFolders.volumeOf("$folder/")?.let(storage::isMounted) ?: true
 
     private suspend fun setPlaces(rows: List<AudioFile>) {
         if (rows.isNotEmpty()) db.songDao().setPlaces(rows.map { SongPlace(it.id, it.path, it.filename, it.inMusicDir) })

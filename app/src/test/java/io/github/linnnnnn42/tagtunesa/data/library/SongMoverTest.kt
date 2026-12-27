@@ -36,6 +36,7 @@ class SongMoverTest {
     private lateinit var db: AppDatabase
     private lateinit var journal: MoveJournal
     private lateinit var mover: SongMover
+    private lateinit var remover: SongRemover
     private val files = FakeFiles()
     private val renumbered = mutableMapOf<Long, Long>()
     private var preset = 0L
@@ -49,7 +50,7 @@ class SongMoverTest {
     /** The app was closed, a crash in the middle of a move. */
     private class Killed : Error()
 
-    private inner class FakeFiles : SongFiles {
+    private class FakeFiles : SongFiles, StorageCheck {
         val rows = LinkedHashMap<Long, AudioFile>()
 
         /** The files there are; one without a row is one MediaStore doesn't list. */
@@ -61,6 +62,12 @@ class SongMoverTest {
         var moves = 0
         var killAfter = Int.MAX_VALUE
 
+        /** Whether the app is closed once a file has moved, before its row changes. */
+        var killHalfway = false
+
+        /** Whether the card everything lies on is out. */
+        var isOut = false
+
         fun add(id: Long, path: String, size: Long = id * 100) {
             rows[id] = AudioFile(
                 id, "content://media/$id".toUri(), path, path.substringAfterLast('/'), "/Music/" in path,
@@ -69,9 +76,12 @@ class SongMoverTest {
             paths += path
         }
 
-        override fun find(ids: Collection<Long>) = ids.mapNotNull { rows[it] }
-        override fun findAll() = rows.values.toList()
-        override fun exists(path: String) = path in paths
+        override fun find(ids: Collection<Long>) = if (isOut) emptyList() else ids.mapNotNull { rows[it] }
+        override fun findAll() = if (isOut) emptyList() else rows.values.toList()
+        override fun fileAt(path: String) = if (!isOut && path in paths) FileState.There else FileState.Gone
+        override fun isMounted(volume: String) = !isOut
+        override fun hasNoMedia(folder: String) = false
+        override fun notMusic(ids: Collection<Long>) = emptySet<Long>()
 
         override fun move(file: AudioFile, folder: String, name: String) {
             if (moves >= killAfter) throw Killed()
@@ -80,6 +90,7 @@ class SongMoverTest {
             val to = FolderMoving.numbered(name).map { "$folder/$it" }.first { it !in paths }
             paths -= file.path
             paths += to
+            if (killHalfway) throw Killed()
             rows -= file.id
             val id = if (file.id in newIds) newIds[file.id] else file.id
             if (id != null) add(id, to, file.size)
@@ -114,8 +125,8 @@ class SongMoverTest {
     /** As after a restart: nothing is left but the database and the journal's file. */
     private fun restart() {
         journal = MoveJournal(folder.root.resolve("last_move.json"))
-        val remover = SongRemover(db, removals, journal)
-        mover = SongMover(db, journal, files) {
+        remover = SongRemover(db, removals, journal)
+        mover = SongMover(db, journal, files, files) {
             remover.renumber(it)
             it.forEach { (id, file) -> renumbered[id] = file.id }
         }
@@ -144,7 +155,7 @@ class SongMoverTest {
         assertEquals(3, mover.undoable()?.size)
         assertEquals(MoveOutcome(3, emptyList(), target, undo = true), mover.undo())
         assertEquals(before, songs(1, 2, 3, 4))
-        assertNull(journal.record())
+        assertEquals(MoveLog(), journal.log())
         assertNull(mover.undo())
     }
 
@@ -214,7 +225,7 @@ class SongMoverTest {
         files.add(1, "$voice/elsewhere/a.mp3")
         assertEquals(1, mover.undo()?.moved)
         assertEquals("$voice/elsewhere/a.mp3", files.rows[1]?.path)
-        assertNull(journal.record())
+        assertEquals(MoveLog(), journal.log())
     }
 
     private suspend fun assertHandedOver(id: Long, path: String) {
@@ -246,14 +257,14 @@ class SongMoverTest {
         files.newIds[1] = null
         assertEquals(listOf("song 1"), move(1, 2).failed)
         restart()
-        assertEquals(Vanished(emptyMap(), setOf(1)), mover.followVanished(setOf(1), files.findAll()))
+        assertEquals(Vanished(emptyMap(), setOf(1)), mover.follow(setOf(1), files.findAll()))
         // Even when the others are put back in the meantime.
         assertEquals(1, mover.undo()?.moved)
         restart()
-        assertEquals(setOf(1L), mover.followVanished(setOf(1), files.findAll()).held)
+        assertEquals(setOf(1L), mover.follow(setOf(1), files.findAll()).held)
         assertEquals(setOf(10L, 11L), tags(1))
         files.add(91, "$target/a.mp3", size = 100)
-        assertEquals(Vanished(mapOf(1L to 91L), emptySet()), mover.followVanished(setOf(1), files.findAll()))
+        assertEquals(Vanished(mapOf(1L to 91L), emptySet()), mover.follow(setOf(1), files.findAll()))
         assertHandedOver(91, "$target/a.mp3")
         assertEquals(listOf(91L), mover.undoable()?.map { it.id })
     }
@@ -264,9 +275,9 @@ class SongMoverTest {
         // The journal knows the new id, the database doesn't.
         files.rows -= 1
         files.add(91, "$target/a.mp3", size = 100)
-        journal.set(journal.record()!!.let { r -> r.copy(songs = r.songs.map { if (it.id == 1L) it.copy(id = 91, oldId = 1) else it }) })
+        journal.renumber(mapOf(1L to 91L))
         restart()
-        assertEquals(mapOf(1L to 91L), mover.followVanished(setOf(1), files.findAll()).renumbered)
+        assertEquals(mapOf(1L to 91L), mover.follow(setOf(1), files.findAll()).renumbered)
         assertHandedOver(91, "$target/a.mp3")
     }
 
@@ -278,7 +289,7 @@ class SongMoverTest {
         move(1)
         files.rows -= 1
         files.paths -= "$target/a (1).mp3"
-        assertEquals(Vanished(emptyMap(), emptySet()), mover.followVanished(setOf(1, 2), files.findAll()))
+        assertEquals(Vanished(emptyMap(), emptySet()), mover.follow(setOf(1, 2), files.findAll()))
         assertEquals(emptySet<Long>(), tags(5))
     }
 
@@ -287,10 +298,106 @@ class SongMoverTest {
         files.add(5, "$target/a.mp3")
         files.paths -= "$target/a.mp3"
         assertEquals(listOf("song 1"), move(1).failed)
+        assertEquals(MoveLog(), journal.log())
         // Nor is one whose own file is gone.
         files.paths -= "$voice/b.mp3"
         assertEquals(listOf("song 2"), move(2).failed)
         assertEquals(0, files.moves)
-        assertNull(journal.record())
+    }
+
+    @Test
+    fun `a move that goes on after it was cut short is undone as a whole`() = runBlocking {
+        files.killAfter = 1
+        runCatching { move(1, 2, 3) }
+        restart()
+        files.killAfter = Int.MAX_VALUE
+        // Once more with a song that fails, and another time for that one.
+        files.broken += 3
+        assertEquals(MoveOutcome(1, listOf("song 3"), target, undo = false), move(1, 2, 3))
+        files.broken -= 3
+        assertEquals(1, move(1, 2, 3, to = target.uppercase()).moved)
+        restart()
+        assertEquals(3, mover.undo()?.moved)
+        assertEquals(listOf("$voice/a.mp3", "$voice/b.mp3", "$byHand/c.mp3"), files.find(listOf(1, 2, 3)).map { it.path })
+    }
+
+    @Test
+    fun `a song MediaStore has lost is kept through later moves`() = runBlocking {
+        files.newIds[1] = null
+        move(1, 2)
+        move(3, to = "$voice 2")
+        restart()
+        assertEquals(setOf(1L), mover.follow(setOf(1), files.findAll()).held)
+        assertEquals("only the last move is undone", 1, mover.undo()?.moved)
+        restart()
+        assertEquals(setOf(1L), mover.follow(setOf(1), files.findAll()).held)
+        assertEquals("$target/b.mp3", places()[2L])
+
+        files.add(91, "$target/a.mp3", size = 100)
+        assertEquals(mapOf(1L to 91L), mover.follow(setOf(1), files.findAll()).renumbered)
+        assertHandedOver(91, "$target/a.mp3")
+        assertEquals("found, so there is nothing more to keep", MoveLog(), journal.log())
+    }
+
+    @Test
+    fun `a lost song whose file is gone isn't kept`() = runBlocking {
+        files.newIds[1] = null
+        move(1, 2)
+        move(3, to = "$voice 2")
+        files.paths -= "$target/a.mp3"
+        assertEquals(Vanished(emptyMap(), emptySet()), mover.follow(setOf(1), files.findAll()))
+        assertEquals(emptyList<LostSong>(), journal.log().lost)
+    }
+
+    @Test
+    fun `the move before is the last again only when surely nothing has moved`() = runBlocking {
+        move(1)
+        // Closed before the first file moved.
+        files.killAfter = 1
+        runCatching { move(2, to = "$voice 2") }
+        restart()
+        files.killAfter = Int.MAX_VALUE
+        mover.follow(emptySet(), files.findAll())
+        assertEquals("纯音乐" to target, journal.log().last?.let { it.tagName to it.target })
+        assertEquals(listOf(1L), mover.undoable()?.map { it.id })
+
+        // The file has moved, though its row doesn't know.
+        files.killHalfway = true
+        runCatching { move(2, to = "$voice 2") }
+        files.killHalfway = false
+        restart()
+        assertEquals(emptyList<AudioFile>(), mover.undoable())
+        files.add(2, "$voice 2/b.mp3")
+        assertEquals(1, mover.undo()?.moved)
+        assertEquals("$voice/b.mp3", files.rows[2]?.path)
+        assertEquals("$target/a.mp3", files.rows[1]?.path)
+    }
+
+    @Test
+    fun `an undo while the card is out can be done once it is back`() = runBlocking {
+        move(1, 2)
+        files.isOut = true
+        assertEquals(MoveOutcome(0, listOf("song 1", "song 2"), target, undo = true), mover.undo())
+        restart()
+        files.isOut = false
+        assertEquals(2, mover.undo()?.moved)
+        assertEquals("$voice/a.mp3", places()[1L])
+        assertEquals(MoveLog(), journal.log())
+    }
+
+    @Test
+    fun `new ids a scan finds are undone too`() = runBlocking {
+        move(1, 2)
+        // MediaStore has built its index anew, and even given one song's id to the other.
+        files.rows.clear()
+        files.add(2, "$target/a.mp3", size = 100)
+        files.add(7, "$target/b.mp3", size = 200)
+        val newFiles = mapOf(1L to files.rows.getValue(2), 2L to files.rows.getValue(7))
+        remover.renumber(newFiles)
+        // Cut short before the database was changed, it is done again.
+        journal.renumber(newFiles.mapValues { it.value.id })
+        restart()
+        assertEquals(2, mover.undo()?.moved)
+        assertEquals(mapOf(2L to "$voice/a.mp3", 7L to "$voice/b.mp3"), files.rows.mapValues { it.value.path })
     }
 }

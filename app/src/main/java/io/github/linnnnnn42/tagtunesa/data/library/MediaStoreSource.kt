@@ -141,8 +141,6 @@ class MediaStoreSource(private val context: Context) : SongFiles {
 
     override fun findAll(): List<AudioFile>? = queryAudio()
 
-    override fun exists(path: String): Boolean = File(path).exists()
-
     /**
      * Those of [ids] MediaStore knows, but [queryAudio] leaves out. Asked in one query, as a song
      * may come to be listed between two. Null when MediaStore doesn't answer.

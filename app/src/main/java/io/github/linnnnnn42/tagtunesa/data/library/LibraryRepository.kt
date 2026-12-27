@@ -81,7 +81,7 @@ class LibraryRepository(
     private val moveJournal = MoveJournal(File(context.noBackupFilesDir, "last_move.json"))
     private val remover = SongRemover(db, settings, moveJournal)
     private val storage = PhoneStorage(source)
-    private val mover = SongMover(db, moveJournal, source, ::renumber)
+    private val mover = SongMover(db, moveJournal, source, storage, ::renumber)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val parseDispatcher = Dispatchers.IO.limitedParallelism(4)
@@ -130,8 +130,8 @@ class LibraryRepository(
     val moveProgress: StateFlow<MoveProgress?> = _moveProgress.asStateFlow()
 
     /** Null when there is no move to undo, or none of its songs is in the folder any more. */
-    val lastMove: Flow<LastMove?> = combine(moveJournal.changes, db.songDao().observeAll()) { record, songs ->
-        if (record == null) return@combine null
+    val lastMove: Flow<LastMove?> = combine(moveJournal.changes, db.songDao().observeAll()) { log, songs ->
+        val record = log.last ?: return@combine null
         val ids = record.songs.mapTo(HashSet()) { it.id }
         val count = songs.count { it.id in ids && FolderMoving.folderOf(it.path).equals(record.target, ignoreCase = true) }
         LastMove(record.tagName, record.target, count).takeIf { count > 0 }
@@ -169,15 +169,13 @@ class LibraryRepository(
         if (missing.kept.isNotEmpty()) Log.i(TAG, "${missing.kept.size} songs aren't listed, but not gone either")
 
         var stamps = before.associateBy { it.id }
-        var gone = missing.gone
-        var kept = missing.kept
-        if (missing.renumbered.isNotEmpty() || gone.isNotEmpty()) {
-            // New ids first, so that a deleted duplicate's copy is found under its own.
-            renumber(missing.renumbered)
-            // Songs that were moved aren't where the library has them, but may be there still.
-            val moved = mover.followVanished(gone, audio)
-            gone = gone - moved.renumbered.keys - moved.held
-            kept = kept + moved.held
+        // New ids first, so that a deleted duplicate's copy is found under its own.
+        renumber(missing.renumbered)
+        // Songs that were moved aren't where the library has them, but may be there still.
+        val moved = mover.follow(missing.gone, audio)
+        val gone = missing.gone - moved.renumbered.keys - moved.held
+        val kept = missing.kept + moved.held
+        if (missing.renumbered.isNotEmpty() || missing.gone.isNotEmpty()) {
             remover.removeGone(gone).let { if (it.isNotEmpty()) _trashed.tryEmit(it) }
             stamps = dao.getStamps().associateBy { it.id }
             val covers = stamps.values.mapTo(HashSet()) { it.coverPath }
@@ -221,9 +219,12 @@ class LibraryRepository(
     /** MediaStore lists the files of songs under new ids: old id -> the file. Everything about them follows. */
     private suspend fun renumber(files: Map<Long, AudioFile>) {
         if (files.isEmpty()) return
-        remover.renumber(files)
-        // Only now, as whoever hears of a new id looks for it in the library.
-        _renumbered.emit(files.mapValues { it.value.id })
+        // Told whenever it is done, or the player's queue would be left behind for good.
+        withContext(NonCancellable) {
+            remover.renumber(files)
+            // Only now, as whoever hears of a new id looks for it in the library.
+            _renumbered.emit(files.mapValues { it.value.id })
+        }
     }
 
     /**
@@ -363,10 +364,11 @@ class LibraryRepository(
 
     /** As [unwritable], for the songs [undoMove] would put back. */
     @RequiresApi(Build.VERSION_CODES.R)
-    suspend fun unwritableForUndo(): List<List<AudioFile>> = withContext(Dispatchers.IO) {
-        val files = checkNotNull(mover.undoable()) { "MediaStore doesn't answer" }
-        files.filterNot(source::isWritable).chunked(MediaStoreSource.MAX_PER_REQUEST)
-    }
+    suspend fun unwritableForUndo(): List<List<AudioFile>> =
+        checkNotNull(undoable()) { "MediaStore doesn't answer" }
+            .filterNot(source::isWritable).chunked(MediaStoreSource.MAX_PER_REQUEST)
+
+    private suspend fun undoable(): List<AudioFile>? = scanMutex.withLock { withContext(Dispatchers.IO) { mover.undoable() } }
 
     /** The system's dialog for [files]. Making another one takes this one back: show and answer it first. */
     @RequiresApi(Build.VERSION_CODES.R)
@@ -385,7 +387,7 @@ class LibraryRepository(
 
     /** Puts the songs of the last move back. Null when there is none. */
     suspend fun undoMove(): MoveOutcome? {
-        val count = withContext(Dispatchers.IO) { mover.undoable() }?.size ?: 0
+        val count = undoable()?.size ?: 0
         return moving(count, undo = true) { onProgress -> mover.undo(onProgress) }
     }
 
