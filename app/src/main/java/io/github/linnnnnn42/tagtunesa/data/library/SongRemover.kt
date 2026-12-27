@@ -124,8 +124,12 @@ class SongRemover(
         return RemovalOutcome(gone, trashed, failed = if (turnedDown) 0 else plan.asked.size - trashed)
     }
 
-    /** The files of [ids] are gone, for whatever reason. */
-    suspend fun removeGone(ids: Set<Long>) = removeRows(ids, openPlan())
+    /** The files of [ids] are gone, for whatever reason. Gives those that were to go to the trash. */
+    suspend fun removeGone(ids: Set<Long>): Set<Long> {
+        val plan = openPlan()
+        removeRows(ids, plan)
+        return plan?.removals.orEmpty().mapNotNullTo(HashSet()) { removal -> removal.songId.takeIf { it in ids } }
+    }
 
     private suspend fun openPlan(): RemovalPlan? =
         journal.removalPlan()?.takeIf { now() - it.createdAt in 0..PLAN_LIFETIME_MS }

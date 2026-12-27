@@ -25,8 +25,11 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenStage
 import io.github.linnnnnn42.tagtunesa.domain.addLoop
 import io.github.linnnnnn42.tagtunesa.domain.withoutPresets
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -194,6 +197,22 @@ class LibraryScanTest {
         assertEquals(marks, settings.notDuplicates.first())
         assertEquals(flow, settings.zenFlow.first())
         settings.forgetSongs(alsoPresets = true)
+    }
+
+    @Test
+    fun `a trashed song that a scan finds gone is told, others that went aren't`() = runBlocking {
+        give(10L to "A", 20L to "B", 30L to "C", 40L to "D")
+        settings.setRemovalPlan(RemovalPlan(listOf(SongRemoval(10, listOf(20))), createdAt = System.currentTimeMillis()))
+        val told = mutableListOf<Set<Long>>()
+        val listening = launch(start = CoroutineStart.UNDISPATCHED) { library.trashed.collect { told += it } }
+        // Two others were renamed to the paths of A and C, which are gone.
+        mediaStore.rows = listOf(row(20, "B").copy(path = path("A")), row(40, "D").copy(path = path("C")))
+
+        assertEquals(2, library.scan()?.removed)
+        yield()
+        assertEquals(listOf(setOf(10L)), told)
+        listening.cancel()
+        settings.setRemovalPlan(null)
     }
 
     @Test

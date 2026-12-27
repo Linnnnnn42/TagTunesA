@@ -14,6 +14,7 @@ import io.github.linnnnnn42.tagtunesa.playback.ZenHub
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Manual dependency container, one per process. */
 class AppContainer(app: Application) {
@@ -27,6 +28,15 @@ class AppContainer(app: Application) {
     val player = PlayerController(app, settings, appScope)
     val zen = ZenHub(app, settings, appScope)
     val ai = AiTagHelper()
+
+    init {
+        appScope.launch {
+            library.trashed.collect {
+                zen.removeDeleted(it)
+                player.removeDeleted(it)
+            }
+        }
+    }
 
     /** Started by the UI the first time it is needed. */
     val aiAutoSuggester: AiAutoSuggester by lazy {

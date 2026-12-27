@@ -81,6 +81,14 @@ class LibraryRepository(
      */
     val renumbered: SharedFlow<Map<Long, Long>> = _renumbered.asSharedFlow()
 
+    private val _trashed = MutableSharedFlow<Set<Long>>(extraBufferCapacity = 16)
+
+    /**
+     * Songs the user moved to the trash here that are gone from the library now, whether the answer
+     * to the request or a later scan told. The player and Zen mode have to let go of them.
+     */
+    val trashed: SharedFlow<Set<Long>> = _trashed.asSharedFlow()
+
     /** Songs visible with the current library scope setting, unsorted. */
     val songs: Flow<List<Song>> = combine(db.songDao().observeAll(), settings.settings) { songs, s ->
         LibraryFolders.inLibrary(
@@ -136,7 +144,7 @@ class LibraryRepository(
             // New ids first, so that a deleted duplicate's copy is found under its own.
             remover.renumber(missing.renumbered)
             if (missing.renumbered.isNotEmpty()) _renumbered.tryEmit(missing.renumbered.mapValues { it.value.id })
-            remover.removeGone(missing.gone)
+            remover.removeGone(missing.gone).let { if (it.isNotEmpty()) _trashed.tryEmit(it) }
             stamps = dao.getStamps().associateBy { it.id }
             val covers = stamps.values.mapTo(HashSet()) { it.coverPath }
             before.mapNotNull { it.coverPath }.filter { it !in covers }.forEach { File(it).delete() }
@@ -266,6 +274,7 @@ class LibraryRepository(
             val stamps = db.songDao().getStamps().associateBy { it.id }
             val outcome = remover.finish(agreed) { lookFor(it, stamps) }
             outcome?.removed?.forEach { id -> stamps[id]?.coverPath?.let { File(it).delete() } }
+            if (outcome != null && outcome.removed.isNotEmpty()) _trashed.tryEmit(outcome.removed)
             outcome
         }
     }
