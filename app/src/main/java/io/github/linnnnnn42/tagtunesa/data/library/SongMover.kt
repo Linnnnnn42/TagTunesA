@@ -281,10 +281,10 @@ class SongMover(
             val song = db.songDao().get(id) ?: continue
             val folders = places.flatMap { listOf(it.target, FolderMoving.folderOf(it.song.from)) }.distinct()
             val names = namesOf(song, places.map { it.song })
+            // In both cases, one already in the library is another song: every scan goes through here first.
             // Known from before, but the database didn't get to it.
-            val known = byOldId[id]?.firstNotNullOfOrNull { listedById[it.song.id] }
+            val known = byOldId[id]?.firstNotNullOfOrNull { listedById[it.song.id] }?.takeUnless { db.songDao().exists(it.id) }
             val new = known ?: listed.firstOrNull { file ->
-                // One already in the library is another song: every scan goes through here first.
                 file.size == song.size && found.values.none { it.id == file.id } &&
                     folders.any { file.liesIn(it) } &&
                     names.any { FolderMoving.mayBecome(it, file.filename) } && !db.songDao().exists(file.id)
@@ -306,12 +306,15 @@ class SongMover(
     private fun namesOf(song: Song, moved: List<MovedSong>): List<String> =
         (moved.map { it.from.substringAfterLast('/') } + song.filename).distinct()
 
-    /** Whether a file that may have been moved as one of [names] lies in [folders], other than those at [listed]. */
+    /**
+     * Whether a file that may have been moved as one of [names] lies in [folders], other than those
+     * at [listed]. Every number is looked at, as the files with lower ones may have gone since.
+     */
     private fun hasUnlisted(folders: List<String>, names: List<String>, listed: Set<String>): Boolean =
         folders.any { folder ->
             names.flatMap(FolderMoving::possibleNames).any { name ->
-                FolderMoving.numbered(name).map { "$folder/$it" }.takeWhile { storage.fileAt(it) != FileState.Gone }
-                    .any { it.lowercase() !in listed }
+                FolderMoving.numbered(name).map { "$folder/$it" }
+                    .any { it.lowercase() !in listed && storage.fileAt(it) != FileState.Gone }
             }
         }
 

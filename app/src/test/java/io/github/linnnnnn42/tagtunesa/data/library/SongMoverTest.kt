@@ -294,6 +294,33 @@ class SongMoverTest {
     }
 
     @Test
+    fun `a lost song with a number is kept when a lower one becomes free`() = runBlocking {
+        files.add(5, "$target/a.mp3")
+        files.newIds[1] = null
+        move(1, 2)
+        assertTrue("$target/a (1).mp3" in files.paths)
+        assertEquals(setOf(1L), mover.follow(setOf(1), files.findAll()).held)
+        files.rows -= 5
+        files.paths -= "$target/a.mp3"
+        assertEquals(setOf(1L), mover.follow(setOf(1), files.findAll()).held)
+        assertEquals("nor is it forgotten by an undo", listOf("song 1"), mover.undo()?.failed)
+        assertEquals(setOf(1L), mover.follow(setOf(1), files.findAll()).held)
+    }
+
+    @Test
+    fun `a known new id that has become another song's isn't taken`() = runBlocking {
+        move(1, 2)
+        journal.renumber(mapOf(1L to 91L))
+        files.rows -= 1
+        files.paths -= "$target/a.mp3"
+        files.add(91, "$voice/other.mp3")
+        db.songDao().upsert(listOf(Song(91, "content://media/91", "$voice/other.mp3", "other.mp3", true, "other")))
+        restart()
+        assertEquals(Vanished(emptyMap(), emptySet()), mover.follow(setOf(1), files.findAll()))
+        assertEquals(emptySet<Long>(), tags(91))
+    }
+
+    @Test
     fun `a deleted song is gone, and no other one gets its tags`() = runBlocking {
         // Another song of the same name and size.
         files.add(5, "$target/a.mp3", size = 100)
