@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.room.withTransaction
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
+import kotlinx.coroutines.delay
 
 /**
  * Songs the system was asked to move to the trash, and who takes over their tags and plays. [asked]
@@ -40,8 +41,11 @@ interface RemovalJournal {
     suspend fun renumberSongs(newIds: Map<Long, Long>)
 }
 
-/** What became of the songs that were to go to the trash: [failed] of those just asked for are left. */
-data class RemovalOutcome(val removed: Set<Long>, val failed: Int)
+/**
+ * What became of the songs that were to go to the trash. [removed] are all that are gone, those of
+ * earlier requests included; of those just asked for, [trashed] are gone and [failed] are left.
+ */
+data class RemovalOutcome(val removed: Set<Long>, val trashed: Int, val failed: Int)
 
 /**
  * Takes songs whose files are gone out of the database. A song's row takes its tags and plays with
@@ -59,16 +63,31 @@ class SongRemover(
     private val db: AppDatabase,
     private val journal: RemovalJournal,
     private val now: () -> Long = System::currentTimeMillis,
+    private val waitForSystem: suspend () -> Unit = { delay(1_000) },
 ) {
-    /** Call before asking the system to delete the files. What is open of earlier requests stays. */
+    /**
+     * Call before asking the system to delete the files. What is open of earlier requests stays,
+     * but for songs a scan has seen to since.
+     */
     suspend fun begin(removals: List<SongRemoval>) {
+        val asked = removals.mapTo(HashSet()) { it.songId }
+        val open = openPlan()?.removals.orEmpty().filter { it.songId !in asked }
+        val plan = followed(open + removals).filter { it.songId in asked || db.songDao().exists(it.songId) }
+        journal.setRemovalPlan(RemovalPlan(plan, now(), asked))
+    }
+
+    /**
+     * [removals] with more keepers after their own: a song that is to take over may go itself, and
+     * then whoever takes over from it does, and so on.
+     */
+    private fun followed(removals: List<SongRemoval>): List<SongRemoval> {
         val going = removals.associateBy { it.songId }
-        val open = openPlan()?.removals.orEmpty().filter { it.songId !in going }.map { old ->
-            // A song that was to take over may go itself now: then whoever takes over from it does.
-            val next = old.keepers.flatMap { going[it]?.keepers.orEmpty() }
-            old.copy(keepers = (old.keepers + next).distinct() - old.songId)
+        return removals.map { removal ->
+            val keepers = LinkedHashSet(removal.keepers)
+            val ahead = ArrayDeque(removal.keepers)
+            while (ahead.isNotEmpty()) going[ahead.removeFirst()]?.keepers?.forEach { if (keepers.add(it)) ahead += it }
+            removal.copy(keepers = keepers.toList() - removal.songId)
         }
-        journal.setRemovalPlan(RemovalPlan(open + removals, now(), asked = going.keys))
     }
 
     /** The system wasn't asked after all: nothing of the latest request holds. */
@@ -83,17 +102,26 @@ class SongRemover(
      * moved some. So [lookFor] tells where the files of some songs are, or null when it can't now.
      *
      * The plan stays for songs whose files are left, in case they go a little later, unless the
-     * answer was no and all of them are there.
+     * answer was no and all of them are there, also after a moment: the system may still have been
+     * at work when its dialog was cut short.
      */
     suspend fun finish(agreed: Boolean = true, lookFor: suspend (Set<Long>) -> Map<Long, FileState>?): RemovalOutcome? {
-        val plan = journal.removalPlan() ?: return RemovalOutcome(emptySet(), 0)
+        val plan = journal.removalPlan() ?: return RemovalOutcome(emptySet(), 0, 0)
         val ids = plan.removals.mapTo(LinkedHashSet()) { it.songId }
-        val files = lookFor(ids + plan.removals.flatMap { it.keepers }) ?: return null
+        val all = ids + plan.removals.flatMap { it.keepers }
+        fun Map<Long, FileState>.untouched() = plan.asked.all { this[it] == FileState.There }
+
+        var files = lookFor(all) ?: return null
+        if (!agreed && files.untouched()) {
+            waitForSystem()
+            files = lookFor(all) ?: return null
+        }
         val gone = ids.filterTo(LinkedHashSet()) { files[it] == FileState.Gone }
-        val turnedDown = !agreed && plan.asked.all { files[it] == FileState.There }
+        val turnedDown = !agreed && files.untouched()
         removeRows(gone, plan) { files[it] == FileState.There }
         journal.setRemovalPlan(plan.only { it.songId !in gone && !(turnedDown && it.songId in plan.asked) })
-        return RemovalOutcome(gone, failed = if (turnedDown) 0 else (plan.asked - gone).size)
+        val trashed = plan.asked.count { it in gone }
+        return RemovalOutcome(gone, trashed, failed = if (turnedDown) 0 else plan.asked.size - trashed)
     }
 
     /** The files of [ids] are gone, for whatever reason. */

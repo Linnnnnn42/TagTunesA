@@ -155,12 +155,12 @@ class DuplicatesViewModel(private val container: AppContainer) : ViewModel() {
                     if (agreed) _events.send(DuplicatesEvent.Failed)
                     return@launch
                 }
-                // The user said no, and that was it.
-                if (!agreed && outcome.removed.isEmpty()) return@launch
                 container.zen.removeDeleted(outcome.removed)
                 container.player.removeDeleted(outcome.removed)
                 ticks.update { it - outcome.removed }
-                _events.send(DuplicatesEvent.Trashed(outcome.removed.size, outcome.failed))
+                // The user said no, and that was it.
+                if (!agreed && outcome.trashed == 0) return@launch
+                _events.send(DuplicatesEvent.Trashed(outcome.trashed, outcome.failed))
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 // The plan is still written down, so the next scan does what is left.

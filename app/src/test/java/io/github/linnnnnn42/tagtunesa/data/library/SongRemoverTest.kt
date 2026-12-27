@@ -34,6 +34,7 @@ class SongRemoverTest {
     private lateinit var db: AppDatabase
     private lateinit var remover: SongRemover
     private var now = 1_000L
+    private var waits = 0
 
     private val journal = object : RemovalJournal {
         var plan: RemovalPlan? = null
@@ -54,7 +55,7 @@ class SongRemoverTest {
             .allowMainThreadQueries()
             .addCallback(AppDatabase.AppTagRows)
             .build()
-        remover = SongRemover(db, journal) { now }
+        remover = SongRemover(db, journal, { now }, waitForSystem = { waits++ })
         db.songDao().upsert((1L..4L).map { Song(id = it, uri = "content://$it", title = "song $it") })
         listOf(10L to "a", 11L to "b", 12L to "c").forEach { (id, name) -> db.tagDao().insertTag(Tag(id = id, name = name)) }
         listOf(1L to 10L, 1L to 11L, 2L to 11L, 2L to 12L, 3L to 12L).forEach { (s, t) -> db.tagDao().insertLink(SongTag(s, t)) }
@@ -84,7 +85,7 @@ class SongRemoverTest {
     @Test
     fun `tags join, plays add up and the cover moves`() = runBlocking {
         remover.begin(listOf(SongRemoval(2, listOf(1, 3))))
-        assertEquals(RemovalOutcome(setOf(2), 0), remover.finish(lookFor = gone(2)))
+        assertEquals(RemovalOutcome(setOf(2), 1, 0), remover.finish(lookFor = gone(2)))
         assertEquals(merged, library())
         assertNull(journal.plan)
     }
@@ -99,7 +100,7 @@ class SongRemoverTest {
         remover.removeGone(setOf(2))
         assertEquals(merged, library())
         // The answer then finds it done, and still tells what went.
-        assertEquals(RemovalOutcome(setOf(2), 0), remover.finish(lookFor = gone(2)))
+        assertEquals(RemovalOutcome(setOf(2), 1, 0), remover.finish(lookFor = gone(2)))
         assertEquals(merged, library())
     }
 
@@ -108,7 +109,7 @@ class SongRemoverTest {
         val before = library()
         remover.begin(listOf(SongRemoval(2, listOf(1))))
         assertEquals("nothing moves while the user is asked", before, library())
-        assertEquals(RemovalOutcome(emptySet(), 0), remover.finish(agreed = false, lookFor = gone()))
+        assertEquals(RemovalOutcome(emptySet(), 0, 0), remover.finish(agreed = false, lookFor = gone()))
         assertEquals(before, library())
         assertNull(journal.plan)
 
@@ -127,7 +128,7 @@ class SongRemoverTest {
         remover.finish(agreed = false) { ids -> ids.associateWith { if (it == 2L) FileState.Unknown else FileState.There } }
         assertEquals(2, journal.plan?.removals?.size)
 
-        assertEquals(RemovalOutcome(setOf(2), 1), remover.finish(agreed = false, lookFor = gone(2)))
+        assertEquals(RemovalOutcome(setOf(2), 1, 1), remover.finish(agreed = false, lookFor = gone(2)))
         assertEquals(merged, library())
         assertEquals("the other one may still go", listOf(4L), journal.plan?.removals?.map { it.songId })
     }
@@ -142,12 +143,12 @@ class SongRemoverTest {
         assertEquals(listOf(SongRemoval(2, listOf(1))), journal.plan?.removals)
 
         remover.begin(listOf(SongRemoval(4, listOf(3))))
-        assertEquals(RemovalOutcome(emptySet(), 0), remover.finish(agreed = false, lookFor = gone()))
+        assertEquals(RemovalOutcome(emptySet(), 0, 0), remover.finish(agreed = false, lookFor = gone()))
         assertEquals(listOf(SongRemoval(2, listOf(1))), journal.plan?.removals)
 
         // The song that was to take over goes itself.
         remover.begin(listOf(SongRemoval(1, listOf(3))))
-        assertEquals(RemovalOutcome(setOf(1, 2), 0), remover.finish(lookFor = gone(1, 2)))
+        assertEquals(RemovalOutcome(setOf(1, 2), trashed = 1, failed = 0), remover.finish(lookFor = gone(1, 2)))
         assertEquals(mapOf(3L to setOf(10L, 11L, 12L)), library().tags)
         assertEquals(mapOf(3L to 6), library().plays)
         assertNull(journal.plan)
@@ -156,6 +157,61 @@ class SongRemoverTest {
         now += 25 * 60 * 60_000L
         remover.begin(listOf(SongRemoval(4, listOf(3))))
         assertEquals("an old one is void", listOf(4L), journal.plan?.removals?.map { it.songId })
+    }
+
+    @Test
+    fun `a no is looked into twice`() = runBlocking {
+        remover.begin(listOf(SongRemoval(2, listOf(1))))
+        assertEquals(RemovalOutcome(setOf(2), 1, 0), remover.finish(agreed = false) { ids -> gone(*(if (waits == 0) longArrayOf() else longArrayOf(2)))(ids) })
+        assertEquals(merged, library())
+        assertEquals(1, waits)
+
+        // Not after a yes, nor when something is gone at once.
+        remover.begin(listOf(SongRemoval(1, listOf(3))))
+        remover.finish(lookFor = gone())
+        remover.finish(agreed = false, lookFor = gone(1))
+        assertEquals(1, waits)
+    }
+
+    @Test
+    fun `only songs just asked for count, but all that are gone are told`() = runBlocking {
+        remover.begin(listOf(SongRemoval(2, listOf(1))))
+        remover.finish { null }
+        remover.begin(listOf(SongRemoval(4, listOf(3))))
+        assertEquals(RemovalOutcome(setOf(2), trashed = 0, failed = 0), remover.finish(agreed = false, lookFor = gone(2)))
+        assertEquals(merged, library())
+        assertNull(journal.plan)
+
+        // One a scan has seen to is done with.
+        remover.begin(listOf(SongRemoval(4, listOf(3))))
+        remover.removeGone(setOf(4))
+        remover.begin(listOf(SongRemoval(1, listOf(3))))
+        assertEquals(listOf(SongRemoval(1, listOf(3))), journal.plan?.removals)
+        assertEquals(RemovalOutcome(emptySet(), 0, 0), remover.finish(agreed = false, lookFor = gone(4)))
+    }
+
+    @Test
+    fun `tags go on to whoever takes over from a copy that goes too`() = runBlocking {
+        remover.begin(listOf(SongRemoval(1, listOf(4))))
+        remover.finish { null }
+        remover.begin(listOf(SongRemoval(2, listOf(1))))
+        remover.finish { null }
+        remover.begin(listOf(SongRemoval(3, listOf(2))))
+        remover.removeGone(setOf(1, 2, 3))
+        assertEquals(Library(songs = setOf(4), tags = mapOf(4L to setOf(10L, 11L, 12L)), plays = mapOf(4L to 6), cover = 4), library())
+    }
+
+    @Test
+    fun `copies that name each other don't go round in circles`() = runBlocking {
+        remover.begin(listOf(SongRemoval(1, listOf(2))))
+        remover.finish { null }
+        remover.begin(listOf(SongRemoval(2, listOf(1, 3))))
+        assertEquals(listOf(SongRemoval(1, listOf(2, 3)), SongRemoval(2, listOf(1, 3))), journal.plan?.removals)
+        // The first is gone from the library before the next request, and what leads on from it isn't lost.
+        remover.removeGone(setOf(1))
+        remover.begin(listOf(SongRemoval(4, listOf(3))))
+        remover.removeGone(setOf(2, 4))
+        assertEquals(mapOf(3L to setOf(10L, 11L, 12L)), library().tags)
     }
 
     @Test
@@ -210,7 +266,7 @@ class SongRemoverTest {
         assertEquals("can't tell: wait for the scan", null, remover.finish { null })
         assertEquals(before, library())
 
-        assertEquals(RemovalOutcome(setOf(1), 1), remover.finish(lookFor = gone(1)))
+        assertEquals(RemovalOutcome(setOf(1), 1, 1), remover.finish(lookFor = gone(1)))
         val after = library()
         assertEquals(setOf(2L, 3L, 4L), after.songs)
         assertEquals(before.tags[1], after.tags[4])
