@@ -175,8 +175,9 @@ data class TagWithCount(
 )
 
 /**
- * A song of the library that has got what a restored backup had for it. As long as songs of a backup
- * wait for their files, none of them may take such a song: a second copy of it would land there too.
+ * A song of the library that is known to be a certain one of a restored backup, whether or not that
+ * had anything for it. As long as songs of a backup wait for their files, none of them may take such
+ * a song: a second copy of it would land there too.
  */
 @Entity(
     tableName = "restored_song",

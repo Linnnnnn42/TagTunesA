@@ -13,6 +13,7 @@ data class SongTraits(
     val title: String,
     val artist: String?,
     val durationMs: Long,
+    val album: String? = null,
 )
 
 /**
@@ -40,9 +41,11 @@ data class StoragePath(val card: String?, val path: String) {
 
 /**
  * Recognises songs in another library, each time by the first of these that finds one: the path on
- * its storage volume, the file's name and size, the title, artist and length. Each song is matched
- * with one other at most. Where several fit, the closest is taken if it stands out; if none does,
- * none is taken, as tags on the wrong song are worse than tags on none.
+ * its storage volume, the file's name and size, the title, artist and length. The last doesn't take
+ * one version of a song for another, going by the words for it in the title and the album (see
+ * [SongVersions]). Each song is matched with one other at most. Where several fit, the closest is
+ * taken if it stands out; if none does, none is taken, as tags on the wrong song are worse than
+ * tags on none.
  */
 object SongMatcher {
     /** The lengths of the same recording, as different systems or encoders give them, are no further apart. */
@@ -57,6 +60,7 @@ object SongMatcher {
         val folder: String = path.substringBeforeLast('/', "").substringAfterLast('/')
         val title: String = TitleText.fold(song.title).trim()
         val artist: String = song.artist?.takeUnless { Duplicates.isNoArtist(it) }?.let { TitleText.fold(it).trim() }.orEmpty()
+        val versions: Set<String> by lazy(LazyThreadSafetyMode.NONE) { SongVersions.of(song.title, song.album) }
 
         private fun fold(path: String) = Normalizer.normalize(path, Normalizer.Form.NFC).lowercase(Locale.ROOT)
     }
@@ -85,7 +89,7 @@ object SongMatcher {
         ),
         Way(
             key = { if (it.title.isNotEmpty() && it.artist.isNotEmpty()) it.title to it.artist else null },
-            fits = { a, b -> gap(a, b)?.let { it <= SAME_SONG_GAP_MS } ?: false },
+            fits = { a, b -> (gap(a, b) ?: Long.MAX_VALUE) <= SAME_SONG_GAP_MS && a.versions == b.versions },
             closer = listOf({ a, b -> a.filename == b.filename }, ::sameFolder, { a, b -> gap(a, b) == 0L }),
         ),
     )

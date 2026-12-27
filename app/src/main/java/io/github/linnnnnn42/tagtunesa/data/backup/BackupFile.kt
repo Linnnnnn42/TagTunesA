@@ -36,7 +36,7 @@ sealed interface BackupReadResult {
  *
  * ```
  * {"format": "tagtunes-backup", "version": 1, "createdAt": 1766800000000,
- *  "songs": [{"id": 1, "path": "Music/Rain.mp3", "size": 5242880, "title": "Rain", "artist": "A", "duration": 215000},
+ *  "songs": [{"id": 1, "path": "Music/Rain.mp3", "size": 5242880, "title": "Rain", "artist": "A", "album": "B", "duration": 215000},
  *            {"id": 2, "card": "1234-ABCD", "path": "Music/Sea.flac", …}],
  *  "tags": [{"name": "Calm", "createdAt": 1700000000000, "group": false, "parents": ["Mood"], "songs": [1, 2]}],
  *  "presets": [{"name": "Evening", "createdAt": …, "pinned": true, "cover": 1,
@@ -70,6 +70,7 @@ object BackupFile {
             name("size").value(song.size)
             name("title").value(song.title)
             song.artist?.let { name("artist").value(it) }
+            song.album?.let { name("album").value(it) }
             name("duration").value(song.durationMs)
         }
         data.tags?.let { tags ->
@@ -204,6 +205,7 @@ object BackupFile {
             var size = 0L
             var title = ""
             var artist: String? = null
+            var album: String? = null
             var duration = 0L
             fields { name ->
                 when (name) {
@@ -213,13 +215,14 @@ object BackupFile {
                     "size" -> size = json.nextLong()
                     "title" -> title = json.nextString()
                     "artist" -> artist = json.nextString()
+                    "album" -> album = json.nextString()
                     "duration" -> duration = json.nextLong()
                     else -> json.skipValue()
                 }
             }
             // One whose path isn't known has none on this phone either.
             val absolute = if (path.isEmpty()) "" else StoragePath(card, path).absolute()
-            return SongTraits(requireNotNull(id), absolute, size, title, artist, duration)
+            return SongTraits(requireNotNull(id), absolute, size, title, artist, duration, album)
         }
 
         private fun tag(): BackupTag {

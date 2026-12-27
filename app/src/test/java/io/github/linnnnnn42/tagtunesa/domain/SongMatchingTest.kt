@@ -11,7 +11,8 @@ class SongMatchingTest {
         title: String = path.substringAfterLast('/').substringBeforeLast('.'),
         artist: String? = "Artist",
         durationMs: Long = 200_000,
-    ) = SongTraits(id, "/storage/$path", size, title, artist, durationMs)
+        album: String? = null,
+    ) = SongTraits(id, "/storage/$path", size, title, artist, durationMs, album)
 
     private fun match(songs: List<SongTraits>, others: List<SongTraits>) = SongMatcher.match(songs, others)
 
@@ -72,6 +73,19 @@ class SongMatchingTest {
             song(12, "emulated/0/New/y.mp3", title = "Outro", durationMs = 0),
         )
         assertEquals(emptyMap<Long, Long>(), match(old, new))
+    }
+
+    @Test
+    fun `the title doesn't take one version for another, whether the title or the album tells it`() {
+        val old = listOf(song(1, "emulated/0/Music/a.mp3", title = "Rain", album = "EP"))
+        fun other(title: String, album: String?) = listOf(song(11, "emulated/0/New/x.flac", title = title, album = album))
+        assertEquals(mapOf(1L to 11L), match(old, other("Rain", "EP")))
+        assertEquals("another album is no other version", mapOf(1L to 11L), match(old, other("Rain", "Best of")))
+        assertEquals(mapOf(1L to 11L), match(old, other("Rain", null)))
+        assertEquals(emptyMap<Long, Long>(), match(old, other("Rain", "EP (Instrumental)")))
+        assertEquals("nor the other way round", emptyMap<Long, Long>(), match(other("Rain", "EP (Instrumental)"), old))
+        val moved = song(12, "emulated/0/Music/a.mp3", title = "Rain", album = "EP (Instrumental)")
+        assertEquals("the file itself may have got another album", mapOf(1L to 12L), match(old, listOf(moved)))
     }
 
     @Test

@@ -13,8 +13,8 @@ import io.github.linnnnnn42.tagtunesa.domain.SongMatcher
 class WaitingSongs(private val db: AppDatabase) {
     /**
      * For a library scan, once its songs are in the database: hands over what waits for those found
-     * now. Songs that have got something from a backup already are left out, so that of two copies in
-     * the backup the one still missing doesn't land on them too.
+     * now. Songs that are another one of a backup already are left out, so that of two copies in the
+     * backup the one still missing doesn't land on them too.
      */
     suspend fun settle() {
         val dao = db.backupDao()

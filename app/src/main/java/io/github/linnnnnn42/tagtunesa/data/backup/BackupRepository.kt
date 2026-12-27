@@ -28,7 +28,10 @@ data class RestoreReport(
     val plays: Int? = null,
     /** False when the settings couldn't be written. */
     val settings: Boolean? = null,
-    /** How many songs aren't on the phone yet and get what the backup has for them once they are. */
+    /**
+     * How many songs weren't found, or can't be told from others like them. They get what the backup
+     * has for them once a scan can tell.
+     */
     val waitingSongs: Int = 0,
 )
 
@@ -59,7 +62,7 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
         val data = db.withTransaction {
             val presets = dao.getPresets()
             presetNames = presets.associate { it.id to it.name }
-            BackupData(
+            val data = BackupData(
                 createdAt = now,
                 tags = if (BackupSection.Tags in sections) collectTags() else null,
                 presets = if (BackupSection.Presets in sections) collectPresets(presets) else null,
@@ -68,7 +71,8 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
                 } else {
                     null
                 },
-            ).withSongs(dao.getTraits())
+            )
+            if (data.sections.isEmpty()) data else data.withSongs(dao.getTraits())
         }
         return if (BackupSection.Settings in sections) data.copy(settings = settings.collect(presetNames)) else data
     }
@@ -97,13 +101,9 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
         }
     }
 
-    /** With the songs it is about out of [library], and numbers for them in place of the ids here. */
+    /** With the songs of [library], those that wait included, and numbers for them in place of the ids here. */
     private fun BackupData.withSongs(library: List<SongTraits>): BackupData {
-        val used = HashSet<Long>()
-        tags?.forEach { used += it.songs }
-        presets?.forEach { preset -> preset.cover?.let { used += it } }
-        plays?.forEach { used += it.song }
-        val songs = library.filter { it.id in used }.sortedWith(compareBy({ it.path }, { it.id }))
+        val songs = library.sortedWith(compareBy({ it.path }, { it.id }))
         val numbers = HashMap<Long, Long>()
         songs.forEachIndexed { i, song -> numbers[song.id] = i + 1L }
         return copy(
@@ -307,6 +307,8 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
             inMusicDir = false,
             title = song.title,
             artist = song.artist,
+            // Tells the versions of a song apart, see `SongMatcher`.
+            album = song.album,
             durationMs = song.durationMs,
             size = song.size,
         )

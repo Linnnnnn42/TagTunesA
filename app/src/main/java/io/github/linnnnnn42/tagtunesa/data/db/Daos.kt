@@ -49,7 +49,7 @@ interface SongDao {
     @Query("UPDATE songs SET lyricsSearchText = :text WHERE id = :id")
     suspend fun setLyricsSearchText(id: Long, text: String?)
 
-    @Query("SELECT id, album, path FROM songs WHERE album IS NOT NULL")
+    @Query("SELECT id, album, path FROM songs WHERE album IS NOT NULL AND id > 0")
     suspend fun getAlbums(): List<SongAlbum>
 
     @Query("UPDATE songs SET album = :album WHERE id = :id")
@@ -240,7 +240,7 @@ interface TagDao {
  */
 @Dao
 interface BackupDao {
-    @Query("SELECT id, path, size, title, artist, durationMs FROM songs")
+    @Query("SELECT id, path, size, title, artist, durationMs, album FROM songs")
     suspend fun getTraits(): List<SongTraits>
 
     @Query("SELECT EXISTS (SELECT 1 FROM songs WHERE id < 0)")

@@ -18,7 +18,7 @@ class BackupFileTest {
     private val full = BackupData(
         createdAt = 1_766_800_000_000,
         songs = listOf(
-            SongTraits(1, "/storage/emulated/0/Music/雨 \"1\".mp3", 5_242_880, "雨 \"1\"\n", "A", 215_000),
+            SongTraits(1, "/storage/emulated/0/Music/雨 \"1\".mp3", 5_242_880, "雨 \"1\"\n", "A", 215_000, "Weather (Live)"),
             SongTraits(2, "/storage/1234-ABCD/Music/Sea.flac", 7, "Sea", null, 0),
         ),
         tags = listOf(

@@ -163,7 +163,9 @@ internal object SongVersions {
     private const val MAX_VERSION_GAP = 4
 
     /** The versions [song] claims to be, in its title and its album together; most claim none. */
-    fun of(song: Song): Set<String> = of(song.title) + song.album?.let { of(it) }.orEmpty()
+    fun of(song: Song): Set<String> = of(song.title, song.album)
+
+    fun of(title: String, album: String?): Set<String> = of(title) + album?.let { of(it) }.orEmpty()
 
     private fun of(text: String): Set<String> {
         val folded = TitleText.fold(text)

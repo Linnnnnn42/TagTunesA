@@ -139,7 +139,7 @@ class BackupRepositoryTest {
         fillOld()
         new.songDao().upsert(listOf(song(11, "D"), song(12, "C"), song(13, "B"), song(14, "A")))
         val file = export(old)
-        assertFalse("a song without anything isn't in it", "D.mp3" in file)
+        assertTrue("songs without anything are in it, to tell others from them", "D.mp3" in file)
 
         val report = restore(new, file)
         assertEquals(RestoredTags(added = 4, songs = 2, circles = 0, groups = emptyList()), report.tags)
@@ -232,6 +232,71 @@ class BackupRepositoryTest {
         WaitingSongs(new).settle()
         assertEquals(mapOf(11L to 1, 12L to 1), new.tagDao().getAllLinks().groupingBy { it.songId }.eachCount())
         assertFalse(new.backupDao().hasWaiting())
+    }
+
+    /** "Song" on an EP, tagged and played, and without its vocals on another, with nothing. */
+    private suspend fun fillVersions(): Pair<Song, Song> {
+        fun version(id: Long, folder: String, album: String) = Song(
+            id = id, uri = "content://$id", path = "/storage/emulated/0/Music/$folder/01.flac", filename = "01.flac",
+            title = "Song", artist = "A", album = album, size = 1000 + id, durationMs = 200_000,
+        )
+        val vocal = version(1, "EP", "EP")
+        val instrumental = version(2, "EP2", "EP (Instrumental)")
+        old.songDao().upsert(listOf(vocal, instrumental))
+        old.tag("Calm", 1)
+        old.play(1, 1000)
+        return vocal to instrumental
+    }
+
+    @Test
+    fun `an instrumental that turns up first doesn't take what waits for the song`() = runBlocking {
+        val (vocal, instrumental) = fillVersions()
+        val file = export(old)
+        assertEquals("the one without anything doesn't wait", 1, restore(new, file).waitingSongs)
+        new.songDao().upsert(listOf(instrumental.copy(id = 12)))
+        WaitingSongs(new).settle()
+        assertEquals(listOf("?Song:Calm"), new.links())
+        assertEquals(1, restore(new, file).waitingSongs)
+        assertEquals("nor when it is restored again", listOf("?Song:Calm"), new.links())
+
+        new.songDao().upsert(listOf(vocal.copy(id = 11)))
+        WaitingSongs(new).settle()
+        assertEquals(listOf(11L), new.tagDao().getAllLinks().map { it.songId })
+        assertEquals(listOf(11L), new.backupDao().getPlays().map { it.songId })
+        assertFalse(new.backupDao().hasWaiting())
+    }
+
+    @Test
+    fun `a song and its instrumental, both there from the start, or only the one without anything`() = runBlocking {
+        val (vocal, instrumental) = fillVersions()
+        val file = export(old)
+        // Elsewhere and in other files, so that only the titles are left to go by.
+        fun Song.elsewhere(id: Long) = copy(id = id, path = "/storage/emulated/0/Download/$id.mp3", filename = "$id.mp3", size = id)
+        new.songDao().upsert(listOf(instrumental.elsewhere(12), vocal.elsewhere(11)))
+        val report = restore(new, file)
+        assertEquals(0, report.waitingSongs)
+        assertEquals(1, report.tags?.songs)
+        assertEquals(listOf(11L), new.tagDao().getAllLinks().map { it.songId })
+
+        val third = database()
+        third.songDao().upsert(listOf(instrumental.elsewhere(12)))
+        assertEquals(1, restore(third, file).waitingSongs)
+        WaitingSongs(third).settle()
+        assertEquals(listOf("?Song:Calm"), third.links())
+    }
+
+    @Test
+    fun `of two copies only the one with tags is waited for`() = runBlocking {
+        // No version words tell these apart, but the backup knows of both.
+        old.songDao().upsert(listOf(song(1, "A"), song(2, "A", folder = "Copies")))
+        old.tag("First", 1)
+        new.songDao().upsert(listOf(song(12, "A", folder = "Copies")))
+        assertEquals(1, restore(new, export(old)).waitingSongs)
+        WaitingSongs(new).settle()
+        assertEquals("the copy that is there is the other one", listOf("?A:First"), new.links())
+        new.songDao().upsert(listOf(song(11, "A")))
+        WaitingSongs(new).settle()
+        assertEquals(listOf(11L), new.tagDao().getAllLinks().map { it.songId })
     }
 
     @Test

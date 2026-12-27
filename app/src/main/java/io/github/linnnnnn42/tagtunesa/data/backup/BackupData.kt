@@ -15,7 +15,11 @@ enum class BackupSection { Tags, Presets, Plays, Settings }
 data class BackupData(
     /** When it was made (epoch ms). */
     val createdAt: Long,
-    /** The songs the other sections are about; their ids are the backup's own. */
+    /**
+     * All songs of the library, their ids being the backup's own. Also those no section has anything
+     * for: whoever restores it has to tell them from their copies that have. Empty when there are
+     * only settings.
+     */
     val songs: List<SongTraits> = emptyList(),
     val tags: List<BackupTag>? = null,
     val presets: List<BackupPreset>? = null,
