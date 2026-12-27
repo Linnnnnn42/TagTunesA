@@ -54,7 +54,9 @@ class DuplicatesViewModel(private val container: AppContainer) : ViewModel() {
     private val ticks = MutableStateFlow<Set<Long>>(emptySet())
 
     private val found: Flow<DuplicatesState> = combine(
-        library.songs.distinctUntilChanged().conflate().map { Duplicates.find(it) },
+        // Without those on a card that is out: they can neither be deleted now nor counted on as copies.
+        library.songs.combine(library.unlisted) { songs, unlisted -> songs.filter { it.id !in unlisted } }
+            .distinctUntilChanged().conflate().map { Duplicates.find(it) },
         container.tags.songIdsByTag.map { byTag -> byTag.values.flatten().groupingBy { it }.eachCount() },
         container.playStats.stats.map { stats -> stats.mapValues { it.value.playCount } },
         container.settings.notDuplicates,

@@ -93,6 +93,11 @@ class LibraryRepository(
         )
     }
 
+    private val _unlisted = MutableStateFlow<Set<Long>>(emptySet())
+
+    /** Songs of the library MediaStore doesn't list, as the last scan found: on a card that is out, say. */
+    val unlisted: StateFlow<Set<Long>> = _unlisted.asStateFlow()
+
     /** Every scanned song's file path, whatever the library scope: what the folders are picked from. */
     val allPaths: Flow<List<String>> = db.songDao().observeAll().map { songs -> songs.map { it.path } }
 
@@ -158,6 +163,7 @@ class LibraryRepository(
             remover.removeGone(gone)
             stamps = dao.getStamps().associateBy { it.id }
         }
+        _unlisted.value = kept
         val toParse = audio.filter { file ->
             val stamp = stamps[file.id]
             stamp == null ||

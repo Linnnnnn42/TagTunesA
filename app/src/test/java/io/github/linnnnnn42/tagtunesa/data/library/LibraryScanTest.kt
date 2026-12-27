@@ -212,9 +212,11 @@ class LibraryScanTest {
         mediaStore.rows = listOf(row(10, "B"))
         assertEquals(ScanResult(added = 0, changed = 0, removed = 0, total = 1), library.scan())
         assertEquals(mapOf(-1L to listOf(onCard, "A", "A"), 10L to song("B")), songs())
+        assertEquals(setOf(-1L), library.unlisted.value)
 
         mediaStore.rows += row(11, "A").copy(path = onCard)
         assertEquals(ScanResult(added = 0, changed = 0, removed = 0, total = 2), library.scan())
+        assertEquals(emptySet<Long>(), library.unlisted.value)
         assertEquals(mapOf(11L to listOf(onCard, "A", "A"), 10L to song("B")), songs())
         assertEquals(listOf(11L, 10L), settings.loadSession()?.queue)
     }
