@@ -7,6 +7,10 @@ import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
 import io.github.linnnnnn42.tagtunesa.data.TagRepository
 import io.github.linnnnnn42.tagtunesa.data.ai.AiAutoSuggester
 import io.github.linnnnnn42.tagtunesa.data.ai.AiTagHelper
+import io.github.linnnnnn42.tagtunesa.data.backup.BackupRepository
+import io.github.linnnnnn42.tagtunesa.data.backup.Backups
+import io.github.linnnnnn42.tagtunesa.data.backup.SettingsBackup
+import io.github.linnnnnn42.tagtunesa.data.backup.ThisPhone
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.library.FileJobs
 import io.github.linnnnnn42.tagtunesa.data.library.LibraryRepository
@@ -32,6 +36,13 @@ class AppContainer(app: Application) {
     val ai = AiTagHelper()
     val fileJobs = FileJobs()
     val songMoves = SongMoves(appScope, fileJobs)
+    val backups = Backups(
+        appScope,
+        BackupRepository(database, SettingsBackup(settings, ThisPhone(app))),
+        library,
+        fileJobs,
+        app.contentResolver,
+    )
 
     init {
         appScope.launch {

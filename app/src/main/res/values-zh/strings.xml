@@ -390,6 +390,71 @@
     <string name="settings_about">关于</string>
     <string name="settings_version">版本 %1$s</string>
 
+    <string name="settings_data">数据</string>
+    <string name="backup_entry">备份与恢复…</string>
+    <string name="backup_entry_desc">把标签、预设、播放记录和设置存成一个文件</string>
+    <string name="backup">备份与恢复</string>
+    <string name="backup_intro">系统自带的备份和换机功能不会带上标签、预设和播放记录。换手机或卸载应用前，请先导出备份。</string>
+    <string name="backup_export_section">导出</string>
+    <string name="backup_restore_section">恢复</string>
+    <string name="backup_tags">标签</string>
+    <string name="backup_tags_desc">标签、分组、层级，以及每首歌的标签</string>
+    <string name="backup_presets">预设</string>
+    <string name="backup_presets_desc">保存的标签组合，包括置顶和选定的封面</string>
+    <string name="backup_plays">播放记录</string>
+    <string name="backup_plays_desc">播放次数由它们得出</string>
+    <string name="backup_settings">设置</string>
+    <string name="backup_settings_desc">主题、歌词等选项，禅模式的流程，自定义的 AI 提示词</string>
+    <string name="backup_export">导出到文件…</string>
+    <string name="backup_export_desc">选择保存的位置</string>
+    <string name="backup_export_none">还没有勾选内容</string>
+    <string name="backup_left_out">不包含 AI 的 API Key，也不包含音乐、封面和歌词。</string>
+    <string name="backup_exporting">正在保存备份…</string>
+    <string name="backup_exported">备份已保存</string>
+    <string name="backup_export_failed">无法保存备份</string>
+    <string name="backup_export_failed_desc">请重试，或换一个保存位置。</string>
+    <string name="backup_open">选择备份文件…</string>
+    <string name="backup_open_desc">恢复前会先列出里面的内容</string>
+    <string name="backup_reading">正在读取文件…</string>
+    <string name="backup_restoring">正在恢复…</string>
+    <string name="backup_restoring_after_scan">等扫描完成后开始恢复…</string>
+    <plurals name="backup_waiting">
+        <item quantity="other">备份里有 %d 首歌还不在音乐库里。以后扫描到它们时，会自动补上属于它们的内容。</item>
+    </plurals>
+    <string name="backup_preview_title">恢复这个备份？</string>
+    <string name="backup_made">备份时间：%1$s</string>
+    <string name="backup_content_tags">%1$d 个标签，%2$d 首歌有标签</string>
+    <plurals name="backup_content_presets">
+        <item quantity="other">%d 个预设</item>
+    </plurals>
+    <plurals name="backup_content_plays">
+        <item quantity="other">%d 条记录</item>
+    </plurals>
+    <string name="backup_content_settings">会替换现在的设置</string>
+    <string name="backup_preview_note">标签、预设和播放记录只会添加，现有的都会保留。</string>
+    <string name="backup_restore_confirm">恢复</string>
+    <string name="backup_refused">无法恢复这个文件</string>
+    <string name="backup_refused_unreadable">无法读取这个文件。</string>
+    <string name="backup_refused_other">它不是 TagTunes 的备份。</string>
+    <string name="backup_refused_damaged">备份不完整或已损坏。没有做任何更改。</string>
+    <string name="backup_refused_newer">它来自更新版本的 TagTunes，请先更新应用。</string>
+    <string name="backup_restore_failed">无法恢复备份</string>
+    <string name="backup_restore_failed_desc">出错了。没有做任何更改。</string>
+    <string name="backup_songs_busy">正在移动或删除歌曲，请等完成后再试。</string>
+    <string name="backup_restored">备份已恢复</string>
+    <string name="backup_result_tags">标签：新增 %1$d 个，为 %2$d 首歌补上了标签</string>
+    <string name="backup_result_groups">这些名称现在是分组，没有加到歌上：%1$s</string>
+    <plurals name="backup_result_circles">
+        <item quantity="other">有 %d 处标签层级与现在的层级矛盾，已略过</item>
+    </plurals>
+    <string name="backup_result_presets">预设：新增 %1$d 个</string>
+    <string name="backup_result_different">这些预设和备份里的不同，保留了你现在的：%1$s</string>
+    <string name="backup_result_incomplete">这些预设缺少用到的标签，没有添加：%1$s。请和标签一起恢复。</string>
+    <string name="backup_result_plays">播放记录：新增 %1$d 条</string>
+    <string name="backup_result_settings">设置：已替换</string>
+    <string name="backup_result_settings_failed">设置：恢复失败</string>
+    <string name="backup_name">「%1$s」</string>
+
     <string name="ai_title">AI 标签助手</string>
     <string name="ai_tab_songs">为歌曲选标签</string>
     <string name="ai_no_key">请先在设置中填写 DeepSeek API Key，才能使用 AI 助手。</string>

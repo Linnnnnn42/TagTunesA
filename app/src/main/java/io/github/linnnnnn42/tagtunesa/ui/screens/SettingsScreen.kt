@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.RoundedCorner
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Icon
@@ -114,6 +115,7 @@ private enum class SettingsPage(val depth: Int) {
     Main(0),
     Library(1),
     Duplicates(1),
+    Backup(1),
     Ai(1),
 
     /** The AI's prompts, opened from [Ai]. */
@@ -151,6 +153,7 @@ fun SettingsScreen(
     /** The line under the entry of [duplicatesPage]. */
     duplicatesSummary: String,
     duplicatesPage: @Composable () -> Unit,
+    backupPage: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     var confirmReset by rememberSaveable { mutableStateOf(false) }
@@ -163,7 +166,7 @@ fun SettingsScreen(
     val back: () -> Unit = {
         when (page) {
             SettingsPage.Main -> onBack()
-            SettingsPage.Library, SettingsPage.Duplicates, SettingsPage.Ai -> page = SettingsPage.Main
+            SettingsPage.Library, SettingsPage.Duplicates, SettingsPage.Backup, SettingsPage.Ai -> page = SettingsPage.Main
             SettingsPage.AiPrompts -> page = SettingsPage.Ai
             SettingsPage.AiPrompt -> if (promptDirty) confirmDiscard = true else page = SettingsPage.AiPrompts
         }
@@ -206,6 +209,7 @@ fun SettingsScreen(
                         SettingsPage.Main -> R.string.settings
                         SettingsPage.Library -> R.string.library_scope
                         SettingsPage.Duplicates -> R.string.duplicates
+                        SettingsPage.Backup -> R.string.backup
                         SettingsPage.Ai -> R.string.settings_ai
                         SettingsPage.AiPrompts -> R.string.ai_prompts
                         SettingsPage.AiPrompt -> openPrompt.title
@@ -243,6 +247,7 @@ fun SettingsScreen(
             ) {
                 when (shown) {
                     SettingsPage.Library -> LibraryScopePage(settings, folderTree, onLibraryScope, onLibraryFolders)
+                    SettingsPage.Backup -> backupPage()
                     SettingsPage.AiPrompts -> AiPromptsPage(settings.ai.prompts, aiActions) {
                         openPrompt = it
                         page = SettingsPage.AiPrompt
@@ -523,6 +528,16 @@ fun SettingsScreen(
             }
 
             AiSettingsEntry(settings.ai, onOpen = { page = SettingsPage.Ai })
+
+            SettingsSection(stringResource(R.string.settings_data)) {
+                SettingsRow(
+                    icon = Icons.Rounded.SettingsBackupRestore,
+                    title = stringResource(R.string.backup_entry),
+                    subtitle = stringResource(R.string.backup_entry_desc),
+                    modifier = Modifier.clickable { page = SettingsPage.Backup },
+                    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
+                )
+            }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 SettingsSection(stringResource(R.string.settings_language)) {

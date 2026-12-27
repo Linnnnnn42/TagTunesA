@@ -93,6 +93,7 @@ import io.github.linnnnnn42.tagtunesa.ui.player.currentSyncedLine
 import io.github.linnnnnn42.tagtunesa.ui.player.miniLineSweep
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiAssistantScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiSettingsActions
+import io.github.linnnnnn42.tagtunesa.ui.screens.BackupPage
 import io.github.linnnnnn42.tagtunesa.ui.screens.DuplicatesPage
 import io.github.linnnnnn42.tagtunesa.ui.screens.duplicatesSummary
 import io.github.linnnnnn42.tagtunesa.data.library.MoveOutcome
@@ -766,6 +767,15 @@ private fun MainScaffoldContent(
                             scanning = scanState is ScanState.Scanning,
                             onPlay = playerVm::playQueue,
                             onPlayPause = playerVm::togglePlayPause,
+                        )
+                    },
+                    backupPage = {
+                        BackupPage(
+                            state = container.backups.state.collectAsStateWithLifecycle().value,
+                            waitingSongs = remember { container.database.backupDao().observeWaitingCount() }
+                                .collectAsStateWithLifecycle(0).value,
+                            scanning = scanState is ScanState.Scanning,
+                            backups = container.backups,
                         )
                     },
                 )
