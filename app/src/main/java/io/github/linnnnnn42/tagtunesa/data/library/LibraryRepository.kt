@@ -8,6 +8,7 @@ import io.github.linnnnnn42.tagtunesa.data.LibraryScope
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.AlbumNames
 import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
 import io.github.linnnnnn42.tagtunesa.domain.LyricsText
@@ -127,6 +128,8 @@ class LibraryRepository(
         }
 
         rebuildLyricsSearchText()
+        val parsed = toParse.mapTo(HashSet()) { it.id }
+        recheckAlbums(audio.filter { it.id !in parsed })
 
         val result = ScanResult(added, toParse.size - added, removed.size, audio.size)
         Log.i(TAG, "Scan finished in ${System.currentTimeMillis() - started} ms: $result")
@@ -145,6 +148,30 @@ class LibraryRepository(
             if (text != song.lyricsSearchText) dao.setLyricsSearchText(song.id, text)
         }
         settings.setLyricsSearchVersion(LyricsText.VERSION)
+    }
+
+    /**
+     * Checks the stored albums of [unchanged] songs once after the rule in [AlbumNames] changed
+     * (folder names used to pass for albums). Only a file's tags tell an album from its folder's
+     * name, so those of the songs in doubt are read again; nothing but their album is updated. Cut
+     * short, it starts over with the next scan.
+     */
+    private suspend fun recheckAlbums(unchanged: List<AudioFile>) {
+        if (settings.albumNamesVersion() >= AlbumNames.VERSION) return
+        val dao = db.songDao()
+        val inDoubt = dao.getAlbums().filter { AlbumNames.isStandIn(it.album, it.path) }.associate { it.id to it.album }
+        unchanged.filter { it.id in inDoubt }.chunked(32).forEach { batch ->
+            val albums = coroutineScope {
+                batch.map { file ->
+                    async(parseDispatcher) {
+                        file.id to AlbumNames.choose(reader.read(file).album, file.album, file.path)
+                    }
+                }.awaitAll()
+            }
+            val corrected = albums.filter { (id, album) -> album != inDoubt[id] }.toMap()
+            if (corrected.isNotEmpty()) dao.setAlbums(corrected)
+        }
+        settings.setAlbumNamesVersion(AlbumNames.VERSION)
     }
 
     /**
@@ -183,7 +210,7 @@ class LibraryRepository(
             title = meta.title ?: fallbackTitle,
             artist = meta.artist ?: file.artist,
             artists = meta.artists,
-            album = meta.album ?: file.album,
+            album = AlbumNames.choose(meta.album, file.album, file.path),
             albumId = file.albumId,
             durationMs = file.durationMs,
             dateModified = file.dateModified,

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -36,9 +37,23 @@ interface SongDao {
 
     @Query("UPDATE songs SET lyricsSearchText = :text WHERE id = :id")
     suspend fun setLyricsSearchText(id: Long, text: String?)
+
+    @Query("SELECT id, album, path FROM songs WHERE album IS NOT NULL")
+    suspend fun getAlbums(): List<SongAlbum>
+
+    @Query("UPDATE songs SET album = :album WHERE id = :id")
+    suspend fun setAlbum(id: Long, album: String?)
+
+    /** Sets the albums by song id, in one transaction so the song list updates once. */
+    @Transaction
+    suspend fun setAlbums(albums: Map<Long, String?>) {
+        albums.forEach { (id, album) -> setAlbum(id, album) }
+    }
 }
 
 data class SongLyrics(val id: Long, val lyrics: String?, val lyricsSearchText: String?)
+
+data class SongAlbum(val id: Long, val album: String, val path: String)
 
 @Dao
 interface PlayDao {

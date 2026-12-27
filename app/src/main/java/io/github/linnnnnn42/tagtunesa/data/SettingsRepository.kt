@@ -294,6 +294,7 @@ class SettingsRepository(private val context: Context) {
         val searchFields = stringSetPreferencesKey("search_fields")
         val miniLyricsMode = stringPreferencesKey("mini_lyrics_mode")
         val lyricsVersion = intPreferencesKey("lyrics_search_version")
+        val albumVersion = intPreferencesKey("album_names_version")
         val lyricsWordByWord = booleanPreferencesKey("lyrics_word_by_word")
         val lineLyricsWordByWord = booleanPreferencesKey("line_lyrics_word_by_word")
         val miniLyricsWordByWord = booleanPreferencesKey("mini_lyrics_word_by_word")
@@ -531,6 +532,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setLyricsSearchVersion(version: Int) {
         context.dataStore.edit { it[Keys.lyricsVersion] = version }
+    }
+
+    /** Version of the rule the stored album names were last chosen or checked with. */
+    suspend fun albumNamesVersion(): Int = context.dataStore.data.first()[Keys.albumVersion] ?: 1
+
+    suspend fun setAlbumNamesVersion(version: Int) {
+        context.dataStore.edit { it[Keys.albumVersion] = version }
     }
 
     suspend fun setLyricsWordByWord(value: Boolean) {
