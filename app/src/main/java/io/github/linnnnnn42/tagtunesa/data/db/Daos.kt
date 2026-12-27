@@ -133,6 +133,10 @@ interface TagDao {
     @Query("SELECT * FROM song_tag WHERE songId > 0")
     fun observeLinks(): Flow<List<SongTag>>
 
+    /** The links [observeLinks] leaves out. */
+    @Query("SELECT * FROM song_tag WHERE songId < 0")
+    fun observeWaitingLinks(): Flow<List<SongTag>>
+
     @Query("SELECT tagId FROM song_tag WHERE songId = :songId")
     fun observeTagIdsOfSong(songId: Long): Flow<List<Long>>
 

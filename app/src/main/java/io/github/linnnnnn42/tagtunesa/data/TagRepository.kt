@@ -80,9 +80,16 @@ class TagRepository(private val db: AppDatabase) {
     }
 
     /** tagId -> ids of the songs carrying the tag directly. */
-    val songIdsByTag: Flow<Map<Long, Set<Long>>> = dao.observeLinks().map { links ->
+    val songIdsByTag: Flow<Map<Long, Set<Long>>> = dao.observeLinks().map(::byTag)
+
+    /**
+     * The same for the songs of a restored backup that aren't in the library yet. Only for telling
+     * what a change would take the tag off; they are shown nowhere.
+     */
+    val waitingIdsByTag: Flow<Map<Long, Set<Long>>> = dao.observeWaitingLinks().map(::byTag)
+
+    private fun byTag(links: List<SongTag>): Map<Long, Set<Long>> =
         links.groupBy({ it.tagId }, { it.songId }).mapValues { it.value.toSet() }
-    }
 
     fun tagIdsOfSong(songId: Long): Flow<Set<Long>> = dao.observeTagIdsOfSong(songId).map { it.toSet() }
 

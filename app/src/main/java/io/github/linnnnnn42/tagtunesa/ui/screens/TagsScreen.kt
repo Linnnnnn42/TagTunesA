@@ -85,6 +85,7 @@ fun TagsScreen(
 ) {
     val resources = LocalResources.current
     val tags by viewModel.tags.collectAsStateWithLifecycle()
+    val waitingCounts by viewModel.waitingCounts.collectAsStateWithLifecycle()
     val graph by viewModel.graph.collectAsStateWithLifecycle()
     val totals by viewModel.totalSongCounts.collectAsStateWithLifecycle()
     val covers by viewModel.covers.collectAsStateWithLifecycle()
@@ -489,8 +490,9 @@ fun TagsScreen(
             },
             onSetGroup = { group ->
                 nestError = null
-                // Making a tag a group removes it from its songs; ask first when it has any.
-                if (group && tag.songCount > 0) confirmGroup = tag else viewModel.setGroup(tag.id, group)
+                // Making a tag a group removes it from its songs; ask first when it has any, also
+                // when they are songs of a backup that aren't in the library yet.
+                if (group && tag.songCount + (waitingCounts[tag.id] ?: 0) > 0) confirmGroup = tag else viewModel.setGroup(tag.id, group)
             },
             onDismiss = {
                 nestingId = null
@@ -501,10 +503,11 @@ fun TagsScreen(
 
     confirmGroup?.let { tag ->
         // Destructive: the tag comes off its songs.
+        val songCount = tag.songCount + (waitingCounts[tag.id] ?: 0)
         ConfirmDialog(
             icon = Icons.Rounded.Category,
             title = stringResource(R.string.tags_group_confirm_title),
-            text = pluralStringResource(R.plurals.tags_group_confirm_message, tag.songCount, tag.name, tag.songCount),
+            text = pluralStringResource(R.plurals.tags_group_confirm_message, songCount, tag.name, songCount),
             confirmLabel = stringResource(R.string.tags_group_confirm),
             onConfirm = { viewModel.setGroup(tag.id, true) },
             onDismiss = { confirmGroup = null },

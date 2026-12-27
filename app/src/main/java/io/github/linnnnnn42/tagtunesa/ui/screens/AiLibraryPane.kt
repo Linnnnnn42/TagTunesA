@@ -484,7 +484,7 @@ private fun describe(step: LibraryStep): Pair<String, List<String>> {
             title to buildList {
                 step.parts.forEach { add(pluralStringResource(R.plurals.ai_step_split_part, it.songs.size, it.songs.size, it.name)) }
                 add(stringResource(if (step.keepAsGroup) R.string.ai_step_split_group else R.string.ai_step_split_delete, step.name))
-                val unsorted = step.unsorted.size
+                val unsorted = step.unsorted.size + step.waiting
                 if (unsorted > 0) add(pluralStringResource(R.plurals.ai_step_split_unsorted, unsorted, unsorted, step.name))
             }
         }
@@ -512,7 +512,10 @@ private fun IssuesCard(issues: List<PlanIssue>) {
                         is PlanIssue.Stranded -> stringResource(R.string.ai_issue_stranded, issue.tag)
                         is PlanIssue.EmptyGroup -> stringResource(R.string.ai_issue_empty_group, issue.tag)
                         is PlanIssue.Redundant -> stringResource(R.string.ai_issue_redundant, issue.tag, issue.parent, issue.ancestor)
-                        is PlanIssue.Unsorted -> pluralStringResource(R.plurals.ai_issue_unsorted, issue.count, issue.count, issue.tag)
+                        is PlanIssue.Unsorted -> {
+                            val count = issue.count + issue.waiting
+                            pluralStringResource(R.plurals.ai_issue_unsorted, count, count, issue.tag)
+                        }
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )

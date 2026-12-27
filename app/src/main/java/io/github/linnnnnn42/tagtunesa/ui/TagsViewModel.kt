@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -102,6 +103,11 @@ class TagsViewModel(container: AppContainer, private val songs: Flow<List<Song>>
 
     val tags: StateFlow<List<TagWithCount>> =
         repo.tags.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** tagId -> how many songs of a backup carry the tag but aren't in the library yet. */
+    val waitingCounts: StateFlow<Map<Long, Int>> =
+        repo.waitingIdsByTag.map { byTag -> byTag.mapValues { it.value.size } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     val graph: StateFlow<TagGraph> =
         repo.graph.stateIn(viewModelScope, SharingStarted.Eagerly, TagGraph(emptyList()))

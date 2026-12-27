@@ -86,7 +86,8 @@ sealed interface LibraryStep {
     /**
      * [tag]'s songs go to [parts]; new parts are created under [tag] when [keepAsGroup] (it
      * becomes a group), or else under its parents (it is deleted). [songs]: all songs it carried;
-     * those in no part ([unsorted]) lose it.
+     * those in no part ([unsorted]) lose it. So do the [waiting] songs of a backup that carry it:
+     * nobody can sort them, as they aren't in the library yet.
      */
     data class Split(
         val tag: AiTagRef,
@@ -94,6 +95,7 @@ sealed interface LibraryStep {
         val parts: List<Part>,
         val keepAsGroup: Boolean,
         val songs: List<Long>,
+        val waiting: Int = 0,
     ) : LibraryStep {
         data class Part(val tag: AiTagRef, val name: String, val creates: Boolean, val songs: Set<Long>)
 
@@ -140,8 +142,11 @@ sealed interface PlanIssue {
     /** [tag] sits both under [parent] and under [ancestor], which is above [parent] already. */
     data class Redundant(val tag: String, val parent: String, val ancestor: String) : PlanIssue
 
-    /** [count] songs of [tag], which was split, went to none of its parts and lose it. */
-    data class Unsorted(val tag: String, val count: Int) : PlanIssue
+    /**
+     * [count] songs of [tag], which was split, went to none of its parts and lose it, and so do
+     * [waiting] songs of a backup that aren't in the library yet.
+     */
+    data class Unsorted(val tag: String, val count: Int, val waiting: Int = 0) : PlanIssue
 }
 
 /** A tag in [LibraryTree]: what it is after the plan and what the plan changed about it. */
@@ -175,8 +180,11 @@ data class LibraryPlan(
     val issues: List<PlanIssue>,
     val after: LibraryTree,
 ) {
-    /** Whether the AI should take another look. */
-    val hasProblems: Boolean get() = dropped.isNotEmpty() || issues.isNotEmpty()
+    /** The [issues] the AI can do something about: it can't sort songs that aren't in the library. */
+    val issuesForAi: List<PlanIssue> get() = issues.filterNot { it is PlanIssue.Unsorted && it.count == 0 }
+
+    /** How much there is for the AI to take another look at. */
+    val problemCount: Int get() = dropped.size + issuesForAi.size
 }
 
 /**
@@ -187,6 +195,9 @@ data class LibraryPlan(
  */
 object LibraryPlanner {
     private class Node(val ref: AiTagRef, var name: String, var isGroup: Boolean, val songs: MutableSet<Long>) {
+        /** Songs of a backup that carry it but aren't in the library yet. */
+        val waiting = HashSet<Long>()
+
         /** The operation that created this tag, if the plan did. */
         var createdBy: Int? = null
 
@@ -203,14 +214,16 @@ object LibraryPlanner {
         var hadChildren = false
     }
 
-    private class Model(tags: List<AiTagInfo>, graph: TagGraph, songsByTag: Map<Long, Set<Long>>) {
+    private class Model(tags: List<AiTagInfo>, graph: TagGraph, songsByTag: Map<Long, Set<Long>>, waitingByTag: Map<Long, Set<Long>>) {
         val nodes = LinkedHashMap<AiTagRef, Node>()
         val edges = LinkedHashSet<Pair<Node, Node>>()
 
         init {
             tags.forEach {
                 val ref = AiTagRef.Existing(it.id, it.name)
-                nodes[ref] = Node(ref, it.name, it.isGroup, songsByTag[it.id].orEmpty().toMutableSet())
+                val node = Node(ref, it.name, it.isGroup, songsByTag[it.id].orEmpty().toMutableSet())
+                node.waiting += waitingByTag[it.id].orEmpty()
+                nodes[ref] = node
             }
             val byId = nodes.values.associateBy { (it.ref as AiTagRef.Existing).id }
             tags.forEach { tag ->
@@ -348,14 +361,19 @@ object LibraryPlanner {
         songsByTag: Map<Long, Set<Long>>,
     ): List<PlannedEdit> = simulate(ops, tags, graph, songsByTag).edits
 
-    /** [plan], plus what was dropped and why, what looks odd afterwards, and the resulting tree. */
+    /**
+     * [plan], plus what was dropped and why, what looks odd afterwards, and the resulting tree.
+     * [waitingByTag]: the songs of a backup that carry a tag but aren't in the library yet; they only
+     * count where they would lose it.
+     */
     fun simulate(
         ops: List<LibraryOp>,
         tags: List<AiTagInfo>,
         graph: TagGraph,
         songsByTag: Map<Long, Set<Long>>,
+        waitingByTag: Map<Long, Set<Long>> = emptyMap(),
     ): LibraryPlan {
-        val model = Model(tags, graph, songsByTag)
+        val model = Model(tags, graph, songsByTag, waitingByTag)
         val edits = ArrayList<PlannedEdit>()
         val dropped = ArrayList<DroppedOp>()
         ops.forEachIndexed { index, op ->
@@ -450,6 +468,7 @@ object LibraryPlanner {
         }
         val gained = sources.flatMapTo(HashSet()) { it.songs } - target.songs
         target.songs += gained
+        sources.forEach { target.waiting += it.waiting }
         for (source in sources) {
             model.children(source).forEach { child ->
                 if (child !in sources) {
@@ -530,11 +549,13 @@ object LibraryPlanner {
             target.songs += part.songs
             LibraryStep.Split.Part(target.ref, target.name, part.existing == null, part.songs)
         }
-        val step = LibraryStep.Split(node.ref, node.name, stepParts, op.keepAsGroup, songs)
-        step.unsorted.size.takeIf { it > 0 }?.let { model.unsorted += PlanIssue.Unsorted(node.name, it) }
+        val step = LibraryStep.Split(node.ref, node.name, stepParts, op.keepAsGroup, songs, node.waiting.size)
+        val unsorted = step.unsorted.size
+        if (unsorted + step.waiting > 0) model.unsorted += PlanIssue.Unsorted(node.name, unsorted, step.waiting)
         if (op.keepAsGroup) {
             node.isGroup = true
             node.songs.clear()
+            node.waiting.clear()
         } else {
             model.remove(node)
         }

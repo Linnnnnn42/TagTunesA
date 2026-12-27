@@ -174,6 +174,9 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     private val songIdsByTag: StateFlow<Map<Long, Set<Long>>> =
         tagRepo.songIdsByTag.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
+    private val waitingIdsByTag: StateFlow<Map<Long, Set<Long>>> =
+        tagRepo.waitingIdsByTag.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
     private val _events = MutableSharedFlow<AiEvent>(extraBufferCapacity = 4)
     val events: SharedFlow<AiEvent> = _events.asSharedFlow()
 
@@ -561,13 +564,13 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         var finalOps = ops
         var result = simulate(ops)
         var fixed = 0
-        if (ops.isNotEmpty() && result.hasProblems) {
+        val before = result.problemCount
+        if (ops.isNotEmpty() && before > 0) {
             onChecking()
-            val before = problemCount(result)
             try {
                 val again = helper.checkLibraryEdits(settings.value, language, tagDescriptions(), request, ops, result)
                 val retry = simulate(again)
-                val after = problemCount(retry)
+                val after = retry.problemCount
                 if (again.isNotEmpty() && after <= before) {
                     finalOps = again
                     result = retry
@@ -588,10 +591,8 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         )
     }
 
-    private fun problemCount(plan: LibraryPlan) = plan.dropped.size + plan.issues.size
-
     private fun simulate(ops: List<LibraryOp>): LibraryPlan =
-        LibraryPlanner.simulate(ops, tagInfos(), graph.value, songIdsByTag.value)
+        LibraryPlanner.simulate(ops, tagInfos(), graph.value, songIdsByTag.value, waitingIdsByTag.value)
 
     private fun plan(ops: List<LibraryOp>): List<PlannedEdit> = simulate(ops).edits
 

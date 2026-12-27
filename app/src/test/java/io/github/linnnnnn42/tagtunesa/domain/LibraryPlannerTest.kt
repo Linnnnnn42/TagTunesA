@@ -194,6 +194,25 @@ class LibraryPlannerTest {
     }
 
     @Test
+    fun `songs of a backup that aren't there yet lose a tag that is split, and it says so`() {
+        val waiting = mapOf(5L to setOf(-1L, -2L), 6L to setOf(-2L, -3L))
+        val ops = listOf(
+            LibraryOp.Merge(listOf("Rock music"), "Rock", ""),
+            LibraryOp.Split("Rock", listOf(SplitPart("Hard rock", listOf(20L, 21L, 22L))), keepAsGroup = true, reason = ""),
+        )
+        val result = LibraryPlanner.simulate(ops, tags, graph, songs, waiting)
+        val split = result.edits[1].step as LibraryStep.Split
+        assertEquals(3, split.waiting)
+        assertEquals("they aren't among those to sort", listOf(20L, 21L, 22L), split.songs.sorted())
+        assertEquals(listOf(PlanIssue.Unsorted("Rock", count = 0, waiting = 3)), result.issues)
+        assertEquals("nothing the AI could do about", 0, result.problemCount)
+
+        val some = LibraryPlanner.simulate(listOf(LibraryOp.Split("Rock", listOf(SplitPart("Soft", listOf(20L))), false, "")), tags, graph, songs, waiting)
+        assertEquals(listOf(PlanIssue.Unsorted("Rock", count = 1, waiting = 2)), some.issues)
+        assertEquals(1, some.problemCount)
+    }
+
+    @Test
     fun `split without keeping deletes the tag and reports songs left over`() {
         val result = LibraryPlanner.simulate(
             listOf(

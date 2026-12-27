@@ -204,6 +204,11 @@ class BackupRepositoryTest {
         restore(new, export(old))
         val tags = TagRepository(new)
         val ids = new.tagDao().getAllTags().associate { it.name to it.id }
+        assertEquals(
+            "counted where a tag would come off them",
+            mapOf("Calm" to 2, "Rain" to 1, "Sea" to 1).mapKeys { ids.getValue(it.key) },
+            tags.waitingIdsByTag.first().mapValues { it.value.size },
+        )
         tags.renameTag(ids.getValue("Calm"), "Quiet")
         tags.deleteTags(listOf(ids.getValue("Rain")))
         val deleted = tags.deleteTags(listOf(ids.getValue("Sea")))

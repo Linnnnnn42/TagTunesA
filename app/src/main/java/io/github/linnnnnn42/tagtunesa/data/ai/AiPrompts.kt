@@ -224,7 +224,7 @@ object AiPrompts {
             }
             add("Operation ${d.opIndex + 1} $op was not applied: $why.")
         }
-        plan.issues.forEach { issue ->
+        plan.issuesForAi.forEach { issue ->
             add(
                 when (issue) {
                     is PlanIssue.Stranded ->
