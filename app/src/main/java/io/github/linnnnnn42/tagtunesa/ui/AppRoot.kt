@@ -15,6 +15,7 @@ import androidx.core.view.WindowCompat
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -94,6 +95,7 @@ import io.github.linnnnnn42.tagtunesa.ui.screens.AiAssistantScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiSettingsActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.DuplicatesPage
 import io.github.linnnnnn42.tagtunesa.ui.screens.duplicatesSummary
+import io.github.linnnnnn42.tagtunesa.data.library.MoveOutcome
 import io.github.linnnnnn42.tagtunesa.data.library.ScanState
 import io.github.linnnnnn42.tagtunesa.ui.screens.StartupSplash
 import io.github.linnnnnn42.tagtunesa.ui.screens.PermissionScreen
@@ -108,6 +110,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import io.github.linnnnnn42.tagtunesa.ui.screens.MixSuggestActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.MixSuggestSheet
+import io.github.linnnnnn42.tagtunesa.ui.screens.MoveFailedDialog
+import io.github.linnnnnn42.tagtunesa.ui.screens.moveOutcomeText
 import io.github.linnnnnn42.tagtunesa.ui.screens.PlayingScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.PresetDetailActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.PresetDetailScreen
@@ -236,6 +240,7 @@ private fun MainScaffoldContent(
     val mixSuggestVm: MixSuggestViewModel = viewModel { MixSuggestViewModel(container, libraryVm.songs) }
     val zenVm: ZenViewModel = viewModel { ZenViewModel(container) }
     val duplicatesVm: DuplicatesViewModel = viewModel { DuplicatesViewModel(container) }
+    val moveVm: MoveViewModel = viewModel { MoveViewModel(container, libraryVm.songs) }
     val zenState by zenVm.state.collectAsStateWithLifecycle()
 
     val songs by libraryVm.songs.collectAsStateWithLifecycle()
@@ -352,6 +357,36 @@ private fun MainScaffoldContent(
             }
         }
     }
+    // Moving a tag's songs, whose undo may be asked for from the snackbar too: the system's dialogs
+    // come up from here, not from the sheet.
+    val moveRequests = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        moveVm.onAnswer(it.resultCode == Activity.RESULT_OK)
+    }
+    LaunchedEffect(Unit) {
+        moveVm.requests.collect { moveRequests.launch(IntentSenderRequest.Builder(it).build()) }
+    }
+    var moveFailed by remember { mutableStateOf<MoveOutcome?>(null) }
+    LaunchedEffect(Unit) {
+        // The sheet was closed before the move was done.
+        moveVm.missedResults.collect { result ->
+            moveVm.onResultSeen()
+            val outcome = (result as? MoveResult.Done)?.outcome
+            if (outcome != null && outcome.failed.isNotEmpty()) {
+                moveFailed = outcome
+                return@collect
+            }
+            launch {
+                val action = snackbar.showSnackbar(
+                    outcome?.let { moveOutcomeText(resources, it) } ?: resources.getString(R.string.move_error),
+                    actionLabel = resources.getString(R.string.alert_undo).takeIf { outcome?.undo == false },
+                    duration = SnackbarDuration.Long,
+                    withDismissAction = true,
+                )
+                if (action == SnackbarResult.ActionPerformed) moveVm.undo()
+            }
+        }
+    }
+    moveFailed?.let { outcome -> MoveFailedDialog(outcome, onDismiss = { moveFailed = null }) }
     LaunchedEffect(Unit) {
         playerVm.skipped.collect { title ->
             snackbar.showSnackbar(resources.getString(R.string.player_skip_unplayable, title))
@@ -546,6 +581,7 @@ private fun MainScaffoldContent(
 
                             Tab.Tags -> TagsScreen(
                                 tagsVm,
+                                moveVm,
                                 snackbar,
                                 bottomInset = MiniPlayerSpace,
                                 onOpenAi = {

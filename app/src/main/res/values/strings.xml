@@ -165,6 +165,9 @@
     <string name="tag_panel_open">Show actions</string>
     <string name="tag_panel_by_folder">Add or remove by folder</string>
     <string name="tag_panel_by_folder_desc">Put this tag on every song in chosen folders, or take it off</string>
+    <string name="tag_panel_move">Move to a folder</string>
+    <string name="tag_panel_move_desc">Move this tag\'s song files to a folder inside Music</string>
+    <string name="tag_panel_move_needs_android_11">Moving files needs Android 11 or later</string>
     <string name="tag_panel_find_desc">Tagi looks through your songs for ones that fit</string>
     <string name="tag_panel_nest_desc">Parent tags and sub-tags</string>
     <string name="tag_panel_view_songs">View this tag\'s songs</string>
@@ -217,6 +220,68 @@
         <item quantity="other">Removed \"%2$s\" from %1$d songs</item>
     </plurals>
     <string name="folder_tag_failed">Couldn\'t change the songs\' tags</string>
+    <string name="move_title">Move the songs of \"%1$s\"</string>
+    <string name="move_hint">Those of its sub-tags too. Their tags and play counts stay.</string>
+    <string name="move_target">Where to</string>
+    <string name="move_target_new">A new folder</string>
+    <string name="move_target_existing">A folder that is there</string>
+    <plurals name="move_target_count">
+        <item quantity="one">%d inside Music</item>
+        <item quantity="other">%d inside Music</item>
+    </plurals>
+    <string name="move_target_there">%1$s is there already: the songs join it</string>
+    <string name="move_target_no_name">Give the folder a name</string>
+    <string name="move_target_hidden">This folder has a .nomedia file: songs moved there would vanish from every music app. Choose another one.</string>
+    <string name="move_sources">From these folders</string>
+    <plurals name="move_already">
+        <item quantity="one">%d more is in this folder already.</item>
+        <item quantity="other">%d more are in this folder already.</item>
+    </plurals>
+    <plurals name="move_elsewhere">
+        <item quantity="one">%d more is on another storage device and can\'t be moved here.</item>
+        <item quantity="other">%d more are on another storage device and can\'t be moved here.</item>
+    </plurals>
+    <plurals name="move_lyrics">
+        <item quantity="one">%d has its lyrics from an .lrc file beside it, which can\'t be moved along: it may lose them.</item>
+        <item quantity="other">%d have their lyrics from .lrc files beside them, which can\'t be moved along: they may lose them.</item>
+    </plurals>
+    <plurals name="move_no_return">
+        <item quantity="one">%d is in a folder the system lets no app put songs into: undo can\'t bring it back there.</item>
+        <item quantity="other">%d are in folders the system lets no app put songs into: undo can\'t bring them back there.</item>
+    </plurals>
+    <plurals name="move_summary">
+        <item quantity="one">Move %1$d song to %2$s</item>
+        <item quantity="other">Move %1$d songs to %2$s</item>
+    </plurals>
+    <string name="move_system_asks">The system may ask you first</string>
+    <string name="move_nothing">No songs to move</string>
+    <string name="move_button">Move</string>
+    <string name="move_running">Moving %1$d of %2$d</string>
+    <string name="move_undoing">Putting back %1$d of %2$d</string>
+    <string name="move_running_note">You can close this panel, but keep the app open until it is done.</string>
+    <plurals name="move_done">
+        <item quantity="one">Moved %1$d song to %2$s</item>
+        <item quantity="other">Moved %1$d songs to %2$s</item>
+    </plurals>
+    <plurals name="move_undone">
+        <item quantity="one">Put %1$d song back in its folder</item>
+        <item quantity="other">Put %1$d songs back in their folders</item>
+    </plurals>
+    <plurals name="move_failed">
+        <item quantity="one">%d couldn\'t be moved and is where it was:</item>
+        <item quantity="other">%d couldn\'t be moved and are where they were:</item>
+    </plurals>
+    <plurals name="move_undo_failed">
+        <item quantity="one">%d couldn\'t be put back:</item>
+        <item quantity="other">%d couldn\'t be put back:</item>
+    </plurals>
+    <string name="move_undo_later">You can undo it later too, at the top of \"Move to a folder\" for any tag. Only the last move is kept.</string>
+    <string name="move_undo_again">Try again</string>
+    <plurals name="move_last">
+        <item quantity="one">The last move took the songs of \"%2$s\" to %3$s; %1$d is still there</item>
+        <item quantity="other">The last move took the songs of \"%2$s\" to %3$s; %1$d are still there</item>
+    </plurals>
+    <string name="move_error">Couldn\'t move the songs. Try again later.</string>
     <string name="tags_group_switch">Group only</string>
     <string name="tags_group_switch_hint">A group only organizes sub-tags; songs can\'t be tagged with it directly.</string>
     <string name="tags_group_label">Group</string>

@@ -149,6 +149,9 @@
     <string name="tag_panel_open">打开操作面板</string>
     <string name="tag_panel_by_folder">按文件夹加 / 去标签</string>
     <string name="tag_panel_by_folder_desc">给选中文件夹里的所有歌加上这个标签，或者去掉</string>
+    <string name="tag_panel_move">移动到文件夹</string>
+    <string name="tag_panel_move_desc">把这个标签的歌曲文件移到 Music 里的一个文件夹</string>
+    <string name="tag_panel_move_needs_android_11">移动文件需要 Android 11 或更高版本</string>
     <string name="tag_panel_find_desc">Tagi 帮你从歌曲里找出适合的</string>
     <string name="tag_panel_nest_desc">上级标签和子标签</string>
     <string name="tag_panel_view_songs">查看这个标签的歌</string>
@@ -191,6 +194,57 @@
         <item quantity="other">已从 %1$d 首歌上去掉「%2$s」</item>
     </plurals>
     <string name="folder_tag_failed">修改歌曲标签失败</string>
+    <string name="move_title">移动「%1$s」的歌</string>
+    <string name="move_hint">包括子标签的歌。标签和播放次数都会保留。</string>
+    <string name="move_target">移到哪里</string>
+    <string name="move_target_new">新文件夹</string>
+    <string name="move_target_existing">已有的文件夹</string>
+    <plurals name="move_target_count">
+        <item quantity="other">Music 里有 %d 个</item>
+    </plurals>
+    <string name="move_target_there">已经有 %1$s，会直接移进去</string>
+    <string name="move_target_no_name">请输入文件夹名称</string>
+    <string name="move_target_hidden">这个文件夹带有 .nomedia 标记，移进去的歌在所有音乐应用里都会消失。请换一个文件夹。</string>
+    <string name="move_sources">从哪些文件夹移走</string>
+    <plurals name="move_already">
+        <item quantity="other">另有 %d 首已经在这个文件夹里。</item>
+    </plurals>
+    <plurals name="move_elsewhere">
+        <item quantity="other">另有 %d 首在别的存储设备上，移不过去。</item>
+    </plurals>
+    <plurals name="move_lyrics">
+        <item quantity="other">有 %d 首的歌词来自旁边的 .lrc 文件。它没法一起移动，这些歌之后可能不再显示歌词。</item>
+    </plurals>
+    <plurals name="move_no_return">
+        <item quantity="other">有 %d 首所在的文件夹，系统不让应用往里放歌：移走以后，撤销也放不回去。</item>
+    </plurals>
+    <plurals name="move_summary">
+        <item quantity="other">把 %1$d 首歌移到 %2$s</item>
+    </plurals>
+    <string name="move_system_asks">系统可能会先请你确认</string>
+    <string name="move_nothing">没有要移动的歌</string>
+    <string name="move_button">移动</string>
+    <string name="move_running">正在移动 %1$d / %2$d</string>
+    <string name="move_undoing">正在放回 %1$d / %2$d</string>
+    <string name="move_running_note">可以收起这个面板，但完成之前请不要关闭应用。</string>
+    <plurals name="move_done">
+        <item quantity="other">已把 %1$d 首歌移到 %2$s</item>
+    </plurals>
+    <plurals name="move_undone">
+        <item quantity="other">已把 %1$d 首歌放回原来的文件夹</item>
+    </plurals>
+    <plurals name="move_failed">
+        <item quantity="other">%d 首没能移动，还在原来的文件夹：</item>
+    </plurals>
+    <plurals name="move_undo_failed">
+        <item quantity="other">%d 首没能放回：</item>
+    </plurals>
+    <string name="move_undo_later">以后也能撤销：打开任意标签的「移动到文件夹」，最上面就是。只保留最近一次移动。</string>
+    <string name="move_undo_again">再试一次</string>
+    <plurals name="move_last">
+        <item quantity="other">上次把「%2$s」的歌移到了 %3$s，还有 %1$d 首在那里</item>
+    </plurals>
+    <string name="move_error">没能移动歌曲，请稍后再试</string>
     <string name="tags_group_switch">仅作分组</string>
     <string name="tags_group_switch_hint">分组只用来归类子标签，不能直接添加到歌曲上。</string>
     <string name="tags_group_label">分组</string>

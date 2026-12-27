@@ -1,5 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -56,6 +57,7 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.TagFinding
 import io.github.linnnnnn42.tagtunesa.domain.TagTreeRow
+import io.github.linnnnnn42.tagtunesa.ui.MoveViewModel
 import io.github.linnnnnn42.tagtunesa.ui.TagEvent
 import io.github.linnnnnn42.tagtunesa.ui.TagsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
@@ -74,6 +76,7 @@ private val LongSetSaver = listSaver<Set<Long>, Long>(save = { it.toList() }, re
 @Composable
 fun TagsScreen(
     viewModel: TagsViewModel,
+    moveViewModel: MoveViewModel,
     snackbar: SnackbarHostState,
     bottomInset: Dp,
     onOpenAi: () -> Unit,
@@ -95,9 +98,10 @@ fun TagsScreen(
     var nestingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var nestError by remember { mutableStateOf<String?>(null) }
     var confirmGroup by remember { mutableStateOf<TagWithCount?>(null) }
-    // The tag whose panel is open, and the one whose folder picker is.
+    // The tag whose panel is open, the one whose folder picker is, and the one whose songs are to move.
     var panelId by rememberSaveable { mutableStateOf<Long?>(null) }
     var folderTagId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var movingTagId by rememberSaveable { mutableStateOf<Long?>(null) }
     // Sub-tags are shown unless their parent row is collapsed.
     var collapsed by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(emptySet<String>()) }
     // Selection mode is for batch actions; single-tag actions live in the tag's panel and swipe menu.
@@ -399,6 +403,15 @@ fun TagsScreen(
                     folderTagId = tag.id
                 }
             },
+            // Asking the user whether an app may move their files came with Android 11.
+            onMove = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                null
+            } else {
+                {
+                    panelId = null
+                    movingTagId = tag.id
+                }
+            },
             // For a group, Tagi sorts songs into the plain tags under it; without any, there is
             // nothing to find songs for.
             onFindSongs = if (TagFinding.subtreeTargets(tag.id, graph) { tagsById[it]?.isGroup == true }.isEmpty()) {
@@ -438,6 +451,16 @@ fun TagsScreen(
             },
             onDismiss = { folderTagId = null },
         )
+    }
+
+    movingTagId?.let { id ->
+        val tag = tagsById[id]
+        if (tag == null) {
+            // Deleted while the sheet was open.
+            LaunchedEffect(id) { movingTagId = null }
+            return@let
+        }
+        MoveSheet(tag, moveViewModel, onDismiss = { movingTagId = null })
     }
 
     nestingId?.let { id ->

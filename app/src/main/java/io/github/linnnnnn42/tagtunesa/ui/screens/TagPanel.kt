@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -41,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
@@ -59,7 +61,8 @@ import io.github.linnnnnn42.tagtunesa.ui.components.CoverStack
 /**
  * The panel a tap on a tag opens: the tag with its song count and covers, then what can be done
  * with it. [onByFolder] is null when songs can't carry the tag (a group). [onFindSongs] opens Tagi
- * with the tag and its subtree checked; null for a group with no plain tag under it.
+ * with the tag and its subtree checked; null for a group with no plain tag under it. [onMove] is
+ * null where the system doesn't let apps move files, which the panel says.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,6 +72,7 @@ internal fun TagPanelSheet(
     childCount: Int,
     covers: List<String>,
     onByFolder: (() -> Unit)?,
+    onMove: (() -> Unit)?,
     onFindSongs: (() -> Unit)?,
     onNest: () -> Unit,
     onViewSongs: () -> Unit,
@@ -122,6 +126,12 @@ internal fun TagPanelSheet(
                     onByFolder,
                 )
             }
+            PanelAction(
+                Icons.AutoMirrored.Rounded.DriveFileMove,
+                stringResource(R.string.tag_panel_move),
+                stringResource(if (onMove != null) R.string.tag_panel_move_desc else R.string.tag_panel_move_needs_android_11),
+                onMove,
+            )
             if (onFindSongs != null) {
                 PanelAction(
                     Icons.Rounded.AutoAwesome,
@@ -146,12 +156,14 @@ internal fun TagPanelSheet(
     }
 }
 
+/** Without [onClick] it only tells of the action, which can't be used here. */
 @Composable
-private fun PanelAction(icon: ImageVector, title: String, description: String, onClick: () -> Unit) {
+private fun PanelAction(icon: ImageVector, title: String, description: String, onClick: (() -> Unit)?) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = onClick != null, role = Role.Button, onClick = onClick ?: {})
+            .alpha(if (onClick != null) 1f else 0.6f)
             .padding(horizontal = 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
