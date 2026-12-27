@@ -71,6 +71,9 @@ internal class ZenEngine(
 
     /** Songs deleted while the session runs. */
     private val deleted = HashSet<Long>()
+
+    /** The changes of songs' ids (old id -> new id) while the session runs, in turn. */
+    private val renumberings = ArrayList<Map<Long, Long>>()
     private var changing = false
     private var published: ZenState? = null
     private var ending = false
@@ -106,7 +109,7 @@ internal class ZenEngine(
             ending = true
             publish()
         }
-        commands.trySend(command)
+        commands.trySend(if (command is ZenCommand.Music) command.copy(renumberings = renumberings.size) else command)
     }
 
     /**
@@ -121,6 +124,25 @@ internal class ZenEngine(
         playlist = playlist?.without(songIds)?.takeIf { it.songs.isNotEmpty() }
         publish()
     }
+
+    /**
+     * Songs got new ids ([newIds], old id -> new id): changes them in what the phases play, and in
+     * the player's queue at the same moment, so that it is still known to hold its phase's preset.
+     * False without a player: its queue is up to the caller then.
+     */
+    fun renumber(newIds: Map<Long, Long>): Boolean {
+        renumberings += newIds
+        deleted -= newIds.values.toSet()
+        music = music.renumbered(newIds)
+        playlist = playlist?.renumbered(newIds)
+        val c = controller ?: return false
+        c.renumberSongs(newIds)
+        return true
+    }
+
+    /** This list, taken after the first [known] of the [renumberings], with the ids of now. */
+    private fun ZenPlaylist.followed(known: Int): ZenPlaylist =
+        renumberings.drop(known).fold(this) { list, newIds -> list.renumbered(newIds) }
 
     /** Runs the session to its end in [scope]; [onState] gets null at the end. */
     fun start(scope: CoroutineScope): Job = scope.launch {
@@ -275,11 +297,12 @@ internal class ZenEngine(
      * half way: a shuffle order planned for them must not be left for other songs.
      */
     private suspend fun load(c: Player, list: ZenPlaylist) = withContext(NonCancellable) {
+        val known = renumberings.size
         var start = places.startOf(list.preset.id, list.songs.size, c.shuffleModeEnabled)
         // Planned first: the player takes the order when the songs are set.
         start.order?.let { planShuffleOrder(c, it) }
-        // Some may have been deleted meanwhile; the player drops the plan then, as it doesn't fit.
-        val left = list.without(deleted)
+        // Some may have got new ids or been deleted meanwhile; the player drops the plan then, as it doesn't fit.
+        val left = list.followed(known).without(deleted)
         if (left.songs.size != list.songs.size) start = places.startOf(left.preset.id, left.songs.size, c.shuffleModeEnabled)
         c.setMediaItems(left.songs.map { it.toMediaItem() }, start.index, start.positionMs)
         c.prepare()
@@ -299,7 +322,7 @@ internal class ZenEngine(
     private suspend fun changeMusic(command: ZenCommand.Music, scope: CoroutineScope) {
         val phase = session.phase
         if (phase == null || phase != command.phase || endRequested) return
-        val changed = music.with(phase.block, command.playlist?.without(deleted))
+        val changed = music.with(phase.block, command.playlist?.followed(command.renumberings)?.without(deleted))
         if (changed === music) return
         music = changed
         stopSwap()

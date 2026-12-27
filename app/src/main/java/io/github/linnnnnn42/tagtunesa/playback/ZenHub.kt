@@ -68,6 +68,13 @@ data class ZenPreset(val id: Long, val name: String)
 /** A preset's songs in play order, as they were when the session took them. */
 data class ZenPlaylist(val preset: ZenPreset, val songs: List<Song>) {
     fun without(songIds: Set<Long>): ZenPlaylist = copy(songs = songs.filterNot { it.id in songIds })
+
+    /** This after songs got new ids (old id -> new id). */
+    fun renumbered(newIds: Map<Long, Long>): ZenPlaylist = copy(songs = songs.renumbered(newIds))
+}
+
+private fun List<Song>.renumbered(newIds: Map<Long, Long>): List<Song> = map { song ->
+    newIds[song.id]?.let { song.copy(id = it, uri = renumberedUri(song.uri, it)) } ?: song
 }
 
 /**
@@ -107,6 +114,10 @@ data class ZenMusic(
         taken.mapValues { (_, songs) -> songs.filterNot { it.id in songIds } }.filterValues { it.isNotEmpty() },
     )
 
+    /** This after songs got new ids (old id -> new id); each stays in its place. */
+    fun renumbered(newIds: Map<Long, Long>): ZenMusic =
+        ZenMusic(playlists.mapValues { it.value.renumbered(newIds) }, taken.mapValues { it.value.renumbered(newIds) })
+
     /** Where the songs [songIds] are in the presets that have them, by the preset's id. */
     fun placesOf(songIds: Set<Long>): Map<Long, Set<Int>> =
         taken.mapValues { (_, songs) -> songs.indices.filterTo(HashSet()) { songs[it].id in songIds } }
@@ -121,8 +132,11 @@ internal sealed interface ZenCommand {
     data object Skip : ZenCommand
     data object End : ZenCommand
 
-    /** Play [playlist] in [phase] from now on (null: no music); too late once the session has left it. */
-    data class Music(val phase: ZenPhase, val playlist: ZenPlaylist?) : ZenCommand
+    /**
+     * Play [playlist] in [phase] from now on (null: no music); too late once the session has left
+     * it. The changes of ids after the first [renumberings] of the session are news to it.
+     */
+    data class Music(val phase: ZenPhase, val playlist: ZenPlaylist?, val renumberings: Int = 0) : ZenCommand
 }
 
 /**
@@ -173,6 +187,16 @@ class ZenHub(context: Context, private val settings: SettingsRepository, private
     fun removeDeleted(songIds: Set<Long>) {
         pending = pending?.let { it.copy(music = it.music.without(songIds)) }
         engine?.removeDeleted(songIds)
+    }
+
+    /**
+     * Songs got new ids ([newIds], old id -> new id): the session follows. True when it has seen to
+     * the player's queue as well, which it can with the app in the background too; the caller must
+     * not do that again.
+     */
+    fun renumber(newIds: Map<Long, Long>): Boolean {
+        pending = pending?.let { it.copy(music = it.music.renumbered(newIds)) }
+        return engine?.renumber(newIds) ?: false
     }
 
     internal fun takePending(): ZenRequest? = pending.also { pending = null }

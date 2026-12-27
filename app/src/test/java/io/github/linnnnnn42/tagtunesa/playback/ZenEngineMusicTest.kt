@@ -53,6 +53,8 @@ class ZenEngineMusicTest {
     private val player = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Player::class.java)) { _, method, args ->
         when (method.name) {
             "getMediaItemCount" -> items.size
+            "getMediaItemAt" -> items[args[0] as Int]
+            "replaceMediaItem" -> items = items.toMutableList().also { it[args[0] as Int] = args[1] as MediaItem }
             "getCurrentMediaItem" -> items.getOrNull(index)
             "getCurrentMediaItemIndex" -> index
             "getCurrentPosition" -> position
@@ -359,6 +361,31 @@ class ZenEngineMusicTest {
         engine.removeDeleted(setOf(21))
         pass(5_000)
         assertPlays(22, 23)
+    }
+
+    @Test
+    fun songsKeepTheirPlacesUnderNewIds() {
+        start()
+        index = 1
+        position = 42_000
+        // One takes over the other's id; and once more, for one of them.
+        assertTrue(engine.renumber(mapOf(11L to 12L, 12L to 13L, 13L to 90L, 41L to 91L)))
+        engine.renumber(mapOf(90L to 92L))
+        assertPlays(12, 13, 92)
+        assertEquals("content://13", items[1].localConfiguration?.uri.toString().replace("///", "//"))
+        assertEquals(1 to 42_000L, index to position)
+        engine.send(ZenCommand.Skip)
+        pass(5_000)
+        assertPlays(91, 42, 43)
+        engine.send(ZenCommand.Skip)
+        pass(5_000)
+        assertPlays(12, 13, 92)
+        assertEquals("noted, as the player was known to hold the preset", 1 to 42_000L, index to position)
+        // Picked just before the ids of its songs change.
+        pick(b)
+        engine.renumber(mapOf(21L to 93L))
+        pass(5_000)
+        assertPlays(93, 22, 23)
     }
 
     @Test

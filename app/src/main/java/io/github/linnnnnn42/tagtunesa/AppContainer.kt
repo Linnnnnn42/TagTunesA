@@ -30,7 +30,9 @@ class AppContainer(app: Application) {
     val ai = AiTagHelper()
 
     init {
-        appScope.launch { library.renumbered.collect(player::renumber) }
+        appScope.launch {
+            library.renumbered.collect { if (!zen.renumber(it)) player.renumber(it) }
+        }
         appScope.launch {
             library.trashed.collect {
                 zen.removeDeleted(it)
