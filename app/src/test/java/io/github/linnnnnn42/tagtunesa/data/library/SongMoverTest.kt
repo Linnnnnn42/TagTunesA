@@ -186,7 +186,7 @@ class SongMoverTest {
 
     @Test
     fun `songs already there aren't part of the move`() = runBlocking {
-        assertEquals(2, move(1, 4).moved)
+        assertEquals(1, move(1, 4).moved)
         mover.undo()
         assertEquals("$target/there.mp3", places()[4L])
     }
@@ -247,11 +247,15 @@ class SongMoverTest {
         assertEquals(listOf("song 1"), move(1, 2).failed)
         restart()
         assertEquals(Vanished(emptyMap(), setOf(1)), mover.followVanished(setOf(1), files.findAll()))
+        // Even when the others are put back in the meantime.
+        assertEquals(1, mover.undo()?.moved)
+        restart()
+        assertEquals(setOf(1L), mover.followVanished(setOf(1), files.findAll()).held)
         assertEquals(setOf(10L, 11L), tags(1))
         files.add(91, "$target/a.mp3", size = 100)
         assertEquals(Vanished(mapOf(1L to 91L), emptySet()), mover.followVanished(setOf(1), files.findAll()))
         assertHandedOver(91, "$target/a.mp3")
-        assertEquals(setOf(91L, 2L), mover.undoable()?.mapTo(HashSet()) { it.id })
+        assertEquals(listOf(91L), mover.undoable()?.map { it.id })
     }
 
     @Test
@@ -283,6 +287,9 @@ class SongMoverTest {
         files.add(5, "$target/a.mp3")
         files.paths -= "$target/a.mp3"
         assertEquals(listOf("song 1"), move(1).failed)
+        // Nor is one whose own file is gone.
+        files.paths -= "$voice/b.mp3"
+        assertEquals(listOf("song 2"), move(2).failed)
         assertEquals(0, files.moves)
         assertNull(journal.record())
     }

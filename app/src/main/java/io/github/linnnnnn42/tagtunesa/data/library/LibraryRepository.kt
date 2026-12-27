@@ -373,11 +373,12 @@ class LibraryRepository(
     suspend fun writeRequest(files: List<AudioFile>): PendingIntent = withContext(Dispatchers.IO) { source.writeRequest(files) }
 
     /**
-     * Moves the files of [songs] into [target] for the tag [tagName], once the user has agreed to
+     * Moves the files of the songs [ids] into [target] for the tag [tagName], once the user has agreed to
      * every [writeRequest]. No scan runs meanwhile, and the next one finds nothing changed.
      */
-    suspend fun moveSongs(tagName: String, target: String, songs: List<Song>): MoveOutcome =
-        moving(songs.size, undo = false) { onProgress ->
+    suspend fun moveSongs(tagName: String, target: String, ids: Set<Long>): MoveOutcome =
+        moving(ids.size, undo = false) { onProgress ->
+            val songs = ids.chunked(500).flatMap { db.songDao().getAll(it) }
             includeInScope(target)
             mover.move(tagName, target, songs, onProgress)
         }
