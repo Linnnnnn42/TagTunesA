@@ -47,6 +47,14 @@ interface RemovalJournal {
  */
 data class RemovalOutcome(val removed: Set<Long>, val trashed: Int, val failed: Int)
 
+/** Gives one song the tags, plays and preset covers of another, whose row is to be deleted next. */
+internal suspend fun AppDatabase.handOver(fromSongId: Long, toSongId: Long) {
+    tagDao().copyLinks(fromSongId, toSongId)
+    playDao().moveRecords(fromSongId, toSongId)
+    presetDao().moveCovers(fromSongId, toSongId)
+    backupDao().moveRestored(fromSongId, toSongId)
+}
+
 /**
  * Takes songs whose files are gone out of the database. A song's row takes its tags and plays with
  * it (they cascade), so those of a deleted duplicate are handed to a copy that stays, in the same
@@ -164,18 +172,12 @@ class SongRemover(
                 db.songDao().upsert(rows.filterNot { db.songDao().exists(it.id) }.distinctBy { it.id })
                 songs.forEach { song ->
                     val newId = files.getValue(song.id).id
-                    handOver(song.id, newId)
+                    db.handOver(song.id, newId)
                     db.aiSuggestionDao().move(song.id, newId)
                 }
                 db.songDao().deleteByIds(ids)
             }
         }
-    }
-
-    private suspend fun handOver(fromSongId: Long, toSongId: Long) {
-        db.tagDao().copyLinks(fromSongId, toSongId)
-        db.playDao().moveRecords(fromSongId, toSongId)
-        db.presetDao().moveCovers(fromSongId, toSongId)
     }
 
     /** [hasFile]: whether a song that may take over is known to have its file; those come first. */
@@ -189,7 +191,7 @@ class SongRemover(
                     Log.w(TAG, "No copy of song ${removal.songId} is left to take over its tags")
                     return@forEach
                 }
-                handOver(removal.songId, keeper)
+                db.handOver(removal.songId, keeper)
             }
             ids.chunked(500).forEach { db.songDao().deleteByIds(it) }
         }

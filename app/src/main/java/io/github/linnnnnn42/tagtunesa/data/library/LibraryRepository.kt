@@ -65,7 +65,8 @@ data class LastMove(val tagName: String, val target: String, val count: Int)
  * files whose modification time / size / path changed are (re)parsed; vanished files are removed
  * together with their tag links, which a deleted duplicate hands over first (see [SongRemover]).
  * A song MediaStore merely doesn't list stays (see [MissingSongs]), and one that was moved keeps its
- * tags (see [SongMover]).
+ * tags (see [SongMover]). What a backup had for songs that weren't here goes to them once they are
+ * (see [WaitingSongs]).
  */
 class LibraryRepository(
     private val context: Context,
@@ -82,6 +83,7 @@ class LibraryRepository(
     private val remover = SongRemover(db, settings, moveJournal)
     private val storage = PhoneStorage(source)
     private val mover = SongMover(db, moveJournal, source, storage, ::renumber)
+    private val waiting = WaitingSongs(db)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val parseDispatcher = Dispatchers.IO.limitedParallelism(4)
@@ -153,6 +155,11 @@ class LibraryRepository(
         }
     }
 
+    /** Runs [change] to its end while no scan runs and no files are moved or deleted here: it goes by the songs' ids. */
+    suspend fun <T> withSongsAtRest(change: suspend () -> T): T = scanMutex.withLock {
+        withContext(NonCancellable + Dispatchers.IO) { change() }
+    }
+
     private suspend fun doScan(): ScanResult? {
         val started = System.currentTimeMillis()
         val dao = db.songDao()
@@ -206,6 +213,8 @@ class LibraryRepository(
             }
             dao.upsert(songs)
         }
+        // Last, as a song that only moved or got another id has its data already, and has it still here.
+        waiting.settle()
 
         rebuildLyricsSearchText()
         val parsed = toParse.mapTo(HashSet()) { it.id }

@@ -6,17 +6,19 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import kotlinx.coroutines.flow.Flow
 
+/** The library's songs. Those waiting for their files (negative ids, see [Song]) are left out of every list. */
 @Dao
 interface SongDao {
-    @Query("SELECT * FROM songs")
+    @Query("SELECT * FROM songs WHERE id > 0")
     fun observeAll(): Flow<List<Song>>
 
-    @Query("SELECT id, dateModified, size, path, inMusicDir, coverPath FROM songs")
+    @Query("SELECT id, dateModified, size, path, inMusicDir, coverPath FROM songs WHERE id > 0")
     suspend fun getStamps(): List<SongStamp>
 
-    @Query("SELECT COUNT(*) FROM songs")
+    @Query("SELECT COUNT(*) FROM songs WHERE id > 0")
     suspend fun count(): Int
 
     @Query("SELECT * FROM songs WHERE id IN (:ids)")
@@ -95,7 +97,7 @@ interface PlayDao {
     @Query(
         """
         SELECT songId, COUNT(*) AS playCount, MAX(startedAt) AS lastPlayedAt
-        FROM play_history WHERE counted = 1
+        FROM play_history WHERE counted = 1 AND songId > 0
         GROUP BY songId
         """,
     )
@@ -108,6 +110,9 @@ data class TagFilterRow(val id: Long, val filterState: Int)
  * Tags. Apart from the filter states and [observeTagRows], every query here covers only the user's
  * own tags: the app's own (`Tag.appKey`) can't be listed, renamed, deleted, nested or attached
  * through them.
+ *
+ * What is observed leaves out songs waiting for their files (negative ids, see [Song]). The other
+ * queries include them, so that they follow when a tag is deleted, merged or put back.
  */
 @Dao
 interface TagDao {
@@ -118,14 +123,14 @@ interface TagDao {
     @Query(
         """
         SELECT t.id, t.name, t.filterState, t.createdAt, t.isGroup, t.appKey, COUNT(st.songId) AS songCount
-        FROM tags t LEFT JOIN song_tag st ON st.tagId = t.id
+        FROM tags t LEFT JOIN song_tag st ON st.tagId = t.id AND st.songId > 0
         GROUP BY t.id
         ORDER BY t.createdAt, t.id
         """,
     )
     fun observeTagRows(): Flow<List<TagWithCount>>
 
-    @Query("SELECT * FROM song_tag")
+    @Query("SELECT * FROM song_tag WHERE songId > 0")
     fun observeLinks(): Flow<List<SongTag>>
 
     @Query("SELECT tagId FROM song_tag WHERE songId = :songId")
@@ -227,6 +232,60 @@ interface TagDao {
 
     @Query("DELETE FROM tag_parent WHERE parentId = :parentId AND childId = :childId")
     suspend fun deleteTagEdge(parentId: Long, childId: Long)
+}
+
+/**
+ * For backups, and for the songs of one that wait for their files (negative ids, see [Song]): these
+ * queries include them.
+ */
+@Dao
+interface BackupDao {
+    @Query("SELECT id, path, size, title, artist, durationMs FROM songs")
+    suspend fun getTraits(): List<SongTraits>
+
+    @Query("SELECT EXISTS (SELECT 1 FROM songs WHERE id < 0)")
+    suspend fun hasWaiting(): Boolean
+
+    /** How many songs wait for their files, those left with nothing to hand over not counted. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM songs s WHERE s.id < 0 AND (
+            EXISTS (SELECT 1 FROM song_tag WHERE songId = s.id)
+            OR EXISTS (SELECT 1 FROM play_history WHERE songId = s.id)
+            OR EXISTS (SELECT 1 FROM presets WHERE coverSongId = s.id)
+        )
+        """,
+    )
+    fun observeWaitingCount(): Flow<Int>
+
+    @Query("SELECT songId FROM restored_song")
+    suspend fun getRestored(): List<Long>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun markRestored(songs: List<RestoredSong>)
+
+    /** Hands the mark of one song to another. */
+    @Query("UPDATE OR IGNORE restored_song SET songId = :toSongId WHERE songId = :fromSongId")
+    suspend fun moveRestored(fromSongId: Long, toSongId: Long)
+
+    @Query("DELETE FROM restored_song")
+    suspend fun clearRestored()
+
+    /** Returns -1 for each link that was there already. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertLinks(links: List<SongTag>): List<Long>
+
+    @Query("SELECT * FROM play_history ORDER BY startedAt, id")
+    suspend fun getPlays(): List<PlayRecord>
+
+    @Query("SELECT startedAt FROM play_history")
+    suspend fun getPlayTimes(): List<Long>
+
+    @Insert
+    suspend fun insertPlays(plays: List<PlayRecord>)
+
+    @Query("SELECT * FROM presets ORDER BY createdAt, id")
+    suspend fun getPresets(): List<Preset>
 }
 
 @Dao

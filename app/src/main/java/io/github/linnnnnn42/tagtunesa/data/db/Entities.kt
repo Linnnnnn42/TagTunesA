@@ -9,6 +9,12 @@ import androidx.room.PrimaryKey
 /**
  * A song of the local library. The primary key is the MediaStore `_ID` of the audio file, so
  * tag links survive rescans as long as the file stays in place.
+ *
+ * MediaStore's ids are positive. A row with a negative id is a song of a restored backup that isn't
+ * on this phone yet, with the path it had on the old one. It holds the song's tags, plays and preset
+ * covers until a scan finds the file and hands them over (see `WaitingSongs`), and whatever happens
+ * to its tags in the meantime happens to it as to any song. The library itself must never show one:
+ * queries about songs, or about their number, leave such rows out.
  */
 @Entity(tableName = "songs")
 data class Song(
@@ -167,6 +173,23 @@ data class TagWithCount(
     /** Set only on the app's own tags, which `TagRepository.tags` leaves out. */
     val appKey: String? = null,
 )
+
+/**
+ * A song of the library that has got what a restored backup had for it. As long as songs of a backup
+ * wait for their files, none of them may take such a song: a second copy of it would land there too.
+ */
+@Entity(
+    tableName = "restored_song",
+    foreignKeys = [
+        ForeignKey(
+            entity = Song::class,
+            parentColumns = ["id"],
+            childColumns = ["songId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class RestoredSong(@PrimaryKey val songId: Long)
 
 /** Lightweight projection used to diff the database against MediaStore. */
 data class SongStamp(

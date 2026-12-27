@@ -13,9 +13,9 @@ import io.github.linnnnnn42.tagtunesa.domain.AppTag
 @Database(
     entities = [
         Song::class, Tag::class, SongTag::class, TagParent::class, PlayRecord::class, AiSuggestionCache::class,
-        Preset::class, PresetTag::class,
+        Preset::class, PresetTag::class, RestoredSong::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
     autoMigrations = [
         // 2: tag_parent (nested tags)
@@ -34,6 +34,8 @@ import io.github.linnnnnn42.tagtunesa.domain.AppTag
         AutoMigration(from = 7, to = 8),
         // 9: tags.appKey and the rows of the app's own tags ("Untagged", "All songs")
         AutoMigration(from = 8, to = 9, spec = AppDatabase.AddAppTags::class),
+        // 10: restored_song (songs that have got what a restored backup had for them)
+        AutoMigration(from = 9, to = 10),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -42,6 +44,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun playDao(): PlayDao
     abstract fun aiSuggestionDao(): AiSuggestionDao
     abstract fun presetDao(): PresetDao
+    abstract fun backupDao(): BackupDao
 
     class AddAppTags : AutoMigrationSpec {
         override fun onPostMigrate(connection: SQLiteConnection) = insertAppTags(connection)

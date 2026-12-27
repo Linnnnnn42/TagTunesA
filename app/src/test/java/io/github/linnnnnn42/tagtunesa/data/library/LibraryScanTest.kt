@@ -227,6 +227,28 @@ class LibraryScanTest {
     }
 
     @Test
+    fun `songs of a backup that turn up get what waited for them`() = runBlocking {
+        give(10L to "A")
+        val tags = listOf("Calm", "Rain").map { db.tagDao().insertTag(Tag(name = it)) }
+        suspend fun wait(id: Long, name: String, tag: Long) {
+            db.songDao().upsert(listOf(Song(id = id, uri = "", path = path(name), title = name, size = row(0, name).size)))
+            db.tagDao().insertLink(SongTag(id, tag))
+        }
+        wait(-1, "B", tags[0])
+        wait(-2, "C", tags[1])
+        // The song under a new id keeps its own; what waits is no song that went.
+        mediaStore.rows = listOf(row(41, "A"), row(20, "B").copy(path = path("New/B")))
+        assertEquals(ScanResult(added = 1, changed = 0, removed = 0, total = 2), library.scan())
+        assertEquals(mapOf(41L to song("A"), 20L to listOf(path("New/B"), "Calm", null)), songs())
+        assertEquals(listOf(SongTag(-2, tags[1])), db.tagDao().getAllLinks().filter { it.songId < 0 })
+
+        mediaStore.rows += row(30, "C")
+        assertEquals(1, library.scan()?.added)
+        assertEquals(listOf(path("C"), "Rain", null), songs()[30])
+        assertEquals(false, db.backupDao().hasWaiting())
+    }
+
+    @Test
     fun `a trashed song that a scan finds gone is told, others that went aren't`() = runBlocking {
         give(10L to "A", 20L to "B", 30L to "C", 40L to "D")
         settings.setRemovalPlan(RemovalPlan(listOf(SongRemoval(10, listOf(20))), createdAt = System.currentTimeMillis()))

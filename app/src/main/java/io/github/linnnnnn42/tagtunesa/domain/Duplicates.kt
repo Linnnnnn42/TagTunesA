@@ -34,6 +34,9 @@ object Duplicates {
     /** What players write for a missing artist; no artist to have in common. */
     private val noArtist = setOf("<unknown>", "unknown", "unknownartist", "未知", "未知歌手", "未知艺术家", "未知艺人")
 
+    /** Whether [artist] only says that there is none. */
+    internal fun isNoArtist(artist: String): Boolean = TitleText.key(artist).let { it.isEmpty() || it in noArtist }
+
     private class Entry(val song: Song, val title: String, val artists: Set<String>)
 
     /** Songs known to be the same recording, often just one. */
