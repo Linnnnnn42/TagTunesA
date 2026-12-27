@@ -18,6 +18,16 @@ by kind.
 - **Fixed** A song without an album tag no longer takes its folder's name for its album. Songs already in
   the library are corrected on the first launch after the update.
 
+### Settings & more
+- **Added** Duplicate songs: Settings → Music library → Duplicate songs lists the songs you have more than
+  once, found on the phone by title, artist and length, and always up to date. Songs that are almost
+  certainly the same stand apart from those that may be other versions (live, instrumental, sped up…). Tap
+  a song to listen and compare; each group marks the copy worth keeping and why. Tick the others yourself,
+  or all of the almost certain ones at once, and move them to the system's trash after one confirmation;
+  at least one song of each group always stays, and gets the tags and plays of those that go. "Not
+  duplicates" hides a group, until another copy turns up or you bring it back. Deleting needs Android 11
+  or later.
+
 ## [1.5.0] - 2026-12-24
 
 Zen mode fills the screen, with sessions you arrange yourself, a wall of squares and winter charts; Tagi's
