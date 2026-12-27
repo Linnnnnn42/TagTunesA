@@ -254,7 +254,11 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
     private suspend fun runScan(reportChanges: Boolean, always: Boolean = false) {
         try {
             val result = library.scan()
-            if (reportChanges && (result.hasChanges || always)) _events.emit(LibraryEvent.Updated(result))
+            when {
+                // Only the user's own rescan needs an answer; any other just waits for the next one.
+                result == null -> if (always) _events.emit(LibraryEvent.LoadFailed)
+                reportChanges && (result.hasChanges || always) -> _events.emit(LibraryEvent.Updated(result))
+            }
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
             Log.e("LibraryViewModel", "Scan failed", t)

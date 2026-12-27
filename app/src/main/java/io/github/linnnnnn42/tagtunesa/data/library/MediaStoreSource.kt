@@ -40,12 +40,24 @@ class MediaStoreSource(private val context: Context) {
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         }
 
+    /** The column and pattern that find what lies in a `Music/` folder. */
+    @Suppress("DEPRECATION") // DATA: there is no RELATIVE_PATH before Android 10
+    private val inMusicFolder =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Audio.Media.RELATIVE_PATH to "Music/%"
+        } else {
+            MediaStore.Audio.Media.DATA to "%/Music/%"
+        }
+    private val musicSelection = "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${inMusicFolder.first} LIKE ?)"
+    private val musicArgs = arrayOf(inMusicFolder.second)
+
     /**
      * Every music file on shared storage: files flagged as music plus anything inside a `Music/`
-     * folder. Whether a song is *shown* depends on the "only Music folder" setting.
+     * folder. Whether a song is *shown* depends on the "only Music folder" setting. Only volumes
+     * mounted now are covered. Null when MediaStore doesn't answer.
      */
     @Suppress("DEPRECATION") // MediaStore DATA: still the only way to get a file path for jaudiotagger
-    fun queryAudio(onlyIds: Collection<Long>? = null): List<AudioFile> {
+    fun queryAudio(onlyIds: Collection<Long>? = null): List<AudioFile>? {
         val hasRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         val projection = buildList {
             add(MediaStore.Audio.Media._ID)
@@ -62,22 +74,15 @@ class MediaStoreSource(private val context: Context) {
             if (hasRelativePath) add(MediaStore.Audio.Media.RELATIVE_PATH)
         }.toTypedArray()
 
-        val (baseSelection, baseArgs) = if (hasRelativePath) {
-            "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?)" to
-                arrayOf("Music/%")
-        } else {
-            "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.DATA} LIKE ?)" to
-                arrayOf("%/Music/%")
-        }
-        val (selection, args) = if (onlyIds == null) {
-            baseSelection to baseArgs
+        val selection = if (onlyIds == null) {
+            musicSelection
         } else {
             val ids = onlyIds.joinToString(",") { it.toString() } // numbers only, safe to inline
-            "$baseSelection AND ${MediaStore.Audio.Media._ID} IN ($ids)" to baseArgs
+            "$musicSelection AND ${MediaStore.Audio.Media._ID} IN ($ids)"
         }
 
-        val result = mutableListOf<AudioFile>()
-        context.contentResolver.query(collection, projection, selection, args, null)?.use { c ->
+        return context.contentResolver.query(collection, projection, selection, musicArgs, null)?.use { c ->
+            val result = mutableListOf<AudioFile>()
             val idCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val nameCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
             val titleCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
@@ -116,8 +121,23 @@ class MediaStoreSource(private val context: Context) {
                     size = c.getLong(sizeCol),
                 )
             }
+            result
         }
-        return result
+    }
+
+    /**
+     * Those of [ids] MediaStore knows, but [queryAudio] leaves out. Asked in one query, as a song
+     * may come to be listed between two. Null when MediaStore doesn't answer.
+     */
+    fun notMusic(ids: Collection<Long>): Set<Long>? {
+        val found = HashSet<Long>()
+        ids.chunked(1_000).forEach { chunk ->
+            val selection = "NOT $musicSelection AND ${MediaStore.Audio.Media._ID} IN (${chunk.joinToString(",")})"
+            context.contentResolver.query(collection, arrayOf(MediaStore.Audio.Media._ID), selection, musicArgs, null)
+                ?.use { c -> while (c.moveToNext()) found += c.getLong(0) }
+                ?: return null
+        }
+        return found
     }
 
     /** Those of [ids] MediaStore still lists; files in the trash aren't. Null when it doesn't answer. */

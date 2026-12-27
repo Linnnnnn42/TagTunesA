@@ -181,6 +181,33 @@ class SongRemoverTest {
         assertEquals(row, db.songDao().getAll(listOf(1)).single())
     }
 
+    @Test
+    fun `a trashed duplicate's tags find its copy under a new id`() = runBlocking {
+        val folder = "/storage/emulated/0/Music"
+        db.songDao().upsert((1L..4L).map { Song(id = it, uri = "content://$it", path = "$folder/$it.mp3", title = "song $it") })
+        remover.begin(listOf(SongRemoval(2, listOf(1, 3))))
+        // The index is being rebuilt meanwhile: 1 is listed as 100, 3 not yet, and 4 was deleted.
+        val storage = object : StorageCheck {
+            override fun fileAt(path: String) = if (path == "$folder/3.mp3") FileState.There else FileState.Gone
+            override fun isMounted(volume: String) = true
+            override fun hasNoMedia(folder: String) = false
+            override fun notMusic(ids: Collection<Long>) = emptySet<Long>()
+        }
+        val missing = MissingSongs.sort(db.songDao().getStamps(), listOf(file(100, "$folder/1.mp3")), storage)!!
+        remover.renumber(missing.renumbered)
+        remover.removeGone(missing.gone)
+
+        assertEquals(
+            Library(
+                songs = setOf(100, 3),
+                tags = mapOf(100L to setOf(10L, 11L, 12L), 3L to setOf(12L)),
+                plays = mapOf(100L to 5, 3L to 1),
+                cover = 100,
+            ),
+            library(),
+        )
+    }
+
     // One test for the store: the settings file is one per process.
     @Test
     fun `the plan and the marks are kept`() = runBlocking {

@@ -48,6 +48,7 @@ data class ScanResult(val added: Int, val changed: Int, val removed: Int, val to
  * Keeps the Room song table in sync with MediaStore. Scans are incremental: only new files and
  * files whose modification time / size / path changed are (re)parsed; vanished files are removed
  * together with their tag links, which a deleted duplicate hands over first (see [SongRemover]).
+ * A song MediaStore merely doesn't list stays (see [MissingSongs]).
  */
 class LibraryRepository(
     private val context: Context,
@@ -59,6 +60,7 @@ class LibraryRepository(
     private val coverDir = File(context.filesDir, "covers").apply { mkdirs() }
     private val scanMutex = Mutex()
     private val remover = SongRemover(db, settings)
+    private val storage = PhoneStorage(source)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val parseDispatcher = Dispatchers.IO.limitedParallelism(4)
@@ -85,7 +87,8 @@ class LibraryRepository(
 
     suspend fun hasCachedSongs(): Boolean = db.songDao().count() > 0
 
-    suspend fun scan(): ScanResult = scanMutex.withLock {
+    /** Null when MediaStore doesn't answer: nothing has changed then, and the next scan sees to it. */
+    suspend fun scan(): ScanResult? = scanMutex.withLock {
         withContext(Dispatchers.IO) {
             try {
                 doScan()
@@ -95,14 +98,28 @@ class LibraryRepository(
         }
     }
 
-    private suspend fun doScan(): ScanResult {
+    private suspend fun doScan(): ScanResult? {
         val started = System.currentTimeMillis()
         val dao = db.songDao()
         val audio = source.queryAudio()
-        val stamps = dao.getStamps().associateBy { it.id }
-        val currentIds = audio.mapTo(HashSet()) { it.id }
+        val before = dao.getStamps()
+        val missing = audio?.let { MissingSongs.sort(before, it, storage) }
+        if (audio == null || missing == null) {
+            Log.w(TAG, "MediaStore doesn't answer, scan skipped")
+            return null
+        }
 
-        val removed = stamps.values.filter { it.id !in currentIds }
+        if (missing.kept.isNotEmpty()) Log.i(TAG, "${missing.kept.size} songs aren't listed, but not gone either")
+
+        var stamps = before.associateBy { it.id }
+        if (missing.renumbered.isNotEmpty() || missing.gone.isNotEmpty()) {
+            // New ids first, so that a deleted duplicate's copy is found under its own.
+            remover.renumber(missing.renumbered)
+            remover.removeGone(missing.gone)
+            stamps = dao.getStamps().associateBy { it.id }
+            val covers = stamps.values.mapTo(HashSet()) { it.coverPath }
+            before.mapNotNull { it.coverPath }.filter { it !in covers }.forEach { File(it).delete() }
+        }
         val toParse = audio.filter { file ->
             val stamp = stamps[file.id]
             stamp == null ||
@@ -112,11 +129,6 @@ class LibraryRepository(
                 stamp.inMusicDir != file.inMusicDir
         }
         val added = toParse.count { stamps[it.id] == null }
-
-        if (removed.isNotEmpty()) {
-            remover.removeGone(removed.mapTo(HashSet()) { it.id })
-            removed.forEach { it.coverPath?.let { path -> File(path).delete() } }
-        }
 
         val done = AtomicInteger(0)
         _scanState.value = ScanState.Scanning(0, toParse.size)
@@ -135,9 +147,9 @@ class LibraryRepository(
 
         rebuildLyricsSearchText()
         val parsed = toParse.mapTo(HashSet()) { it.id }
-        recheckAlbums(audio.filter { it.id !in parsed })
+        recheckAlbums(audio.filter { it.id !in parsed }, missing.kept)
 
-        val result = ScanResult(added, toParse.size - added, removed.size, audio.size)
+        val result = ScanResult(added, toParse.size - added, missing.gone.size, audio.size)
         Log.i(TAG, "Scan finished in ${System.currentTimeMillis() - started} ms: $result")
         return result
     }
@@ -160,9 +172,10 @@ class LibraryRepository(
      * Checks the stored albums of [unchanged] songs once after the rule in [AlbumNames] changed
      * (folder names used to pass for albums). Only a file's tags tell an album from its folder's
      * name, so those of the songs in doubt are read again; nothing but their album is updated. Cut
-     * short, it starts over with the next scan.
+     * short, it starts over with the next scan. Songs that aren't listed now ([unlisted]) are read
+     * again when they are.
      */
-    private suspend fun recheckAlbums(unchanged: List<AudioFile>) {
+    private suspend fun recheckAlbums(unchanged: List<AudioFile>, unlisted: Set<Long>) {
         if (settings.albumNamesVersion() >= AlbumNames.VERSION) return
         val dao = db.songDao()
         val inDoubt = dao.getAlbums().filter { AlbumNames.isStandIn(it.album, it.path) }.associate { it.id to it.album }
@@ -177,6 +190,7 @@ class LibraryRepository(
             val corrected = albums.filter { (id, album) -> album != inDoubt[id] }.toMap()
             if (corrected.isNotEmpty()) dao.setAlbums(corrected)
         }
+        inDoubt.keys.filter { it in unlisted }.chunked(500).forEach { dao.markOutdated(it) }
         settings.setAlbumNamesVersion(AlbumNames.VERSION)
     }
 
@@ -190,7 +204,7 @@ class LibraryRepository(
             withContext(Dispatchers.IO) {
                 val dao = db.songDao()
                 val stamps = dao.getStamps().associateBy { it.id }
-                val songs = source.queryAudio(ids).map { file ->
+                val songs = source.queryAudio(ids).orEmpty().map { file ->
                     // A fresh cover file name, so image caches don't keep showing the old cover.
                     buildSong(file, stamps[file.id]?.coverPath, coverStamp = System.currentTimeMillis())
                 }

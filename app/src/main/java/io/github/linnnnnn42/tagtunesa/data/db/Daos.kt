@@ -55,6 +55,10 @@ interface SongDao {
     suspend fun setAlbums(albums: Map<Long, String?>) {
         albums.forEach { (id, album) -> setAlbum(id, album) }
     }
+
+    /** Makes the next scan that finds the files of [ids] read them again. */
+    @Query("UPDATE songs SET dateModified = 0 WHERE id IN (:ids)")
+    suspend fun markOutdated(ids: List<Long>)
 }
 
 data class SongLyrics(val id: Long, val lyrics: String?, val lyricsSearchText: String?)
