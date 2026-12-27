@@ -101,12 +101,13 @@ class SongMover(
         }
         val rows = rowsOf(last.songs.map { it.id })
         val unlisted = last.songs.filter { it.id !in rows && db.songDao().exists(it.id) }
-        val isSame = last.tagName == next.tagName && last.target.equals(next.target, ignoreCase = true)
+        val known = last.songs.associateBy { it.id }
+        val goesOn = last.tagName == next.tagName && last.target.equals(next.target, ignoreCase = true) &&
+            next.songs.any { it.id in known }
         journal.set(
-            if (isSame) {
-                // The same move going on, after it was cut short or some songs failed: undoing it
-                // also puts back those that got there before.
-                val known = last.songs.associateBy { it.id }
+            if (goesOn) {
+                // The same move once more for songs it left behind, as it was cut short or they
+                // failed: undoing it also puts back those that got there before.
                 // One that was put back under another name still has its old one to go back to.
                 val going = next.songs.map { song ->
                     known[song.id]?.takeIf { FolderMoving.isMisnamed(it.from, song.from) } ?: song

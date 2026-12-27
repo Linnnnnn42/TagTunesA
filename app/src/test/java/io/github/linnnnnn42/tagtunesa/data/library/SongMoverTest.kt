@@ -334,6 +334,17 @@ class SongMoverTest {
     }
 
     @Test
+    fun `a move of other songs to the same folder is one of its own`() = runBlocking {
+        move(1, 2)
+        assertEquals(1, move(3).moved)
+        assertEquals(1, mover.undo()?.moved)
+        assertEquals("$byHand/c.mp3", places()[3L])
+        assertEquals("$target/a.mp3", places()[1L])
+        assertEquals("$target/b.mp3", places()[2L])
+        assertEquals(MoveLog(), journal.log())
+    }
+
+    @Test
     fun `a song MediaStore has lost is kept through later moves`() = runBlocking {
         files.newIds[1] = null
         move(1, 2)
