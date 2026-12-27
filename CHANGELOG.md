@@ -22,6 +22,11 @@ by kind.
   only once their files are really deleted or hidden from music apps.
 
 ### Tags
+- **Added** Move to a folder, in the panel of a tag: moves the files of the tag's songs, its sub-tags' included,
+  into a new or existing folder inside `Music/`, to pick the instrumentals out of several playlists, say. It
+  shows first which folders they come from and how many, and leaves out those you untick. Tags, play counts
+  and preset covers stay, and a file never takes the place of another one of the same name. The last move can
+  be undone as a whole, right away or later in the same place. Needs Android 11 or later.
 - **Changed** When you nest a tag, the groups among its parent tags and sub-tags stand out as they do in
   the Mix tab, with a colored border and a group icon after the name.
 
