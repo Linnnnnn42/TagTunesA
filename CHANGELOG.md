@@ -10,6 +10,14 @@ changes: Songs, Tags, Mix & presets, Player & lyrics, Floating player, Tagi, Zen
 Each entry starts with its kind: **Added**, **Changed** or **Fixed**. Versions before 1.4.0 are grouped
 by kind.
 
+## [Unreleased]
+
+### Songs
+- **Changed** The song lists (the Mix and Songs tabs and a preset's page) show "artist - album" under
+  each title instead of the artist and the duration; without an album, just the artist.
+- **Fixed** A song without an album tag no longer takes its folder's name for its album. Songs already in
+  the library are corrected on the first launch after the update.
+
 ## [1.5.0] - 2026-12-24
 
 Zen mode fills the screen, with sessions you arrange yourself, a wall of squares and winter charts; Tagi's
