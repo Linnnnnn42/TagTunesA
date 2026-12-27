@@ -13,8 +13,8 @@ by kind.
 ## [Unreleased]
 
 ### Songs
-- **Changed** The song lists (the Mix and Songs tabs and a preset's page) show "artist - album" under
-  each title instead of the artist and the duration; without an album, just the artist.
+- **Changed** The song lists (the Mix and Songs tabs and a preset's page) show "artist · album" under
+  each title, in smaller text, instead of the artist and the duration; without an album, just the artist.
 - **Fixed** A song without an album tag no longer takes its folder's name for its album. Songs already in
   the library are corrected on the first launch after the update.
 
