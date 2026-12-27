@@ -12,6 +12,7 @@ import kotlin.math.abs
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -211,11 +212,11 @@ fun SongListItem(
         ) {
             CoverArt(path = song.coverPath, modifier = Modifier.size(52.dp))
             Spacer(Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = song.title,
                     style = MaterialTheme.typography.titleMedium,
-                    // Tighter than the style's, so the subtitle sits as close as in the player's queue.
+                    // Tighter than the style's, to keep the subtitle close.
                     lineHeight = 21.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isCurrent) highlight else MaterialTheme.colorScheme.onSurface,
@@ -224,13 +225,16 @@ fun SongListItem(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (isCurrent) {
-                        // As tall as the subtitle's letters, like the player's queue.
-                        PlayingBars(playing = isPlaying, color = highlight, modifier = Modifier.size(11.dp))
+                        // As tall as the subtitle's letters.
+                        PlayingBars(playing = isPlaying, color = highlight, modifier = Modifier.size(12.dp))
                         Spacer(Modifier.width(5.dp))
                     }
                     Text(
                         text = songSubtitle(song.artist, song.album, stringResource(R.string.player_empty_artist)),
                         style = MaterialTheme.typography.bodySmall,
+                        // 13 to the title's 16 sp, about the proportion of the player's queue (12 to 15).
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
