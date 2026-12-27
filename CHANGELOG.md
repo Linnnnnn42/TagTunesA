@@ -35,6 +35,14 @@ by kind.
   instead of skipping from one to the next forever.
 
 ### Settings & more
+- **Added** Back up and restore: Settings → Data → Back up and restore saves your tags, presets, play records and
+  settings to one file on the phone, or just those you tick. Before restoring you see when a backup was made
+  and what is in it, and choose what to take. Tags, presets and play records are only added to what you have,
+  so restoring twice does no harm; settings are replaced. Songs are recognised on another phone too, by their
+  place, file or title, and those that aren't there yet get their tags and plays once a scan finds them. The AI
+  API key, music, covers and lyrics aren't in the file.
+- **Changed** Android's own backup and device transfer no longer carry your tags, presets and play records,
+  nor do they come back after uninstalling and reinstalling the app on the same phone. Export a backup first.
 - **Added** Duplicate songs: Settings → Music library → Duplicate songs lists the songs you have more than
   once, found on the phone by title, artist and length, and always up to date. Songs that are almost
   certainly the same stand apart from those that may be other versions (live, instrumental, sped up…). Tap
