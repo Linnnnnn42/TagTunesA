@@ -51,6 +51,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -76,6 +77,7 @@ import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
 import io.github.linnnnnn42.tagtunesa.domain.MovePreview
 import io.github.linnnnnn42.tagtunesa.ui.MoveData
 import io.github.linnnnnn42.tagtunesa.ui.MoveViewModel
+import kotlinx.coroutines.launch
 
 private val StringSetSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
 
@@ -100,8 +102,18 @@ internal fun MoveSheet(tag: TagWithCount, viewModel: MoveViewModel, onDismiss: (
         viewModel.onResultSeen()
         onDismiss()
     }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // The result counts as seen only once the sheet is gone, or the choices would show on its way out.
+    // A finger on the sheet cancels the hiding and with it the closing; a second tap takes both over.
+    val slideAway: () -> Unit = {
+        scope.launch {
+            sheetState.hide()
+            if (!sheetState.isVisible) close()
+        }
+    }
 
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheetState) {
         Column(
             Modifier
                 .navigationBarsPadding()
@@ -111,7 +123,7 @@ internal fun MoveSheet(tag: TagWithCount, viewModel: MoveViewModel, onDismiss: (
             val current = result
             when {
                 running != null -> Running(running)
-                current is MoveResult.Done -> Done(current.outcome, lastMove, busy, viewModel::undo, close)
+                current is MoveResult.Done -> Done(current.outcome, lastMove, busy, viewModel::undo, slideAway)
                 else -> Choosing(tag, data, lastMove, busy, current, viewModel)
             }
         }
