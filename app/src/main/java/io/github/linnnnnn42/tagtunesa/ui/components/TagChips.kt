@@ -40,6 +40,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -290,10 +291,12 @@ fun TagRuleChip(
 }
 
 /**
- * A chip that attaches / detaches a tag to a song, colored for the player background.
+ * A chip that attaches / detaches a tag to a song, colored for the player background, or links two
+ * tags in the hierarchy.
  *
  * [inherited] marks a tag the song already belongs to through one of its sub-tags; tapping it
- * still attaches the tag directly.
+ * still attaches the tag directly. A group tag ([isGroup]) has the border and icon it has in
+ * [TriStateTagChip], grayed out while the chip is disabled.
  */
 @Composable
 fun AttachTagChip(
@@ -303,15 +306,39 @@ fun AttachTagChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     inherited: Boolean = false,
+    isGroup: Boolean = false,
     accent: Color = MaterialTheme.colorScheme.primary,
     onAccent: Color = MaterialTheme.colorScheme.onPrimary,
     idleContent: Color = MaterialTheme.colorScheme.onSurface,
 ) {
+    val groupColor = MaterialTheme.colorScheme.tertiary
+    val spokenName = if (isGroup) stringResource(R.string.tag_group_name, name) else name
     FilterChip(
         selected = attached,
         onClick = onClick,
         enabled = enabled,
-        label = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        label = {
+            if (isGroup) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        Icons.Rounded.Category,
+                        contentDescription = null,
+                        // Purple on the plain chip; on a filled or disabled one, the label's color.
+                        tint = if (enabled && !attached) groupColor else LocalContentColor.current,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            } else {
+                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
         leadingIcon = when {
             attached -> {
                 { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
@@ -330,18 +357,33 @@ fun AttachTagChip(
             selectedLabelColor = onAccent,
             selectedLeadingIconColor = onAccent,
         ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = enabled,
-            selected = attached,
-            borderColor = if (inherited) accent.copy(alpha = 0.6f) else idleContent.copy(alpha = 0.45f),
-            selectedBorderColor = accent,
-        ),
-        modifier = if (inherited && !attached) {
-            val description = stringResource(R.string.tag_inherited, name)
-            modifier.semantics { stateDescription = description }
+        border = if (isGroup) {
+            FilterChipDefaults.filterChipBorder(
+                enabled = enabled,
+                selected = attached,
+                borderColor = groupColor,
+                selectedBorderColor = groupColor,
+                borderWidth = 1.5.dp,
+                selectedBorderWidth = 1.5.dp,
+            )
         } else {
-            modifier
+            FilterChipDefaults.filterChipBorder(
+                enabled = enabled,
+                selected = attached,
+                borderColor = if (inherited) accent.copy(alpha = 0.6f) else idleContent.copy(alpha = 0.45f),
+                selectedBorderColor = accent,
+            )
         },
+        modifier = modifier
+            .let { if (isGroup) it.semantics { contentDescription = spokenName } else it }
+            .let {
+                if (inherited && !attached) {
+                    val description = stringResource(R.string.tag_inherited, name)
+                    it.semantics { stateDescription = description }
+                } else {
+                    it
+                }
+            },
     )
 }
 

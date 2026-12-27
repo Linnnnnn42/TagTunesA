@@ -162,6 +162,7 @@ internal fun TagHierarchySheet(
                             name = other.name,
                             attached = linked,
                             enabled = allowed,
+                            isGroup = other.isGroup,
                             onClick = { onSetParent(other.id, tag.id, !linked) },
                         )
                     }
@@ -178,6 +179,7 @@ internal fun TagHierarchySheet(
                             name = other.name,
                             attached = linked,
                             enabled = allowed,
+                            isGroup = other.isGroup,
                             onClick = { onSetParent(tag.id, other.id, !linked) },
                         )
                     }
