@@ -222,12 +222,13 @@ fun SongListItem(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (isCurrent) {
-                        PlayingBars(playing = isPlaying, color = highlight)
-                        Spacer(Modifier.width(6.dp))
+                        // As tall as the subtitle's letters, like the player's queue.
+                        PlayingBars(playing = isPlaying, color = highlight, modifier = Modifier.size(11.dp))
+                        Spacer(Modifier.width(5.dp))
                     }
                     Text(
                         text = songSubtitle(song.artist, song.album, stringResource(R.string.player_empty_artist)),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -238,9 +239,9 @@ fun SongListItem(
     }
 }
 
-/** "artist - album", or the artist alone without an album; [unknownArtist] stands in for no artist. */
+/** "artist · album", or the artist alone without an album; [unknownArtist] stands in for no artist. */
 internal fun songSubtitle(artist: String?, album: String?, unknownArtist: String): String =
-    listOfNotNull(artist ?: unknownArtist, album?.takeIf { it.isNotBlank() }).joinToString(" - ")
+    listOfNotNull(artist ?: unknownArtist, album?.takeIf { it.isNotBlank() }).joinToString(" · ")
 
 private const val FLASH_MS = 1_200L
 

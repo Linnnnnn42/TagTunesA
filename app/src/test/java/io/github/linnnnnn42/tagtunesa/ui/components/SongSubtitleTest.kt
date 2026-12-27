@@ -7,8 +7,8 @@ class SongSubtitleTest {
     private fun subtitle(artist: String?, album: String?) = songSubtitle(artist, album, unknownArtist = "Unknown artist")
 
     @Test
-    fun `artist and album are joined by a hyphen`() {
-        assertEquals("Jay Chou - Fantasy", subtitle("Jay Chou", "Fantasy"))
+    fun `artist and album are joined by a middle dot`() {
+        assertEquals("Jay Chou · Fantasy", subtitle("Jay Chou", "Fantasy"))
     }
 
     @Test
@@ -19,7 +19,7 @@ class SongSubtitleTest {
 
     @Test
     fun `a missing artist is named as unknown`() {
-        assertEquals("Unknown artist - Fantasy", subtitle(null, "Fantasy"))
+        assertEquals("Unknown artist · Fantasy", subtitle(null, "Fantasy"))
         assertEquals("Unknown artist", subtitle(null, null))
     }
 }
