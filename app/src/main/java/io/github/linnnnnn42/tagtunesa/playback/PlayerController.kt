@@ -209,10 +209,7 @@ class PlayerController(
         playQueue(songs, if (c.shuffleModeEnabled) songs.indices.random() else 0)
     }
 
-    /**
-     * Takes deleted songs out of the queue. When the current one is among them, the next one that
-     * stays plays on; without a next one, playback ends as at the end of any queue.
-     */
+    /** Takes deleted songs out of the queue (see [removeSongs]), as soon as the player is connected. */
     fun removeDeleted(songIds: Set<Long>) {
         deleted += songIds
         controller?.let { dropDeleted(it) }
@@ -220,13 +217,8 @@ class PlayerController(
 
     private fun dropDeleted(c: MediaController) {
         if (deleted.isEmpty()) return
-        val going = (0 until c.mediaItemCount).filter { c.getMediaItemAt(it).mediaId.toLongOrNull() in deleted }
+        c.removeSongs(deleted)
         deleted.clear()
-        // The current song goes last, so playback moves on once, straight to a song that stays. The
-        // others go from the back, which leaves the places of those still to go as they are.
-        val current = c.currentMediaItemIndex
-        going.filter { it != current }.asReversed().forEach { c.removeMediaItem(it) }
-        if (current in going) c.removeMediaItem(current - going.count { it < current })
     }
 
     /** Keeps the queue in sync with edited metadata (e.g. after a rescan) without interrupting playback. */
