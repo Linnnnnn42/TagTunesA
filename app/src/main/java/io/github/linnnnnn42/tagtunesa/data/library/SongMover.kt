@@ -113,7 +113,7 @@ class SongMover(
                 }
                 val ids = going.mapTo(HashSet()) { it.id }
                 val open = last.songs.filter { song -> song.id !in ids && rows[song.id]?.let { last.isOpen(song, it.path) } == true }
-                log.copy(last = next.copy(songs = open + unlisted + going), before = null)
+                log.copy(last = next.copy(songs = open + unlisted + going))
             } else {
                 log.copy(last = next, before = last, lost = log.lost + unlisted.map { LostSong(it, last.target) })
             },
