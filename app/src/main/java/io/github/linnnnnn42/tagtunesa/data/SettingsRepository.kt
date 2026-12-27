@@ -25,6 +25,7 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
+import io.github.linnnnnn42.tagtunesa.domain.withoutPresets
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -577,6 +578,24 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
             prefs.removalPlan()?.let { prefs.setRemovalPlan(it.renumbered(newIds)) }
             prefs[Keys.queue]?.let { queue ->
                 prefs[Keys.queue] = queue.split(',').joinToString(",") { (newIds[it.toLongOrNull()] ?: it).toString() }
+            }
+        }
+    }
+
+    /**
+     * Forgets the songs stored by their ids, as the library has none: after a move to another phone,
+     * which leaves the database behind, those ids are other songs' there. Without any presets
+     * ([alsoPresets]), the same goes for those picked in Zen mode's flow.
+     */
+    suspend fun forgetSongs(alsoPresets: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.queue)
+            prefs.remove(Keys.notDuplicates)
+            prefs.remove(Keys.removalPlan)
+            if (alsoPresets) {
+                val flow = prefs.zenFlow()
+                val cleared = flow.withoutPresets()
+                if (cleared != flow) prefs.setZenFlow(cleared)
             }
         }
     }

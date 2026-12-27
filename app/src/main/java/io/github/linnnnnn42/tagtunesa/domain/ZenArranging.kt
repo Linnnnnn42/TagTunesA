@@ -158,6 +158,11 @@ fun ZenFlow.updateBlock(id: Long, change: (ZenBlock) -> ZenBlock): ZenFlow = cop
     },
 )
 
+/** The flow with no preset picked in any of its phases. */
+fun ZenFlow.withoutPresets(): ZenFlow = blocks.fold(this) { flow, block ->
+    flow.updateBlock(block.id) { if (it is ZenPhaseBlock) it.copy(stage = it.stage.copy(presetId = null)) else it }
+}
+
 /** The flow with the loop [id] going round [times] times. */
 fun ZenFlow.setTimes(id: Long, times: Int): ZenFlow = copy(
     items = items.map { if (it is ZenLoop && it.id == id) it.copy(times = times.coerceIn(ZenLoops.MIN, ZenLoops.MAX)) else it },

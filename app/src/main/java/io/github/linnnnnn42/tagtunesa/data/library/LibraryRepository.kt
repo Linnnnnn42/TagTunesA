@@ -127,6 +127,8 @@ class LibraryRepository(
             return null
         }
 
+        // Before any song gets one of the ids the settings may have brought from another phone.
+        if (before.isEmpty()) settings.forgetSongs(alsoPresets = db.presetDao().getAllNames().isEmpty())
         if (missing.kept.isNotEmpty()) Log.i(TAG, "${missing.kept.size} songs aren't listed, but not gone either")
 
         var stamps = before.associateBy { it.id }

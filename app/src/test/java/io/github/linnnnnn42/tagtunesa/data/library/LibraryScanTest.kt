@@ -16,7 +16,15 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.domain.AlbumNames
+import io.github.linnnnnn42.tagtunesa.domain.DuplicateKind
 import io.github.linnnnnn42.tagtunesa.domain.LyricsText
+import io.github.linnnnnn42.tagtunesa.domain.NotDuplicates
+import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
+import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
+import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseBlock
+import io.github.linnnnnn42.tagtunesa.domain.ZenStage
+import io.github.linnnnnn42.tagtunesa.domain.addLoop
+import io.github.linnnnnn42.tagtunesa.domain.withoutPresets
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -153,6 +161,39 @@ class LibraryScanTest {
         assertEquals("read anew, and this file has no cover", listOf(path("X"), "B", null), songs[20])
         assertEquals(song("C"), songs[30])
         assertEquals(listOf(41L, 20L, 30L), settings.loadSession()?.queue)
+    }
+
+    @Test
+    fun `a new library doesn't take up what the settings say of another phone's`() = runBlocking {
+        val marks = setOf(NotDuplicates(DuplicateKind.Certain, setOf(10, 20)))
+        val flow = ZenFlow.classic(focus = ZenStage(minutes = 25, presetId = 1)).addLoop()
+        suspend fun bring() {
+            settings.saveSession(SavedSession(listOf(10, 20), index = 1, positionMs = 5, repeatMode = 0, shuffle = false))
+            settings.updateNotDuplicates { marks }
+            settings.setRemovalPlan(RemovalPlan(listOf(SongRemoval(10, listOf(20))), createdAt = 1))
+            settings.setZenFlow(flow)
+        }
+        bring()
+        mediaStore.rows = listOf(row(10, "A"), row(20, "B"))
+        mediaStore.answers = false
+        library.scan()
+        assertEquals(listOf(10L, 20L), settings.loadSession()?.queue)
+
+        mediaStore.answers = true
+        assertEquals(2, library.scan()?.added)
+        assertNull(settings.loadSession())
+        assertEquals(emptySet<NotDuplicates>(), settings.notDuplicates.first())
+        assertNull(settings.removalPlan())
+        assertEquals("only the preset", flow.withoutPresets(), settings.zenFlow.first())
+        assertEquals(listOf(null, null, null, null), settings.zenFlow.first().blocks.filterIsInstance<ZenPhaseBlock>().map { it.stage.presetId })
+
+        // From then on they are this phone's.
+        bring()
+        library.scan()
+        assertEquals(listOf(10L, 20L), settings.loadSession()?.queue)
+        assertEquals(marks, settings.notDuplicates.first())
+        assertEquals(flow, settings.zenFlow.first())
+        settings.forgetSongs(alsoPresets = true)
     }
 
     @Test
