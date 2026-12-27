@@ -242,7 +242,7 @@
     <plurals name="move_misnamed">
         <item quantity="other">%d 首已经移过去，但文件名被系统改了：</item>
     </plurals>
-    <string name="move_undo_later">以后也能撤销：打开任意标签的「移动到文件夹」，最上面就是。只保留最近一次移动。</string>
+    <string name="move_undo_later">可以在任意标签的「移动到文件夹」里撤销最近一次移动。</string>
     <string name="move_undo_again">再试一次</string>
     <plurals name="move_last">
         <item quantity="other">上次把「%2$s」的歌移到了 %3$s，还可以放回 %1$d 首</item>
