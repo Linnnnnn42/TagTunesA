@@ -241,6 +241,7 @@ class PlayerController(
 
     fun togglePlayPause() {
         val c = controller ?: return
+        failures.end()
         when {
             c.isPlaying -> c.pause()
             c.playbackState == Player.STATE_ENDED -> {
@@ -269,17 +270,21 @@ class PlayerController(
     fun playAt(index: Int) {
         val c = controller ?: return
         if (index !in 0 until c.mediaItemCount) return
+        failures.end()
         if (index != c.currentMediaItemIndex) c.seekToDefaultPosition(index)
         if (c.playbackState == Player.STATE_IDLE) c.prepare()
         c.play()
     }
 
     fun next() {
-        controller?.takeIf { it.hasNextMediaItem() }?.seekToNextMediaItem()
+        val c = controller ?: return
+        failures.end()
+        if (c.hasNextMediaItem()) c.seekToNextMediaItem()
     }
 
     fun previous() {
         val c = controller ?: return
+        failures.end()
         if (c.hasPreviousMediaItem()) c.seekToPreviousMediaItem() else c.seekTo(0L)
     }
 
