@@ -120,6 +120,29 @@ object LibraryFolders {
         else -> songs.filter { contains(folders, path(it)) }.ifEmpty { defaultSongs(songs, inMusicDir) }
     }
 
+    /**
+     * The folders to choose so that songs in [target], a folder inside a `Music` folder, are in the
+     * library too, beside those that are now ([inLibrary]); null when they would be anyway.
+     */
+    fun <T> scopeWith(
+        target: String,
+        songs: List<T>,
+        all: Boolean,
+        folders: Set<String>?,
+        path: (T) -> String,
+        inMusicDir: (T) -> Boolean,
+    ): Set<String>? {
+        if (all) return null
+        val chosen = folders?.takeIf { songs.any { song -> contains(it, path(song)) } }
+        return when {
+            chosen != null -> (chosen + target).takeIf { !contains(chosen, target) }
+            songs.isEmpty() || songs.any(inMusicDir) -> null
+            // Nothing is in a Music folder, so everything shows. The first song in one would be
+            // the only one left: the folders that show are chosen for good.
+            else -> songs.mapNotNullTo(HashSet()) { volumeOf(path(it)) }.let { if (contains(it, target)) it else it + target }
+        }
+    }
+
     /** How a folder's checkbox shows [chosen]. */
     enum class Check { On, Inherited, Partial, Off }
 
