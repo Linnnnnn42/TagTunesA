@@ -97,12 +97,14 @@ class PresetRepository(private val db: AppDatabase) {
     }
 
     /**
-     * Undoes [delete]; tags deleted meanwhile are left out of the rule. Returns false when the
-     * name was taken by a new preset meanwhile.
+     * Undoes [delete]; tags deleted meanwhile are left out of the rule, and so is the cover of a
+     * backup's song that doesn't wait for its file any more (negative id, see `Song`), as another
+     * one may get its id. Returns false when the name was taken by a new preset meanwhile.
      */
     suspend fun restore(deleted: DeletedPreset): Boolean = db.withTransaction {
         if (PresetRules.validateName(deleted.preset.name, dao.getAllNames()) != null) return@withTransaction false
-        dao.insertPreset(deleted.preset)
+        val cover = deleted.preset.coverSongId?.takeIf { it > 0 || db.songDao().exists(it) }
+        dao.insertPreset(deleted.preset.copy(coverSongId = cover))
         deleted.rule.forEach { dao.restorePresetTag(it.presetId, it.tagId, it.state) }
         true
     }
