@@ -20,6 +20,7 @@ import io.github.linnnnnn42.tagtunesa.domain.TagNameError
 import io.github.linnnnnn42.tagtunesa.domain.TagNameValidator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /** Snapshot of a deleted tag, used to undo the deletion. */
@@ -79,18 +80,37 @@ class TagRepository(private val db: AppDatabase) {
         TagGraph(tags.map { it.id }, edges.map { TagEdge(it.parentId, it.childId) })
     }
 
-    /** tagId -> ids of the songs carrying the tag directly. */
-    val songIdsByTag: Flow<Map<Long, Set<Long>>> = dao.observeLinks().map(::byTag)
+    /**
+     * tagId -> ids of the songs carrying the tag directly, for every tag songs can carry: the user's
+     * and [AppTag.HiddenFromTagi]. For filters, and for what is done with the songs of one tag.
+     */
+    val songIdsByAnyTag: Flow<Map<Long, Set<Long>>> = dao.observeLinks().map(::byTag)
+
+    /** The same for the user's tags alone: what a song is tagged with, and what the AI gets to see. */
+    val songIdsByTag: Flow<Map<Long, Set<Long>>> = songIdsByAnyTag.map { it - AppTag.HiddenFromTagi.id }
+
+    /** The songs [AppTag.HiddenFromTagi] is on. */
+    val hiddenSongIds: Flow<Set<Long>> =
+        songIdsByAnyTag.map { it[AppTag.HiddenFromTagi.id].orEmpty() }.distinctUntilChanged()
 
     /**
-     * The same for the songs of a restored backup that aren't in the library yet. Only for telling
-     * what a change would take the tag off; they are shown nowhere.
+     * The songs [AppTag.HiddenFromTagi] is not on at this moment, for the check right before something
+     * is sent. Asked this way round, a song that has got another id meanwhile (its file was moved)
+     * counts as hidden under the old one instead of slipping through.
      */
-    val waitingIdsByTag: Flow<Map<Long, Set<Long>>> = dao.observeWaitingLinks().map(::byTag)
+    suspend fun songIdsOpenToTagi(): Set<Long> = dao.getSongIdsWithoutTag(AppTag.HiddenFromTagi.id).toSet()
+
+    /**
+     * [songIdsByTag] for the songs of a restored backup that aren't in the library yet. Only for
+     * telling what a change would take the tag off; they are shown nowhere.
+     */
+    val waitingIdsByTag: Flow<Map<Long, Set<Long>>> =
+        dao.observeWaitingLinks().map { byTag(it) - AppTag.HiddenFromTagi.id }
 
     private fun byTag(links: List<SongTag>): Map<Long, Set<Long>> =
         links.groupBy({ it.tagId }, { it.songId }).mapValues { it.value.toSet() }
 
+    /** The tags on a song, [AppTag.HiddenFromTagi] included. */
     fun tagIdsOfSong(songId: Long): Flow<Set<Long>> = dao.observeTagIdsOfSong(songId).map { it.toSet() }
 
     /**
@@ -213,28 +233,28 @@ class TagRepository(private val db: AppDatabase) {
         states.forEach { (tagId, state) -> dao.setFilterState(tagId, state.code) }
     }
 
-    /** Attaches a tag to a song or detaches it. Group tags are never attached. */
+    /** Attaches a tag to a song or detaches it. Only a tag that songs can carry is ever attached. */
     suspend fun setTagOnSong(songId: Long, tagId: Long, attached: Boolean) {
         if (!attached) {
             dao.deleteLink(songId, tagId)
             return
         }
         db.withTransaction {
-            if (dao.getTag(tagId)?.isGroup == false) dao.insertLink(SongTag(songId, tagId))
+            if (dao.takesSongs(tagId)) dao.insertLink(SongTag(songId, tagId))
         }
     }
 
     /**
      * Attaches [tagId] directly to every song of [songIds] ([attached]) or takes it off them, in
-     * one transaction. A group tag is never attached, and songs that no longer exist are skipped.
+     * one transaction. A tag that songs can't carry (a group) is never attached, and songs that no
+     * longer exist are skipped.
      * Returns the songs that changed; the same call with the opposite [attached] undoes it.
      */
     suspend fun setTagOnSongs(tagId: Long, songIds: Collection<Long>, attached: Boolean): Set<Long> =
         db.withTransaction {
-            val tag = dao.getTag(tagId) ?: return@withTransaction emptySet()
             val before = dao.getSongIdsOfTag(tagId).toSet()
             if (attached) {
-                if (tag.isGroup) return@withTransaction emptySet()
+                if (!dao.takesSongs(tagId)) return@withTransaction emptySet()
                 songIds.filter { it !in before }.chunked(500).forEach { dao.linkExistingSongs(tagId, it) }
                 dao.getSongIdsOfTag(tagId).toSet() - before
             } else {
@@ -245,8 +265,9 @@ class TagRepository(private val db: AppDatabase) {
         }
 
     /**
-     * Sets the tags carried directly by each song (songId -> tagIds), skipping group tags and
-     * songs that no longer exist. Returns the songs' previous tags, to undo it.
+     * Sets the user's tags carried directly by each song (songId -> tagIds), skipping group tags and
+     * songs that no longer exist. Returns the songs' previous tags, to undo it. The app's own tags
+     * are neither put on nor taken off: this is how the AI's suggestions are applied.
      */
     suspend fun replaceSongTags(tagsBySong: Map<Long, Set<Long>>): Map<Long, Set<Long>> = db.withTransaction {
         val groups = dao.getGroupIds().toSet()
@@ -406,10 +427,11 @@ class TagRepository(private val db: AppDatabase) {
 
     /**
      * Turns a tag into a group or back. Making it a group removes it from the songs carrying it
-     * directly; songs of its sub-tags are unaffected.
+     * directly; songs of its sub-tags are unaffected. The app's own tags stay what they are.
      */
     suspend fun setGroup(tagId: Long, isGroup: Boolean): Boolean = try {
         db.withTransaction {
+            if (dao.getTag(tagId) == null) return@withTransaction
             if (isGroup) dao.deleteLinksOfTag(tagId)
             dao.setGroup(tagId, isGroup)
         }

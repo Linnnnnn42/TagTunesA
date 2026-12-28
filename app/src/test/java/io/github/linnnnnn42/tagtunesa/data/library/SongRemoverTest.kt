@@ -15,6 +15,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.SongStamp
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.domain.DuplicateKind
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.NotDuplicates
 import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
 import kotlinx.coroutines.flow.first
@@ -320,6 +321,18 @@ class SongRemoverTest {
             song.copy(id = 20, uri = "content://20", path = "/storage/emulated/0/Music/a.mp3", filename = "a.mp3", albumId = 7),
             db.songDao().getAll(listOf(20)).single(),
         )
+    }
+
+    @Test
+    fun `a song hidden from Tagi stays hidden under a new id, and so does the copy that is kept`() = runBlocking {
+        val hidden = AppTag.HiddenFromTagi.id
+        db.tagDao().insertLink(SongTag(2, hidden))
+        remover.renumber(mapOf(2L to file(20, "/storage/emulated/0/Music/a.mp3")))
+        assertEquals(listOf(20L), db.tagDao().getSongIdsOfTag(hidden))
+
+        remover.begin(listOf(SongRemoval(20, listOf(1))))
+        remover.removeGone(setOf(20))
+        assertEquals(listOf(1L), db.tagDao().getSongIdsOfTag(hidden))
     }
 
     @Test

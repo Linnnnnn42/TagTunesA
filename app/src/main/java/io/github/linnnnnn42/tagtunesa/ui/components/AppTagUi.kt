@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LabelOff
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -16,6 +17,7 @@ val AppTag.icon: ImageVector
     get() = when (this) {
         AppTag.Untagged -> Icons.Rounded.LabelOff
         AppTag.AllSongs -> Icons.Rounded.LibraryMusic
+        AppTag.HiddenFromTagi -> Icons.Rounded.VisibilityOff
     }
 
 /** Its name in the app's language; never stored, so it follows a change of language. */
@@ -24,6 +26,7 @@ val AppTag.nameRes: Int
     get() = when (this) {
         AppTag.Untagged -> R.string.app_tag_untagged
         AppTag.AllSongs -> R.string.app_tag_all_songs
+        AppTag.HiddenFromTagi -> R.string.app_tag_hidden_from_tagi
     }
 
 @Composable

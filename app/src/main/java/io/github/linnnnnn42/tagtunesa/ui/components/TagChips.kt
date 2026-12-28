@@ -71,6 +71,7 @@ import io.github.linnnnnn42.tagtunesa.data.TagResult
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.AppTags
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.ui.FilterTag
 
@@ -79,7 +80,7 @@ import io.github.linnnnnn42.tagtunesa.ui.FilterTag
  * a long press ([onLongClick]) requires an unused tag and resets any other.
  * The state is conveyed by icon and style, not by color alone. A group tag ([isGroup]) keeps a
  * tertiary border and a group icon in every state, like groups in the Tags tab. One of the app's
- * own tags ([appTag]) leads with its icon; it is never required.
+ * own tags ([appTag]) leads with its icon; not all of those can be required.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -109,9 +110,9 @@ fun TriStateTagChip(
     }
     val longClickLabel = when {
         state != TagFilterState.Neutral -> stringResource(R.string.tag_state_reset)
-        // A long press on an unused app tag does what a tap does.
-        appTag != null -> null
-        else -> stringResource(R.string.tag_state_to_require)
+        AppTags.canRequire(appTag) -> stringResource(R.string.tag_state_to_require)
+        // A long press on an unused app tag that can't be required does what a tap does.
+        else -> null
     }
     Surface(
         shape = RoundedCornerShape(50),

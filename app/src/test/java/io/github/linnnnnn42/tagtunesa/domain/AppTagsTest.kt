@@ -7,6 +7,7 @@ import org.junit.Test
 class AppTagsTest {
     private val untagged = AppTag.Untagged.id
     private val all = AppTag.AllSongs.id
+    private val hidden = AppTag.HiddenFromTagi.id
 
     // Songs 1..6. Rock (10) with its sub-tag Punk (11); Jazz (20). Songs 5 and 6 carry no tag.
     private val songs = listOf(1L, 2L, 3L, 4L, 5L, 6L)
@@ -88,7 +89,31 @@ class AppTagsTest {
     }
 
     @Test
-    fun `a long press never requires an app tag`() {
+    fun `the tag that hides songs filters like a user's, and leaves songs untagged`() {
+        // Song 1 has a tag of the user's too, song 5 only this one, song 9 isn't in the library.
+        val links = byTag + (hidden to setOf(1L, 5L, 9L))
+        fun apply(vararg states: Pair<Long, TagFilterState>) = TagFilter.apply(songs, { it }, links, states.toMap(), graph)
+
+        assertEquals(setOf(1L, 5L), AppTags.songIds(AppTag.HiddenFromTagi, songs, links))
+        assertEquals(setOf(5L, 6L), AppTags.songIds(AppTag.Untagged, songs, links))
+        assertEquals(listOf(true, false), listOf(setOf(hidden), setOf(rock)).map { AppTags.contains(AppTag.HiddenFromTagi, it) })
+        assertEquals(listOf(true, false), listOf(setOf(hidden), setOf(hidden, rock)).map { AppTags.contains(AppTag.Untagged, it) })
+
+        assertEquals(listOf(1L, 5L), apply(hidden to TagFilterState.Include))
+        assertEquals(listOf(1L), apply(rock to TagFilterState.Include, hidden to TagFilterState.Require))
+        assertEquals(listOf(2L), apply(rock to TagFilterState.Include, hidden to TagFilterState.Exclude))
+        assertEquals(listOf(6L), apply(untagged to TagFilterState.Include, hidden to TagFilterState.Exclude))
+    }
+
+    @Test
+    fun `it goes through all four states`() {
+        assertEquals(TagFilterState.Require, AppTags.nextState(hidden, TagFilterState.Include))
+        assertEquals(TagFilterState.Exclude, AppTags.nextState(hidden, TagFilterState.Require))
+        assertEquals(TagFilterState.Require, AppTags.longPressState(hidden, TagFilterState.Neutral))
+    }
+
+    @Test
+    fun `a long press never requires a tag whose songs are worked out`() {
         assertEquals(TagFilterState.Require, AppTags.longPressState(rock, TagFilterState.Neutral))
         assertEquals(TagFilterState.Neutral, AppTags.longPressState(rock, TagFilterState.Exclude))
         assertEquals(TagFilterState.Include, AppTags.longPressState(untagged, TagFilterState.Neutral))

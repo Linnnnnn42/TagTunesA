@@ -68,7 +68,7 @@ class PlayingViewModel(container: AppContainer, private val songs: Flow<List<Son
     val filterTags: StateFlow<List<FilterTag>> =
         filter.map { it.tags }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** The app's own tags ("All songs", "Untagged"), shown in a row of their own before [filterTags]. */
+    /** The app's own tags ("All songs", "Untagged", …), shown in a row of their own before [filterTags]. */
     val appTags: StateFlow<List<FilterTag>> =
         filter.map { it.appTags }.stateIn(viewModelScope, SharingStarted.Eagerly, appFilterTags { null })
 
@@ -77,7 +77,7 @@ class PlayingViewModel(container: AppContainer, private val songs: Flow<List<Son
         filter.map { it.states }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     val playlist: StateFlow<List<Song>> =
-        combine(songs, repo.songIdsByTag, states, graph) { songList, byTag, states, graph ->
+        combine(songs, repo.songIdsByAnyTag, states, graph) { songList, byTag, states, graph ->
             TagFilter.apply(
                 songs = songList,
                 songId = { it.id },
@@ -115,7 +115,7 @@ class PlayingViewModel(container: AppContainer, private val songs: Flow<List<Son
             // Tags deleted meanwhile were skipped, as the tab skips them.
             val list = withContext(Dispatchers.Default) {
                 val kept = states.filterKeys { it in graph || AppTag.of(it) != null }
-                TagFilter.apply(songs.first(), { it.id }, repo.songIdsByTag.first(), kept, graph)
+                TagFilter.apply(songs.first(), { it.id }, repo.songIdsByAnyTag.first(), kept, graph)
             }
             onDone(previous, list)
         }

@@ -69,7 +69,7 @@ class TagsViewModel(container: AppContainer, private val songs: Flow<List<Song>>
      * changed. Only collected while the picker is open.
      */
     fun folderTagData(tagId: Long): Flow<FolderTagData> =
-        combine(songs, repo.songIdsByTag, repo.graph) { library, byTag, graph ->
+        combine(songs, repo.songIdsByAnyTag, repo.graph) { library, byTag, graph ->
             val locations = library.map { SongLocation(it.id, it.path) }
             val direct = byTag[tagId].orEmpty()
             val viaSubTags = graph.descendants(tagId).flatMapTo(HashSet()) { byTag[it].orEmpty() }
@@ -150,7 +150,7 @@ class TagsViewModel(container: AppContainer, private val songs: Flow<List<Song>>
      * has, and covers of a few of them.
      */
     val appTags: StateFlow<List<AppTagSummary>> =
-        combine(repo.songIdsByTag, songs) { direct, songs ->
+        combine(repo.songIdsByAnyTag, songs) { direct, songs ->
             val byId = songs.associateBy { it.id }
             AppTag.shown.map { tag ->
                 val ids = AppTags.songIds(tag, byId.keys, direct)

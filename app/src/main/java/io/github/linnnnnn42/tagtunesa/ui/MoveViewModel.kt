@@ -67,7 +67,7 @@ class MoveViewModel(private val container: AppContainer, private val songs: Flow
     /** The songs of a tag, its sub-tags' included, as far as the library shows them. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun dataOf(tagId: Long): Flow<MoveData> =
-        combine(songs, container.tags.songIdsByTag, container.tags.graph, library.allPaths) { songs, byTag, graph, paths ->
+        combine(songs, container.tags.songIdsByAnyTag, container.tags.graph, library.allPaths) { songs, byTag, graph, paths ->
             val ids = graph.songIdsOf(tagId, byTag)
             val mine = songs.filter { it.id in ids }.map { SongLocation(it.id, it.path) }
             val volume = FolderMoving.volumeFor(mine.map { it.path })

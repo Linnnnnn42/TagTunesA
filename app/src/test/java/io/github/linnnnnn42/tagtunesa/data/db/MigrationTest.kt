@@ -111,7 +111,7 @@ class MigrationTest {
 
         helper.runMigrationsAndValidate(latest).use { db ->
             assertEquals(
-                listOf("-2:all_songs:0", "-1:untagged:0", "1:null:1"),
+                listOf("-3:hidden_from_tagi:0", "-2:all_songs:0", "-1:untagged:0", "1:null:1"),
                 db.rows("SELECT id || ':' || ifnull(appKey, 'null') || ':' || filterState FROM tags ORDER BY id"),
             )
             assertEquals(listOf("Untagged"), db.rows("SELECT name FROM tags WHERE appKey IS NULL"))
@@ -138,7 +138,10 @@ class MigrationTest {
 
         helper.runMigrationsAndValidate(latest).use { db ->
             assertEquals(listOf("1:Song A"), db.rows("SELECT id || ':' || title FROM songs"))
-            assertEquals(listOf("1:Calm:0", "2:Mood:1"), db.rows("SELECT id || ':' || name || ':' || isGroup FROM tags ORDER BY id"))
+            assertEquals(
+                listOf("1:Calm:0", "2:Mood:1"),
+                db.rows("SELECT id || ':' || name || ':' || isGroup FROM tags WHERE appKey IS NULL ORDER BY id"),
+            )
             assertEquals(listOf("2-1"), db.rows("SELECT parentId || '-' || childId FROM tag_parent"))
             assertEquals(listOf("1-1"), db.rows("SELECT songId || '-' || tagId FROM song_tag"))
             assertEquals(listOf("1:Evening:1:1"), db.rows("SELECT id || ':' || name || ':' || coverSongId || ':' || pinned FROM presets"))
@@ -147,6 +150,43 @@ class MigrationTest {
             assertEquals(emptyList<String>(), db.rows("SELECT songId FROM restored_song"))
         }
         assertRoomOpens("from-9")
+    }
+
+    @Test
+    fun theTagHiddenFromTagiJoinsWithoutTouchingAnything() {
+        val helper = helper("from-10")
+        helper.createDatabase(10).use { db ->
+            db.insertSong(1, "Song A")
+            // One of a restored backup that waits for its file.
+            db.insertSong(-1, "Song B")
+            db.execSQL("INSERT INTO tags (id, name, filterState, createdAt, isGroup, appKey) VALUES (-1, '\u200Duntagged', 2, 0, 0, 'untagged')")
+            db.execSQL("INSERT INTO tags (id, name, filterState, createdAt, isGroup, appKey) VALUES (-2, '\u200Dall_songs', 1, 0, 0, 'all_songs')")
+            // The user has tags called like it already: they stay theirs, with their songs.
+            db.execSQL(
+                "INSERT INTO tags (id, name, filterState, createdAt, isGroup) " +
+                    "VALUES (1, '不给 Tagi 看', 1, 100, 0), (2, 'Hidden from Tagi', 0, 200, 0)",
+            )
+            db.execSQL("INSERT INTO song_tag (songId, tagId) VALUES (1, 1), (-1, 1), (1, 2)")
+            db.execSQL("INSERT INTO presets (id, name, createdAt, pinned) VALUES (1, 'Evening', 300, 1)")
+            db.execSQL("INSERT INTO preset_tag (presetId, tagId, state) VALUES (1, -1, 1), (1, 1, 2)")
+            db.execSQL("INSERT INTO restored_song (songId) VALUES (1)")
+        }
+
+        helper.runMigrationsAndValidate(11).use { db ->
+            assertEquals(
+                listOf(
+                    "-3:hidden_from_tagi:0", "-2:all_songs:1", "-1:untagged:2",
+                    "1:null:1", "2:null:0",
+                ),
+                db.rows("SELECT id || ':' || ifnull(appKey, 'null') || ':' || filterState FROM tags ORDER BY id"),
+            )
+            assertEquals(listOf("不给 Tagi 看", "Hidden from Tagi"), db.rows("SELECT name FROM tags WHERE appKey IS NULL ORDER BY id"))
+            assertEquals(listOf("-1-1", "1-1", "1-2"), db.rows("SELECT songId || '-' || tagId FROM song_tag ORDER BY songId, tagId"))
+            assertEquals(listOf("1--1-1", "1-1-2"), db.rows("SELECT presetId || '-' || tagId || '-' || state FROM preset_tag ORDER BY tagId"))
+            assertEquals(listOf("1"), db.rows("SELECT songId FROM restored_song"))
+            db.execSQL("INSERT INTO song_tag (songId, tagId) VALUES (1, -3)")
+        }
+        assertRoomOpens("from-10")
     }
 
     @Test
@@ -166,7 +206,7 @@ class MigrationTest {
                     }
                 }
             }
-            assertEquals(listOf("all_songs", "untagged"), keys)
+            assertEquals(listOf("hidden_from_tagi", "all_songs", "untagged"), keys)
         } finally {
             db.close()
         }

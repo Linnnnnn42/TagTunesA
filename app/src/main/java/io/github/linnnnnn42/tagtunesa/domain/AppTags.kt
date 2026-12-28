@@ -1,20 +1,34 @@
 package io.github.linnnnnn42.tagtunesa.domain
 
+/** [AppTag.HiddenFromTagi]'s key, for the queries that let it on songs. */
+const val HIDDEN_FROM_TAGI_KEY = "hidden_from_tagi"
+
 /**
- * Tags the app maintains itself: their songs are worked out from the library rather than put on
- * by the user, and the user can't rename, delete, nest or attach them. Each has a row of its own
+ * Tags that come with the app: the user can't rename, delete or nest them. Each has a row of its own
  * in the tags table (fixed [id], marked with [key]), so it keeps a filter state and can be part of
- * a preset's rule like any tag, but it never carries songs in `song_tag`.
+ * a preset's rule like any tag. The songs of most are worked out from the library, and never linked
+ * in `song_tag`; only one that is [onSongs] is put on songs and taken off them by the user.
  *
  * To add one: a new entry with the next free negative id, its songs in [AppTags.songIds], its
  * meaningful states in [states], its name and icon in the UI, and a migration that adds its row.
  */
-enum class AppTag(val id: Long, val key: String, val states: List<TagFilterState>) {
-    /** Songs carrying none of the user's tags. */
+enum class AppTag(val id: Long, val key: String, val states: List<TagFilterState>, val onSongs: Boolean = false) {
+    /** Songs carrying none of the user's own tags, whether or not one of the app's is on them. */
     Untagged(-1, "untagged", listOf(TagFilterState.Neutral, TagFilterState.Include, TagFilterState.Exclude)),
 
     /** Every song of the library. Excluding or requiring it would empty or not change the list. */
-    AllSongs(-2, "all_songs", listOf(TagFilterState.Neutral, TagFilterState.Include));
+    AllSongs(-2, "all_songs", listOf(TagFilterState.Neutral, TagFilterState.Include)),
+
+    /**
+     * Songs the AI is told less about than others, or nothing at all: see `SongDisclosure`. The user
+     * puts it on songs like a tag of their own; the AI neither sees nor changes it.
+     */
+    HiddenFromTagi(
+        -3,
+        HIDDEN_FROM_TAGI_KEY,
+        listOf(TagFilterState.Neutral, TagFilterState.Include, TagFilterState.Require, TagFilterState.Exclude),
+        onSongs = true,
+    );
 
     /** The state a tap moves it to: through [states], round to neutral. */
     fun next(state: TagFilterState): TagFilterState {
@@ -24,7 +38,7 @@ enum class AppTag(val id: Long, val key: String, val states: List<TagFilterState
 
     companion object {
         /** The order they are shown in. */
-        val shown: List<AppTag> = listOf(AllSongs, Untagged)
+        val shown: List<AppTag> = listOf(AllSongs, Untagged, HiddenFromTagi)
 
         private val byId = entries.associateBy { it.id }
 
@@ -37,8 +51,9 @@ enum class AppTag(val id: Long, val key: String, val states: List<TagFilterState
 
 object AppTags {
     /**
-     * The songs of [tag] among [librarySongIds], given the songs carrying each user tag directly
-     * ([songIdsByTag]; a map with descendants' songs folded in gives the same answer).
+     * The songs of [tag] among [librarySongIds], given the songs carrying each tag directly
+     * ([songIdsByTag]; a map with descendants' songs folded in gives the same answer). It must have
+     * those of the tags that are [AppTag.onSongs] too when [tag] is one.
      */
     fun songIds(tag: AppTag, librarySongIds: Collection<Long>, songIdsByTag: Map<Long, Set<Long>>): Set<Long> =
         when (tag) {
@@ -47,6 +62,10 @@ object AppTags {
                 val tagged = HashSet<Long>()
                 songIdsByTag.forEach { (tagId, ids) -> if (AppTag.of(tagId) == null) tagged += ids }
                 librarySongIds.filterTo(LinkedHashSet()) { it !in tagged }
+            }
+            AppTag.HiddenFromTagi -> {
+                val hidden = songIdsByTag[tag.id].orEmpty()
+                librarySongIds.filterTo(LinkedHashSet()) { it in hidden }
             }
         }
 
@@ -57,6 +76,7 @@ object AppTags {
     fun contains(tag: AppTag, tagIds: Collection<Long>): Boolean = when (tag) {
         AppTag.AllSongs -> true
         AppTag.Untagged -> tagIds.all { AppTag.of(it) != null }
+        AppTag.HiddenFromTagi -> tag.id in tagIds
     }
 
     /** The state a tap on a filter chip of [tagId] moves it to. */
@@ -64,13 +84,15 @@ object AppTags {
         AppTag.of(tagId)?.next(state) ?: state.next()
 
     /**
-     * The state a long press moves it to: a neutral user tag becomes required right away, any
-     * other state goes back to neutral. App tags can't be required, so a neutral one takes its
-     * first state instead.
+     * The state a long press moves it to: a neutral tag becomes required right away, any other
+     * state goes back to neutral. An app tag that can't be required takes its first state instead.
      */
     fun longPressState(tagId: Long, state: TagFilterState): TagFilterState = when {
         state != TagFilterState.Neutral -> TagFilterState.Neutral
-        AppTag.of(tagId) != null -> nextState(tagId, state)
-        else -> TagFilterState.Require
+        canRequire(AppTag.of(tagId)) -> TagFilterState.Require
+        else -> nextState(tagId, state)
     }
+
+    /** Whether a tag can be required; [tag] is null for one of the user's. */
+    fun canRequire(tag: AppTag?): Boolean = tag == null || TagFilterState.Require in tag.states
 }

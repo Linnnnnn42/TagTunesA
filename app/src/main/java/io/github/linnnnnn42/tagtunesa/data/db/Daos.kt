@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import io.github.linnnnnn42.tagtunesa.domain.HIDDEN_FROM_TAGI_KEY
 import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import kotlinx.coroutines.flow.Flow
 
@@ -107,9 +108,13 @@ interface PlayDao {
 data class TagFilterRow(val id: Long, val filterState: Int)
 
 /**
- * Tags. Apart from the filter states and [observeTagRows], every query here covers only the user's
- * own tags: the app's own (`Tag.appKey`) can't be listed, renamed, deleted, nested or attached
- * through them.
+ * Tags. Apart from the filter states and [observeTagRows], the queries for tags cover only the user's
+ * own: the app's (`Tag.appKey`) can't be listed, renamed, deleted or nested through them.
+ *
+ * Songs are linked to the user's tags and to the app's tag "Hidden from Tagi", and to no other
+ * (see [takesSongs]). What the AI changes, or undoing that puts back, must leave the links to that
+ * one alone: [getTagIdsOfSong], [deleteLinksOfSong] and [getAllLinks] don't know them. The queries
+ * that take a tag's id and those that hand over what a song has do.
  *
  * What is observed leaves out songs waiting for their files (negative ids, see [Song]). The other
  * queries include them, so that they follow when a tag is deleted, merged or put back.
@@ -137,14 +142,24 @@ interface TagDao {
     @Query("SELECT * FROM song_tag WHERE songId < 0")
     fun observeWaitingLinks(): Flow<List<SongTag>>
 
+    /** The app's tag that is put on songs included. */
     @Query("SELECT tagId FROM song_tag WHERE songId = :songId")
     fun observeTagIdsOfSong(songId: Long): Flow<List<Long>>
 
-    @Query("SELECT tagId FROM song_tag WHERE songId = :songId")
+    /** The user's tags on a song. */
+    @Query("SELECT tagId FROM song_tag WHERE songId = :songId AND tagId IN (SELECT id FROM tags WHERE appKey IS NULL)")
     suspend fun getTagIdsOfSong(songId: Long): List<Long>
 
-    @Query("DELETE FROM song_tag WHERE songId = :songId")
+    /** Takes the user's tags off a song. */
+    @Query("DELETE FROM song_tag WHERE songId = :songId AND tagId IN (SELECT id FROM tags WHERE appKey IS NULL)")
     suspend fun deleteLinksOfSong(songId: Long)
+
+    /** Whether songs can carry a tag: a plain one of the user's, or the app's one for that. */
+    @Query(
+        "SELECT EXISTS (SELECT 1 FROM tags WHERE id = :id AND isGroup = 0 " +
+            "AND (appKey IS NULL OR appKey = '$HIDDEN_FROM_TAGI_KEY'))",
+    )
+    suspend fun takesSongs(id: Long): Boolean
 
     @Query("SELECT id FROM tags WHERE isGroup = 1 AND appKey IS NULL")
     suspend fun getGroupIds(): List<Long>
@@ -155,7 +170,8 @@ interface TagDao {
     @Query("SELECT * FROM tags WHERE appKey IS NULL")
     suspend fun getAllTags(): List<Tag>
 
-    @Query("SELECT * FROM song_tag")
+    /** Every link to the user's tags. */
+    @Query("SELECT * FROM song_tag WHERE tagId IN (SELECT id FROM tags WHERE appKey IS NULL)")
     suspend fun getAllLinks(): List<SongTag>
 
     /** Also drops every song and hierarchy link (cascade). */
@@ -170,6 +186,9 @@ interface TagDao {
 
     @Query("SELECT songId FROM song_tag WHERE tagId = :tagId")
     suspend fun getSongIdsOfTag(tagId: Long): List<Long>
+
+    @Query("SELECT id FROM songs WHERE id NOT IN (SELECT songId FROM song_tag WHERE tagId = :tagId)")
+    suspend fun getSongIdsWithoutTag(tagId: Long): List<Long>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertTag(tag: Tag): Long
@@ -203,16 +222,14 @@ interface TagDao {
     @Query("DELETE FROM song_tag WHERE songId = :songId AND tagId = :tagId")
     suspend fun deleteLink(songId: Long, tagId: Long)
 
-    /** Re-links [songIds] to a tag, skipping songs that no longer exist; never to an app tag. */
+    /** Links [songIds] to a tag, skipping songs that no longer exist; never to an app tag songs can't carry. */
     @Query(
-        """
-        INSERT OR IGNORE INTO song_tag (songId, tagId) SELECT id, :tagId FROM songs
-        WHERE id IN (:songIds) AND EXISTS (SELECT 1 FROM tags WHERE id = :tagId AND appKey IS NULL)
-        """,
+        "INSERT OR IGNORE INTO song_tag (songId, tagId) SELECT id, :tagId FROM songs WHERE id IN (:songIds) " +
+            "AND EXISTS (SELECT 1 FROM tags WHERE id = :tagId AND (appKey IS NULL OR appKey = '$HIDDEN_FROM_TAGI_KEY'))",
     )
     suspend fun linkExistingSongs(tagId: Long, songIds: List<Long>)
 
-    /** Gives [toSongId] the tags of [fromSongId] that it lacks. */
+    /** Gives [toSongId] the tags of [fromSongId] that it lacks, the app's among them. */
     @Query("INSERT OR IGNORE INTO song_tag (songId, tagId) SELECT :toSongId, tagId FROM song_tag WHERE songId = :fromSongId")
     suspend fun copyLinks(fromSongId: Long, toSongId: Long)
 

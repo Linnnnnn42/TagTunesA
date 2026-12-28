@@ -65,7 +65,7 @@ class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewM
     val coverSeed = Random.nextLong()
 
     val presets: StateFlow<List<PresetCard>> =
-        combine(repo.presets, songs, tags.songIdsByTag, tags.tags, tags.graph) { presets, songList, byTag, tagList, graph ->
+        combine(repo.presets, songs, tags.songIdsByAnyTag, tags.tags, tags.graph) { presets, songList, byTag, tagList, graph ->
             val tagsById = tagList.associateBy { it.id }
             val treeOrder = (graph.preorder() + tagList.map { it.id }).distinct()
             presets.map { preset ->
@@ -125,7 +125,7 @@ class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewM
 
     /**
      * A tap on a tag of a preset's rule: neutral -> include -> require -> exclude -> neutral (the
-     * app's own tags go through fewer states, see [AppTag]).
+     * app's own tags may go through fewer states, see [AppTag]).
      */
     fun cycle(presetId: Long, tag: FilterTag) {
         viewModelScope.launch { repo.setTagState(presetId, tag.id, AppTags.nextState(tag.id, tag.state)) }

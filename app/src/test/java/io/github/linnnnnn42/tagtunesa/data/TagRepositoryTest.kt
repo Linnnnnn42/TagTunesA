@@ -8,7 +8,9 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
+import io.github.linnnnnn42.tagtunesa.domain.AiTagRef
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.LibraryStep
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -115,13 +117,21 @@ class TagRepositoryTest {
         assertEquals(TagFilterState.Exclude.code, table.tags.single { it.id == night }.filterState)
         assertEquals(listOf(night, rain, group), table.tags.map { it.id })
         assertEquals(
-            mapOf(AppTag.AllSongs to TagFilterState.Include, AppTag.Untagged to TagFilterState.Neutral),
+            mapOf(
+                AppTag.AllSongs to TagFilterState.Include,
+                AppTag.Untagged to TagFilterState.Neutral,
+                AppTag.HiddenFromTagi to TagFilterState.Neutral,
+            ),
             repo.appTagStates.first(),
         )
 
         repo.restoreFilterStates(previous)
         assertEquals(
-            mapOf(AppTag.AllSongs to TagFilterState.Neutral, AppTag.Untagged to TagFilterState.Exclude),
+            mapOf(
+                AppTag.AllSongs to TagFilterState.Neutral,
+                AppTag.Untagged to TagFilterState.Exclude,
+                AppTag.HiddenFromTagi to TagFilterState.Neutral,
+            ),
             repo.appTagStates.first(),
         )
         repo.resetFilterStates()
@@ -149,6 +159,74 @@ class TagRepositoryTest {
         assertEquals(emptyList<TagParent>(), dao.getTagEdges().filter { untagged in listOf(it.parentId, it.childId) })
         assertEquals(AppTag.entries.map { it.id }.toSet(), repo.appTagStates.first().keys.map { it.id }.toSet())
     }
+
+    @Test
+    fun `the tag that hides songs goes on songs and off them, one by one and many at once`() = runBlocking {
+        repo.setTagOnSong(1, hidden, attached = true)
+        assertEquals(setOf(night, hidden), repo.tagIdsOfSong(1).first())
+        assertEquals(setOf(2L, 3L), repo.setTagOnSongs(hidden, listOf(1L, 2L, 3L, 9L), attached = true))
+        assertEquals(setOf(1L, 2L, 3L), repo.hiddenSongIds.first())
+        assertEquals(setOf(4L, 5L), repo.songIdsOpenToTagi())
+
+        repo.setTagOnSong(3, hidden, attached = false)
+        assertEquals(setOf(1L), repo.setTagOnSongs(hidden, listOf(1L, 4L), attached = false))
+        assertEquals(setOf(2L), repo.hiddenSongIds.first())
+        assertEquals(setOf(1L), songsOf(night))
+    }
+
+    @Test
+    fun `it is none of the user's tags, and can't be made one`() = runBlocking {
+        repo.setTagOnSongs(hidden, listOf(1L, 3L), attached = true)
+        // Only what filters and works with a single tag sees it.
+        assertEquals(mapOf(night to setOf(1L), rain to setOf(2L)), repo.songIdsByTag.first())
+        assertEquals(mapOf(night to setOf(1L), rain to setOf(2L), hidden to setOf(1L, 3L)), repo.songIdsByAnyTag.first())
+        assertEquals(listOf(night, rain, group), repo.tags.first().map { it.id })
+
+        assertEquals(TagResult.Ok, repo.renameTag(hidden, "mine"))
+        assertEquals(emptyList<Any>(), repo.deleteTags(listOf(hidden)))
+        repo.setGroup(hidden, true)
+        assertEquals(LinkResult.WouldCycle, repo.setTagParent(night, hidden, linked = true))
+        assertEquals(LinkResult.WouldCycle, repo.setTagParent(hidden, night, linked = true))
+        assertEquals("nor by its name", TagResult.Ok, repo.addTag("Hidden from Tagi", songId = 4))
+        assertEquals(setOf(1L, 3L), repo.hiddenSongIds.first())
+        val row = dao.observeTagRows().first().single { it.id == hidden }
+        assertEquals(AppTag.storedName(AppTag.HiddenFromTagi), row.name)
+        assertEquals(false, row.isGroup)
+    }
+
+    @Test
+    fun `what Tagi changes, and undoing it, leaves the tag that hides songs as it is`() = runBlocking {
+        repo.setTagOnSongs(hidden, listOf(1L, 3L), attached = true)
+        // Overwriting a song's tags, or trying to put this one on or merge something into it.
+        val previous = repo.replaceSongTags(mapOf(1L to setOf(rain), 2L to setOf(hidden, night)))
+        assertEquals(mapOf(1L to setOf(night), 2L to setOf(rain)), previous)
+        assertEquals(setOf(rain, hidden), repo.tagIdsOfSong(1).first())
+        assertEquals(setOf(night), repo.tagIdsOfSong(2).first())
+        assertEquals(emptyMap<Long, Any>(), repo.addTagsReplacingAncestors(mapOf(4L to setOf(hidden))))
+
+        val here = AiTagRef.Existing(hidden, "Hidden from Tagi")
+        val snapshot = repo.applyLibraryEdits(
+            listOf(
+                LibraryStep.Rename(here, "Hidden from Tagi", "x"),
+                LibraryStep.Merge(listOf(here), listOf(""), AiTagRef.Existing(night, "night"), "night", false, false, emptyList(), 0),
+                LibraryStep.Merge(listOf(AiTagRef.Existing(rain, "rain")), listOf(""), here, "", false, false, emptyList(), 0),
+                LibraryStep.Delete(here, "", 0, 0),
+                LibraryStep.Delete(AiTagRef.Existing(night, "night"), "night", 1, 0),
+            ),
+        )
+        assertEquals(setOf(1L, 3L), repo.hiddenSongIds.first())
+        assertEquals(listOf(rain, group), repo.tags.first().map { it.id })
+
+        // The user changes their mind about two songs before undoing: that stands.
+        repo.setTagOnSong(1, hidden, attached = false)
+        repo.setTagOnSong(4, hidden, attached = true)
+        repo.replaceSongTags(previous)
+        repo.restoreLibrary(snapshot)
+        assertEquals(setOf(3L, 4L), repo.hiddenSongIds.first())
+        assertEquals(setOf(2L), songsOf(night))
+    }
+
+    private val hidden = AppTag.HiddenFromTagi.id
 
     private suspend fun tagsOf(songId: Long) = dao.getTagIdsOfSong(songId).toSet()
 
