@@ -318,18 +318,26 @@ private fun ColumnScope.Comments(
         // Another song's comments begin at their top.
         val listState = key(open?.id) { rememberLazyListState() }
         ScrollToNewest(open?.id, comments, listState, isCompact)
+        val platform = if (landscape || playing == null) null else matchedOn(playing, actions)
+        val top = @Composable {
+            Column(Modifier.fillMaxWidth().padding(horizontal = edge)) {
+                if (!landscape && playing != null) SongActionButtons(playing, platform, actions)
+                Heading(open?.title?.takeIf { isOther })
+            }
+        }
+        // The list comes with the comments: without them it would lose its place, when the app was ended
+        // meanwhile. What is above them is there from the start.
+        if (comments == CommentList.Loading) {
+            Box(Modifier.fillMaxSize().headerFade().padding(top = HeaderFadeHeight)) { top() }
+            return@Box
+        }
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = HeaderFadeHeight, bottom = 12.dp),
             modifier = Modifier.fillMaxSize().headerFade(),
         ) {
             // One item, with or without the actions, so that turning the phone keeps the place in the list.
-            item(key = "top") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = edge)) {
-                    if (!landscape && playing != null) SongActionButtons(playing, actions)
-                    Heading(open?.title?.takeIf { isOther })
-                }
-            }
+            item(key = "top") { top() }
             when (val list = comments) {
                 CommentList.Loading -> Unit
                 CommentList.Unreadable -> item(key = "message") { NoComments(stringResource(R.string.comments_unreadable), isCompact) }
@@ -388,8 +396,7 @@ private fun ScrollToNewest(songId: Long?, comments: CommentList, listState: Lazy
 
 /** What else can be done with the song that plays: side by side, just as wide, on one line whatever the platform's name. */
 @Composable
-private fun SongActionButtons(song: Song, actions: FullPlayerActions) {
-    val platform = matchedOn(song, actions)
+private fun SongActionButtons(song: Song, platform: String?, actions: FullPlayerActions) {
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ActionButton(
             icon = SongActions.MatchIcon,

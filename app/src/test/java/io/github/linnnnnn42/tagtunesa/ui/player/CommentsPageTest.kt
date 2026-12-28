@@ -57,6 +57,8 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
 
 /**
  * The page with the comments, in the player and in a real (Robolectric) window, turned to by finger: when a drag
@@ -71,10 +73,19 @@ class CommentsPageTest {
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
     }
 
+    private val threads = Executors.newFixedThreadPool(2)
+    private val waiting = ConcurrentLinkedQueue<Runnable>()
+
+    /** While false, what is asked of the database waits. */
+    @Volatile
+    private var isReading = true
+
     private val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
         .allowMainThreadQueries()
+        .setQueryExecutor { if (isReading) threads.execute(it) else waiting += it }
         .build()
-    private val viewModel = CommentsViewModel(CommentRepository(db), emptyFlow(), SavedStateHandle())
+    private var savedState = SavedStateHandle()
+    private var viewModel = CommentsViewModel(CommentRepository(db), emptyFlow(), savedState)
     private val songs = listOf(1L to "A song", 2L to "Another").map { (id, title) -> Song(id = id, uri = "content://$id", title = title) }
     private val nothing = "Nothing written on this song yet. Leave the first comment!"
     private val toPlaying = "Back to the comments on the playing song"
@@ -95,6 +106,7 @@ class CommentsPageTest {
         controller?.close()
         viewModel.viewModelScope.cancel()
         db.close()
+        threads.shutdown()
     }
 
     /** With what was [restored], the activity is one that was recreated. */
@@ -349,6 +361,20 @@ class CommentsPageTest {
         done.clear()
         reopen()
         assertOnMain()
+
+        // It looks at rest a while before the spring that opens it is.
+        val place = top(find("Play"))
+        isVisible = false
+        waitUntil("it is closed") { !shows("Play") }
+        isVisible = true
+        waitUntil("it is nearly there") { shows("Play") && top(find("Play")) - place < dp(7) }
+        assertTrue("but not quite", top(find("Play")) > place)
+        drag(x, y, dy = -height() * 0.4f)
+        waitFor(nothing)
+        assertEquals("nothing is left of the way up", 0f, top(composeRoot()!!.semanticsOwner.unmergedRootSemanticsNode), 0f)
+        back()
+        assertOnMain()
+        assertEquals(place, top(find("Play")), 1f)
     }
 
     private fun writing() {
@@ -453,6 +479,7 @@ class CommentsPageTest {
         waitUntil("they are read") { comments().size == 41 }
         settle()
         val x = width() / 2f
+        aScreenReaderScrolls()
         drag(x, height() * 0.7f, dy = -height() * 0.4f)
         assertFalse("the heading has gone up with the buttons", shows("Comments"))
         assertFalse(shows(match))
@@ -465,10 +492,35 @@ class CommentsPageTest {
         swipeUp()
     }
 
+    /** That looks like a finger to nested scrolling, but nothing says when it is over. */
+    private fun aScreenReaderScrolls() {
+        val place = top(input())
+        val x = width() / 2f
+        fun scrollBack() {
+            val list = generateSequence(find("Comments")) { it.parent }.first { SemanticsActions.ScrollBy in it.config }
+            list.config[SemanticsActions.ScrollBy].action!!(0f, -height().toFloat())
+            settle()
+        }
+        drag(x, height() * 0.6f, dy = -height() * 0.1f)
+        val scrolled = top(find("Comments"))
+        scrollBack()
+        assertTrue("back at the top", top(find("Comments")) > scrolled)
+        assertEquals("the page stays where it is", place, top(input()), 0f)
+        scrollBack()
+        assertEquals("also with nothing left to scroll", place, top(input()), 0f)
+        // Nor does it take anything from the next pull, a short and fast one.
+        drag(x, height() * 0.3f, dy = height() * 0.12f, flung = true)
+        assertOnMain()
+        swipeUp()
+    }
+
+    /** The first of the old comments in sight. */
+    private fun firstOld() = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.first()?.text }.first { it.startsWith("old ") }
+
     private fun turningThePhone() {
         type("a draft")
         drag(width() / 4f, height() * 0.7f, dy = -height() * 0.5f)
-        val first = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.first()?.text }.first { it.startsWith("old ") }
+        val first = firstOld()
         isTurned = true
         settle()
         assertTrue("$first is still in sight", shows(first))
@@ -484,7 +536,23 @@ class CommentsPageTest {
         playing = songs[1]
         waitFor(toPlaying.takeIf { shows(it) } ?: "Me")
         type("unsaved")
+        val first = firstOld()
+        // Under the button at the top of the page: the new window has no status bar here.
+        fun place() = top(find(first)) - top(find(toPlaying))
+        val place = place()
+        // The app was ended with it: the comments are read anew.
+        val bundle = savedState.savedStateProvider().saveState()
+        viewModel.viewModelScope.cancel()
+        savedState = SavedStateHandle.createHandle(bundle, null)
+        isReading = false
+        viewModel = CommentsViewModel(CommentRepository(db), emptyFlow(), savedState)
         show(saved.performSave())
+        assertEquals("the page is there before them", CommentList.Loading, viewModel.comments.value)
+        assertTrue(shows(match))
+        isReading = true
+        generateSequence { waiting.poll() }.forEach(threads::execute)
+        waitFor(first)
+        assertEquals("$first is where it was", place, place(), 1f)
         assertEquals("still those of the song it was opened for", 1L, viewModel.song.value?.id)
         waitFor(toPlaying)
         assertEquals("unsaved", typed())
