@@ -1185,4 +1185,100 @@
     <plurals name="plugins_summary_up_to_date">
         <item quantity="other">%d 个插件已是最新</item>
     </plurals>
+    <string name="plugins_use_section">用插件查找</string>
+    <string name="plugins_order_note">按住左侧的手柄拖动排序。查找时先用排在前面的插件，找不到再用下一个。</string>
+    <string name="plugin_aliases">也用于这些平台</string>
+    <string name="plugin_aliases_note">这些平台没有自己的插件，它们的歌曲用这个插件查找。</string>
+    <string name="plugin_alias_remove">不再用于%1$s</string>
+    <string name="plugin_alias_remove_title">不再用于「%1$s」？</string>
+    <string name="plugin_alias_remove_text">歌曲的匹配结果会保留，但暂时无法用它们查找信息。</string>
+    <string name="plugin_alias_remove_confirm">不再使用</string>
+    <string name="match_songs">匹配歌曲</string>
+    <string name="match_songs_desc">找到音乐库里的歌在平台上对应的歌曲</string>
+    <string name="match_song">匹配这首歌</string>
+    <string name="match_song_on">已匹配：%1$s</string>
+    <string name="match_intro">先读取 MusicFree 写在音乐文件里的信息，其余的歌再用排在最前面的插件搜索，歌名和歌手会发送给它的平台。匹配结果只保存在 TagTunes 里，不会改动音乐文件。</string>
+    <string name="match_no_plugins">还没有插件，只能识别用 MusicFree 下载的歌。要搜索其他歌曲，请先添加插件。</string>
+    <string name="match_no_finder">已启用的插件都不能搜索歌曲，只能识别用 MusicFree 下载的歌。请添加或启用能搜索歌曲的插件。</string>
+    <string name="match_open_plugins">前往插件页</string>
+    <string name="match_scope_all">所有还没匹配的歌</string>
+    <string name="match_scope_tag">标签「%1$s」里还没匹配的歌</string>
+    <string name="match_scope_title">匹配哪些歌？</string>
+    <string name="match_scope_change">更改</string>
+    <string name="match_start">开始匹配</string>
+    <string name="match_stop">停止</string>
+    <string name="match_reading">正在读取文件…</string>
+    <string name="match_searching">正在搜索…</string>
+    <string name="match_searching_on">正在用「%1$s」搜索…</string>
+    <string name="match_progress">%1$s%2$d / %3$d</string>
+    <string name="match_end_done">匹配完成</string>
+    <string name="match_end_stopped">已停止，下次会从这里继续</string>
+    <string name="match_end_no_plugin">没有能搜索歌曲的插件，只读取了文件</string>
+    <string name="match_end_failed">已停止：%1$s。稍后可以继续。</string>
+    <string name="match_end_unforeseen">出现了意外的问题，已停止。已有的结果都保留着。</string>
+    <string name="match_error_time">插件太久没有响应</string>
+    <string name="match_error_off">插件已关闭</string>
+    <string name="match_error_load">插件无法使用</string>
+    <string name="match_error_failed">插件没有返回结果</string>
+    <string name="match_strangers">没有插件的平台</string>
+    <string name="match_stranger_desc">选择用哪个插件查找它们</string>
+    <string name="match_alias_title">用哪个插件查找「%1$s」的歌？</string>
+    <string name="match_alias_text">同一个平台，不同的插件可能写成不同的名字。如果下面有「%1$s」的插件，选中它，会先用几首歌试一下。</string>
+    <string name="match_alias_no_plugins">没有启用的插件。添加「%1$s」的插件后，就能查找这些歌。</string>
+    <string name="match_alias_trying">正在用「%1$s」试查几首歌…</string>
+    <string name="match_alias_same">歌名一致，「%1$s」应该是同一个平台。</string>
+    <string name="match_alias_different">歌名对不上，「%1$s」很可能是另一个平台。</string>
+    <string name="match_alias_unknown">「%1$s」没有返回能比较的内容，无法确认是不是同一个平台。如果选错，查到的会是别的歌的信息。</string>
+    <string name="match_alias_pair">%1$s → %2$s</string>
+    <string name="match_alias_no_answer">没有结果</string>
+    <string name="match_alias_or_search">如果都不是，可以用排在最前面的插件重新搜索这些歌。</string>
+    <string name="match_alias_search">搜索这些歌</string>
+    <string name="match_alias_accept">用它查找</string>
+    <string name="match_alias_accept_anyway">仍然使用</string>
+    <string name="match_certain">确定</string>
+    <string name="match_certain_desc">歌名、歌手、时长和版本都一致，可以一起确认。</string>
+    <string name="match_unsure">不确定</string>
+    <string name="match_unsure_desc">点开看看是哪一首，也可以换个词再搜。</string>
+    <string name="match_not_found">没找到</string>
+    <string name="match_not_found_desc">不会自动再搜。点开可以换个词搜索。</string>
+    <string name="match_retry_all">全部重试</string>
+    <string name="match_found_on">在「%1$s」找到</string>
+    <string name="match_tick">确认 %1$s 的匹配</string>
+    <string name="match_confirm">确认匹配</string>
+    <string name="match_confirm_failed">无法保存，请检查手机的剩余空间</string>
+    <string name="match_song_matched">已匹配</string>
+    <string name="match_song_find">在「%1$s」上查找</string>
+    <string name="match_song_no_plugin">没有能搜索歌曲的插件，请先添加或启用一个。</string>
+    <string name="match_remove">移除</string>
+    <string name="match_change">更改</string>
+    <string name="match_keep">不改了</string>
+    <string name="match_words">搜索词</string>
+    <string name="match_search">搜索</string>
+    <string name="match_search_found">「%1$s」的搜索结果</string>
+    <string name="match_search_nothing">在「%1$s」上没有找到，可以换个词再搜。</string>
+    <string name="match_search_failed">搜索失败：%1$s。</string>
+    <string name="match_none_of_them">都不是</string>
+    <string name="match_choose">选择</string>
+    <string name="match_chosen">已选择</string>
+    <plurals name="match_left">
+        <item quantity="other">%1$d 首待匹配，已匹配 %2$d 首</item>
+    </plurals>
+    <plurals name="match_end_files">
+        <item quantity="other">从文件中识别了 %d 首</item>
+    </plurals>
+    <plurals name="match_end_searched">
+        <item quantity="other">搜索了 %d 首</item>
+    </plurals>
+    <plurals name="match_end_errors">
+        <item quantity="other">%d 首搜索失败，下次会再搜</item>
+    </plurals>
+    <plurals name="match_stranger">
+        <item quantity="other">%1$d 首歌来自「%2$s」，没有这个插件</item>
+    </plurals>
+    <plurals name="match_ticked">
+        <item quantity="other">已勾选 %d 首</item>
+    </plurals>
+    <plurals name="match_confirmed">
+        <item quantity="other">已匹配 %d 首歌</item>
+    </plurals>
 </resources>

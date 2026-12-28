@@ -1293,4 +1293,107 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
         <item quantity="one">%d plugin is up to date</item>
         <item quantity="other">%d plugins are up to date</item>
     </plurals>
+    <string name="plugins_use_section">Look up with plugins</string>
+    <string name="plugins_order_note">Drag a plugin by its handle to change the order. The first one is asked first, and the next when it has nothing.</string>
+    <string name="plugin_aliases">Also used for these platforms</string>
+    <string name="plugin_aliases_note">There is no plugin for these platforms. Their songs are looked up with this one.</string>
+    <string name="plugin_alias_remove">Stop using it for %1$s</string>
+    <string name="plugin_alias_remove_title">Stop using it for \"%1$s\"?</string>
+    <string name="plugin_alias_remove_text">The songs keep their matches, but nothing can be looked up with those for now.</string>
+    <string name="plugin_alias_remove_confirm">Stop using</string>
+    <string name="match_songs">Match songs</string>
+    <string name="match_songs_desc">Find what the songs of your library are on a platform</string>
+    <string name="match_song">Match this song</string>
+    <string name="match_song_on">Matched on %1$s</string>
+    <string name="match_intro">What MusicFree wrote into your music files is read first. The other songs are searched for with your first plugin, which sends their titles and artists to its platform. Matches are only kept in TagTunes; your files stay as they are.</string>
+    <string name="match_no_plugins">There are no plugins yet, so only songs downloaded with MusicFree can be matched. Add a plugin to search for the others.</string>
+    <string name="match_no_finder">None of the plugins that are on can search for songs, so only songs downloaded with MusicFree can be matched. Add or switch on one that can.</string>
+    <string name="match_open_plugins">Go to plugins</string>
+    <string name="match_scope_all">All songs not matched yet</string>
+    <string name="match_scope_tag">Songs tagged \"%1$s\" not matched yet</string>
+    <string name="match_scope_title">Which songs?</string>
+    <string name="match_scope_change">Change</string>
+    <string name="match_start">Start</string>
+    <string name="match_stop">Stop</string>
+    <string name="match_reading">Reading files…</string>
+    <string name="match_searching">Searching…</string>
+    <string name="match_searching_on">Searching %1$s…</string>
+    <string name="match_progress">%1$s %2$d / %3$d</string>
+    <string name="match_end_done">Finished</string>
+    <string name="match_end_stopped">Stopped. The next time it goes on from here.</string>
+    <string name="match_end_no_plugin">No plugin can search for songs, so only the files were read.</string>
+    <string name="match_end_failed">Stopped: %1$s. You can go on later.</string>
+    <string name="match_end_unforeseen">Something unforeseen stopped it. What was found is kept.</string>
+    <string name="match_error_time">the plugin took too long to answer</string>
+    <string name="match_error_off">the plugin is switched off</string>
+    <string name="match_error_load">the plugin can\'t be used</string>
+    <string name="match_error_failed">the plugin gave no result</string>
+    <string name="match_strangers">Platforms without a plugin</string>
+    <string name="match_stranger_desc">Choose a plugin to look them up with</string>
+    <string name="match_alias_title">Which plugin for the songs of \"%1$s\"?</string>
+    <string name="match_alias_text">Plugins may write the name of the same platform differently. If one of these is for \"%1$s\", choose it. It is tried with a few songs first.</string>
+    <string name="match_alias_no_plugins">No plugin is on. Once you add one for \"%1$s\", these songs can be looked up.</string>
+    <string name="match_alias_trying">Trying %1$s with a few songs…</string>
+    <string name="match_alias_same">The titles agree: %1$s seems to be the same platform.</string>
+    <string name="match_alias_different">The titles don\'t agree: %1$s is most likely another platform.</string>
+    <string name="match_alias_unknown">%1$s gave nothing to compare, so this can\'t be checked. If it is another platform, you would get information about other songs.</string>
+    <string name="match_alias_pair">%1$s → %2$s</string>
+    <string name="match_alias_no_answer">no answer</string>
+    <string name="match_alias_or_search">If none of them is, you can search for these songs with your first plugin.</string>
+    <string name="match_alias_search">Search for these songs</string>
+    <string name="match_alias_accept">Use it</string>
+    <string name="match_alias_accept_anyway">Use it anyway</string>
+    <string name="match_certain">Certain</string>
+    <string name="match_certain_desc">Title, artist, length and version agree. You can confirm them all at once.</string>
+    <string name="match_unsure">Not sure</string>
+    <string name="match_unsure_desc">Open a song to choose which one it is, or to search with other words.</string>
+    <string name="match_not_found">Not found</string>
+    <string name="match_not_found_desc">They aren\'t searched for again by themselves. Open one to search with other words.</string>
+    <string name="match_retry_all">Try all again</string>
+    <string name="match_found_on">Found on %1$s</string>
+    <string name="match_tick">Confirm the match of %1$s</string>
+    <string name="match_confirm">Confirm</string>
+    <string name="match_confirm_failed">Couldn\'t be saved. Check the space left on your phone.</string>
+    <string name="match_song_matched">Matched</string>
+    <string name="match_song_find">Look on %1$s</string>
+    <string name="match_song_no_plugin">No plugin can search for songs. Add one or switch one on first.</string>
+    <string name="match_remove">Remove</string>
+    <string name="match_change">Change</string>
+    <string name="match_keep">Keep it as it is</string>
+    <string name="match_words">Search words</string>
+    <string name="match_search">Search</string>
+    <string name="match_search_found">Results from %1$s</string>
+    <string name="match_search_nothing">Nothing found on %1$s. Try other words.</string>
+    <string name="match_search_failed">The search failed: %1$s.</string>
+    <string name="match_none_of_them">None of them</string>
+    <string name="match_choose">Choose</string>
+    <string name="match_chosen">Chosen</string>
+    <plurals name="match_left">
+        <item quantity="one">%1$d song to match, %2$d matched</item>
+        <item quantity="other">%1$d songs to match, %2$d matched</item>
+    </plurals>
+    <plurals name="match_end_files">
+        <item quantity="one">%d song matched by its file</item>
+        <item quantity="other">%d songs matched by their files</item>
+    </plurals>
+    <plurals name="match_end_searched">
+        <item quantity="one">%d song searched for</item>
+        <item quantity="other">%d songs searched for</item>
+    </plurals>
+    <plurals name="match_end_errors">
+        <item quantity="one">%d search failed and is tried next time</item>
+        <item quantity="other">%d searches failed and are tried next time</item>
+    </plurals>
+    <plurals name="match_stranger">
+        <item quantity="one">%1$d song is from \"%2$s\", which has no plugin</item>
+        <item quantity="other">%1$d songs are from \"%2$s\", which has no plugin</item>
+    </plurals>
+    <plurals name="match_ticked">
+        <item quantity="one">%d song ticked</item>
+        <item quantity="other">%d songs ticked</item>
+    </plurals>
+    <plurals name="match_confirmed">
+        <item quantity="one">%d song matched</item>
+        <item quantity="other">%d songs matched</item>
+    </plurals>
 </resources>

@@ -2,8 +2,10 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -21,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AddLink
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Lock
@@ -45,8 +49,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -141,6 +147,9 @@ internal fun PluginsPage(
         )
     }
 
+    val arranger = rememberListArranger(listState, plugins::setOrder)
+    val own = state.plugins.map { it.id }
+    val order = arranger.shown(own)
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -183,21 +192,29 @@ internal fun PluginsPage(
             item(key = "none") { EmptyState(stringResource(R.string.plugins_empty), icon = Icons.Rounded.Extension) }
         } else {
             item(key = "heading") {
-                Text(
-                    "${stringResource(R.string.plugins)} · ${state.plugins.size}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp),
-                )
+                Column {
+                    Text(
+                        "${stringResource(R.string.plugins)} · ${state.plugins.size}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp),
+                    )
+                    if (state.plugins.size > 1) Note(stringResource(R.string.plugins_order_note))
+                }
             }
-            itemsIndexed(state.plugins, key = { _, plugin -> plugin.id }, contentType = { _, _ -> "plugin" }) { index, plugin ->
+            val rows = order.mapNotNull(state::plugin)
+            itemsIndexed(rows, key = { _, plugin -> plugin.id }, contentType = { _, _ -> "plugin" }) { index, plugin ->
                 PluginRow(
                     plugin = plugin,
                     error = errors[plugin.id],
                     isFirst = index == 0,
-                    isLast = index == state.plugins.lastIndex,
+                    isLast = index == rows.lastIndex,
+                    isDragged = arranger.dragged == plugin.id,
+                    handle = if (rows.size > 1) Modifier.arrangingHandle(arranger, plugin.id, own) else null,
+                    onMove = { by -> plugins.setOrder(own.toMutableList().apply { add(index + by, removeAt(index)) }) },
                     onEnabled = { plugins.setEnabled(plugin.id, it) },
                     onClick = { onOpen(plugin.id) },
+                    modifier = arranged(arranger, plugin.id),
                 )
             }
         }
@@ -293,22 +310,47 @@ private fun PluginRow(
     error: PluginException.Kind?,
     isFirst: Boolean,
     isLast: Boolean,
+    isDragged: Boolean,
+    /** Null when there is nothing to put in order. */
+    handle: Modifier?,
+    /** To another place, so many rows down. */
+    onMove: (Int) -> Unit,
     onEnabled: (Boolean) -> Unit,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val top = if (isFirst) 20.dp else 0.dp
-    val bottom = if (isLast) 20.dp else 0.dp
+    val top by animateDpAsState(if (isFirst || isDragged) 20.dp else 0.dp, label = "plugin top")
+    val bottom by animateDpAsState(if (isLast || isDragged) 20.dp else 0.dp, label = "plugin bottom")
+    val shadow by animateDpAsState(if (isDragged) 8.dp else 0.dp, label = "plugin shadow")
+    val up = stringResource(R.string.zen_block_up)
+    val down = stringResource(R.string.zen_block_down)
+    // For screen readers, in place of the handle.
+    val moves = if (handle == null) {
+        emptyList()
+    } else {
+        listOfNotNull(
+            if (isFirst) null else CustomAccessibilityAction(up) { onMove(-1); true },
+            if (isLast) null else CustomAccessibilityAction(down) { onMove(1); true },
+        )
+    }
     Surface(
         shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+        shadowElevation = shadow,
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .clickable(onClick = onClick)
-                .padding(start = 16.dp, end = 16.dp, top = if (isFirst) 14.dp else 10.dp, bottom = if (isLast) 14.dp else 10.dp),
+                .semantics { customActions = moves }
+                .padding(start = if (handle == null) 16.dp else 4.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
         ) {
+            if (handle != null) {
+                Box(handle.size(48.dp), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.DragHandle, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             Column(Modifier.weight(1f).dimmedUnless(plugin.isEnabled)) {
                 Text(plugin.platform, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(

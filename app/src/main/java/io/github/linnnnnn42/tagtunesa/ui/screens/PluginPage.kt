@@ -9,10 +9,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upgrade
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -74,6 +78,7 @@ internal fun PluginPage(plugins: PluginManager, id: String, onGone: () -> Unit) 
     }
     SettingsSection(stringResource(R.string.plugin_abilities)) { Lines(abilities(plugin.info)) }
     if (plugin.info.variables.isNotEmpty()) Variables(plugin, onSet = { key, value -> plugins.setVariable(id, key, value) })
+    Aliases(state.aliasesOf(plugin.platform), onRemove = plugins::removeAlias)
     Hosts(plugins, id, work)
     SettingsSection(stringResource(R.string.plugin_from)) {
         Lines(plugin.links.take(1).ifEmpty { listOf(stringResource(R.string.plugins_confirm_from_file)) })
@@ -103,6 +108,38 @@ internal fun PluginPage(plugins: PluginManager, id: String, onGone: () -> Unit) 
             onConfirm = { plugins.delete(id) },
             onDismiss = { isDeleting = false },
             destructive = true,
+        )
+    }
+}
+
+/** The platforms of other names whose songs this plugin is asked about, as the user said. */
+@Composable
+private fun Aliases(names: List<String>, onRemove: (String) -> Unit) {
+    var removed by rememberSaveable { mutableStateOf<String?>(null) }
+    if (names.isNotEmpty()) {
+        SettingsSection(stringResource(R.string.plugin_aliases)) {
+            names.forEach { name ->
+                SettingsRow(
+                    icon = Icons.Rounded.TravelExplore,
+                    title = name,
+                    trailing = {
+                        IconButton(onClick = { removed = name }) {
+                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.plugin_alias_remove, name))
+                        }
+                    },
+                )
+            }
+            Note(stringResource(R.string.plugin_aliases_note))
+        }
+    }
+    removed?.let { name ->
+        ConfirmDialog(
+            icon = Icons.Rounded.TravelExplore,
+            title = stringResource(R.string.plugin_alias_remove_title, name),
+            text = stringResource(R.string.plugin_alias_remove_text),
+            confirmLabel = stringResource(R.string.plugin_alias_remove_confirm),
+            onConfirm = { onRemove(name) },
+            onDismiss = { removed = null },
         )
     }
 }
