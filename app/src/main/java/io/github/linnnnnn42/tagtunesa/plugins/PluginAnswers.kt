@@ -3,6 +3,7 @@ package io.github.linnnnnn42.tagtunesa.plugins
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import org.json.JSONTokener
 
 /**
  * Reads what plugins answer. It is a stranger's data: every field is checked for its type, cut to a
@@ -10,6 +11,8 @@ import org.json.JSONObject
  * do without is left out, and only an answer that is something else altogether is an error.
  */
 internal object PluginAnswers {
+    /** Keys and values of all kinds; on Android one takes about 100 bytes besides its text. */
+    private const val MAX_VALUES = 250_000
     private const val MAX_ITEMS = 10_000
     private const val MAX_NAME = 500
     private const val MAX_TEXT = 10_000
@@ -19,6 +22,22 @@ internal object PluginAnswers {
     private const val MAX_PARTS = 300
     private const val MAX_RAW = 32_000
     private const val MAX_REPLIES = 100
+
+    /**
+     * Does [read], which takes an answer apart. Whatever goes wrong there that nobody thought of is
+     * the answer's fault, and no reason for the app to end.
+     */
+    inline fun <T> reading(read: () -> T): T = try {
+        read()
+    } catch (e: PluginException) {
+        throw e
+    } catch (e: Exception) {
+        throw PluginException(PluginException.Kind.BadAnswer, "The answer can't be read", e)
+    } catch (e: OutOfMemoryError) {
+        throw PluginException(PluginException.Kind.BadAnswer, "The answer is too large", e)
+    } catch (e: StackOverflowError) {
+        throw PluginException(PluginException.Kind.BadAnswer, "The answer is nested too deep", e)
+    }
 
     fun info(json: String): PluginInfo {
         val facts = root(json) as? JSONObject ?: throw notThat("a plugin")
@@ -187,9 +206,9 @@ internal object PluginAnswers {
 
     /** The answer as an object, an array, a plain value or null. */
     private fun root(json: String): Any? {
-        if (isTooDeep(json)) throw PluginException(PluginException.Kind.BadAnswer, "The answer is nested too deep")
+        jsonProblem(json, MAX_VALUES)?.let { throw PluginException(PluginException.Kind.BadAnswer, "The answer $it") }
         return try {
-            JSONArray("[$json]").opt(0).takeIf { it != JSONObject.NULL }
+            JSONTokener(json).nextValue().takeIf { it != JSONObject.NULL }
         } catch (e: JSONException) {
             throw PluginException(PluginException.Kind.BadAnswer, "The answer isn't JSON", e)
         }
