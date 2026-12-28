@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -32,6 +33,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.match.MatchScope
+import io.github.linnnnnn42.tagtunesa.data.match.SongSearch
 import io.github.linnnnnn42.tagtunesa.domain.Likeness
 import io.github.linnnnnn42.tagtunesa.plugins.InstalledPlugin
 import io.github.linnnnnn42.tagtunesa.plugins.MusicPlugin
@@ -131,7 +133,9 @@ class MatchPageTest {
 
     private fun show() {
         match = MatchViewModel(container)
-        songMatch = SongMatchViewModel(container.matches, { container.plugins.state }, container.library.renumbered, container::songSearch)
+        // The plugins' process can't be started here.
+        val search = { SongSearch({ container.plugins.current() }) { id -> MusicPlugin.load(engine, PluginScript(id, id.removePrefix("id"))) } }
+        songMatch = SongMatchViewModel(container.matches, { container.plugins.state }, container.library.renumbered, search)
         val list = LazyListState()
         activity.setContent {
             TagTunesTheme(darkTheme = false) {
@@ -248,6 +252,7 @@ class MatchPageTest {
             listOf("3:20", "3:25, not the same length", "3:22", "length unknown"),
             lengths.map { it.config[SemanticsProperties.ContentDescription].single() },
         )
+        anotherPlatformCanBeSearched()
         press("Found 2")
         waitFor("2 songs ticked")
 
@@ -263,6 +268,20 @@ class MatchPageTest {
         waitUntil("they are stored") { runBlocking { container.matches.matchedIds() } == setOf(1L, 2L, 4L) }
         waitUntil("they are gone") { !shows("Found 1") && !shows("Found 2") }
         waitFor("1 song to match, 3 matched")
+    }
+
+    /** The platforms are there whether or not there are results. */
+    private fun anotherPlatformCanBeSearched() {
+        fun selected() = listOf("P", "Q", "R").filter { row(it).config[SemanticsProperties.Selected] }
+        assertEquals(listOf("P"), selected())
+        press("Q")
+        waitFor("Nothing found on Q. Try another platform or other words.")
+        assertEquals(listOf("Q"), selected())
+        assertEquals(Role.RadioButton, row("Q").config[SemanticsProperties.Role])
+        songMatch.openProposal(2)
+        waitFor("Results from P")
+        assertEquals(listOf("P"), selected())
+        pass(20)
     }
 
     /** Of a [row] of the page: the [found] song's is all there, and right under that of the library's song. */

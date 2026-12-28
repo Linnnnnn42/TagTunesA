@@ -20,7 +20,10 @@ fun InstalledPlugin.supports(method: PluginMethod): Boolean = isEnabled && metho
 val InstalledPlugin.findsSongs: Boolean
     get() = supports(PluginMethod.Search) && info.searchTypes?.contains(PlatformType.Song) != false
 
-/** The plugin that looks for songs: the first in the user's order that can. */
+/** The plugins that can look for songs, in the user's order. */
+val PluginsState.finders: List<InstalledPlugin> get() = plugins.filter { it.findsSongs }
+
+/** The plugin that looks for songs unless another is asked for: the first that can. */
 val PluginsState.finder: InstalledPlugin? get() = plugins.firstOrNull { it.findsSongs }
 
 /**

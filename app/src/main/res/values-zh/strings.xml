@@ -1259,6 +1259,9 @@
     <string name="match_search">搜索</string>
     <string name="match_search_found">「%1$s」的搜索结果</string>
     <string name="match_search_nothing">在「%1$s」上没有找到，可以换个词再搜。</string>
+    <string name="match_search_nothing_switch">在「%1$s」上没有找到，可以换个平台或换个词再搜。</string>
+    <string name="match_search_rejected">你没有选「%1$s」上的结果，可以换个词再搜。</string>
+    <string name="match_search_rejected_switch">你没有选「%1$s」上的结果，可以换个平台或换个词再搜。</string>
     <string name="match_search_failed">搜索失败：%1$s。</string>
     <string name="match_none_of_them">都不是</string>
     <string name="match_choose">选择</string>

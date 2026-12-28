@@ -11,13 +11,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -34,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +60,7 @@ import io.github.linnnnnn42.tagtunesa.ui.SongToChoose
 @Composable
 internal fun MatchSheet(open: SongToChoose, viewModel: SongMatchViewModel, onOpenPlugins: () -> Unit) {
     val current by viewModel.current.collectAsStateWithLifecycle()
+    val finders by viewModel.finders.collectAsStateWithLifecycle()
     ModalBottomSheet(
         onDismissRequest = viewModel::close,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -89,13 +98,19 @@ internal fun MatchSheet(open: SongToChoose, viewModel: SongMatchViewModel, onOpe
                     current != null && matches.isEmpty() -> item(key = "no plugin") { NoPlugin(onOpenPlugins, Modifier.animateItem()) }
                 }
             } else {
-                search(open, viewModel, canStop = open.isDirect && matches.isNotEmpty(), onOpenPlugins)
+                search(open, finders, viewModel, canStop = open.isDirect && matches.isNotEmpty(), onOpenPlugins)
             }
         }
     }
 }
 
-private fun LazyListScope.search(open: SongToChoose, viewModel: SongMatchViewModel, canStop: Boolean, onOpenPlugins: () -> Unit) {
+private fun LazyListScope.search(
+    open: SongToChoose,
+    finders: List<String>,
+    viewModel: SongMatchViewModel,
+    canStop: Boolean,
+    onOpenPlugins: () -> Unit,
+) {
     val search = open.search
     if (search == MatchSearch.NoPlugin) {
         item(key = "no plugin") { NoPlugin(onOpenPlugins, Modifier.animateItem()) }
@@ -104,6 +119,7 @@ private fun LazyListScope.search(open: SongToChoose, viewModel: SongMatchViewMod
     item(key = "words") {
         Column(Modifier.animateItem()) {
             Words(viewModel, enabled = search != MatchSearch.Running)
+            if (finders.size > 1) Platforms(finders, open.platform, viewModel)
             if (search == MatchSearch.Running) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 24.dp))
         }
     }
@@ -114,17 +130,23 @@ private fun LazyListScope.search(open: SongToChoose, viewModel: SongMatchViewMod
         is MatchSearch.Found -> {
             item(key = "found") {
                 if (search.songs.isEmpty()) {
-                    Message(stringResource(R.string.match_search_nothing, search.platform), Modifier.animateItem())
+                    val canSwitch = finders.size > 1
+                    val text = when {
+                        search.isRejected -> if (canSwitch) R.string.match_search_rejected_switch else R.string.match_search_rejected
+                        else -> if (canSwitch) R.string.match_search_nothing_switch else R.string.match_search_nothing
+                    }
+                    Message(stringResource(text, search.platform), Modifier.animateItem())
                 } else {
                     Label(stringResource(R.string.match_search_found, search.platform))
                 }
             }
-            val hasChosen = search.songs.any { it.id == open.chosenId }
+            val chosenId = open.chosen?.takeIf { it.platform == search.platform }?.id
+            val hasChosen = search.songs.any { it.id == chosenId }
             items(search.songs, key = { "found ${it.id}" }) { song ->
                 Candidate(
                     song = song,
                     comparedMs = open.sought.durationMs,
-                    isChosen = if (hasChosen) song.id == open.chosenId else null,
+                    isChosen = if (hasChosen) song.id == chosenId else null,
                     onChoose = { viewModel.choose(song) },
                     modifier = Modifier.animateItem(),
                 )
@@ -222,6 +244,40 @@ private fun Words(viewModel: SongMatchViewModel, enabled: Boolean) {
         },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
     )
+}
+
+/** The platforms to search on; a tap searches there at once. */
+@Composable
+private fun Platforms(platforms: List<String>, selected: String?, viewModel: SongMatchViewModel) {
+    val focus = LocalFocusManager.current
+    // From the one that is searched, should it be out of sight.
+    val state = rememberLazyListState(platforms.indexOf(selected).coerceAtLeast(0))
+    LazyRow(
+        state = state,
+        contentPadding = PaddingValues(horizontal = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+    ) {
+        items(platforms, key = { it }) { platform ->
+            val isSelected = platform == selected
+            FilterChip(
+                selected = isSelected,
+                onClick = {
+                    focus.clearFocus()
+                    viewModel.search(platform)
+                },
+                enabled = viewModel.words.text.isNotBlank(),
+                label = { Text(platform, maxLines = 1) },
+                leadingIcon = if (isSelected) {
+                    { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                } else {
+                    null
+                },
+                // One of several, not a box to tick.
+                modifier = Modifier.semantics { role = Role.RadioButton },
+            )
+        }
+    }
 }
 
 /** [isChosen] is null when none of the list is; otherwise all have room for the mark, on the side away from the lengths. */

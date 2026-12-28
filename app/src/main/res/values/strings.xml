@@ -1367,6 +1367,9 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="match_search">Search</string>
     <string name="match_search_found">Results from %1$s</string>
     <string name="match_search_nothing">Nothing found on %1$s. Try other words.</string>
+    <string name="match_search_nothing_switch">Nothing found on %1$s. Try another platform or other words.</string>
+    <string name="match_search_rejected">You chose none of the results from %1$s. Try other words.</string>
+    <string name="match_search_rejected_switch">You chose none of the results from %1$s. Try another platform or other words.</string>
     <string name="match_search_failed">The search failed: %1$s.</string>
     <string name="match_none_of_them">None of them</string>
     <string name="match_choose">Choose</string>

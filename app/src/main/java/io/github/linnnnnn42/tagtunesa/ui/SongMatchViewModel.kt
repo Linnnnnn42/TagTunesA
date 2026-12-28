@@ -15,6 +15,7 @@ import io.github.linnnnnn42.tagtunesa.data.match.MusicFreeTag
 import io.github.linnnnnn42.tagtunesa.data.match.NoFinderException
 import io.github.linnnnnn42.tagtunesa.data.match.SongSearch
 import io.github.linnnnnn42.tagtunesa.data.match.facts
+import io.github.linnnnnn42.tagtunesa.data.match.isRejected
 import io.github.linnnnnn42.tagtunesa.data.match.song
 import io.github.linnnnnn42.tagtunesa.data.match.songs
 import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
@@ -23,11 +24,14 @@ import io.github.linnnnnn42.tagtunesa.plugins.PluginException
 import io.github.linnnnnn42.tagtunesa.plugins.PluginsState
 import io.github.linnnnnn42.tagtunesa.plugins.SongOnPlatform
 import io.github.linnnnnn42.tagtunesa.plugins.finder
+import io.github.linnnnnn42.tagtunesa.plugins.finders
 import io.github.linnnnnn42.tagtunesa.plugins.findsSongs
 import io.github.linnnnnn42.tagtunesa.plugins.pluginFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,6 +41,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -54,10 +59,19 @@ sealed interface MatchSearch {
     data object Running : MatchSearch
 
     /** What [platform] has for [words], the likeliest first. */
-    data class Found(val platform: String, val words: String, val songs: List<PlatformSong>) : MatchSearch
+    data class Found(
+        val platform: String,
+        val words: String,
+        val songs: List<PlatformSong>,
+        /** There were some, but the user wanted none of them. */
+        val isRejected: Boolean = false,
+    ) : MatchSearch
     data class Failed(val error: PluginException.Kind) : MatchSearch
     data object NoPlugin : MatchSearch
 }
+
+/** A song of a platform; ids of two platforms may be the same. */
+data class ChosenSong(val platform: String, val id: String)
 
 /** The song whose match is being chosen. */
 data class SongToChoose(
@@ -65,8 +79,10 @@ data class SongToChoose(
     /** What is chosen becomes the match at once; else it is ticked, to be confirmed with others. */
     val isDirect: Boolean,
     val search: MatchSearch = MatchSearch.None,
+    /** Where it is, or was last, searched for. */
+    val platform: String? = null,
     /** What is chosen now, of what is to be confirmed. */
-    val chosenId: String? = null,
+    val chosen: ChosenSong? = null,
 )
 
 /** A match of the open song. */
@@ -108,6 +124,11 @@ class SongMatchViewModel(
     val current: StateFlow<SongMatches?> = _song.map { it?.sought?.id }.distinctUntilChanged()
         .flatMapLatest { id -> if (id == null) flowOf(null) else combine(matches.ofSong(id), plugins, ::shown) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** The platforms the open song can be looked for on, in the user's order. */
+    val finders: StateFlow<List<String>> = _song.map { it != null }.distinctUntilChanged()
+        .flatMapLatest { isOpen -> if (isOpen) plugins.map { state -> state.finders.map { it.platform } } else flowOf(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private var search: SongSearch? = null
     private var job: Job? = null
@@ -170,9 +191,11 @@ class SongMatchViewModel(
     private fun show(proposal: MatchProposal) {
         words.setTextAndPlaceCursorAtEnd(proposal.words)
         _song.update {
+            val isRejected = proposal.isRejected
             it?.copy(
-                search = MatchSearch.Found(proposal.platform, proposal.words, proposal.songs),
-                chosenId = proposal.itemId.takeIf { proposal.isTicked },
+                search = MatchSearch.Found(proposal.platform, proposal.words, if (isRejected) emptyList() else proposal.songs, isRejected),
+                platform = proposal.platform,
+                chosen = ChosenSong(proposal.platform, proposal.itemId).takeIf { proposal.isTicked },
             )
         }
     }
@@ -186,20 +209,28 @@ class SongMatchViewModel(
         _song.value = null
     }
 
-    /** Searches for what is in the field: with the plugin of [platform] if it can, or else the first. */
+    /**
+     * Searches for what is in the field: on [platform], or where it was searched last, or else with the first
+     * plugin. A search that is still running is dropped.
+     */
     fun search(platform: String? = null) {
+        val open = _song.value ?: return
+        val isRunning = open.search == MatchSearch.Running
+        if (words.text.isBlank() || (isRunning && platform == open.platform)) return
         job?.cancel()
-        job = viewModelScope.launch { find(platform ?: (_song.value?.search as? MatchSearch.Found)?.platform) }
+        job = viewModelScope.launch { find(platform ?: open.platform) }
     }
 
     private suspend fun find(platform: String?) {
         val open = _song.value ?: return
         val asked = words.text.toString().trim()
         if (asked.isEmpty()) return
-        _song.update { it?.copy(search = MatchSearch.Running) }
+        val state = plugins.first()
+        val asks = (platform?.let(state::pluginFor)?.takeIf { it.findsSongs } ?: state.finder)?.platform
+        _song.update { it?.copy(search = MatchSearch.Running, platform = asks) }
         val result = try {
             // It may be another song by now that the words were changed to, so all are shown, however unlike.
-            val found = (search ?: return).find(asked, open.sought.facts, platform)
+            val found = (search ?: return).find(asked, open.sought.facts, asks)
             MatchSearch.Found(found.platform, asked, found.songs.take(MAX_SHOWN).map { it.first })
         } catch (_: NoFinderException) {
             MatchSearch.NoPlugin
@@ -207,7 +238,9 @@ class SongMatchViewModel(
             Log.w(TAG, "A search failed", e)
             MatchSearch.Failed(e.kind)
         }
-        _song.update { it?.copy(search = result) }
+        // Whatever a plugin does about being dropped, its answer isn't shown in place of another's.
+        currentCoroutineContext().ensureActive()
+        _song.update { it?.copy(search = result, platform = (result as? MatchSearch.Found)?.platform ?: asks) }
     }
 
     /** The song is [chosen]. */
@@ -219,7 +252,7 @@ class SongMatchViewModel(
             val id = _song.value?.sought?.id ?: return@launch
             if (open.isDirect) {
                 val isStored = matches.set(id, SongOnPlatform(found.platform, chosen))
-                if (isStored) _song.update { it?.copy(search = MatchSearch.None) } else close()
+                if (isStored) stopChoosing() else close()
             } else {
                 matches.choose(id, found.platform, found.words, found.songs, chosen)
                 close()
