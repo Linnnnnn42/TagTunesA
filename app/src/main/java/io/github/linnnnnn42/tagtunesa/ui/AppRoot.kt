@@ -32,20 +32,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import io.github.linnnnnn42.tagtunesa.ui.theme.seededColorScheme
 import io.github.linnnnnn42.tagtunesa.ui.theme.colorScheme
-import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
 import io.github.linnnnnn42.tagtunesa.domain.SongSearch
-import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.ThemeSeed
 import io.github.linnnnnn42.tagtunesa.ui.theme.animateColorScheme
 import io.github.linnnnnn42.tagtunesa.data.SongThemeStyle
 import io.github.linnnnnn42.tagtunesa.data.ThemeColorSource
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
-import io.github.linnnnnn42.tagtunesa.ui.components.nameRes
-import io.github.linnnnnn42.tagtunesa.data.LocateFallback
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +59,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.linnnnnn42.tagtunesa.AppContainer
-import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.ui.components.SongTagsSheet
 import io.github.linnnnnn42.tagtunesa.ui.components.tagChipSections
@@ -104,7 +97,6 @@ import io.github.linnnnnn42.tagtunesa.ui.screens.PlayingScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.PresetDetailActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.PresetDetailScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.PresetsScreen
-import io.github.linnnnnn42.tagtunesa.data.PresetResult
 import io.github.linnnnnn42.tagtunesa.ui.screens.SongsScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.TagsScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenActions
@@ -260,86 +252,14 @@ private fun MainScaffoldContent(
 
     val scope = rememberCoroutineScope()
 
-    fun searchSongs(query: String, field: SearchField) {
-        vms.songs.search(query, field)
-        nav.showSearch(query, field)
-    }
-    fun locateInSongs(songId: Long) {
-        if (songs.none { it.id == songId }) {
-            scope.launch { snackbar.showSnackbar(resources.getString(R.string.locate_not_in_library)) }
-            return
-        }
-        // A search that hides the song is cleared: the long press asked for this very song.
-        if (vms.songs.results.value.none { it.id == songId }) vms.songs.setQuery("")
-        nav.locateInSongs(songId)
-    }
-    fun locatePlaying() {
-        val songId = playback.currentSongId ?: return
-        when {
-            // Already on the Songs tab: find it right there.
-            nav.tab == Tab.Songs -> locateInSongs(songId)
-            vms.playing.playlist.value.any { it.id == songId } -> nav.locateInPlaying(songId)
-            settings.locateFallback == LocateFallback.Songs -> locateInSongs(songId)
-            else -> scope.launch {
-                val result = snackbar.showSnackbar(
-                    resources.getString(R.string.locate_not_in_playing),
-                    actionLabel = resources.getString(R.string.locate_in_songs),
-                    duration = SnackbarDuration.Short,
-                )
-                if (result == SnackbarResult.ActionPerformed) locateInSongs(songId)
-            }
-        }
-    }
-
+    val jumps = rememberAppJumps(vms, nav, snackbar, scope)
     val onEditInLyrico = rememberEditInLyrico(libraryVm, snackbar, scope)
 
     val onPlay: (List<Song>, Int) -> Unit = { list, index -> vms.player.playQueue(list, index) }
     val onEditTags: (Song) -> Unit = { nav.editingSong = it }
-    // Saves the Mix tab's filter as a preset, with a way to go and see it.
-    fun saveMixAsPreset(name: String, onResult: (PresetResult) -> Unit) {
-        vms.presets.create(name, mixStates) { result ->
-            onResult(result)
-            if (result is PresetResult.Created) {
-                scope.launch {
-                    val action = snackbar.showSnackbar(
-                        resources.getString(R.string.presets_saved, name.trim()),
-                        actionLabel = resources.getString(R.string.presets_view),
-                        duration = SnackbarDuration.Short,
-                    )
-                    if (action == SnackbarResult.ActionPerformed) nav.openPreset(result.id, editRule = false)
-                }
-            }
-        }
-    }
-    // Sets the Mix tab's filter to [states]; the combination it replaced can come back.
-    // With [play], its songs start playing from the first, as a tap on it in the tab would; the
-    // undo brings back the combination only, not what was playing.
-    fun replaceMix(states: Map<Long, TagFilterState>, message: String, play: Boolean = false) {
-        nav.tab = Tab.Playing
-        vms.playing.apply(states) { previous, playlist ->
-            if (play && playlist.isNotEmpty()) vms.player.playQueue(playlist, 0)
-            if (previous.isEmpty() || previous == states) return@apply
-            scope.launch {
-                val result = snackbar.showSnackbar(
-                    message,
-                    actionLabel = resources.getString(R.string.alert_undo),
-                    duration = SnackbarDuration.Long,
-                    withDismissAction = true,
-                )
-                if (result == SnackbarResult.ActionPerformed) vms.playing.restoreFilters(previous)
-            }
-        }
-    }
-    // From a tag's panel, or a tap on one of the app's own tags: the Mix tab with this tag alone.
-    fun viewTagInMix(tagId: Long) {
-        val name = AppTag.of(tagId)?.let { resources.getString(it.nameRes) }
-            ?: tags.firstOrNull { it.id == tagId }?.name
-            ?: return
-        replaceMix(mapOf(tagId to TagFilterState.Include), resources.getString(R.string.tag_view_songs_replaced, name))
-    }
     val mixSuggestActions = remember(vms.presets, presets) {
         MixSuggestActions(
-            onListen = { name, rule -> replaceMix(rule, resources.getString(R.string.mix_suggest_replaced, name), play = true) },
+            onListen = jumps::listenToMix,
             // The sheet shows the combination as saved; a snackbar would be hidden behind it.
             onSave = { name, rule, onResult -> vms.presets.create(name, rule, onResult) },
             savedAs = { rule -> vms.presets.matching(rule)?.name },
@@ -407,7 +327,7 @@ private fun MainScaffoldContent(
                                 locate = nav.playingLocate,
                                 onLocated = { nav.playingLocate = null },
                                 presetName = mixPreset?.name,
-                                onSavePreset = ::saveMixAsPreset,
+                                onSavePreset = jumps::saveMixAsPreset,
                                 suggestSheet = { onDismiss ->
                                     MixSuggestSheet(vms.mixSuggest, mixSuggestActions, onDismiss)
                                 },
@@ -420,7 +340,7 @@ private fun MainScaffoldContent(
                                 bottomInset = MiniPlayerSpace,
                                 onOpenAi = { nav.openAi() },
                                 onFindSongs = { tagId -> nav.openAi(tagId = tagId) },
-                                onViewSongs = ::viewTagInMix,
+                                onViewSongs = jumps::viewTagInMix,
                             )
 
                             Tab.Songs -> SongsScreen(
@@ -497,7 +417,7 @@ private fun MainScaffoldContent(
                         shown = !nav.tabsCovered,
                         palette = palette,
                         onOpen = { nav.playerOpen = true },
-                        onLocate = ::locatePlaying,
+                        onLocate = jumps::locatePlaying,
                         onPlayPause = vms.player::togglePlayPause,
                         onNext = vms.player::next,
                         modifier = Modifier
@@ -664,8 +584,8 @@ private fun MainScaffoldContent(
                     onCreateTag = { songId, name, onResult -> vms.tags.addTag(name, songId = songId, onResult = onResult) },
                     onEditInLyrico = onEditInLyrico,
                     onPlayAt = vms.player::playAt,
-                    onArtist = { searchSongs(SongSearch.quoted(it), SearchField.Artist) },
-                    onSearchLyrics = { searchSongs(it, SearchField.Lyrics) },
+                    onArtist = { jumps.searchSongs(SongSearch.quoted(it), SearchField.Artist) },
+                    onSearchLyrics = { jumps.searchSongs(it, SearchField.Lyrics) },
                 )
             },
         )
