@@ -28,6 +28,12 @@ class PluginStore(
 
     private val plugins = HashMap<String, Kept>()
 
+    /** Ids of plugins that were removed. Something they still had under way mustn't bring their data back. */
+    private val removed = HashSet<String>()
+
+    /** The ids of all plugins there is a file for. */
+    fun ids(): Set<String> = directory.list().orEmpty().mapTo(HashSet()) { it.substringBefore('.') }.filterTo(HashSet(), ID::matches)
+
     /** The plugin's own data. */
     @Synchronized
     fun stored(plugin: String): Map<String, String> = LinkedHashMap(kept(plugin).values)
@@ -35,6 +41,7 @@ class PluginStore(
     /** Keeps [value] for the plugin, or forgets it if null. Beyond [MAX_SIZE] nothing is added. */
     @Synchronized
     fun store(plugin: String, key: String, value: String?) {
+        if (plugin in removed) return
         val kept = kept(plugin)
         val before = kept.values[key]
         if (before == value) return
@@ -53,6 +60,7 @@ class PluginStore(
 
     @Synchronized
     fun contacted(plugin: String, host: String) {
+        if (plugin in removed) return
         val kept = kept(plugin)
         val before = kept.hosts[host]
         val time = now()
@@ -62,12 +70,19 @@ class PluginStore(
         if (before == null || time - before > HOST_WRITE_MS) writeLater(plugin, kept)
     }
 
-    /** Deletes all that was kept for a removed plugin. */
+    /** Deletes all that was kept for a plugin. */
     fun delete(plugin: String) {
         synchronized(files) {
             synchronized(this) { plugins.remove(plugin) }
             file(plugin).delete()
+            File(directory, "$plugin.json.tmp").delete()
         }
+    }
+
+    /** Deletes it too, and keeps nothing for a plugin of this id any more: ids aren't used twice. */
+    fun remove(plugin: String) {
+        synchronized(this) { removed += plugin }
+        delete(plugin)
     }
 
     /** Has the data of a plugin that isn't running any more in its file only. */

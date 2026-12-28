@@ -2,6 +2,8 @@ package io.github.linnnnnn42.tagtunesa.plugins
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -73,24 +75,27 @@ class PluginNetwork(
     /** Hosts of the proxies in use, which may well be on the phone itself or in its network. */
     private val proxies: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    private val client = OkHttpClient.Builder()
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .cookieJar(CookieJar.NO_COOKIES)
-        .proxySelector(object : ProxySelector() {
-            override fun select(uri: URI): List<Proxy> = proxiesFor(uri)
-            override fun connectFailed(uri: URI, address: SocketAddress, error: IOException) {
-                getDefault()?.connectFailed(uri, address, error)
-            }
-        })
-        .dns(object : Dns {
-            // What is connected to is what was checked, even if a name's address changes in between.
-            override fun lookup(hostname: String): List<InetAddress> =
-                if (hostname in proxies) this@PluginNetwork.lookup(hostname) else allowedAddresses(hostname)
-        })
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(MAX_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        .build()
+    /** Made for the first request: opening the settings needs none of it. */
+    private val client by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .cookieJar(CookieJar.NO_COOKIES)
+            .proxySelector(object : ProxySelector() {
+                override fun select(uri: URI): List<Proxy> = proxiesFor(uri)
+                override fun connectFailed(uri: URI, address: SocketAddress, error: IOException) {
+                    getDefault()?.connectFailed(uri, address, error)
+                }
+            })
+            .dns(object : Dns {
+                // What is connected to is what was checked, even if a name's address changes in between.
+                override fun lookup(hostname: String): List<InetAddress> =
+                    if (hostname in proxies) this@PluginNetwork.lookup(hostname) else allowedAddresses(hostname)
+            })
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(MAX_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .build()
+    }
 
     /** What became of a request: [head] is JSON, of an error with its `code`, or else of all but the [body]. */
     class Reply(val head: String, val body: String = "")
@@ -245,13 +250,15 @@ class PluginNetwork(
      * Refuses addresses in the phone's own network, and notes the host. OkHttp asks its Dns neither
      * for addresses written as numbers nor for names that a proxy looks up, so both are looked up here.
      */
-    private fun check(plugin: String?, url: HttpUrl) {
+    private suspend fun check(plugin: String?, url: HttpUrl) {
         try {
             allowedAddresses(url.host)
         } catch (e: UnknownHostException) {
             // Behind a proxy, the phone itself may know no names.
             if (proxiesFor(url.toUri()).all { it.type() == Proxy.Type.DIRECT }) throw e
         }
+        // Looking the name up may have taken so long that nobody waits for the request any more.
+        currentCoroutineContext().ensureActive()
         if (plugin != null) onHost(plugin, url.host)
     }
 

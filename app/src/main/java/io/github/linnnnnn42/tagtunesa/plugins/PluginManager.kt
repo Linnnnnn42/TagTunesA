@@ -50,7 +50,7 @@ class PluginManager(
     val errors: StateFlow<Map<String, PluginException.Kind>> = _errors.asStateFlow()
 
     /** A plugin whose code was run once to see what it is, but that isn't added. */
-    private class Candidate(val id: String, val code: String, val hash: String, val info: PluginInfo)
+    private class Candidate(val code: String, val hash: String, val info: PluginInfo)
 
     private class ProblemException(val failure: PluginFailure, val status: Int? = null, cause: Throwable? = null) :
         Exception(failure.name, cause)
@@ -60,7 +60,15 @@ class PluginManager(
     private var syncs = 0
 
     init {
-        change { library.current() }
+        change {
+            withContext(Dispatchers.IO) {
+                // Asked for first, so that a plugin added just now isn't among them.
+                val kept = store.ids()
+                val state = library.current()
+                // The app may have ended while a plugin was deleted.
+                if (!library.wasDamaged) kept.filter { state.plugin(it) == null }.forEach(store::remove)
+            }
+        }
     }
 
     /** The plugin [id], loaded and ready to be asked. Throws a [PluginException], which [errors] has then too. */
@@ -205,7 +213,7 @@ class PluginManager(
             val (wanted, left) = asked.offers.partition { it.listed.url in chosen }
             library.edit { state ->
                 val names = { offers: List<PluginOffer> -> offers.flatMap { listOf(it.listed.name, it.listed.url) } }
-                state.copy(leftOut = state.leftOut + names(left.filter { it.installed == null }) - names(wanted).toSet())
+                state.leavingOut(names(left.filter { it.installed == null })).let { it.copy(leftOut = it.leftOut - names(wanted).toSet()) }
             }
             var summary = PluginResult.Summary(problems = asked.problems)
             val problems = ArrayList(asked.problems)
@@ -345,7 +353,7 @@ class PluginManager(
     fun delete(id: String) = change {
         library.remove(id) ?: return@change
         restarted(id)
-        withContext(Dispatchers.IO) { store.delete(id) }
+        withContext(Dispatchers.IO) { store.remove(id) }
         network.forget(id)
     }
 
@@ -440,15 +448,17 @@ class PluginManager(
     // --- What all of it is made of
 
     private fun installed(new: Candidate, link: String?) =
-        InstalledPlugin(id = new.id, info = new.info, hash = new.hash, links = listOfNotNull(link))
+        InstalledPlugin(id = newId(), info = new.info, hash = new.hash, links = listOfNotNull(link))
 
-    /** Runs [code] once to see what it is. Nothing of that is kept. */
+    private fun newId() = "p" + UUID.randomUUID().toString().replace("-", "").take(16)
+
+    /** Runs [code] once, under an id of its own, to see what it is. Nothing of that is kept. */
     private suspend fun inspect(code: String): Candidate {
         if (code.length > MAX_CODE) throw ProblemException(PluginFailure.TooLarge)
         notA(code, PluginFailure.NotPlugin).let { if (it == PluginFailure.WebPage) throw ProblemException(it) }
-        val id = "p" + UUID.randomUUID().toString().replace("-", "").take(16)
+        val id = newId()
         try {
-            return Candidate(id, code, PluginLibrary.hashOf(code), MusicPlugin.load(engine, PluginScript(id, code)).info)
+            return Candidate(code, PluginLibrary.hashOf(code), MusicPlugin.load(engine, PluginScript(id, code)).info)
         } catch (e: PluginException) {
             throw ProblemException(
                 when (e.kind) {
@@ -460,7 +470,7 @@ class PluginManager(
             )
         } finally {
             engine.unload(id)
-            store.delete(id)
+            store.remove(id)
             network.forget(id)
         }
     }

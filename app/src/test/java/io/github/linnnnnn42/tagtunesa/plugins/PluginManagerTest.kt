@@ -366,6 +366,58 @@ class PluginManagerTest {
     }
 
     @Test
+    fun afterADamagedListTheCodeOfTheOthersStays() = runBlocking {
+        val library = PluginLibrary(directory)
+        fun plugin(name: String, hash: String) = InstalledPlugin("id$name", PluginAnswers.info(code(name, "1.0")), hash = hash)
+        library.put("a") { plugin("A", "1") }
+        File(directory, "plugins.json").writeText("")
+        store.store("idA", "kept", "yes")
+        repeat(2) { start ->
+            // Also after the next start
+            val now = PluginLibrary(directory)
+            manager()
+            now.put("b") { plugin("B", "$start") }
+            assertEquals(setOf("idA-1.js", "idB-$start.js"), File(directory, "code").list()!!.toSet())
+        }
+        assertEquals(mapOf("kept" to "yes"), PluginStore(File(directory, "data")) { it() }.stored("idA"))
+    }
+
+    @Test
+    fun whatIsLeftOfPluginsThatAreGoneIsClearedAtTheStart() = runBlocking {
+        files["/a.js"] = code("A", "1.0")
+        val id = add("/a.js").id
+        plugins.setVariable(id, "key", "mine")
+        state { it.plugin(id)!!.variables.isNotEmpty() }
+        store.store(id, "kept", "yes")
+        // As if the app had ended in the middle of deleting this one
+        store.store("gone", "token", "secret")
+        File(directory, "variables.json").writeText("""{"$id": {"key": "mine"}, "gone": {"password": "secret"}}""")
+
+        assertEquals(mapOf("key" to "mine"), PluginLibrary(directory).current().plugin(id)?.variables)
+        assertFalse("secret" in File(directory, "variables.json").readText())
+        manager()
+        withTimeout(20_000) { while (File(directory, "data/gone.json").exists()) kotlinx.coroutines.delay(10) }
+        assertTrue(File(directory, "data/$id.json").exists())
+    }
+
+    @Test
+    fun nothingIsKeptForAPluginThatWasRemoved() {
+        store.contacted("a", "one.example")
+        store.remove("a")
+        store.contacted("a", "two.example")
+        store.store("a", "token", "secret")
+        assertEquals(emptyList<String>(), store.hosts("a").map { it.first })
+        assertEquals(emptyList<String>(), File(directory, "data").list().orEmpty().toList())
+    }
+
+    @Test
+    fun whatWasLeftOutDoesNotGrowWithoutEnd() {
+        val state = PluginsState(leftOut = setOf("first", "second")).leavingOut(List(5_000) { "$it" } + "second")
+        assertEquals(4_000, state.leftOut.size)
+        assertEquals(listOf("4999", "second"), state.leftOut.toList().takeLast(2))
+    }
+
+    @Test
     fun aBackupAddsWhatIsMissingAndReplacesNothingByAnOlderVersion() = runBlocking {
         files["/a.js"] = code("A", "1.0")
         files["/b.js"] = code("B", "2.0")

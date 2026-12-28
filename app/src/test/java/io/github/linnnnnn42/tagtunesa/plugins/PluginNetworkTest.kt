@@ -1,5 +1,8 @@
 package io.github.linnnnnn42.tagtunesa.plugins
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -15,6 +18,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.net.InetAddress
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -222,6 +227,26 @@ class PluginNetworkTest {
         assertEquals(listOf("127.0.0.1"), PluginStore(rig.directory) { it() }.hosts("hosts").map { it.first })
         rig.store.delete("hosts")
         assertTrue(rig.store.hosts("hosts").isEmpty())
+    }
+
+    @Test
+    fun aHostIsNotNotedForARequestThatWasGivenUpInTheMeantime() = runBlocking {
+        val noted = CopyOnWriteArrayList<String>()
+        val isAsked = CountDownLatch(1)
+        val goOn = CountDownLatch(1)
+        val network = PluginNetwork("Test", { _, host -> noted += host }, isAllowed = { true }, lookup = {
+            isAsked.countDown()
+            goOn.await()
+            listOf(InetAddress.getLoopbackAddress())
+        })
+        val job = launch(Dispatchers.IO) {
+            network.answer("a", """{"url":"https://a.example/","method":"GET"}""") {}
+        }
+        isAsked.await()
+        job.cancel()
+        goOn.countDown()
+        job.join()
+        assertEquals(emptyList<String>(), noted)
     }
 
     @Test
