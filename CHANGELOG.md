@@ -29,6 +29,19 @@ by kind.
   asks for. Switching a plugin off keeps its data; deleting it removes everything.
 - **Added** Plugins only connect by https; "Use https only" on the plugins page can be turned off for those that need
   http. They never reach addresses in your local network.
+- **Added** Match songs: Settings → Plugins → Match songs finds what the songs of your library are on a platform, to
+  look up information about them later. Songs downloaded with MusicFree 1.0 or later are known from their files;
+  the others are searched for with a plugin and compared by title, artist, length and version. The results come in
+  three groups, certain, not sure and not found, and are only kept once you confirm them. Where it isn't sure
+  you choose from several songs or search with other words. You can match just the songs of a tag, and stop at
+  any time to go on later. Matches are only kept in TagTunes, never written into your files; they stay with the
+  song and can be in backups.
+- **Added** Swipe up in the player and tap Match this song to see, change or remove what the playing song is
+  matched with.
+- **Added** Drag the plugins by their handles to put them in order. The first one is asked first.
+- **Added** When songs are from a platform you have no plugin for, the page for matching says how many. If a plugin only
+  writes the platform's name differently, you can have it look them up: it is tried with a few songs first, and
+  you are warned if the titles don't agree. The plugin's page can undo it.
 - **Added** Backups can have your plugins, whether they are on, and your sources, but not what you filled in for
   plugins or the data they keep. Before restoring you see which plugins are new and which replace yours, which an
   older version never does. Version 1.6.0 can still restore everything else in such a file.
