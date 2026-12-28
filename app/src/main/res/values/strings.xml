@@ -242,7 +242,7 @@
     </plurals>
     <string name="folder_tag_failed">Couldn\'t change the songs\' tags</string>
     <string name="move_title">Move the songs of \"%1$s\"</string>
-    <string name="move_hint">Those of its sub-tags too. Their tags and play counts stay.</string>
+    <string name="move_hint">Those of its sub-tags too. Their tags, play counts and comments stay.</string>
     <string name="move_target">Where to</string>
     <string name="move_target_new">A new folder</string>
     <string name="move_target_existing">A folder that is there</string>

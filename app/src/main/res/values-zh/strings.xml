@@ -215,7 +215,7 @@
     </plurals>
     <string name="folder_tag_failed">修改歌曲标签失败</string>
     <string name="move_title">移动「%1$s」的歌</string>
-    <string name="move_hint">包括子标签的歌。标签和播放次数都会保留。</string>
+    <string name="move_hint">包括子标签的歌。标签、播放次数和评论都会保留。</string>
     <string name="move_target">移到哪里</string>
     <string name="move_target_new">新文件夹</string>
     <string name="move_target_existing">已有的文件夹</string>
