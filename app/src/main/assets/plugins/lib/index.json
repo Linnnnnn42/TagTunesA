@@ -1,0 +1,340 @@
+{
+  "entries": {
+    "cheerio": {
+      "files": [
+        "cheerio@1.0.0-rc.12.js",
+        "cheerio-select@2.1.0.js",
+        "boolbase@1.0.0.js",
+        "css-select@5.2.2.js",
+        "css-what@6.2.2.js",
+        "domutils@3.2.2.js",
+        "dom-serializer@2.0.0.js",
+        "domelementtype@2.3.0.js",
+        "entities@4.5.0.js",
+        "domhandler@5.0.3.js",
+        "nth-check@2.1.1.js",
+        "htmlparser2@8.0.2.js",
+        "parse5@7.3.0.js",
+        "entities@6.0.1.js",
+        "parse5-htmlparser2-tree-adapter@7.1.0.js"
+      ],
+      "main": "cheerio@1.0.0-rc.12/lib/index.js"
+    },
+    "crypto-js": {
+      "files": [
+        "crypto-js@4.2.0.js"
+      ],
+      "main": "crypto-js@4.2.0/index.js"
+    },
+    "dayjs": {
+      "files": [
+        "dayjs@1.11.21.js"
+      ],
+      "main": "dayjs@1.11.21/dayjs.min.js"
+    },
+    "he": {
+      "files": [
+        "he@1.2.0.js"
+      ],
+      "main": "he@1.2.0/he.js"
+    },
+    "qs": {
+      "files": [
+        "qs@6.15.3.js",
+        "es-define-property@1.0.1.js",
+        "side-channel@1.1.1.js",
+        "es-errors@1.3.0.js",
+        "object-inspect@1.13.4.js",
+        "side-channel-list@1.0.1.js",
+        "side-channel-map@1.0.1.js",
+        "call-bound@1.0.4.js",
+        "call-bind-apply-helpers@1.0.2.js",
+        "function-bind@1.1.2.js",
+        "get-intrinsic@1.3.0.js",
+        "es-object-atoms@1.1.2.js",
+        "get-proto@1.0.1.js",
+        "dunder-proto@1.0.1.js",
+        "gopd@1.2.0.js",
+        "has-symbols@1.1.0.js",
+        "hasown@2.0.4.js",
+        "math-intrinsics@1.1.0.js",
+        "side-channel-weakmap@1.0.2.js"
+      ],
+      "main": "qs@6.15.3/lib/index.js"
+    },
+    "big-integer": {
+      "files": [
+        "big-integer@1.6.52.js"
+      ],
+      "main": "big-integer@1.6.52/BigInteger.js"
+    }
+  },
+  "packages": [
+    {
+      "name": "big-integer",
+      "version": "1.6.52",
+      "license": "Unlicense",
+      "source": "https://registry.npmjs.org/big-integer/-/big-integer-1.6.52.tgz",
+      "modules": 1
+    },
+    {
+      "name": "boolbase",
+      "version": "1.0.0",
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/boolbase/-/boolbase-1.0.0.tgz",
+      "modules": 1
+    },
+    {
+      "name": "call-bind-apply-helpers",
+      "version": "1.0.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/call-bind-apply-helpers/-/call-bind-apply-helpers-1.0.2.tgz",
+      "modules": 5
+    },
+    {
+      "name": "call-bound",
+      "version": "1.0.4",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/call-bound/-/call-bound-1.0.4.tgz",
+      "modules": 1
+    },
+    {
+      "name": "cheerio",
+      "version": "1.0.0-rc.12",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/cheerio/-/cheerio-1.0.0-rc.12.tgz",
+      "modules": 14
+    },
+    {
+      "name": "cheerio-select",
+      "version": "2.1.0",
+      "license": "BSD-2-Clause",
+      "source": "https://registry.npmjs.org/cheerio-select/-/cheerio-select-2.1.0.tgz",
+      "modules": 3
+    },
+    {
+      "name": "crypto-js",
+      "version": "4.2.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/crypto-js/-/crypto-js-4.2.0.tgz",
+      "modules": 36
+    },
+    {
+      "name": "css-select",
+      "version": "5.2.2",
+      "license": "BSD-2-Clause",
+      "source": "https://registry.npmjs.org/css-select/-/css-select-5.2.2.tgz",
+      "modules": 10
+    },
+    {
+      "name": "css-what",
+      "version": "6.2.2",
+      "license": "BSD-2-Clause",
+      "source": "https://registry.npmjs.org/css-what/-/css-what-6.2.2.tgz",
+      "modules": 4
+    },
+    {
+      "name": "dayjs",
+      "version": "1.11.21",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/dayjs/-/dayjs-1.11.21.tgz",
+      "modules": 1
+    },
+    {
+      "name": "dom-serializer",
+      "version": "2.0.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/dom-serializer/-/dom-serializer-2.0.0.tgz",
+      "modules": 2
+    },
+    {
+      "name": "domelementtype",
+      "version": "2.3.0",
+      "license": "BSD-2-Clause",
+      "source": "https://registry.npmjs.org/domelementtype/-/domelementtype-2.3.0.tgz",
+      "modules": 1
+    },
+    {
+      "name": "domhandler",
+      "version": "5.0.3",
+      "license": "BSD-2-Clause",
+      "source": "https://registry.npmjs.org/domhandler/-/domhandler-5.0.3.tgz",
+      "modules": 2
+    },
+    {
+      "name": "domutils",
+      "version": "3.2.2",
+      "license": "BSD-2-Clause",
+      "source": "https://registry.npmjs.org/domutils/-/domutils-3.2.2.tgz",
+      "modules": 8
+    },
+    {
+      "name": "dunder-proto",
+      "version": "1.0.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/dunder-proto/-/dunder-proto-1.0.1.tgz",
+      "modules": 1
+    },
+    {
+      "name": "entities",
+      "version": "4.5.0",
+      "license": "BSD-2-Clause",
+      "source": "https://registry.npmjs.org/entities/-/entities-4.5.0.tgz",
+      "modules": 8
+    },
+    {
+      "name": "es-define-property",
+      "version": "1.0.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/es-define-property/-/es-define-property-1.0.1.tgz",
+      "modules": 1
+    },
+    {
+      "name": "es-errors",
+      "version": "1.3.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/es-errors/-/es-errors-1.3.0.tgz",
+      "modules": 7
+    },
+    {
+      "name": "es-object-atoms",
+      "version": "1.1.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/es-object-atoms/-/es-object-atoms-1.1.2.tgz",
+      "modules": 1
+    },
+    {
+      "name": "function-bind",
+      "version": "1.1.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/function-bind/-/function-bind-1.1.2.tgz",
+      "modules": 2
+    },
+    {
+      "name": "get-intrinsic",
+      "version": "1.3.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/get-intrinsic/-/get-intrinsic-1.3.0.tgz",
+      "modules": 1
+    },
+    {
+      "name": "get-proto",
+      "version": "1.0.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/get-proto/-/get-proto-1.0.1.tgz",
+      "modules": 3
+    },
+    {
+      "name": "gopd",
+      "version": "1.2.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/gopd/-/gopd-1.2.0.tgz",
+      "modules": 2
+    },
+    {
+      "name": "has-symbols",
+      "version": "1.1.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/has-symbols/-/has-symbols-1.1.0.tgz",
+      "modules": 2
+    },
+    {
+      "name": "hasown",
+      "version": "2.0.4",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/hasown/-/hasown-2.0.4.tgz",
+      "modules": 1
+    },
+    {
+      "name": "he",
+      "version": "1.2.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/he/-/he-1.2.0.tgz",
+      "modules": 1
+    },
+    {
+      "name": "htmlparser2",
+      "version": "8.0.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/htmlparser2/-/htmlparser2-8.0.2.tgz",
+      "modules": 3
+    },
+    {
+      "name": "math-intrinsics",
+      "version": "1.1.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/math-intrinsics/-/math-intrinsics-1.1.0.tgz",
+      "modules": 8
+    },
+    {
+      "name": "nth-check",
+      "version": "2.1.1",
+      "license": "BSD-2-Clause",
+      "source": "https://registry.npmjs.org/nth-check/-/nth-check-2.1.1.tgz",
+      "modules": 3
+    },
+    {
+      "name": "object-inspect",
+      "version": "1.13.4",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/object-inspect/-/object-inspect-1.13.4.tgz",
+      "modules": 1
+    },
+    {
+      "name": "parse5",
+      "version": "7.3.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/parse5/-/parse5-7.3.0.tgz",
+      "modules": 14
+    },
+    {
+      "name": "parse5-htmlparser2-tree-adapter",
+      "version": "7.1.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/parse5-htmlparser2-tree-adapter/-/parse5-htmlparser2-tree-adapter-7.1.0.tgz",
+      "modules": 1
+    },
+    {
+      "name": "entities",
+      "version": "6.0.1",
+      "license": "BSD-2-Clause",
+      "source": "https://registry.npmjs.org/entities/-/entities-6.0.1.tgz",
+      "modules": 5
+    },
+    {
+      "name": "qs",
+      "version": "6.15.3",
+      "license": "BSD-3-Clause",
+      "source": "https://registry.npmjs.org/qs/-/qs-6.15.3.tgz",
+      "modules": 5
+    },
+    {
+      "name": "side-channel",
+      "version": "1.1.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/side-channel/-/side-channel-1.1.1.tgz",
+      "modules": 1
+    },
+    {
+      "name": "side-channel-list",
+      "version": "1.0.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/side-channel-list/-/side-channel-list-1.0.1.tgz",
+      "modules": 1
+    },
+    {
+      "name": "side-channel-map",
+      "version": "1.0.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/side-channel-map/-/side-channel-map-1.0.1.tgz",
+      "modules": 1
+    },
+    {
+      "name": "side-channel-weakmap",
+      "version": "1.0.2",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/side-channel-weakmap/-/side-channel-weakmap-1.0.2.tgz",
+      "modules": 1
+    }
+  ]
+}
