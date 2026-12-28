@@ -122,7 +122,7 @@ class MatchPageTest {
             val found = if (id != 2L) {
                 listOf(item("p$id", "Found $id"))
             } else {
-                listOf(item("p2", "Found 2", longText, longText, seconds = 205), item("long", longText, seconds = 202), item("none", "Endless", seconds = null))
+                listOf(item("p2", "Found 2", longText, "Its album", seconds = 205), item("long", longText, seconds = 202), item("none", "Endless", seconds = null))
             }
             assertTrue(matches.propose(matches.sought(id)!!, "P", "Song $id by", found.map { it to likeness }))
         }
@@ -223,8 +223,11 @@ class MatchPageTest {
         assertFalse("it was matched before", shows("Song 4"))
 
         lengthsCanBeCompared(find("3:25"), "3:25, not the same length", row("Found 2"))
-        waitFor("by · Album")
-        assertTrue(shows("$longText · $longText"))
+        val (artist, album) = listOf(longText, "Its album").map(::find)
+        assertTrue("on lines of their own", album.boundsInRoot.top >= artist.boundsInRoot.bottom)
+        assertEquals("one line, however long", album.boundsInRoot.height, artist.boundsInRoot.height)
+        assertTrue("the library's song has its album too", shows("Album"))
+        assertFalse("and no line without one", nodes().any { textOf(it)?.isBlank() == true })
         fontScale = 2f
         pass(5)
         lengthsCanBeCompared(find("3:25"), "3:25, not the same length", row("Found 2"))

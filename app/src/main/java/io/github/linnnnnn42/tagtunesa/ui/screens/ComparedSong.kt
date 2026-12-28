@@ -53,10 +53,9 @@ internal fun ComparedSong(
             )
             Length(durationMs?.takeIf { it > 0 }, comparedMs, Modifier.alignByBaseline())
         }
-        // On its own line: it may be all that tells the song from another version.
-        if (!alias.isNullOrBlank()) Small(alias)
-        val more = listOfNotNull(artist, album).filter { it.isNotBlank() }
-        if (more.isNotEmpty()) Small(more.joinToString(" · "), maxLines = 2)
+        // Each on a line of its own, so that a long one leaves the others alone. The alias may be all that tells
+        // the song from another version.
+        listOf(alias, artist, album).forEach { if (!it.isNullOrBlank()) Small(it) }
     }
 }
 
@@ -81,12 +80,12 @@ private fun Length(durationMs: Long?, comparedMs: Long?, modifier: Modifier) {
 }
 
 @Composable
-private fun Small(text: String, maxLines: Int = 1) {
+private fun Small(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = maxLines,
+        maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
 }
