@@ -23,6 +23,8 @@ by kind.
 - **Fixed** Artists separated by commas are now told apart, as in "Taylor Swift, Ed Sheeran": each can be
   tapped in the player and is found by search. Names with a comma of their own stay whole, such as Earth,
   Wind & Fire and Tyler, The Creator.
+- **Fixed** Large libraries take much less memory, and the app no longer crashes when the library changes while
+  the settings are open.
 
 ### Tags
 - **Added** Move to a folder, in the panel of a tag: moves the files of the tag's songs, its sub-tags' included,
