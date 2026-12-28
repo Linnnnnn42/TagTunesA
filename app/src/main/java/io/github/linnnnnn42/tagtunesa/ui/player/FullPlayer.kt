@@ -101,7 +101,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.TagResult
-import io.github.linnnnnn42.tagtunesa.data.db.MatchName
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
@@ -138,8 +137,8 @@ data class FullPlayerActions(
     val onComments: (Song) -> Unit = {},
     /** Opens what the song is on platforms, in a sheet over the player. */
     val onMatch: (Song) -> Unit = {},
-    /** What the song with this id is matched with. */
-    val matchesOf: (Long) -> Flow<List<MatchName>> = { flowOf(emptyList()) },
+    /** The platforms the song with this id is matched on. */
+    val matchedOn: (Long) -> Flow<List<String>> = { flowOf(emptyList()) },
     /** Plays the song at this index of the player's queue (see [QueueEntry.index]). */
     val onPlayAt: (Int) -> Unit = {},
     /** Shows the songs of this artist (a tap on the artist's name). */

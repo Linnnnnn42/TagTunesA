@@ -3,7 +3,6 @@ package io.github.linnnnnn42.tagtunesa.data.match
 import androidx.room.withTransaction
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.MatchCheck
-import io.github.linnnnnn42.tagtunesa.data.db.MatchName
 import io.github.linnnnnn42.tagtunesa.data.db.MatchProposal
 import io.github.linnnnnn42.tagtunesa.data.db.MatchProposalLine
 import io.github.linnnnnn42.tagtunesa.data.db.PlatformCount
@@ -20,6 +19,7 @@ import io.github.linnnnnn42.tagtunesa.plugins.SongOnPlatform
 import io.github.linnnnnn42.tagtunesa.plugins.finder
 import io.github.linnnnnn42.tagtunesa.plugins.placesOf
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -71,7 +71,11 @@ class MatchRepository(
 
     fun ofSong(songId: Long): Flow<List<SongMatch>> = dao.observe(songId)
 
-    fun namesOf(songId: Long): Flow<List<MatchName>> = dao.observeNames(songId)
+    /**
+     * The platforms a song is matched on, as their names are stored; empty for none. Cheap enough for a
+     * button: it reads nothing else, starts no plugins, and is silent while other songs are matched.
+     */
+    fun platformsOf(songId: Long): Flow<List<String>> = dao.observePlatformsOf(songId).distinctUntilChanged()
 
     val matchedIds: Flow<List<Long>> = dao.observeMatchedIds()
 

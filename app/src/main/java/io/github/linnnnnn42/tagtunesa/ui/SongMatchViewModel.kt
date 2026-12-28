@@ -6,7 +6,6 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.data.db.MatchCheck
-import io.github.linnnnnn42.tagtunesa.data.db.MatchName
 import io.github.linnnnnn42.tagtunesa.data.db.MatchProposal
 import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
 import io.github.linnnnnn42.tagtunesa.data.db.SongSought
@@ -82,7 +81,7 @@ data class SongMatches(
     val more: String?,
 )
 
-/** Choosing what one song is on a platform, in the sheet of the player and of the page for many songs. */
+/** Choosing what one song is on a platform, in a sheet for any song and that of the page for many. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SongMatchViewModel(
     private val matches: MatchRepository,
@@ -126,7 +125,7 @@ class SongMatchViewModel(
         )
     }
 
-    /** For the playing song: what is chosen is its match at once. Without any, one is looked for. */
+    /** For any one song: what is chosen is its match at once. Without any, one is looked for. */
     fun openDirect(songId: Long) = begin(songId) { sought ->
         if (matches.isMatched(songId)) {
             open(sought, isDirect = true, MatchSearch.None)
@@ -175,8 +174,8 @@ class SongMatchViewModel(
         }
     }
 
-    /** For the entry in the player, before the sheet is opened. */
-    fun namesOf(songId: Long): Flow<List<MatchName>> = matches.namesOf(songId)
+    /** For a button that opens the sheet with [openDirect]: where the song is matched, see [MatchRepository.platformsOf]. */
+    fun platformsOf(songId: Long): Flow<List<String>> = matches.platformsOf(songId)
 
     fun close() {
         job?.cancel()

@@ -129,10 +129,12 @@ class SongMatchViewModelTest {
         assertEquals("the likeliest first", listOf("b", "a"), found.songs.map { it.id })
         assertEquals(listOf("P: Song by"), asked)
         assertEquals("nothing is stored unasked", emptyList<String>(), platforms(1))
+        assertEquals(emptyList<String>(), viewModel.platformsOf(1).first())
         viewModel.choose(found.songs.first())
         shown { it.matches.isNotEmpty() }
         open { it.search == MatchSearch.None }
         assertEquals(listOf("P b"), platforms(1))
+        assertEquals("for a button", listOf("P"), viewModel.platformsOf(1).first())
 
         viewModel.close()
         viewModel.openDirect(1)

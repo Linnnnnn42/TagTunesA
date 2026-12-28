@@ -205,6 +205,6 @@ private fun MainScaffoldContent(
     }
 
     PlayerComments(vms, nav, palette)
-    PlayerMatch(vms, nav, palette)
+    OneSongMatch(vms, nav, palette)
     EditedSongTags(vms, nav, tagSections, onEditInLyrico)
 }

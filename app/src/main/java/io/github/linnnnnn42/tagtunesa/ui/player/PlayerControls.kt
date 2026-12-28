@@ -123,12 +123,12 @@ internal fun MorePanel(song: Song, palette: PlayerPalette, actions: FullPlayerAc
             modifier = modifier,
         ) { actions.onComments(song) }
     }
-    val matches by remember(song.id, actions) { actions.matchesOf(song.id) }.collectAsStateWithLifecycle(emptyList())
+    val platforms by remember(song.id, actions) { actions.matchedOn(song.id) }.collectAsStateWithLifecycle(emptyList())
     val match: @Composable (Modifier) -> Unit = { modifier ->
         MoreItem(
             icon = Icons.Rounded.TravelExplore,
             title = stringResource(R.string.match_song),
-            subtitle = matches.takeIf { it.isNotEmpty() }?.joinToString(stringResource(R.string.list_separator)) { it.platform }
+            subtitle = platforms.takeIf { it.isNotEmpty() }?.joinToString(stringResource(R.string.list_separator))
                 ?.let { stringResource(R.string.match_song_on, it) },
             enabled = enabled,
             palette = palette,

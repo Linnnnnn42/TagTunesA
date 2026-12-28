@@ -220,9 +220,6 @@ data class SongMatch(
     val raw: String,
 )
 
-/** What a [SongMatch] is called, for where the rest doesn't matter. */
-data class MatchName(val platform: String, val title: String, val artist: String)
-
 /** How many songs of the library have a match on a platform. */
 data class PlatformCount(val platform: String, val songCount: Int)
 

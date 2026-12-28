@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.ai.SongSuggestion
@@ -35,6 +36,8 @@ import io.github.linnnnnn42.tagtunesa.ui.screens.SettingsScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.duplicatesSummary
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 
 // The pages over the tabs. Each reads what it shows itself, and is always composed: what may only be
 // read while its page is open goes inside the page's AnimatedVisibility. MainScaffoldContent puts them
@@ -244,7 +247,7 @@ internal fun PlayerPage(
                 onEditInLyrico = onEditInLyrico,
                 onComments = vms.comments::open,
                 onMatch = { vms.songMatch.openDirect(it.id) },
-                matchesOf = vms.songMatch::namesOf,
+                matchedOn = vms.songMatch::platformsOf,
                 onPlayAt = vms.player::playAt,
                 onArtist = { jumps.searchSongs(SongSearch.quoted(it), SearchField.Artist) },
                 onSearchLyrics = { jumps.searchSongs(it, SearchField.Lyrics) },
@@ -263,16 +266,26 @@ internal fun PlayerComments(vms: AppViewModels, nav: AppNavigation, palette: Pla
     song?.takeIf { nav.playerOpen }?.let { CommentsSheet(it, vms.comments, palette) }
 }
 
-/** What a song is on platforms, in a sheet over the player, which takes it along when it closes. */
+/**
+ * What a song is on platforms, in a sheet over whatever is open: `vms.songMatch.openDirect` with the id of any
+ * song opens it. Over the player it has the player's colors, and goes when the player closes.
+ */
 @Composable
-internal fun PlayerMatch(vms: AppViewModels, nav: AppNavigation, palette: PlayerPalette) {
+internal fun OneSongMatch(vms: AppViewModels, nav: AppNavigation, palette: PlayerPalette) {
     val song by vms.songMatch.song.collectAsStateWithLifecycle()
-    LaunchedEffect(nav.playerOpen) {
-        if (!nav.playerOpen && vms.songMatch.song.value?.isDirect == true) vms.songMatch.close()
+    LaunchedEffect(nav, vms.songMatch) {
+        // Only as it closes: the sheet may have been opened without the player.
+        snapshotFlow { nav.playerOpen }.drop(1).filter { !it }.collect {
+            if (vms.songMatch.song.value?.isDirect == true) vms.songMatch.close()
+        }
     }
-    song?.takeIf { nav.playerOpen && it.isDirect }?.let {
-        MaterialTheme(colorScheme = palette.dialogColorScheme(MaterialTheme.colorScheme)) {
-            MatchSheet(it, vms.songMatch, onOpenPlugins = nav::openPlugins)
+    song?.takeIf { it.isDirect }?.let {
+        val colors = MaterialTheme.colorScheme
+        MaterialTheme(colorScheme = if (nav.playerOpen) palette.dialogColorScheme(colors) else colors) {
+            MatchSheet(it, vms.songMatch) {
+                vms.songMatch.close()
+                nav.openPlugins()
+            }
         }
     }
 }

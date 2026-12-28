@@ -159,8 +159,8 @@ interface MatchDao {
     @Query("SELECT * FROM song_match WHERE songId = :songId ORDER BY createdAt, platform")
     fun observe(songId: Long): Flow<List<SongMatch>>
 
-    @Query("SELECT platform, title, artist FROM song_match WHERE songId = :songId ORDER BY createdAt, platform")
-    fun observeNames(songId: Long): Flow<List<MatchName>>
+    @Query("SELECT platform FROM song_match WHERE songId = :songId ORDER BY createdAt, platform")
+    fun observePlatformsOf(songId: Long): Flow<List<String>>
 
     @Query("SELECT * FROM song_match WHERE songId = :songId ORDER BY createdAt, platform")
     suspend fun get(songId: Long): List<SongMatch>
