@@ -3,40 +3,27 @@ package io.github.linnnnnn42.tagtunesa.ui.player
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Comment
-import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,6 +31,8 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import io.github.linnnnnn42.tagtunesa.playback.RepeatMode
+import io.github.linnnnnn42.tagtunesa.ui.components.LyricoIconButton
+import io.github.linnnnnn42.tagtunesa.ui.components.MatchIconButton
 
 // playAnchor goes on the play button rather than the row, so it isn't the composable's `modifier`.
 @Suppress("ModifierParameter")
@@ -53,7 +42,8 @@ internal fun Controls(
     palette: PlayerPalette,
     enabled: Boolean,
     actions: FullPlayerActions,
-    pager: PlayerPager,
+    /** On each button but the play button, which goes its own way. */
+    fade: Modifier,
     playAnchor: Modifier,
     verticalPadding: Dp = 12.dp,
 ) {
@@ -64,7 +54,6 @@ internal fun Controls(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val fade = Modifier.mainFade(pager)
         IconButton(onClick = actions.onToggleShuffle, enabled = enabled, modifier = fade) {
             Icon(
                 Icons.Rounded.Shuffle,
@@ -109,116 +98,59 @@ internal fun Controls(
     }
 }
 
-/** Extra actions for the playing song; next to each other when [inOneRow], where the height is short. */
+/**
+ * Sideways: the seek bar and the controls under it. As the comments come in on the other half, the
+ * seek bar goes, the controls move up into its place, and what else can be done with the song comes
+ * in under them. The height stays, so nothing around it moves.
+ */
 @Composable
-internal fun MorePanel(song: Song, palette: PlayerPalette, actions: FullPlayerActions, enabled: Boolean, inOneRow: Boolean) {
-    val comments: @Composable (Modifier) -> Unit = { modifier ->
-        MoreItem(
-            icon = Icons.AutoMirrored.Rounded.Comment,
-            title = stringResource(R.string.comments_title),
-            subtitle = null,
-            enabled = enabled,
-            palette = palette,
-            isTile = inOneRow,
-            modifier = modifier,
-        ) { actions.onComments(song) }
-    }
-    val platform by remember(song.id, actions) { actions.matchedOn(song.id) }.collectAsStateWithLifecycle(null)
-    val match: @Composable (Modifier) -> Unit = { modifier ->
-        MoreItem(
-            icon = Icons.Rounded.TravelExplore,
-            title = stringResource(R.string.match_song),
-            subtitle = platform?.let { stringResource(R.string.match_song_on, it) },
-            enabled = enabled,
-            palette = palette,
-            isTile = inOneRow,
-            modifier = modifier,
-        ) { actions.onMatch(song) }
-    }
-    val lyrico: @Composable (Modifier) -> Unit = { modifier ->
-        MoreItem(
-            icon = Icons.Rounded.EditNote,
-            title = stringResource(R.string.lyrico_edit),
-            // Not installed: shown greyed out, so the feature can be found.
-            subtitle = if (actions.hasLyrico) null else stringResource(R.string.lyrico_not_installed),
-            enabled = enabled && actions.hasLyrico,
-            palette = palette,
-            isTile = inOneRow,
-            modifier = modifier,
-        ) { actions.onEditInLyrico(song) }
-    }
-    val panel = Modifier
-        .fillMaxWidth()
-        .padding(top = 4.dp, bottom = 12.dp)
-    if (inOneRow) {
-        Row(panel.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            comments(Modifier.weight(1f).fillMaxHeight())
-            match(Modifier.weight(1f).fillMaxHeight())
-            lyrico(Modifier.weight(1f).fillMaxHeight())
+internal fun SidewaysControls(
+    song: Song?,
+    playback: PlaybackState,
+    palette: PlayerPalette,
+    anchors: MorphAnchors,
+    pager: PlayerPager,
+    /** Whether the main page is shown, with the seek bar. */
+    onMain: Boolean,
+    /** Whether the controls can be used, on the main page and beside the comments. */
+    enabled: Boolean,
+    actions: FullPlayerActions,
+) {
+    Box(contentAlignment = Alignment.BottomCenter) {
+        Column {
+            Box(
+                Modifier
+                    .onSizeChanged { anchors.seekBarHeight = it.height.toFloat() }
+                    .mainFade(pager),
+            ) {
+                SeekBar(playback, palette, enabled = song != null && onMain, onSeek = actions.onSeek)
+            }
+            Controls(
+                playback = playback,
+                palette = palette,
+                enabled = enabled,
+                actions = actions,
+                fade = Modifier.stayingFade(pager) { anchors.seekBarHeight },
+                playAnchor = Modifier.anchor(anchors) { anchors.mainPlay = it },
+                verticalPadding = 4.dp,
+            )
         }
-    } else {
-        Column(panel, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            comments(Modifier.fillMaxWidth())
-            match(Modifier.fillMaxWidth())
-            lyrico(Modifier.fillMaxWidth())
+        if (song != null && pager.areCommentsShown) {
+            Row(
+                Modifier
+                    .height(with(LocalDensity.current) { anchors.seekBarHeight.toDp() })
+                    .graphicsLayer { alpha = comingAlpha(pager.up) },
+                horizontalArrangement = Arrangement.spacedBy(32.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MatchIconButton(matchedOn(song, actions), palette.title, onClick = { actions.onMatch(song) })
+                LyricoIconButton(actions.hasLyrico, palette.title, onClick = { actions.onEditInLyrico(song) })
+            }
         }
     }
 }
 
-/** As a tile it is narrow and just as low, with its title alone under the icon. */
+/** The platform the [song] is matched on, or null. */
 @Composable
-private fun MoreItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String?,
-    enabled: Boolean,
-    palette: PlayerPalette,
-    isTile: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val content = palette.title.copy(alpha = if (enabled) 1f else 0.4f)
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(16.dp),
-        color = palette.title.copy(alpha = 0.08f),
-        contentColor = content,
-        modifier = modifier.heightIn(min = 56.dp),
-    ) {
-        if (isTile) {
-            Column(
-                Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
-                Text(
-                    // Why it can't be used, if there is a reason.
-                    subtitle?.takeIf { !enabled } ?: title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = content,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            return@Surface
-        }
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = content)
-            Spacer(Modifier.width(16.dp))
-            Column {
-                Text(title, style = MaterialTheme.typography.bodyLarge, color = content)
-                if (subtitle != null) {
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = content.copy(alpha = content.alpha * 0.8f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
+internal fun matchedOn(song: Song, actions: FullPlayerActions): String? =
+    remember(song.id, actions) { actions.matchedOn(song.id) }.collectAsStateWithLifecycle(null).value

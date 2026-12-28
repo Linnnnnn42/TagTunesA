@@ -108,14 +108,16 @@
     <string name="player_no_lyrics">No lyrics</string>
     <string name="player_skip_unplayable">Couldn\'t play \"%1$s\", skipped</string>
     <string name="player_cover">Album cover</string>
-    <string name="player_show_more">More</string>
-    <string name="player_hide_more">Hide more</string>
+    <string name="player_show_comments">Show comments</string>
+    <string name="player_show_main">Back to the player</string>
     <string name="player_page_main">Player</string>
     <string name="player_page_tags">Tags</string>
     <string name="player_page_queue">Queue</string>
 
     <!-- The user's comments on a song -->
     <string name="comments_title">Comments</string>
+    <string name="comments_title_of">Comments on “%1$s”</string>
+    <string name="comments_to_playing">Back to the comments on the playing song</string>
     <string name="comments_empty">Nothing written on this song yet. Leave the first comment!</string>
     <string name="comments_hint">Write a comment, kept only on this phone</string>
     <string name="comments_send">Post</string>
@@ -913,6 +915,7 @@
 
     <!-- Lyrico -->
     <string name="lyrico_edit">Edit in Lyrico</string>
+    <string name="lyrico_name" translatable="false">Lyrico</string>
     <string name="lyrico_not_installed">Lyrico isn\'t installed</string>
     <string name="lyrico_write_denied">Lyrico can only save once this file may be modified</string>
     <string name="lyrico_failed">Couldn\'t open Lyrico</string>
@@ -1304,6 +1307,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="match_songs">Match songs</string>
     <string name="match_songs_desc">Find what the songs of your library are on a platform</string>
     <string name="match_song">Match this song</string>
+    <string name="match_song_short">Match</string>
     <string name="match_song_on">Matched on %1$s</string>
     <string name="match_song_none">Not matched yet</string>
     <string name="match_intro">What MusicFree wrote into your music files is read first. The other songs are searched for with your first plugin, which sends their titles and artists to its platform. Matches are only kept in TagTunes; your files stay as they are.</string>

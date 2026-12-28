@@ -37,10 +37,25 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+/** Something on a [RisingSheet] that is itself pulled up and down, such as a page that comes in from below. */
+internal interface SheetPull {
+    /**
+     * A drag begins, [up] or down, with the sheet at the top. True when it is for this: then all of the
+     * drag is, whichever way it goes on. Otherwise it is for the sheet.
+     */
+    fun begin(up: Boolean): Boolean
+
+    /** The finger has gone [by] pixels down. */
+    fun drag(by: Float)
+
+    /** The finger has let go, at [velocity] pixels a second downwards. */
+    fun end(velocity: Float)
+}
+
 /**
  * A full-screen page that rises over the app from the bottom, like the full player. Drag it down
  * (or press back) to close it: it follows the finger, and settles back when let go early. A swipe
- * up on it shows more ([onMoreChange]), a pull down folds that away again.
+ * up on it shows more ([onMoreChange]), a pull down folds that away again; or both are for its [pull].
  *
  * [modifier] goes on the page as it moves: its background, say.
  */
@@ -48,12 +63,12 @@ import kotlin.math.roundToInt
 internal fun RisingSheet(
     visible: Boolean,
     onDismiss: () -> Unit,
-    /** Whether its "more" is shown now. */
-    moreShown: Boolean,
-    onMoreChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    /** Whether a swipe up shows more, where the page is now. */
-    canShowMore: () -> Boolean = { true },
+    /** Whether its "more" is shown now. */
+    moreShown: Boolean = false,
+    onMoreChange: (Boolean) -> Unit = {},
+    /** Asked first whether a drag is for it. */
+    pull: SheetPull? = null,
     /** Whether [onDismiss] has to wait for something: the page stays up until [visible] changes. */
     dismissWaits: () -> Boolean = { false },
     /**
@@ -84,6 +99,8 @@ internal fun RisingSheet(
         val scope = rememberCoroutineScope()
         // How far the current drag went upwards while the sheet was fully open.
         var upDrag by remember { mutableFloatStateOf(0f) }
+        // Whether the current drag is for [pull]; null until its first move tells.
+        var pulled by remember { mutableStateOf<Boolean?>(null) }
         val revealPx = with(LocalDensity.current) { 48.dp.toPx() }
         // Whether the finger went down in [ignoredTop]: where the drag is told to start is past the slop.
         var fromTop by remember { mutableStateOf(false) }
@@ -147,15 +164,27 @@ internal fun RisingSheet(
                     orientation = Orientation.Vertical,
                     state = rememberDraggableState { delta ->
                         if (fromTop) return@rememberDraggableState
+                        if (pull != null && delta != 0f) {
+                            val isPulled = pulled ?: (offset.value <= 0f && pull.begin(up = delta < 0f))
+                            pulled = isPulled
+                            if (isPulled) {
+                                pull.drag(delta)
+                                return@rememberDraggableState
+                            }
+                        }
                         if (delta < 0 && offset.value <= 0f) upDrag -= delta
                         // Undispatched: the move lands at once, so a move still queued when the finger lifts
                         // can't cancel the settling animation and leave it stuck halfway.
                         scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo((offset.value + delta).coerceAtLeast(0f)) }
                     },
-                    onDragStarted = { upDrag = 0f },
+                    onDragStarted = {
+                        upDrag = 0f
+                        pulled = null
+                    },
                     onDragStopped = { velocity ->
                         when {
                             fromTop -> Unit
+                            pulled == true -> pull?.end(velocity)
                             // Caught on its way out: it goes on once let go.
                             !visible -> if (!fadesOut) leave()
                             foldsFirst && moreShown && (offset.value > revealPx || velocity > 1200f) -> {
@@ -168,7 +197,7 @@ internal fun RisingSheet(
                             }
                             else -> {
                                 // A swipe up opens "more"; a short pull down closes it.
-                                if (canShowMore() && (upDrag > revealPx || velocity < -1200f)) {
+                                if (upDrag > revealPx || velocity < -1200f) {
                                     onMoreChange(true)
                                 } else if (moreShown && (offset.value > revealPx || velocity > 1200f)) {
                                     onMoreChange(false)

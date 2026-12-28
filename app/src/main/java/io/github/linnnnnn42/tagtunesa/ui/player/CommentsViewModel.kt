@@ -44,7 +44,7 @@ sealed interface CommentList {
     data object Unreadable : CommentList
 }
 
-/** What the sheet has to say about deleted comments. */
+/** What the page has to say about deleted comments. */
 sealed interface CommentNotice {
     /**
      * [comments] can be brought back; after [undoFailed] still. Not a data class: when undoing fails
@@ -98,10 +98,10 @@ class CommentDraft(newText: String = "") {
 }
 
 /**
- * The comments of one song at a time, the one the sheet was opened for, whatever plays by now. What is
- * being written is kept for each song until the app ends, so closing the sheet or turning the phone
+ * The comments of one song at a time, the one the page was opened for, whatever plays by now. What is
+ * being written is kept for each song until the app ends, so leaving the page or turning the phone
  * loses nothing, and nothing ends up on another song. Should the system end the app in the background,
- * the open sheet and what is being written in it come back; the texts of other songs don't.
+ * the open page and what is being written in it come back; the texts of other songs don't.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CommentsViewModel(
@@ -113,10 +113,10 @@ class CommentsViewModel(
     private val drafts = HashMap<Long, CommentDraft>()
     private val _song = MutableStateFlow(savedState.get<Bundle>(SAVED)?.let(::restore))
 
-    /** Null while the sheet is closed. */
+    /** Null while the page is closed. */
     val song: StateFlow<CommentedSong?> = _song.asStateFlow()
 
-    /** Nothing is read while the sheet is closed. */
+    /** Nothing is read while the page is closed. */
     val comments: StateFlow<CommentList> = _song
         .map { it?.id }
         .distinctUntilChanged()
@@ -209,7 +209,7 @@ class CommentsViewModel(
         _notice.update { CommentNotice.Deleted((it as? CommentNotice.Deleted)?.comments.orEmpty() + comments, undoFailed) }
     }
 
-    /** Not when the sheet was closed meanwhile, or is open for another song. */
+    /** Not when the page was closed meanwhile, or is open for another song. */
     private fun isOpenFor(comments: List<SongComment>) = comments.all { it.songId == _song.value?.id }
 
     private fun renumber(newIds: Map<Long, Long>) {

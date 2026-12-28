@@ -2,7 +2,6 @@ package io.github.linnnnnn42.tagtunesa.ui.player
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -20,19 +19,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -56,10 +48,13 @@ import io.github.linnnnnn42.tagtunesa.ui.components.IdleFade
 import io.github.linnnnnn42.tagtunesa.ui.components.MarqueeLine
 import io.github.linnnnnn42.tagtunesa.ui.components.MoreChevron
 
+/** Sideways, between the two halves of the main page. */
+internal val SidewaysGap = 32.dp
+
 /**
  * The player's main page: title and artist, the cover (drawn on top by [PlayerContent], which
  * moves it between the pages) or the lyrics, the current lyric line, the seek bar and the
- * controls, and the "more" panel folded away below them.
+ * controls. Sideways its right half stays for the comments, which take the cover's place.
  */
 @Composable
 internal fun MainPage(
@@ -80,9 +75,7 @@ internal fun MainPage(
     onShowCover: () -> Unit,
     onShowLyricsBeside: () -> Unit,
     onPickWords: (BigBangLyrics) -> Unit,
-    showMore: Boolean,
-    onShowMoreChange: (Boolean) -> Unit,
-    /** Upright, the folded chevron fades with this (the page lines' fade); sideways it has none. */
+    /** Upright, the chevron for the comments fades with this (the page lines' fade); sideways there is none. */
     chevronFade: IdleFade,
     actions: FullPlayerActions,
 ) {
@@ -91,7 +84,7 @@ internal fun MainPage(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .safeDrawingPadding()
+                .playerBars(landscape = true)
                 .padding(horizontal = 24.dp),
         ) {
             CoverOrLyrics(
@@ -110,7 +103,7 @@ internal fun MainPage(
                     .fillMaxHeight()
                     .padding(top = TopBarHeight, bottom = 16.dp),
             )
-            Spacer(Modifier.width(32.dp))
+            Spacer(Modifier.width(SidewaysGap))
             // A tap on the current lyric line opens the lyrics here, in the controls' place.
             AnimatedContent(
                 targetState = lyricsBeside,
@@ -137,8 +130,9 @@ internal fun MainPage(
                     )
                     return@AnimatedContent
                 }
-                // Below the page dots, centered in the height left: the screen is short sideways,
-                // so the "more" panel takes the current lyric line's place.
+                // Below the page dots, centered in the height left. It stays beside the comments.
+                val isUsed = onMain || pager.current == PlayerPage.Comments
+                val fade = Modifier.stayingFade(pager)
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -146,33 +140,19 @@ internal fun MainPage(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    TitleAndArtist(song, palette, anchors, pager, onMain, actions, artistGap = 8.dp)
+                    TitleAndArtist(song, palette, anchors, fade, onMain, actions, artistGap = 8.dp)
                     CurrentLyricLine(
-                        visible = !showLyrics && !showMore,
+                        visible = !showLyrics,
                         lyrics = lyrics,
                         playback = playback,
                         wordByWord = lyricsStyle.lineWordByWord,
-                        onMain = onMain,
+                        isShown = isUsed,
                         palette = palette,
-                        pager = pager,
+                        fade = fade,
                         height = 48.dp,
                         onClick = onShowLyricsBeside.takeIf { onMain },
                     )
-                    Box(Modifier.mainFade(pager)) {
-                        SeekBar(playback, palette, enabled = hasSong && onMain, onSeek = actions.onSeek)
-                    }
-                    Controls(
-                        playback = playback,
-                        palette = palette,
-                        enabled = onMain,
-                        actions = actions,
-                        pager = pager,
-                        playAnchor = Modifier.anchor(anchors) { anchors.mainPlay = it },
-                        verticalPadding = 4.dp,
-                    )
-                    // Sideways the chevron only comes with the open panel, to fold it away again;
-                    // a swipe up still opens it.
-                    More(song, palette, pager, onMain, showMore, onShowMoreChange, actions, foldedChevron = false)
+                    SidewaysControls(song, playback, palette, anchors, pager, onMain, enabled = isUsed, actions)
                 }
             }
         }
@@ -181,13 +161,12 @@ internal fun MainPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .playerBars(landscape = false)
             .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(TopBarHeight))
-        TitleAndArtist(song, palette, anchors, pager, onMain, actions)
+        TitleAndArtist(song, palette, anchors, Modifier.mainFade(pager), onMain, actions)
         CoverOrLyrics(
             playback = playback,
             lyrics = lyrics,
@@ -209,9 +188,9 @@ internal fun MainPage(
             lyrics = lyrics,
             playback = playback,
             wordByWord = lyricsStyle.lineWordByWord,
-            onMain = onMain,
+            isShown = onMain,
             palette = palette,
-            pager = pager,
+            fade = Modifier.mainFade(pager),
             height = 64.dp,
         )
         Box(Modifier.mainFade(pager)) {
@@ -222,10 +201,10 @@ internal fun MainPage(
             palette = palette,
             enabled = onMain,
             actions = actions,
-            pager = pager,
+            fade = Modifier.mainFade(pager),
             playAnchor = Modifier.anchor(anchors) { anchors.mainPlay = it },
         )
-        More(song, palette, pager, onMain, showMore, onShowMoreChange, actions, chevronFade = chevronFade)
+        if (hasSong) CommentsChevron(palette, pager, onMain, chevronFade) else Spacer(Modifier.height(12.dp))
     }
 }
 
@@ -235,7 +214,8 @@ private fun TitleAndArtist(
     song: Song?,
     palette: PlayerPalette,
     anchors: MorphAnchors,
-    pager: PlayerPager,
+    /** On the artists; the title goes its own way. */
+    fade: Modifier,
     onMain: Boolean,
     actions: FullPlayerActions,
     artistGap: Dp = 16.dp,
@@ -278,7 +258,7 @@ private fun TitleAndArtist(
         modifier = Modifier
             .padding(top = 2.dp, bottom = artistGap)
             .fillMaxWidth()
-            .mainFade(pager),
+            .then(fade),
     )
 }
 
@@ -333,7 +313,7 @@ private fun CoverOrLyrics(
 
 /**
  * The lyric line being sung, under the cover, swept word by word with [wordByWord] when it is
- * word-timed (the sweep moves only while the main page is shown, [onMain]).
+ * word-timed (the sweep moves only while the line [isShown]).
  */
 @Composable
 private fun CurrentLyricLine(
@@ -341,9 +321,9 @@ private fun CurrentLyricLine(
     lyrics: Lyrics,
     playback: PlaybackState,
     wordByWord: Boolean,
-    onMain: Boolean,
+    isShown: Boolean,
     palette: PlayerPalette,
-    pager: PlayerPager,
+    fade: Modifier,
     height: Dp,
     /** A tap on the line, when it does something. */
     onClick: (() -> Unit)? = null,
@@ -357,7 +337,7 @@ private fun CurrentLyricLine(
             Modifier
                 .height(height)
                 .fillMaxWidth()
-                .mainFade(pager)
+                .then(fade)
                 .then(
                     if (onClick != null) {
                         Modifier.clickable(
@@ -377,7 +357,7 @@ private fun CurrentLyricLine(
             if (sweep != null) {
                 KaraokeLine(
                     line = sweep,
-                    clock = rememberSteadyPlaybackClock(playback.positionMs, playback.isPlaying, enabled = onMain),
+                    clock = rememberSteadyPlaybackClock(playback.positionMs, playback.isPlaying, enabled = isShown),
                     color = palette.sweepLit,
                     dimColor = palette.sweepDim,
                     style = LocalTextStyle.current.merge(
@@ -406,67 +386,24 @@ private fun CurrentLyricLine(
 }
 
 /**
- * The "more" panel, folded away under its chevron until swiped up or tapped. Without a
- * [foldedChevron] the chevron shows only while the panel is open. With a [chevronFade] the folded
- * chevron fades with it, keeping its place; the open one, which folds the panel away, never fades.
+ * Upright, at the foot of the main page: a tap turns to the comments, as a swipe up does. It fades with
+ * [chevronFade], keeping its place.
  */
 @Composable
-private fun More(
-    song: Song?,
-    palette: PlayerPalette,
-    pager: PlayerPager,
-    onMain: Boolean,
-    showMore: Boolean,
-    onShowMoreChange: (Boolean) -> Unit,
-    actions: FullPlayerActions,
-    foldedChevron: Boolean = true,
-    chevronFade: IdleFade? = null,
-) {
-    if (song == null) {
-        Spacer(Modifier.height(12.dp))
-        return
-    }
-    // Opening the panel brings its chevron in fully; folding it away keeps it shown until the fade
-    // has been woken, so the folded chevron starts shown and fades again after the idle time.
-    val open = animateFloatAsState(if (showMore) 1f else 0f, label = "moreOpen")
-    if (chevronFade != null) {
-        var wasOpen by remember { mutableStateOf(showMore) }
-        LaunchedEffect(showMore) {
-            if (wasOpen && !showMore) chevronFade.wake()
-            wasOpen = showMore
-        }
-    }
-    Column(Modifier.mainFade(pager), horizontalAlignment = Alignment.CenterHorizontally) {
-        AnimatedVisibility(
-            visible = foldedChevron || showMore,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
+private fun CommentsChevron(palette: PlayerPalette, pager: PlayerPager, onMain: Boolean, chevronFade: IdleFade) {
+    Box(
+        Modifier
+            .mainFade(pager)
+            .graphicsLayer { alpha = chevronFade.alpha.value },
+    ) {
+        MoreChevron(
+            open = false,
+            color = palette.title,
+            label = stringResource(R.string.player_show_comments),
+            enabled = onMain,
         ) {
-            Box(
-                if (chevronFade == null) {
-                    Modifier
-                } else {
-                    Modifier.graphicsLayer { alpha = maxOf(open.value, chevronFade.alpha.value) }
-                },
-            ) {
-                MoreChevron(
-                    open = showMore,
-                    color = palette.title,
-                    label = stringResource(if (showMore) R.string.player_hide_more else R.string.player_show_more),
-                    enabled = onMain,
-                ) {
-                    // A tap on the hidden folded chevron only brings it back.
-                    if (showMore || chevronFade?.pressedWhileHidden != true) onShowMoreChange(!showMore)
-                }
-            }
-        }
-        AnimatedVisibility(
-            visible = showMore,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            // Without a folded chevron this is the player sideways.
-            MorePanel(song, palette, actions, enabled = onMain, inOneRow = !foldedChevron)
+            // A tap on the hidden chevron only brings it back.
+            if (!chevronFade.pressedWhileHidden) pager.goTo(PlayerPage.Comments)
         }
     }
 }

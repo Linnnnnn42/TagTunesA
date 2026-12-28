@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -78,8 +79,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -112,6 +115,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.RisingSheet
 import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
+import io.github.linnnnnn42.tagtunesa.ui.components.SheetPull
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 import io.github.linnnnnn42.tagtunesa.ui.components.formatDuration
 import kotlinx.coroutines.delay
@@ -133,8 +137,6 @@ data class FullPlayerActions(
     val hasLyrico: Boolean = false,
     /** Opens the song in Lyrico, or says that it isn't installed. */
     val onEditInLyrico: (Song) -> Unit = {},
-    /** Opens the user's comments on the song, in a sheet over the player. */
-    val onComments: (Song) -> Unit = {},
     /** Opens what the song is on platforms, in a sheet over the player. */
     val onMatch: (Song) -> Unit = {},
     /** The platform the song with this id is matched on, or null. */
@@ -150,7 +152,7 @@ data class FullPlayerActions(
 /**
  * Full-screen player sliding over the app. Drag it down (or press back) to close.
  * Tap the cover to switch to the scrolling lyrics view. Swipe left for the song's tags, right
- * for the play queue (see [PlayerContent]); swipe up for more actions. The player turns sideways
+ * for the play queue, up for its comments (see [PlayerContent]). The player turns sideways
  * with the phone (see [rememberPlayerOrientation]).
  */
 @Composable
@@ -165,6 +167,7 @@ fun FullPlayer(
     attachedTagIds: Set<Long>,
     inheritedTagIds: Set<Long>,
     queue: PlayQueue,
+    comments: CommentsViewModel,
     actions: FullPlayerActions,
     /** The AI's suggestion for the song, or null to leave the AI out. */
     ai: PlayerAi? = null,
@@ -179,25 +182,31 @@ fun FullPlayer(
             onSearchLyrics = { query -> upright.then { actions.onSearchLyrics(query) } },
         )
     }
-    val canShowMore = song != null
-    var showMore by rememberSaveable { mutableStateOf(false) }
     val pager = rememberPlayerPager()
+    val playing by rememberUpdatedState(song)
 
-    // Every time the player opens it starts on the main page, with "more" folded away; when only the
-    // activity was recreated under it, it stays where it is.
     var wasOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(visible) {
-        if (visible && !wasOpen) {
-            showMore = false
-            pager.jumpTo(PlayerPage.Main)
-        }
+        // Every time the player opens it starts on the main page; when only the activity was recreated
+        // under it, it stays where it is.
+        if (visible && !wasOpen) pager.jumpTo(PlayerPage.Main)
         wasOpen = visible
+        if (!visible) return@LaunchedEffect
+        // The comments are those of the song that plays as they come in, and stay with it.
+        snapshotFlow { pager.areCommentsShown to playing }.collect { (areShown, song) ->
+            when {
+                !areShown -> comments.close()
+                comments.song.value == null && song != null -> comments.open(song)
+            }
+        }
     }
+    val pull = remember(pager) { CommentsPull(pager) { playing != null } }
     RisingSheet(
         visible = visible,
         onDismiss = playerActions.onDismiss,
-        moreShown = showMore,
-        onMoreChange = { showMore = it },
+        pull = pull,
+        // Not sooner, or they would vanish while the player slides away with them.
+        onAway = comments::close,
         modifier = Modifier
             .background(palette.background)
             .background(
@@ -206,8 +215,6 @@ fun FullPlayer(
                     1f to Color.Black.copy(alpha = 0.22f),
                 ),
             ),
-        // On the main page only.
-        canShowMore = { canShowMore && pager.current == PlayerPage.Main },
         // Sideways the player stays until the screen has turned upright.
         dismissWaits = { upright.pending != null },
     ) {
@@ -223,11 +230,27 @@ fun FullPlayer(
             queue = queue,
             ai = ai,
             pager = pager,
-            showMore = showMore && canShowMore,
-            onShowMoreChange = { showMore = it },
+            comments = comments,
             actions = playerActions,
         )
     }
+}
+
+/** Drags on the player that are for the comments: up from the main page, and back down from them. */
+private class CommentsPull(private val pager: PlayerPager, private val hasSong: () -> Boolean) : SheetPull {
+    override fun begin(up: Boolean): Boolean {
+        val isMine = when (pager.current) {
+            PlayerPage.Main -> up && hasSong()
+            PlayerPage.Comments -> true
+            PlayerPage.Queue, PlayerPage.Tags -> false
+        }
+        if (isMine) pager.start()
+        return isMine
+    }
+
+    override fun drag(by: Float) = pager.drag(by, Orientation.Vertical)
+
+    override fun end(velocity: Float) = pager.release(velocity, Orientation.Vertical)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

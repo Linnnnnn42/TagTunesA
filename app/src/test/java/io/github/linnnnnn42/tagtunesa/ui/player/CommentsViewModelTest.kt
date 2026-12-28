@@ -123,7 +123,7 @@ class CommentsViewModelTest {
     }
 
     @Test
-    fun `deleted ones come back together, until the sheet is closed`() {
+    fun `deleted ones come back together, until the page is closed`() {
         viewModel.open(songs[0])
         listOf("one", "two", "three").forEach(::post)
         waitFor("three", "two", "one")
@@ -154,7 +154,7 @@ class CommentsViewModelTest {
         assertEquals(2, first.comments.size)
         viewModel.undoDelete()
         waitUntil("it failed again") { deleted()?.undoFailed == true }
-        assertNotSame("the sheet says so again", first, deleted())
+        assertNotSame("the page says so again", first, deleted())
         viewModel.forget(first)
         assertEquals("that was the last one's", 2, deleted()?.comments?.size)
 

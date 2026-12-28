@@ -8,11 +8,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -53,7 +50,10 @@ import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
 import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 
-private val SidePageMaxWidth = 640.dp
+internal val SidePageMaxWidth = 640.dp
+
+/** Of the compact header, under the [TopBarHeight]. */
+internal val HeaderHeight = 68.dp
 
 /** The height over which a side page's content fades out as it scrolls up under the header. */
 internal val HeaderFadeHeight = 24.dp
@@ -74,7 +74,8 @@ internal fun Modifier.headerFade(): Modifier = this
 
 /**
  * The player's side pages, the play queue and the song's tags, under a shared header like the
- * floating player's: the cover, title and play button land in it (see [PlayerContent]).
+ * floating player's: the cover, title and play button land in it (see [PlayerContent]). Upright the
+ * comments come in under the same header, see [CommentsPage].
  */
 @Composable
 internal fun SidePages(
@@ -86,6 +87,8 @@ internal fun SidePages(
     palette: PlayerPalette,
     anchors: MorphAnchors,
     pager: PlayerPager,
+    /** How far the player is into the header, 0 through 1. */
+    headerProgress: () -> Float,
     /** Sideways the pages keep to a readable width in the middle, clear of the camera cutout. */
     landscape: Boolean,
     queue: PlayQueue,
@@ -97,10 +100,11 @@ internal fun SidePages(
     actions: FullPlayerActions,
 ) {
     val hasSong = song != null
+    val hasHeader = pager.isQueueShown || pager.areTagsShown || (pager.areCommentsShown && !landscape)
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .then(if (landscape) Modifier.safeDrawingPadding() else Modifier.statusBarsPadding().navigationBarsPadding())
+            .playerBars(landscape)
             .wrapContentWidth()
             .widthIn(max = SidePageMaxWidth)
             .padding(horizontal = 24.dp),
@@ -110,7 +114,7 @@ internal fun SidePages(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(68.dp),
+                .height(HeaderHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(52.dp).anchor(anchors) { anchors.tagsCover = it })
@@ -127,14 +131,14 @@ internal fun SidePages(
                         .anchor(anchors) { anchors.tagsTitle = it }
                         .graphicsLayer { alpha = 0f },
                 )
-                val lyricFade = Modifier.graphicsLayer { alpha = ((pager.progress - 0.5f) * 2f).coerceIn(0f, 1f) }
+                val lyricFade = Modifier.graphicsLayer { alpha = ((headerProgress() - 0.5f) * 2f).coerceIn(0f, 1f) }
                 val line = currentSyncedLine(lyrics, playback.positionMs)
                 val sweep = remember(line, lineWordByWord) { headerLineSweep(line?.takeIf { lineWordByWord }) }
                 if (sweep != null) {
                     KaraokeLine(
                         line = sweep,
-                        // Only while a side page is shown: the header is hidden on the main page.
-                        clock = rememberSteadyPlaybackClock(playback.positionMs, playback.isPlaying, enabled = pager.isQueueShown || pager.areTagsShown),
+                        // Only while the header is shown.
+                        clock = rememberSteadyPlaybackClock(playback.positionMs, playback.isPlaying, enabled = hasHeader),
                         color = palette.sweepLit,
                         dimColor = palette.sweepDim,
                         style = LocalTextStyle.current.merge(

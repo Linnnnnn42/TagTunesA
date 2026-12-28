@@ -29,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +65,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.rememberIdleFade
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberTouchExplorationEnabled
 import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal val TopBarHeight = 32.dp
@@ -75,11 +75,11 @@ internal const val HEADER_TITLE_SP = 15f
 private val LinedPages = listOf(PlayerPage.Queue, PlayerPage.Main, PlayerPage.Tags)
 
 /**
- * The full player's three pages: the main page (cover or lyrics, controls) in the middle, the
- * song's tags swiped in from the right and the play queue swiped in from the left. Between the
- * main page and either side page the cover, title and play button move into a compact header
- * like the floating player's, shared by both side pages. [pager] says where the player is, and
- * follows the finger. Swiping up on the main page opens the "more" panel at the bottom.
+ * The full player's pages: the main page (cover or lyrics, controls) in the middle, the song's tags
+ * swiped in from the right, the play queue from the left and the song's comments from below. Between
+ * the main page and another the cover, title and play button move into a compact header like the
+ * floating player's, shared by the others; only sideways the comments share the screen with the
+ * controls instead. [pager] says where the player is, and follows the finger.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -95,8 +95,7 @@ internal fun PlayerContent(
     queue: PlayQueue,
     ai: PlayerAi?,
     pager: PlayerPager,
-    showMore: Boolean,
-    onShowMoreChange: (Boolean) -> Unit,
+    comments: CommentsViewModel,
     actions: FullPlayerActions,
 ) {
     // Sideways the main page has two lyrics views: in the cover's place (beside the controls) or in
@@ -106,13 +105,12 @@ internal fun PlayerContent(
     var lyricsInCover by rememberSaveable { mutableStateOf(false) }
     var lyricsInControls by rememberSaveable { mutableStateOf(false) }
     val showLyrics = lyricsInCover || (lyricsInControls && !landscape)
-    val lyricsBeside = lyricsInControls && landscape
+    // The comments need the controls beside them; the lyrics come back when they go.
+    val lyricsBeside = lyricsInControls && landscape && !pager.areCommentsShown
     fun showCover() {
         lyricsInCover = false
         lyricsInControls = false
     }
-    // The "more" panel lives with the controls: it folds away while the lyrics take their place.
-    LaunchedEffect(lyricsBeside, showMore) { if (lyricsBeside && showMore) onShowMoreChange(false) }
     var creatingTag by rememberSaveable { mutableStateOf(false) }
     if (creatingTag && song != null) {
         // Colored like the player, so creating a tag doesn't break the mood.
@@ -138,8 +136,9 @@ internal fun PlayerContent(
     }
 
     val anchors = remember { MorphAnchors() }
-    // The header morphs the same way towards either side page.
-    val progress = remember(pager) { { pager.progress } }
+    // How far the traveling parts are in the header: they go there for every page but the comments
+    // sideways, where the title and the controls stay and the comments take the cover's place.
+    val progress = remember(pager, landscape) { { if (landscape) abs(pager.sideways) else pager.progress } }
     // Only thresholds recompose; the swipe itself is drawn from the progress directly.
     val onMain = pager.current == PlayerPage.Main
     val hasSong = song != null
@@ -148,12 +147,13 @@ internal fun PlayerContent(
     // The title and play button, drawn on top, give way to the lyrics beside the cover.
     val controlsShown by animateFloatAsState(if (lyricsBeside) 0f else 1f, tween(250), label = "controlsShown")
 
-    // The page lines, and upright the folded "more" chevron with them, fade away when the player is
+    // The page lines, and upright the chevron for the comments with them, fade away when the player is
     // left alone and come back on any touch; never while a screen reader explores the screen by touch.
     val dotsFade = rememberIdleFade(alwaysShown = rememberTouchExplorationEnabled())
 
     val closeLabel = stringResource(R.string.player_close)
-    val moreLabel = stringResource(R.string.player_show_more)
+    val commentsLabel = stringResource(R.string.player_show_comments)
+    val backLabel = stringResource(R.string.player_show_main)
     val lyricsLabel = stringResource(
         when {
             showLyrics -> R.string.player_show_cover
@@ -179,9 +179,12 @@ internal fun PlayerContent(
                             },
                         )
                     }
-                    // Sideways the folded "more" panel has no chevron to tap.
-                    if (onMain && landscape && hasSong && !showMore && !lyricsBeside) {
-                        add(CustomAccessibilityAction(moreLabel) { onShowMoreChange(true); true })
+                    // Sideways there is no chevron to tap for them.
+                    if (onMain && hasSong) {
+                        add(CustomAccessibilityAction(commentsLabel) { pager.goTo(PlayerPage.Comments); true })
+                    }
+                    if (pager.current == PlayerPage.Comments) {
+                        add(CustomAccessibilityAction(backLabel) { pager.goTo(PlayerPage.Main); true })
                     }
                 }
             },
@@ -214,8 +217,6 @@ internal fun PlayerContent(
                 onShowCover = ::showCover,
                 onShowLyricsBeside = { lyricsInControls = true },
                 onPickWords = { bigBang = it },
-                showMore = showMore,
-                onShowMoreChange = onShowMoreChange,
                 chevronFade = dotsFade,
                 actions = actions,
             )
@@ -227,6 +228,7 @@ internal fun PlayerContent(
                 palette = palette,
                 anchors = anchors,
                 pager = pager,
+                headerProgress = progress,
                 landscape = landscape,
                 queue = queue,
                 ai = ai,
@@ -236,6 +238,8 @@ internal fun PlayerContent(
                 onNewTag = { creatingTag = true },
                 actions = actions,
             )
+            // Only once they are needed.
+            if (pager.areCommentsShown) CommentsPage(comments, song, pager, palette, landscape, actions)
 
             // ---- The parts that travel between the pages ---------------------------------
             Box(Modifier.fillMaxSize()) {
@@ -245,13 +249,16 @@ internal fun PlayerContent(
                     placeholderTint = palette.title.copy(alpha = 0.4f),
                     placeholderBackground = palette.title.copy(alpha = 0.1f),
                     // Always at the main page's size (never beyond the player's shorter side), even when the
-                    // song changes while the cover is small in a side page's header.
+                    // song changes while the cover is small in the header.
                     loadSizePx = coverPx.roundToInt(),
                     modifier = Modifier
                         .morph({ anchors.mainCover }, { anchors.tagsCover }, progress)
                         .graphicsLayer {
                             val p = progress()
-                            alpha = lerp(coverShown, 1f, p)
+                            // Sideways it gives its place to the comments, going up ahead of them.
+                            val gone = if (landscape) pager.up else 0f
+                            alpha = lerp(coverShown, 1f, p) * leavingAlpha(gone)
+                            translationY = -gone * LeavingShift.toPx()
                             shape = RoundedCornerShape(lerp(20f, 14f, p).dp)
                             clip = true
                             shadowElevation = lerp(18f, 4f, p).dp.toPx() * alpha
@@ -294,7 +301,11 @@ internal fun PlayerContent(
                     color = palette.title,
                     contentColor = palette.onTitle,
                     modifier = Modifier
-                        .morph({ anchors.mainPlay }, { anchors.tagsPlay }, progress)
+                        .morph(
+                            { anchors.mainPlay },
+                            { if (landscape && pager.areCommentsShown) anchors.commentsPlay else anchors.tagsPlay },
+                            { pager.progress },
+                        )
                         .graphicsLayer { alpha = lerp(controlsShown, 1f, progress()) },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -309,14 +320,15 @@ internal fun PlayerContent(
                 }
             }
 
-            // ---- Page dots, shared by all pages ------------------------------------------
-            if (hasSong) {
+            // ---- Page dots, shared by the pages next to each other -----------------------
+            if (hasSong && pager.current != PlayerPage.Comments) {
                 Box(
                     Modifier
                         .statusBarsPadding()
                         .fillMaxWidth()
                         .height(TopBarHeight)
-                        .graphicsLayer { alpha = dotsFade.alpha.value },
+                        // From the comments there is no way sideways.
+                        .graphicsLayer { alpha = dotsFade.alpha.value * (1f - pager.up * 2f).coerceAtLeast(0f) },
                     contentAlignment = Alignment.Center,
                 ) {
                     // A line for each of the pages next to each other. A tap on the hidden lines only brings

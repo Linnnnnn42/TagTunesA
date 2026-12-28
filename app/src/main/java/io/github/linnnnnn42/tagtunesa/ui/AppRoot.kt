@@ -204,7 +204,6 @@ private fun MainScaffoldContent(
         PlayerPage(vms, nav, jumps, palette, tagSections, lyrico)
     }
 
-    PlayerComments(vms, nav, palette)
     OneSongMatch(vms, nav, palette)
     EditedSongTags(vms, nav, tagSections, lyrico)
 }

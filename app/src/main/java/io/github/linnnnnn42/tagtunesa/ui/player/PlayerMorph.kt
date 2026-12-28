@@ -1,10 +1,16 @@
 package io.github.linnnnnn42.tagtunesa.ui.player
 
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -18,6 +24,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -34,6 +41,23 @@ internal class MorphAnchors {
     var tagsCover by mutableStateOf<Rect?>(null)
     var tagsTitle by mutableStateOf<Rect?>(null)
     var tagsPlay by mutableStateOf<Rect?>(null)
+
+    /** Sideways the controls move up by this for the comments, into the seek bar's place. */
+    var seekBarHeight by mutableFloatStateOf(0f)
+
+    /** Where the play button is beside the comments, sideways. */
+    val commentsPlay: Rect? get() = mainPlay?.translate(0f, -seekBarHeight)
+}
+
+/**
+ * Clear of the system's bars, and sideways of the camera's cutout. Not of the keyboard: only the
+ * comments make room for that.
+ */
+@Composable
+internal fun Modifier.playerBars(landscape: Boolean): Modifier = if (landscape) {
+    windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+} else {
+    statusBarsPadding().navigationBarsPadding()
 }
 
 /** Reports this element's bounds within the player to [store]. */
@@ -110,6 +134,22 @@ internal fun Modifier.mainFade(pager: PlayerPager): Modifier = graphicsLayer {
     alpha = leavingAlpha(pager.progress)
     translationX = -pager.sideways * LeavingShift.toPx()
     translationY = -pager.up * LeavingShift.toPx()
+}
+
+/**
+ * For what stays for the comments sideways, only moving up by [lift] pixels to make room. For the
+ * pages at the sides it goes, as [mainFade] says.
+ */
+internal fun Modifier.stayingFade(pager: PlayerPager, lift: () -> Float = { 0f }): Modifier = graphicsLayer {
+    alpha = leavingAlpha(abs(pager.sideways))
+    translationX = -pager.sideways * LeavingShift.toPx()
+    translationY = -pager.up * lift()
+}
+
+/** Comes in from below as the comments come in. */
+internal fun Modifier.commentsFade(pager: PlayerPager): Modifier = graphicsLayer {
+    alpha = comingAlpha(pager.up)
+    translationY = (1f - pager.up) * ComingShift.toPx()
 }
 
 /** Comes in from the right as the tags page comes in. */

@@ -96,8 +96,8 @@
     <string name="player_show_controls">显示控制栏</string>
     <string name="player_no_lyrics">暂无歌词</string>
     <string name="player_skip_unplayable">无法播放 \"%1$s\"，已跳过</string>
-    <string name="player_show_more">更多</string>
-    <string name="player_hide_more">收起更多</string>
+    <string name="player_show_comments">查看评论</string>
+    <string name="player_show_main">回到播放页</string>
     <string name="player_page_main">播放</string>
     <string name="player_page_tags">标签</string>
     <string name="player_page_queue">队列</string>
@@ -105,6 +105,8 @@
 
     <!-- 自己在歌曲下写的评论 -->
     <string name="comments_title">评论</string>
+    <string name="comments_title_of">《%1$s》的评论</string>
+    <string name="comments_to_playing">回到当前播放的评论区</string>
     <string name="comments_empty">这首歌还没有评论，来写第一条吧</string>
     <string name="comments_hint">写条评论，只留在这部手机上</string>
     <string name="comments_send">发表</string>
@@ -1196,6 +1198,7 @@
     <string name="match_songs">匹配歌曲</string>
     <string name="match_songs_desc">找到音乐库里的歌在平台上对应的歌曲</string>
     <string name="match_song">匹配这首歌</string>
+    <string name="match_song_short">匹配</string>
     <string name="match_song_on">已匹配：%1$s</string>
     <string name="match_song_none">还没有匹配</string>
     <string name="match_intro">先读取 MusicFree 写在音乐文件里的信息，其余的歌再用排在最前面的插件搜索，歌名和歌手会发送给它的平台。匹配结果只保存在 TagTunes 里，不会改动音乐文件。</string>

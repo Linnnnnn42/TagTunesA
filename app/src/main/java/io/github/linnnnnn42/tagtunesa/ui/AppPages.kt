@@ -20,7 +20,6 @@ import io.github.linnnnnn42.tagtunesa.domain.SongSearch
 import io.github.linnnnnn42.tagtunesa.ui.components.LyricoEditor
 import io.github.linnnnnn42.tagtunesa.ui.components.SongTagsSheet
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
-import io.github.linnnnnn42.tagtunesa.ui.player.CommentsSheet
 import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayer
 import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayerActions
 import io.github.linnnnnn42.tagtunesa.ui.player.LyricsStyle
@@ -228,6 +227,7 @@ internal fun PlayerPage(
         attachedTagIds = currentTagIds,
         inheritedTagIds = remember(tagGraph, currentTagIds) { tagGraph.inheritedTagIds(currentTagIds) },
         queue = playQueue,
+        comments = vms.comments,
         // Without a key there is nothing the AI can do, so the player stays as it was.
         ai = currentSong?.takeIf { settings.ai.apiKey.isNotBlank() }?.let { song ->
             PlayerAi(
@@ -249,7 +249,6 @@ internal fun PlayerPage(
                 onCreateTag = { songId, name, onResult -> vms.tags.addTag(name, songId = songId, onResult = onResult) },
                 hasLyrico = lyrico.available,
                 onEditInLyrico = lyrico::edit,
-                onComments = vms.comments::open,
                 onMatch = { vms.songMatch.openDirect(it.id) },
                 matchedOn = vms.songMatch::matchedOn,
                 onPlayAt = vms.player::playAt,
@@ -258,16 +257,6 @@ internal fun PlayerPage(
             )
         },
     )
-}
-
-/** The user's comments on a song, in a sheet over the player, which takes it along when it closes. */
-@Composable
-internal fun PlayerComments(vms: AppViewModels, nav: AppNavigation, palette: PlayerPalette) {
-    LaunchedEffect(nav.playerOpen) {
-        if (!nav.playerOpen) vms.comments.close()
-    }
-    val song by vms.comments.song.collectAsStateWithLifecycle()
-    song?.takeIf { nav.playerOpen }?.let { CommentsSheet(it, vms.comments, palette) }
 }
 
 /**
