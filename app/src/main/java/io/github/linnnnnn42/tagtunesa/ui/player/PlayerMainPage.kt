@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +73,8 @@ internal fun MainPage(
     showLyrics: Boolean,
     /** Sideways only: the lyrics in the controls' place, beside the cover. */
     lyricsBeside: Boolean,
+    /** How far those are scrolled, when they have no times. */
+    besideScroll: ScrollState,
     onShowCover: () -> Unit,
     onShowLyricsBeside: () -> Unit,
     onPickWords: (BigBangLyrics) -> Unit,
@@ -127,6 +130,7 @@ internal fun MainPage(
                             .fillMaxSize()
                             .padding(top = TopBarHeight)
                             .mainFade(pager),
+                        plainScroll = besideScroll,
                     )
                     return@AnimatedContent
                 }

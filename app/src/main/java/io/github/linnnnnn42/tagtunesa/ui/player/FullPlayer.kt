@@ -16,6 +16,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -333,6 +334,8 @@ internal fun LyricsPanel(
     /** A long press on a line: the lyrics, from that line, to pick words from. */
     onPickWords: (BigBangLyrics) -> Unit,
     modifier: Modifier = Modifier,
+    /** How far lyrics without times are scrolled; synced ones find their own place. */
+    plainScroll: ScrollState = rememberScrollState(),
 ) {
     val tapToCover = Modifier.clickable(interactionSource = null, indication = null, onClick = onShowCover)
     val haptics = LocalHapticFeedback.current
@@ -368,7 +371,7 @@ internal fun LyricsPanel(
                 modifier = modifier
                     .then(fadeEdges)
                     .then(tapToCover)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(plainScroll)
                     .padding(vertical = 96.dp)
                     .pointerInput(lyrics) {
                         detectTapGestures(

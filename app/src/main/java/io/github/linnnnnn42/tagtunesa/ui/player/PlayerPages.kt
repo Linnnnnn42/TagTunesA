@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -30,6 +31,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -107,6 +110,9 @@ internal fun PlayerContent(
     val showLyrics = lyricsInCover || (lyricsInControls && !landscape)
     // The comments need the controls beside them; the lyrics come back when they go.
     val lyricsBeside = lyricsInControls && landscape && !pager.areCommentsShown
+    // From the top each time they are opened there, and kept while the comments are in between.
+    var besideOpened by rememberSaveable { mutableIntStateOf(0) }
+    val besideScroll = key(lyrics, besideOpened) { rememberScrollState() }
     fun showCover() {
         lyricsInCover = false
         lyricsInControls = false
@@ -214,8 +220,12 @@ internal fun PlayerContent(
                 onMain = onMain,
                 showLyrics = showLyrics,
                 lyricsBeside = lyricsBeside,
+                besideScroll = besideScroll,
                 onShowCover = ::showCover,
-                onShowLyricsBeside = { lyricsInControls = true },
+                onShowLyricsBeside = {
+                    besideOpened++
+                    lyricsInControls = true
+                },
                 onPickWords = { bigBang = it },
                 chevronFade = dotsFade,
                 actions = actions,
