@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.linnnnnn42.tagtunesa.AppContainer
+import io.github.linnnnnn42.tagtunesa.ui.player.CommentsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerViewModel
 
 /** The view models of the app's tabs and pages, which live as long as the activity. */
@@ -18,6 +19,7 @@ internal class AppViewModels(
     val playing: PlayingViewModel,
     val songs: SongsViewModel,
     val player: PlayerViewModel,
+    val comments: CommentsViewModel,
     val ai: AiViewModel,
     val presets: PresetsViewModel,
     val mixSuggest: MixSuggestViewModel,
@@ -33,7 +35,8 @@ internal fun rememberAppViewModels(container: AppContainer, libraryVm: LibraryVi
     val playingVm: PlayingViewModel = viewModel { PlayingViewModel(container, libraryVm.songs) }
     val songsVm: SongsViewModel = viewModel { SongsViewModel(container, libraryVm.songs) }
     val playerVm: PlayerViewModel = viewModel { PlayerViewModel(container, libraryVm.songsById) }
-    val aiVm: AiViewModel = viewModel { AiViewModel(container, libraryVm.songs) }
+    val commentsVm: CommentsViewModel = viewModel { CommentsViewModel(container.comments, container.library.renumbered) }
+    val aiVm: AiViewModel =viewModel { AiViewModel(container, libraryVm.songs) }
     val presetsVm: PresetsViewModel = viewModel { PresetsViewModel(container, libraryVm.songs) }
     val mixSuggestVm: MixSuggestViewModel = viewModel { MixSuggestViewModel(container, libraryVm.songs) }
     val zenVm: ZenViewModel = viewModel { ZenViewModel(container) }
@@ -47,6 +50,7 @@ internal fun rememberAppViewModels(container: AppContainer, libraryVm: LibraryVi
             playing = playingVm,
             songs = songsVm,
             player = playerVm,
+            comments = commentsVm,
             ai = aiVm,
             presets = presetsVm,
             mixSuggest = mixSuggestVm,

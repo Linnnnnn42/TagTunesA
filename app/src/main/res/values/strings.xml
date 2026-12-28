@@ -114,6 +114,26 @@
     <string name="player_page_tags">Tags</string>
     <string name="player_page_queue">Queue</string>
 
+    <!-- The user's comments on a song -->
+    <string name="comments_title">Comments</string>
+    <string name="comments_empty">Nothing written on this song yet. Leave the first comment!</string>
+    <string name="comments_hint">Write a comment, kept only on this phone</string>
+    <string name="comments_send">Post</string>
+    <string name="comments_me">Me</string>
+    <string name="comments_more">Edit or delete this comment</string>
+    <string name="comments_edit">Edit</string>
+    <string name="comments_editing">Editing a comment</string>
+    <string name="comments_stop_editing">Stop editing</string>
+    <string name="comments_unfold">Show all</string>
+    <string name="comments_fold">Show less</string>
+    <string name="comments_length">%1$d of %2$d characters</string>
+    <string name="comments_too_long">Too long: %1$d of at most %2$d characters</string>
+    <string name="comments_failed">Couldn\'t save the comment. Your text is still here.</string>
+    <plurals name="comments_deleted">
+        <item quantity="one">%d comment deleted</item>
+        <item quantity="other">%d comments deleted</item>
+    </plurals>
+
     <!-- Startup -->
     <string name="splash_loading">Loading…</string>
     <string name="splash_scanning">Reading songs %1$d / %2$d</string>

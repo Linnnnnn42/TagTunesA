@@ -131,6 +131,8 @@ data class FullPlayerActions(
     val onCreateTag: (songId: Long, name: String, onResult: (TagResult) -> Unit) -> Unit,
     /** Opens the song in Lyrico; null when Lyrico is not installed (the entry is greyed out). */
     val onEditInLyrico: ((Song) -> Unit)? = null,
+    /** Opens the user's comments on the song, in a sheet over the player. */
+    val onComments: (Song) -> Unit = {},
     /** Plays the song at this index of the player's queue (see [QueueEntry.index]). */
     val onPlayAt: (Int) -> Unit = {},
     /** Shows the songs of this artist (a tap on the artist's name). */

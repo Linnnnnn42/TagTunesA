@@ -1,0 +1,174 @@
+package io.github.linnnnnn42.tagtunesa.ui.player
+
+import android.os.Looper
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.lifecycle.viewModelScope
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.linnnnnn42.tagtunesa.data.CommentRepository
+import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.SongComment
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+
+@RunWith(AndroidJUnit4::class)
+class CommentsViewModelTest {
+    private lateinit var db: AppDatabase
+    private lateinit var viewModel: CommentsViewModel
+    private val renumbered = MutableSharedFlow<Map<Long, Long>>(extraBufferCapacity = 1)
+    private val songs = (1L..2L).map { Song(id = it, uri = "content://$it", title = "song $it") }
+
+    @Before
+    fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        runBlocking { db.songDao().upsert(songs) }
+        viewModel = CommentsViewModel(CommentRepository(db), renumbered)
+    }
+
+    @After
+    fun tearDown() {
+        viewModel.viewModelScope.cancel()
+        db.close()
+    }
+
+    /** The view model works on the main thread, which is this one, and the database on its own. */
+    private fun waitUntil(what: String, condition: () -> Boolean) {
+        val end = System.nanoTime() + 5_000_000_000
+        while (!condition()) {
+            assertTrue("still waiting: $what", System.nanoTime() < end)
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(2)
+        }
+    }
+
+    private fun texts() = viewModel.comments.value?.map { it.text }
+    private fun waitFor(vararg texts: String) = waitUntil("${texts.toList()}, not ${texts()}") { texts() == texts.toList() }
+    private fun type(text: String) = viewModel.draftOf(viewModel.song.value!!.id).field.setTextAndPlaceCursorAtEnd(text)
+    private fun typed(song: Long) = viewModel.draftOf(song).field.text.toString()
+
+    private fun post(text: String) {
+        type(text)
+        viewModel.submit()
+        waitUntil("the input is empty") { viewModel.draftOf(viewModel.song.value!!.id).field.text.isEmpty() }
+    }
+
+    @Test
+    fun `what is written stays with its song`() {
+        assertNull(viewModel.comments.value)
+        viewModel.open(songs[0])
+        waitFor()
+        post("  one \n")
+        waitFor("one")
+        type("half")
+        viewModel.close()
+        waitUntil("nothing is read") { viewModel.comments.value == null }
+
+        viewModel.open(songs[1])
+        waitFor()
+        assertEquals("", typed(2))
+        post("two")
+        waitFor("two")
+        viewModel.open(songs[0])
+        waitFor("one")
+        assertEquals("half", typed(1))
+    }
+
+    @Test
+    fun `editing leaves the new comment as it is`() {
+        viewModel.open(songs[0])
+        post("one")
+        post("two")
+        waitFor("two", "one")
+        type("half")
+        val draft = viewModel.draftOf(1)
+        draft.edit(viewModel.comments.value!![1])
+        assertEquals("one", typed(1))
+        type("ONE")
+        viewModel.submit()
+        waitFor("two", "ONE")
+        waitUntil("the editing is over") { draft.editing == null }
+        assertEquals("half", typed(1))
+
+        draft.edit(viewModel.comments.value!![0])
+        viewModel.delete(viewModel.comments.value!![0])
+        assertNull("there is nothing to edit any more", draft.editing)
+        waitFor("ONE")
+    }
+
+    @Test
+    fun `deleted ones come back together, until the sheet is closed`() {
+        viewModel.open(songs[0])
+        listOf("one", "two", "three").forEach(::post)
+        waitFor("three", "two", "one")
+        viewModel.comments.value!!.take(2).forEach(viewModel::delete)
+        waitFor("one")
+        waitUntil("both can be brought back") { viewModel.deleted.value.size == 2 }
+        viewModel.undoDelete()
+        waitFor("three", "two", "one")
+        assertEquals(emptyList<SongComment>(), viewModel.deleted.value)
+
+        viewModel.delete(viewModel.comments.value!![0])
+        waitUntil("it can be brought back") { viewModel.deleted.value.size == 1 }
+        viewModel.close()
+        assertEquals(emptyList<SongComment>(), viewModel.deleted.value)
+    }
+
+    @Test
+    fun `a text that is too long, blank or can't be saved stays`() {
+        viewModel.open(songs[0])
+        waitFor()
+        // Two chars each, and one character to the user.
+        val longest = "🎵".repeat(CommentsViewModel.MAX_LENGTH)
+        type(longest + "a")
+        viewModel.submit()
+        assertEquals(longest + "a", typed(1))
+        type("  ")
+        viewModel.submit()
+        assertEquals("  ", typed(1))
+        post("$longest ")
+        waitFor(longest)
+
+        runBlocking { db.songDao().deleteByIds(listOf(1)) }
+        type("late")
+        viewModel.submit()
+        waitUntil("it failed") { viewModel.draftOf(1).failed }
+        assertEquals("late", typed(1))
+    }
+
+    @Test
+    fun `a song under a new id stays open, with what was being written`() {
+        viewModel.open(songs[0])
+        post("one")
+        waitFor("one")
+        viewModel.delete(viewModel.comments.value!![0])
+        waitUntil("it can be brought back") { viewModel.deleted.value.isNotEmpty() }
+        type("half")
+        runBlocking {
+            db.songDao().upsert(listOf(songs[0].copy(id = 9)))
+            db.commentDao().move(1, 9)
+            db.songDao().deleteByIds(listOf(1))
+        }
+        renumbered.tryEmit(mapOf(1L to 9L))
+        waitUntil("the song is followed") { viewModel.song.value == CommentedSong(9, "song 1") }
+        assertEquals("half", typed(9))
+        assertFalse(viewModel.draftOf(9).failed)
+        viewModel.undoDelete()
+        waitFor("one")
+        viewModel.submit()
+        waitFor("half", "one")
+    }
+}

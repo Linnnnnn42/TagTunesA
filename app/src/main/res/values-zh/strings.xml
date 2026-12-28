@@ -103,6 +103,25 @@
     <string name="player_page_queue">队列</string>
     <string name="player_cover">专辑封面</string>
 
+    <!-- 自己在歌曲下写的评论 -->
+    <string name="comments_title">评论</string>
+    <string name="comments_empty">这首歌还没有评论，来写第一条吧</string>
+    <string name="comments_hint">写条评论，只留在这部手机上</string>
+    <string name="comments_send">发表</string>
+    <string name="comments_me">我</string>
+    <string name="comments_more">编辑或删除这条评论</string>
+    <string name="comments_edit">编辑</string>
+    <string name="comments_editing">正在编辑评论</string>
+    <string name="comments_stop_editing">取消编辑</string>
+    <string name="comments_unfold">展开</string>
+    <string name="comments_fold">收起</string>
+    <string name="comments_length">%1$d / %2$d 字</string>
+    <string name="comments_too_long">太长了：%1$d 字，最多 %2$d 字</string>
+    <string name="comments_failed">评论没能保存，写的内容还在这里</string>
+    <plurals name="comments_deleted">
+        <item quantity="other">已删除 %d 条评论</item>
+    </plurals>
+
     <string name="splash_loading">加载中…</string>
     <string name="splash_scanning">正在读取歌曲 %1$d / %2$d</string>
     <string name="permission_title">访问您的音乐</string>

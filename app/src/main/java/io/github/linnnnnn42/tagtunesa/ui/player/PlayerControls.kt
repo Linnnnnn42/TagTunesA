@@ -3,15 +3,19 @@ package io.github.linnnnnn42.tagtunesa.ui.player
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -101,23 +105,43 @@ internal fun Controls(
     }
 }
 
-/** Extra actions for the playing song. */
+/** Extra actions for the playing song; next to each other when [inOneRow], where the height is short. */
 @Composable
-internal fun MorePanel(song: Song, palette: PlayerPalette, onEditInLyrico: ((Song) -> Unit)?, enabled: Boolean) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+internal fun MorePanel(song: Song, palette: PlayerPalette, actions: FullPlayerActions, enabled: Boolean, inOneRow: Boolean) {
+    val comments: @Composable (Modifier) -> Unit = { modifier ->
+        MoreItem(
+            icon = Icons.AutoMirrored.Rounded.Comment,
+            title = stringResource(R.string.comments_title),
+            subtitle = null,
+            enabled = enabled,
+            palette = palette,
+            modifier = modifier,
+        ) { actions.onComments(song) }
+    }
+    val lyrico: @Composable (Modifier) -> Unit = { modifier ->
         MoreItem(
             icon = Icons.Rounded.EditNote,
             title = stringResource(R.string.lyrico_edit),
             // Not installed: shown greyed out, so the feature can be found.
-            subtitle = if (onEditInLyrico == null) stringResource(R.string.lyrico_not_installed) else null,
-            enabled = enabled && onEditInLyrico != null,
+            subtitle = if (actions.onEditInLyrico == null) stringResource(R.string.lyrico_not_installed) else null,
+            enabled = enabled && actions.onEditInLyrico != null,
             palette = palette,
-        ) { onEditInLyrico?.invoke(song) }
+            modifier = modifier,
+        ) { actions.onEditInLyrico?.invoke(song) }
+    }
+    val panel = Modifier
+        .fillMaxWidth()
+        .padding(top = 4.dp, bottom = 12.dp)
+    if (inOneRow) {
+        Row(panel.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            comments(Modifier.weight(1f).fillMaxHeight())
+            lyrico(Modifier.weight(1f).fillMaxHeight())
+        }
+    } else {
+        Column(panel, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            comments(Modifier.fillMaxWidth())
+            lyrico(Modifier.fillMaxWidth())
+        }
     }
 }
 
@@ -128,6 +152,7 @@ private fun MoreItem(
     subtitle: String?,
     enabled: Boolean,
     palette: PlayerPalette,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val content = palette.title.copy(alpha = if (enabled) 1f else 0.4f)
@@ -137,9 +162,7 @@ private fun MoreItem(
         shape = RoundedCornerShape(16.dp),
         color = palette.title.copy(alpha = 0.08f),
         contentColor = content,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp),
+        modifier = modifier.heightIn(min = 56.dp),
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = content)

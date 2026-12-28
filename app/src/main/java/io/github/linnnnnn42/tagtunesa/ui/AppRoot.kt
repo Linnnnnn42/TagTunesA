@@ -204,5 +204,6 @@ private fun MainScaffoldContent(
         PlayerPage(vms, nav, jumps, palette, tagSections, onEditInLyrico)
     }
 
+    PlayerComments(vms, nav, palette)
     EditedSongTags(vms, nav, tagSections, onEditInLyrico)
 }

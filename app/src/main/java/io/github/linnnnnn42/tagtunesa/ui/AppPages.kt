@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,6 +18,7 @@ import io.github.linnnnnn42.tagtunesa.domain.SearchField
 import io.github.linnnnnn42.tagtunesa.domain.SongSearch
 import io.github.linnnnnn42.tagtunesa.ui.components.SongTagsSheet
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
+import io.github.linnnnnn42.tagtunesa.ui.player.CommentsSheet
 import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayer
 import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayerActions
 import io.github.linnnnnn42.tagtunesa.ui.player.LyricsStyle
@@ -224,12 +226,23 @@ internal fun PlayerPage(
                 onToggleTag = vms.player::toggleTagOnCurrentSong,
                 onCreateTag = { songId, name, onResult -> vms.tags.addTag(name, songId = songId, onResult = onResult) },
                 onEditInLyrico = onEditInLyrico,
+                onComments = vms.comments::open,
                 onPlayAt = vms.player::playAt,
                 onArtist = { jumps.searchSongs(SongSearch.quoted(it), SearchField.Artist) },
                 onSearchLyrics = { jumps.searchSongs(it, SearchField.Lyrics) },
             )
         },
     )
+}
+
+/** The user's comments on a song, in a sheet over the player, which takes it along when it closes. */
+@Composable
+internal fun PlayerComments(vms: AppViewModels, nav: AppNavigation, palette: PlayerPalette) {
+    LaunchedEffect(nav.playerOpen) {
+        if (!nav.playerOpen) vms.comments.close()
+    }
+    val song by vms.comments.song.collectAsStateWithLifecycle()
+    song?.takeIf { nav.playerOpen }?.let { CommentsSheet(it, vms.comments, palette) }
 }
 
 /** The tags of the song being edited, in a sheet over all the rest. */

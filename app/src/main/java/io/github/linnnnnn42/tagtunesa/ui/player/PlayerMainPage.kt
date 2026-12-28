@@ -466,7 +466,8 @@ private fun More(
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
         ) {
-            MorePanel(song, palette, actions.onEditInLyrico, enabled = onMain)
+            // Without a folded chevron this is the player sideways.
+            MorePanel(song, palette, actions, enabled = onMain, inOneRow = !foldedChevron)
         }
     }
 }
