@@ -37,6 +37,12 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+/**
+ * This close to the top the sheet looks at rest: the springs that bring it there take a while longer for
+ * the last few pixels.
+ */
+private val AtTop = 8.dp
+
 /** Something on a [RisingSheet] that is itself pulled up and down, such as a page that comes in from below. */
 internal interface SheetPull {
     /**
@@ -102,6 +108,7 @@ internal fun RisingSheet(
         // Whether the current drag is for [pull]; null until its first move tells.
         var pulled by remember { mutableStateOf<Boolean?>(null) }
         val revealPx = with(LocalDensity.current) { 48.dp.toPx() }
+        val atTopPx = with(LocalDensity.current) { AtTop.toPx() }
         // Whether the finger went down in [ignoredTop]: where the drag is told to start is past the slop.
         var fromTop by remember { mutableStateOf(false) }
         // Closed and out of sight. Not told from the offset, which falls short of the bottom for a
@@ -165,9 +172,15 @@ internal fun RisingSheet(
                     state = rememberDraggableState { delta ->
                         if (fromTop) return@rememberDraggableState
                         if (pull != null && delta != 0f) {
-                            val isPulled = pulled ?: (offset.value <= 0f && pull.begin(up = delta < 0f))
+                            val isPulled = pulled ?: (visible && offset.value <= atTopPx && pull.begin(up = delta < 0f))
                             pulled = isPulled
                             if (isPulled) {
+                                if (offset.value > 0f) {
+                                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                        offset.snapTo(0f)
+                                        onUp()
+                                    }
+                                }
                                 pull.drag(delta)
                                 return@rememberDraggableState
                             }
@@ -196,7 +209,7 @@ internal fun RisingSheet(
                                 if (dismissWaits()) settle()
                             }
                             else -> {
-                                // A swipe up opens "more"; a short pull down closes it.
+                                // Where there is a "more", a swipe up opens it and a short pull down closes it.
                                 if (upDrag > revealPx || velocity < -1200f) {
                                     onMoreChange(true)
                                 } else if (moreShown && (offset.value > revealPx || velocity > 1200f)) {
