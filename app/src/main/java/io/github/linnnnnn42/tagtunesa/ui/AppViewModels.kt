@@ -6,6 +6,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.ui.player.CommentsViewModel
@@ -35,8 +36,10 @@ internal fun rememberAppViewModels(container: AppContainer, libraryVm: LibraryVi
     val playingVm: PlayingViewModel = viewModel { PlayingViewModel(container, libraryVm.songs) }
     val songsVm: SongsViewModel = viewModel { SongsViewModel(container, libraryVm.songs) }
     val playerVm: PlayerViewModel = viewModel { PlayerViewModel(container, libraryVm.songsById) }
-    val commentsVm: CommentsViewModel = viewModel { CommentsViewModel(container.comments, container.library.renumbered) }
-    val aiVm: AiViewModel =viewModel { AiViewModel(container, libraryVm.songs) }
+    val commentsVm: CommentsViewModel = viewModel {
+        CommentsViewModel(container.comments, container.library.renumbered, createSavedStateHandle())
+    }
+    val aiVm: AiViewModel = viewModel { AiViewModel(container, libraryVm.songs) }
     val presetsVm: PresetsViewModel = viewModel { PresetsViewModel(container, libraryVm.songs) }
     val mixSuggestVm: MixSuggestViewModel = viewModel { MixSuggestViewModel(container, libraryVm.songs) }
     val zenVm: ZenViewModel = viewModel { ZenViewModel(container) }

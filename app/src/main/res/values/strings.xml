@@ -129,6 +129,9 @@
     <string name="comments_length">%1$d of %2$d characters</string>
     <string name="comments_too_long">Too long: %1$d of at most %2$d characters</string>
     <string name="comments_failed">Couldn\'t save the comment. Your text is still here.</string>
+    <string name="comments_unreadable">Couldn\'t read the comments</string>
+    <string name="comments_undo_failed">Couldn\'t bring back what you deleted</string>
+    <string name="comments_song_gone">Can\'t be undone: the song isn\'t in the library any more</string>
     <plurals name="comments_deleted">
         <item quantity="one">%d comment deleted</item>
         <item quantity="other">%d comments deleted</item>

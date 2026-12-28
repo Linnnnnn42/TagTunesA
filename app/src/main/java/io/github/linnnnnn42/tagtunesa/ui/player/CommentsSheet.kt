@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +42,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -62,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -87,6 +90,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.SongComment
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Windows lower than this (a phone on its side, a small split screen) have no room for half a sheet. */
@@ -102,6 +107,8 @@ private const val FOLDED_LINES = 8
 
 /** From this length on the input shows how much of [CommentsViewModel.MAX_LENGTH] is used. */
 private const val COUNT_FROM = 900
+
+private const val AFTER_EDIT_MS = 500L
 
 /**
  * The user's comments on the song [viewModel] has open, over the player and in its colors. It opens
@@ -148,7 +155,19 @@ private fun Sheet(song: CommentedSong, viewModel: CommentsViewModel, isShort: Bo
                 .fillShownPart(sheetState) { windowHeight }
                 .onSizeChanged { isCompact = it.height < compactHeight },
         ) {
-            Comments(song, viewModel, isCompact, onWriting = { scope.launch { sheetState.expand() } })
+            Comments(
+                song,
+                viewModel,
+                isCompact,
+                onWriting = {
+                    scope.launch {
+                        // Opened with an edit unfinished, the input has the focus before the sheet has come up:
+                        // that would only take it to half its height afterwards.
+                        snapshotFlow { sheetState.hasExpandedState && sheetState.targetValue != SheetValue.Hidden }.first { it }
+                        sheetState.expand()
+                    }
+                },
+            )
         }
     }
 }
@@ -185,18 +204,24 @@ private fun Handle() {
 @Composable
 private fun ColumnScope.Comments(song: CommentedSong, viewModel: CommentsViewModel, isCompact: Boolean, onWriting: () -> Unit) {
     val comments by viewModel.comments.collectAsStateWithLifecycle()
-    val deleted by viewModel.deleted.collectAsStateWithLifecycle()
+    val notice by viewModel.notice.collectAsStateWithLifecycle()
     val draft = remember(song.id) { viewModel.draftOf(song.id) }
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
-    LaunchedEffect(deleted) {
-        if (deleted.isEmpty()) return@LaunchedEffect
-        val answer = snackbar.showSnackbar(
-            message = resources.getQuantityString(R.plurals.comments_deleted, deleted.size, deleted.size),
-            actionLabel = resources.getString(R.string.alert_undo),
-            duration = SnackbarDuration.Long,
-        )
-        if (answer == SnackbarResult.ActionPerformed) viewModel.undoDelete() else viewModel.forgetDeleted()
+    LaunchedEffect(notice) {
+        val shown = notice ?: return@LaunchedEffect
+        val message = when (shown) {
+            is CommentNotice.Deleted -> if (shown.undoFailed) {
+                resources.getString(R.string.comments_undo_failed)
+            } else {
+                resources.getQuantityString(R.plurals.comments_deleted, shown.comments.size, shown.comments.size)
+            }
+
+            CommentNotice.SongGone -> resources.getString(R.string.comments_song_gone)
+        }
+        val undo = if (shown is CommentNotice.Deleted) resources.getString(R.string.alert_undo) else null
+        val answer = snackbar.showSnackbar(message, actionLabel = undo, duration = SnackbarDuration.Long)
+        if (answer == SnackbarResult.ActionPerformed) viewModel.undoDelete() else viewModel.forget(shown)
     }
 
     if (!isCompact) {
@@ -216,23 +241,46 @@ private fun ColumnScope.Comments(song: CommentedSong, viewModel: CommentsViewMod
         }
     }
     Box(Modifier.weight(1f).fillMaxWidth()) {
-        comments?.let { list ->
-            if (list.isEmpty()) {
-                NoComments(isCompact)
+        when (val list = comments) {
+            CommentList.Loading -> Unit
+            CommentList.Unreadable -> NoComments(stringResource(R.string.comments_unreadable), isCompact)
+            is CommentList.Loaded -> if (list.comments.isEmpty()) {
+                NoComments(stringResource(R.string.comments_empty), isCompact)
             } else {
-                CommentList(list, onEdit = draft::edit, onDelete = viewModel::delete)
+                OwnComments(list.comments, onEdit = draft::edit, onDelete = viewModel::delete)
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) {
-            val colors = MaterialTheme.colorScheme
-            Snackbar(it, containerColor = colors.onSurface, contentColor = colors.surface, actionColor = colors.surface)
-        }
+        if (!isCompact) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) { Notice(it) }
     }
-    CommentInput(draft, isCompact, onWriting, onSubmit = viewModel::submit)
+    // Over the keyboard of a phone on its side the list has hardly any height to show it in.
+    if (isCompact) SnackbarHost(snackbar) { Notice(it, Modifier.padding(horizontal = 16.dp)) }
+    // Nor is there room for that and the line about editing.
+    CommentInput(draft, isCompact, saysEditing = !isCompact || notice == null, onWriting, onSubmit = viewModel::submit)
 }
 
+/** As Material's own snackbar, but in the sheet's colors, and with no more room around it than [modifier] gives it. */
 @Composable
-private fun NoComments(isCompact: Boolean) {
+private fun Notice(data: SnackbarData, modifier: Modifier = Modifier.padding(12.dp)) {
+    val colors = MaterialTheme.colorScheme
+    Snackbar(
+        modifier = modifier,
+        containerColor = colors.onSurface,
+        contentColor = colors.surface,
+        action = data.visuals.actionLabel?.let { label ->
+            {
+                TextButton(onClick = data::performAction, colors = ButtonDefaults.textButtonColors(contentColor = colors.surface)) {
+                    Text(label)
+                }
+            }
+        },
+    ) {
+        Text(data.visuals.message)
+    }
+}
+
+/** The [message] in the place of the list. */
+@Composable
+private fun NoComments(message: String, isCompact: Boolean) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -243,7 +291,7 @@ private fun NoComments(isCompact: Boolean) {
             Icon(Icons.AutoMirrored.Rounded.Comment, contentDescription = null, tint = color, modifier = Modifier.size(40.dp))
         }
         Text(
-            stringResource(R.string.comments_empty),
+            message,
             style = MaterialTheme.typography.bodyLarge,
             color = color,
             textAlign = TextAlign.Center,
@@ -252,7 +300,7 @@ private fun NoComments(isCompact: Boolean) {
 }
 
 @Composable
-private fun CommentList(comments: List<SongComment>, onEdit: (SongComment) -> Unit, onDelete: (SongComment) -> Unit) {
+private fun OwnComments(comments: List<SongComment>, onEdit: (SongComment) -> Unit, onDelete: (SongComment) -> Unit) {
     val listState = rememberLazyListState()
     // One that joins at the top, just written or brought back, is shown at once.
     val newest = comments.first().createdAt
@@ -375,17 +423,31 @@ private fun OwnCommentMenu(onEdit: () -> Unit, onDelete: () -> Unit) {
 
 /** For a new comment, or the one being edited. */
 @Composable
-private fun CommentInput(draft: CommentDraft, isCompact: Boolean, onWriting: () -> Unit, onSubmit: () -> Unit) {
+private fun CommentInput(
+    draft: CommentDraft,
+    isCompact: Boolean,
+    saysEditing: Boolean,
+    onWriting: () -> Unit,
+    onSubmit: (editing: Long?) -> Unit,
+) {
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    val isEditing = draft.editing != null
+    val editing = draft.editing
+    val isEditing = editing != null
+    // After an edit the button posts the new comment that was kept meanwhile. It waits a moment with
+    // that: the second tap of a double tap on "Save" isn't meant for it.
+    var buttonIsFor by remember(draft) { mutableStateOf(editing) }
+    LaunchedEffect(draft, editing) {
+        if (editing == null && buttonIsFor != null) delay(AFTER_EDIT_MS)
+        buttonIsFor = editing
+    }
     val length by remember(draft) { derivedStateOf { CommentsViewModel.lengthOf(draft.field.text) } }
     val isTooLong = length > CommentsViewModel.MAX_LENGTH
-    LaunchedEffect(draft.editing) {
-        if (draft.editing != null) focus.requestFocus()
+    LaunchedEffect(editing) {
+        if (editing != null) focus.requestFocus()
     }
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
-        if (isEditing) {
+        if (isEditing && saysEditing) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.comments_editing),
@@ -422,9 +484,9 @@ private fun CommentInput(draft: CommentDraft, isCompact: Boolean, onWriting: () 
             )
             Spacer(Modifier.width(8.dp))
             FilledIconButton(
-                enabled = length > 0 && !isTooLong,
+                enabled = length > 0 && !isTooLong && buttonIsFor == editing,
                 onClick = {
-                    onSubmit()
+                    onSubmit(editing)
                     focusManager.clearFocus()
                 },
                 modifier = Modifier.padding(bottom = 4.dp).size(48.dp),

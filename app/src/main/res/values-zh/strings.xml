@@ -118,6 +118,9 @@
     <string name="comments_length">%1$d / %2$d 字</string>
     <string name="comments_too_long">太长了：%1$d 字，最多 %2$d 字</string>
     <string name="comments_failed">评论没能保存，写的内容还在这里</string>
+    <string name="comments_unreadable">评论读取失败</string>
+    <string name="comments_undo_failed">没能恢复删除的评论</string>
+    <string name="comments_song_gone">无法撤销：这首歌已经不在音乐库里</string>
     <plurals name="comments_deleted">
         <item quantity="other">已删除 %d 条评论</item>
     </plurals>

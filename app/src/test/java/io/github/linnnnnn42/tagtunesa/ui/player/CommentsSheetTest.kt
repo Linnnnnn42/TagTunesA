@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
@@ -34,7 +35,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,8 +62,9 @@ class CommentsSheetTest {
     private val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
         .allowMainThreadQueries()
         .build()
-    private val viewModel = CommentsViewModel(CommentRepository(db), emptyFlow())
+    private val viewModel = CommentsViewModel(CommentRepository(db), emptyFlow(), SavedStateHandle())
     private val song = Song(id = 1, uri = "content://1", title = "A song")
+    private val nothing = "Nothing written on this song yet. Leave the first comment!"
     private var dialog: Dialog? = null
 
     @After
@@ -84,19 +85,45 @@ class CommentsSheetTest {
     }
 
     private fun open() {
+        val before = ShadowDialog.getLatestDialog()
+        dialog = null
         viewModel.open(song)
-        pass(1_000)
+        waitUntil("a sheet") { ShadowDialog.getLatestDialog() !== before }
         dialog = ShadowDialog.getLatestDialog()
-        pass(500)
+        waitUntil("the comments are read") { composeRoot() != null && viewModel.comments.value is CommentList.Loaded }
+        settle()
     }
 
-    /** Time passing, a frame at a time. The database works on threads of its own, so some of it is real. */
-    private fun pass(ms: Long) = repeat((ms / 16).toInt()) {
+    private fun frame() {
         Snapshot.sendApplyNotifications()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
-        Thread.sleep(1)
         composeRoot()?.measureAndLayoutForTest()
     }
+
+    /** The database works on threads of its own, in real time. */
+    private fun waitUntil(what: String, condition: () -> Boolean) {
+        val end = System.nanoTime() + 10_000_000_000
+        while (!condition()) {
+            assertTrue("still waiting: $what", System.nanoTime() < end)
+            frame()
+            Thread.sleep(1)
+        }
+    }
+
+    /** Until nothing has moved for a third of a second. */
+    private fun settle() {
+        fun places() = nodes().map { it.positionInRoot to it.size }
+        var last = places()
+        var still = 0
+        waitUntil("everything is in its place") {
+            val now = places()
+            still = if (now == last) still + 1 else 0
+            last = now
+            still > 20
+        }
+    }
+
+    private fun waitFor(text: String) = waitUntil("\"$text\"") { shows(text) }
 
     private fun decor(): View = checkNotNull(dialog?.window).decorView
 
@@ -122,21 +149,31 @@ class CommentsSheetTest {
     private fun top(node: SemanticsNode) = node.positionInRoot.y
     private fun bottom(node: SemanticsNode) = node.positionInRoot.y + node.size.height
     private fun height() = checkNotNull(composeRoot()).semanticsOwner.unmergedRootSemanticsNode.size.height
+    private fun dp(dp: Int) = dp * decor().resources.displayMetrics.density
+
+    /** The button that [text] is on. One that is disabled can't be clicked, but says so. */
+    private fun button(text: String) = generateSequence(find(text)) { it.parent }
+        .first { SemanticsActions.OnClick in it.config || SemanticsProperties.Disabled in it.config }
+
+    private fun isEnabled(text: String) = SemanticsProperties.Disabled !in button(text).config
 
     private fun press(text: String) {
-        generateSequence(find(text)) { it.parent }.first { it.config.getOrNull(SemanticsActions.OnClick) != null }
-            .config[SemanticsActions.OnClick].action!!()
-        pass(800)
+        waitUntil("\"$text\" can be pressed") { shows(text) && isEnabled(text) }
+        button(text).config[SemanticsActions.OnClick].action!!()
     }
+
+    private fun type(text: String) = viewModel.draftOf(1).field.setTextAndPlaceCursorAtEnd(text)
+    private fun typed() = viewModel.draftOf(1).field.text.toString()
+    private fun comments() = (viewModel.comments.value as CommentList.Loaded).comments
 
     private fun focusInput() {
         input().config[SemanticsActions.RequestFocus].action!!()
-        pass(1_000)
+        settle()
     }
 
     private fun back() {
         (dialog as ComponentDialog).onBackPressedDispatcher.onBackPressed()
-        pass(1_000)
+        waitUntil("the sheet is closed") { viewModel.song.value == null && dialog?.isShowing == false }
     }
 
     private fun keyboard(height: Int) {
@@ -145,15 +182,17 @@ class CommentsSheetTest {
             .setVisible(WindowInsetsCompat.Type.ime(), height > 0)
             .build()
         ViewCompat.dispatchApplyWindowInsets(decor(), insets)
-        pass(1_000)
+        settle()
     }
 
     private fun assertInputAbove(limit: Int) {
         assertTrue("${top(input())}..${bottom(input())} above $limit", bottom(input()) <= limit)
-        assertTrue("as high as a line", input().size.height > 40 * decor().resources.displayMetrics.density)
+        assertTrue("as high as a line", input().size.height > dp(40))
         assertTrue(top(input()) > 0)
-        assertTrue("near the bottom", bottom(input()) > limit - 60 * decor().resources.displayMetrics.density)
+        assertTrue("near the bottom", bottom(input()) > limit - dp(60))
     }
+
+    private fun assertPulledUp() = assertTrue("pulled up", top(find("A song")) in 0f..height() * 0.2f)
 
     // One test for both, for the reason above.
     @Test
@@ -161,6 +200,7 @@ class CommentsSheetTest {
         runBlocking { db.songDao().upsert(listOf(song)) }
         show()
         upright()
+        anEditIsTakenUpAgain()
         RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
         show()
         sideways()
@@ -168,34 +208,58 @@ class CommentsSheetTest {
 
     private fun upright() {
         val height = height()
-        assertTrue(shows("Nothing written on this song yet. Leave the first comment!"))
+        waitFor(nothing)
         assertTrue("half open", top(find("A song")) > height * 0.45f)
         assertInputAbove(height)
 
         // Writing pulls it up, and the keyboard pushes the input, not the title.
         focusInput()
-        assertTrue("pulled up", top(find("A song")) < height * 0.2f)
+        assertPulledUp()
         assertInputAbove(height)
         keyboard(900)
         assertInputAbove(height - 900)
-        assertTrue(top(find("A song")) in 0f..height * 0.2f)
+        assertPulledUp()
 
-        viewModel.draftOf(1).field.setTextAndPlaceCursorAtEnd("Mine")
-        pass(100)
+        type("Mine")
         press("Post")
-        assertTrue(shows("Mine") && shows("Me"))
-        assertFalse(shows("Nothing written on this song yet. Leave the first comment!"))
+        waitFor("Mine")
+        assertTrue(shows("Me"))
+        assertFalse(shows(nothing))
         keyboard(0)
 
         // From its full height it closes at once, not by way of half.
         back()
-        assertNull(viewModel.song.value)
-
         open()
-        assertTrue(shows("Mine"))
-        assertTrue(top(find("A song")) > height * 0.45f)
+        waitFor("Mine")
+        assertTrue("half open", top(find("A song")) > height * 0.45f)
         back()
-        assertNull(viewModel.song.value)
+    }
+
+    private fun anEditIsTakenUpAgain() {
+        type("half")
+        open()
+        viewModel.draftOf(1).edit(comments().single())
+        settle()
+        back()
+        // The input has the focus from the start.
+        open()
+        waitFor("Editing a comment")
+        assertPulledUp()
+
+        type("MINE")
+        press("Save")
+        waitUntil("the edit is saved") { viewModel.draftOf(1).editing == null }
+        waitFor("Post")
+        // About a fifth of a second: when the second tap of a double tap comes.
+        repeat(12) {
+            assertFalse("the second tap on \"Save\" posts nothing", isEnabled("Post"))
+            frame()
+        }
+        waitUntil("then it can be posted") { isEnabled("Post") }
+        assertEquals("half", typed())
+        assertEquals(listOf("MINE"), comments().map { it.text })
+        type("")
+        back()
     }
 
     private fun sideways() {
@@ -207,11 +271,24 @@ class CommentsSheetTest {
         val keyboard = height * 6 / 10
         keyboard(keyboard)
         assertInputAbove(height - keyboard)
-        viewModel.draftOf(1).field.setTextAndPlaceCursorAtEnd("one\ntwo\nthree\nfour")
-        pass(300)
+
+        // There is hardly any list left, but what was deleted can be brought back.
+        viewModel.delete(comments().single())
+        waitFor("1 comment deleted")
+        settle()
+        val undo = button("Undo")
+        assertTrue("high enough to tap: ${undo.size.height}", undo.size.height >= dp(48))
+        assertTrue("in the sheet", top(undo) > 0)
+        assertTrue("${bottom(undo)} above the input's ${top(input())}", bottom(undo) <= top(input()))
+        assertInputAbove(height - keyboard)
+        press("Undo")
+        waitUntil("it is back") { comments().map { it.text } == listOf("MINE") }
+        waitUntil("the message is gone") { !shows("Undo") }
+
+        type("one\ntwo\nthree\nfour")
+        settle()
         assertInputAbove(height - keyboard)
         back()
-        assertNull(viewModel.song.value)
-        assertEquals("one\ntwo\nthree\nfour", viewModel.draftOf(1).field.text.toString())
+        assertEquals("one\ntwo\nthree\nfour", typed())
     }
 }
