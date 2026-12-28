@@ -1,6 +1,9 @@
 package io.github.linnnnnn42.tagtunesa
 
 import android.app.Application
+import android.os.Build
+import android.os.Process
+import android.security.NetworkSecurityPolicy
 import io.github.linnnnnn42.tagtunesa.data.PlayStatsRepository
 import io.github.linnnnnn42.tagtunesa.data.PresetRepository
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
@@ -19,10 +22,18 @@ import io.github.linnnnnn42.tagtunesa.data.library.LibraryRepository
 import io.github.linnnnnn42.tagtunesa.data.library.SongMoves
 import io.github.linnnnnn42.tagtunesa.playback.PlayerController
 import io.github.linnnnnn42.tagtunesa.playback.ZenHub
+import io.github.linnnnnn42.tagtunesa.plugins.PluginEngine
+import io.github.linnnnnn42.tagtunesa.plugins.PluginEnvironment
+import io.github.linnnnnn42.tagtunesa.plugins.PluginNetwork
+import io.github.linnnnnn42.tagtunesa.plugins.PluginStore
+import io.github.linnnnnn42.tagtunesa.plugins.ScriptPluginEngine
+import io.github.linnnnnn42.tagtunesa.plugins.ScriptProcess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.io.File
+import java.util.Locale
 
 /** Manual dependency container, one per process. [deepSeek] is only set by tests. */
 class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()) {
@@ -51,6 +62,23 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
         app.contentResolver,
     )
 
+    /** Runs the plugins; nothing of it is started before the first one is needed. */
+    val plugins: PluginEngine by lazy {
+        val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
+        val store = PluginStore(File(app.filesDir, "plugins/data")) { appScope.launch(Dispatchers.IO) { it() } }
+        ScriptPluginEngine(
+            scope = appScope,
+            connector = ScriptProcess(app),
+            network = PluginNetwork(
+                userAgent = "TagTunes/$version",
+                onHost = store::contacted,
+                allowsCleartext = NetworkSecurityPolicy.getInstance()::isCleartextTrafficPermitted,
+            ),
+            store = store,
+            environment = { PluginEnvironment(version, Locale.getDefault().toLanguageTag()) },
+        )
+    }
+
     init {
         appScope.launch {
             library.renumbered.collect { if (!zen.renumber(it)) player.renumber(it) }
@@ -75,6 +103,17 @@ class TagTunesApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The plugins' process (ScriptService) has nothing of the app but its code: no files, no
+        // database, and so no container.
+        if (isIsolated()) return
         container = AppContainer(this)
     }
+
+    private fun isIsolated(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Process.isIsolated()
+        } else {
+            // Isolated processes have user ids of their own, the last of each user's.
+            Process.myUid() % 100_000 >= 99_000
+        }
 }
