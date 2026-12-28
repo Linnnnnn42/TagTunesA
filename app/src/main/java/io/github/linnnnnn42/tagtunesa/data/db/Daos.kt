@@ -252,6 +252,15 @@ interface TagDao {
     suspend fun deleteTagEdge(parentId: Long, childId: Long)
 }
 
+/** The songs that wait for their files and have a tag, a play or a preset's cover to hand over. */
+private const val WAITING_WITH_SOMETHING = """
+    FROM songs s WHERE s.id < 0 AND (
+        EXISTS (SELECT 1 FROM song_tag WHERE songId = s.id)
+        OR EXISTS (SELECT 1 FROM play_history WHERE songId = s.id)
+        OR EXISTS (SELECT 1 FROM presets WHERE coverSongId = s.id)
+    )
+"""
+
 /**
  * For backups, and for the songs of one that wait for their files (negative ids, see [Song]): these
  * queries include them.
@@ -268,26 +277,16 @@ interface BackupDao {
     suspend fun hasWaiting(): Boolean
 
     /** How many songs wait for their files, those left with nothing to hand over not counted. */
-    @Query(
-        """
-        SELECT COUNT(*) FROM songs s WHERE s.id < 0 AND (
-            EXISTS (SELECT 1 FROM song_tag WHERE songId = s.id)
-            OR EXISTS (SELECT 1 FROM play_history WHERE songId = s.id)
-            OR EXISTS (SELECT 1 FROM presets WHERE coverSongId = s.id)
-        )
-        """,
-    )
+    @Query("SELECT COUNT(*) $WAITING_WITH_SOMETHING")
     fun observeWaitingCount(): Flow<Int>
 
-    /** Whether there is something to hand over with a song that waits, as [observeWaitingCount] counts it. */
-    @Query(
-        """
-        SELECT EXISTS (SELECT 1 FROM song_tag WHERE songId = :songId)
-            OR EXISTS (SELECT 1 FROM play_history WHERE songId = :songId)
-            OR EXISTS (SELECT 1 FROM presets WHERE coverSongId = :songId)
-        """,
-    )
-    suspend fun hasSomething(songId: Long): Boolean
+    /** The songs [observeWaitingCount] counts. */
+    @Query("SELECT s.id $WAITING_WITH_SOMETHING")
+    suspend fun getWaitingWithSomething(): List<Long>
+
+    /** Their tags and plays go with them (cascade), but not the covers presets have from them. */
+    @Query("DELETE FROM songs WHERE id < 0")
+    suspend fun deleteWaiting()
 
     @Query("SELECT songId FROM restored_song")
     suspend fun getRestored(): List<Long>
@@ -361,6 +360,10 @@ interface PresetDao {
     /** Presets that chose the cover of [fromSongId] get that of [toSongId]. */
     @Query("UPDATE presets SET coverSongId = :toSongId WHERE coverSongId = :fromSongId")
     suspend fun moveCovers(fromSongId: Long, toSongId: Long)
+
+    /** Presets whose cover is that of a song waiting for its file (negative id, see [Song]) have none chosen then. */
+    @Query("UPDATE presets SET coverSongId = NULL WHERE coverSongId < 0")
+    suspend fun clearWaitingCovers()
 
     @Query("UPDATE presets SET pinned = :pinned WHERE id = :id")
     suspend fun setPinned(id: Long, pinned: Boolean)

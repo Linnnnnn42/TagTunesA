@@ -10,6 +10,8 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
+import io.github.linnnnnn42.tagtunesa.data.library.WaitingSongs
+import io.github.linnnnnn42.tagtunesa.data.library.forgetWaitingIfEmpty
 import io.github.linnnnnn42.tagtunesa.data.library.handOver
 import io.github.linnnnnn42.tagtunesa.data.library.tagAllThatMayBeHidden
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
@@ -144,6 +146,9 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
         return report.copy(settings = written)
     }
 
+    /** Deletes what is kept for songs of restored backups that weren't found, see [WaitingSongs.forget]. */
+    suspend fun forgetWaiting() = WaitingSongs(db).forget()
+
     /** One restore of the database's part. */
     private inner class Restoring(data: BackupData, sections: Set<BackupSection>) {
         private val songs = data.songs
@@ -218,8 +223,8 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
         private suspend fun restorePresets(presets: List<BackupPreset>): RestoredPresets {
             val dao = db.presetDao()
             val tagsByName = tagsByName()
-            val here = TreeMap<String, Long>(String.CASE_INSENSITIVE_ORDER)
-            this@BackupRepository.dao.getPresets().associateTo(here) { it.name to it.id }
+            val here = TreeMap<String, Preset>(String.CASE_INSENSITIVE_ORDER)
+            this@BackupRepository.dao.getPresets().associateByTo(here) { it.name }
             var added = 0
             val different = ArrayList<String>()
             val incomplete = ArrayList<String>()
@@ -231,15 +236,21 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
                 val existing = here[preset.name]
                 when {
                     existing != null -> {
-                        val own = dao.getTagsOfPreset(existing).associate { it.tagId to TagFilterState.fromCode(it.state) }
-                        if (own.filterValues { it != TagFilterState.Neutral } != rule) different += preset.name
+                        val own = dao.getTagsOfPreset(existing.id).associate { it.tagId to TagFilterState.fromCode(it.state) }
+                        if (own.filterValues { it != TagFilterState.Neutral } != rule) {
+                            different += preset.name
+                        } else if (existing.coverSongId == null) {
+                            // Such as one restored before whose cover's song the user stopped waiting for.
+                            preset.cover?.let { newCovers.getOrPut(it, ::ArrayList) += existing.id }
+                        }
                     }
                     rule == null -> incomplete += preset.name
                     else -> {
-                        val id = dao.insertPreset(Preset(name = preset.name, createdAt = preset.createdAt, pinned = preset.pinned))
+                        val new = Preset(name = preset.name, createdAt = preset.createdAt, pinned = preset.pinned)
+                        val id = dao.insertPreset(new)
                         rule.forEach { (tagId, state) -> dao.restorePresetTag(id, tagId, state.code) }
                         preset.cover?.let { newCovers.getOrPut(it, ::ArrayList) += id }
-                        here[preset.name] = id
+                        here[preset.name] = new.copy(id = id)
                         added++
                     }
                 }
@@ -306,17 +317,14 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
             records.chunked(1000).forEach { dao.insertPlays(it) }
             covers.forEach { (preset, song) -> db.presetDao().setCover(preset, song) }
 
-            if (dao.hasWaiting()) {
-                dao.markRestored(inLibrary.values.map(::RestoredSong))
-            } else {
-                dao.clearRestored()
-            }
+            if (dao.hasWaiting()) dao.markRestored(inLibrary.values.map(::RestoredSong))
             // Which of several copies a song is can't be told, but all of them can be hidden from Tagi.
             val hidden = db.tagAllThatMayBeHidden()
+            val withSomething = db.forgetWaitingIfEmpty()
             val tagged = links.zip(rows).filter { (link, row) -> row != -1L && link.songId > 0 }.mapTo(HashSet()) { it.first.songId }
             return Placed(
-                tagged = (tagged + hidden.to).size,
-                waiting = stillWaiting.count { it !in hidden.from || dao.hasSomething(it) },
+                tagged = (tagged + hidden).size,
+                waiting = stillWaiting.count { it in withSomething },
             )
         }
 

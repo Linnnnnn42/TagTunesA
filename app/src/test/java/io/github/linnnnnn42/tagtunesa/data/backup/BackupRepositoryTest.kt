@@ -474,6 +474,106 @@ class BackupRepositoryTest {
     }
 
     @Test
+    fun `what waits can be forgotten, and restored again`() = runBlocking {
+        fillOld()
+        TagRepository(old).setTagOnSongs(AppTag.HiddenFromTagi.id, listOf(3L), attached = true)
+        val file = export(old)
+        new.songDao().upsert(listOf(song(12, "B")))
+        restore(new, file)
+        new.tag("Mine", 12)
+        new.play(12, at = 9000)
+        val restored = new.content()
+        assertEquals(listOf("?A:Calm", "B:Calm", "B:Mine", "B:雨"), new.links())
+        assertEquals(2, new.backupDao().observeWaitingCount().first())
+
+        repository(new).forgetWaiting()
+        assertEquals(0, new.backupDao().observeWaitingCount().first())
+        assertFalse(new.backupDao().hasWaiting())
+        assertEquals(emptyList<Long>(), new.backupDao().getRestored())
+        assertEquals(emptyMap<Long, Set<Long>>(), TagRepository(new).waitingIdsByTag.first())
+        assertEquals(listOf("B:Calm", "B:Mine", "B:雨"), new.links())
+        assertEquals(emptyList<String>(), new.hidden())
+        assertEquals(listOf(9000L), new.backupDao().getPlays().map { it.startedAt })
+        assertEquals("the tags themselves stay", restored[0], new.content()[0])
+        assertEquals(restored[1], new.content()[1])
+        assertEquals("and the presets with their rules", restored[4], new.content()[4])
+        val presets = new.backupDao().getPresets()
+        assertEquals(setOf("Evening", "Rest", "Nothing"), presets.map { it.name }.toSet())
+        assertEquals("the cover was C's", listOf(null, null, null), presets.map { it.coverSongId })
+
+        assertEquals(2, restore(new, file).waitingSongs)
+        assertEquals("the same as the first time", restored, new.content())
+
+        repository(new).forgetWaiting()
+        val left = new.links()
+        new.songDao().upsert(listOf(song(11, "A"), song(13, "C")))
+        WaitingSongs(new).settle()
+        assertEquals("a scan has nothing for them", left, new.links())
+        assertEquals(listOf(9000L), new.backupDao().getPlays().map { it.startedAt })
+        new.assertHidden()
+    }
+
+    @Test
+    fun `songs a scan has just brought stay hidden when what waits is forgotten`() = runBlocking {
+        restore(new, hiddenBackup())
+        new.songDao().upsert(listOf(song(11, "A"), song(13, "C")))
+        assertEquals(setOf(11L), TagRepository(new).hiddenSongIds.first())
+        repository(new).forgetWaiting()
+        new.assertHidden(11)
+        WaitingSongs(new).settle()
+        new.assertHidden(11)
+        assertEquals(emptyList<String>(), new.links())
+    }
+
+    @Test
+    fun `songs with nothing left to hand over go when no other waits`() = runBlocking {
+        old.songDao().upsert(listOf(song(1, "A"), song(2, "B")))
+        TagRepository(old).setTagOnSongs(AppTag.HiddenFromTagi.id, listOf(1L), attached = true)
+        old.tag("Calm", 2)
+        val file = export(old)
+
+        // A's tag goes to its copies at once, and B still waits.
+        new.songDao().upsert(copies)
+        assertEquals(1, restore(new, file).waitingSongs)
+        assertEquals(1, new.backupDao().observeWaitingCount().first())
+        assertEquals(2, new.backupDao().getTraits().count { it.id < 0 })
+        WaitingSongs(new).settle()
+        assertEquals(2, new.backupDao().getTraits().count { it.id < 0 })
+        val tags = TagRepository(new)
+        tags.deleteTags(new.tagDao().getAllTagIds())
+        assertTrue("not at once", new.backupDao().hasWaiting())
+        WaitingSongs(new).settle()
+        assertFalse("but with the next scan", new.backupDao().hasWaiting())
+        assertEquals(emptyList<Long>(), new.backupDao().getRestored())
+        new.assertHidden(11, 12)
+
+        // With B there from the start, nothing waits after restoring.
+        val third = database()
+        third.songDao().upsert(copies + song(13, "B"))
+        assertEquals(0, restore(third, file).waitingSongs)
+        assertFalse(third.backupDao().hasWaiting())
+        assertEquals(emptyList<Long>(), third.backupDao().getRestored())
+        assertEquals(listOf("B:Calm"), third.links())
+    }
+
+    @Test
+    fun `one of two alike with nothing left still keeps the other's tags off a song that may be either`() = runBlocking {
+        old.songDao().upsert(copies)
+        TagRepository(old).setTagOnSongs(AppTag.HiddenFromTagi.id, listOf(11L), attached = true)
+        old.tag("Calm", 12)
+        val file = export(old)
+        new.songDao().upsert(listOf(song(1, "A")))
+        restore(new, file)
+        repeat(3) {
+            assertEquals(listOf("?A:Calm"), new.links())
+            assertEquals("the other one is still there", 2, new.backupDao().getTraits().count { it.id < 0 })
+            assertEquals(1, new.backupDao().observeWaitingCount().first())
+            new.assertHidden(1)
+            WaitingSongs(new).settle()
+        }
+    }
+
+    @Test
     fun `a tag of the user's with the same name stays one of the user's`() = runBlocking {
         old.songDao().upsert(listOf(song(1, "A"), song(2, "B")))
         old.tag("Hidden from Tagi", 1)

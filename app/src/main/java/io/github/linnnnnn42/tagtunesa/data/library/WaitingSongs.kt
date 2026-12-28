@@ -30,17 +30,47 @@ class WaitingSongs(private val db: AppDatabase) {
             if (found.isNotEmpty()) {
                 found.forEach { (from, to) -> db.handOver(from, to) }
                 found.keys.chunked(500).forEach { db.songDao().deleteByIds(it) }
-                // The marks only matter as long as others wait.
-                if (found.size == waiting.size) dao.clearRestored() else dao.markRestored(found.values.map(::RestoredSong))
+                dao.markRestored(found.values.map(::RestoredSong))
                 Log.i(TAG, "${found.size} of ${waiting.size} songs a backup was restored for are here now")
             }
             db.tagAllThatMayBeHidden()
+            db.forgetWaitingIfEmpty()
         }
+    }
+
+    /**
+     * The user doesn't want to wait for any of them any longer. What is kept for them is deleted, and
+     * the library stays as it is. That goes for songs a running scan has just brought too: those that
+     * are hidden from Tagi only because they may be one of the waiting get the tag itself.
+     */
+    suspend fun forget() = db.withTransaction {
+        db.tagAllThatMayBeHidden()
+        db.forgetWaiting()
     }
 
     private companion object {
         const val TAG = "WaitingSongs"
     }
+}
+
+/** Deletes the songs that wait, with all that is kept for them. To be called in a transaction. */
+private suspend fun AppDatabase.forgetWaiting() {
+    presetDao().clearWaitingCovers()
+    backupDao().deleteWaiting()
+    // The marks only matter as long as songs wait.
+    backupDao().clearRestored()
+}
+
+/**
+ * Deletes the songs that wait once none of them has anything left to hand over. Until then those
+ * with nothing stay too, as they still tell others from them: of two alike, the one with tags would
+ * else be taken for a song that may as well be the other. Gives the songs that have something. To be
+ * called in a transaction, when all that was found has got what is its own.
+ */
+internal suspend fun AppDatabase.forgetWaitingIfEmpty(): Set<Long> {
+    val left = backupDao().getWaitingWithSomething().toSet()
+    if (left.isEmpty()) forgetWaiting()
+    return left
 }
 
 /**
@@ -53,23 +83,20 @@ internal suspend fun AppDatabase.mayBeWaiting(waiting: Set<Long>, traits: List<S
     return SongMatcher.mayBe(traits.filter { it.id in waiting }, traits.filter { it.id > 0 && it.id !in restored })
 }
 
-/** [from]: waiting songs whose tag went to songs of the library. [to]: those that didn't have it yet. */
-internal class HiddenHandedOver(val from: Set<Long>, val to: Set<Long>)
-
 /**
  * For the songs that still wait once those found have got what is theirs: where one has the tag
  * "Hidden from Tagi" and can't be told from others like it, all of the library that may be it get the
  * tag, and it goes from the one that waits. Too many hidden does no harm, unlike other tags on the
  * wrong song. And as they really carry it, the user sees why they are hidden and can take it off,
- * for good. To be called in a transaction.
+ * for good. Gives the songs that didn't have the tag yet. To be called in a transaction.
  */
-internal suspend fun AppDatabase.tagAllThatMayBeHidden(): HiddenHandedOver {
+internal suspend fun AppDatabase.tagAllThatMayBeHidden(): Set<Long> {
     val tag = AppTag.HiddenFromTagi.id
     val waiting = tagDao().getSongIdsOfTag(tag).filterTo(HashSet()) { it < 0 }
-    if (waiting.isEmpty()) return HiddenHandedOver(emptySet(), emptySet())
+    if (waiting.isEmpty()) return emptySet()
     val found = mayBeWaiting(waiting, backupDao().getTraits())
     val links = found.values.flatMapTo(HashSet()) { it }.map { SongTag(it, tag) }
     val rows = links.chunked(1000).flatMap { backupDao().insertLinks(it) }
     found.keys.forEach { tagDao().deleteLink(it, tag) }
-    return HiddenHandedOver(found.keys, links.zip(rows).filter { it.second != -1L }.mapTo(HashSet()) { it.first.songId })
+    return links.zip(rows).filter { it.second != -1L }.mapTo(HashSet()) { it.first.songId }
 }

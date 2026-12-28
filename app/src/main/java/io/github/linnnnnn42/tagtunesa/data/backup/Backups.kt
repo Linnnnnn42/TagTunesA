@@ -113,6 +113,20 @@ class Backups(
         }
     }
 
+    /** Stops waiting for the songs of restored backups that weren't found. */
+    fun forgetWaiting() {
+        if (_state.value != BackupState.Idle) return
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { repository.forgetWaiting() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "The songs that wait couldn't be deleted", e)
+            }
+        }
+    }
+
     /** The user closed the preview, or has seen how it went. */
     fun dismiss() {
         if (_state.value is BackupState.Preview || _state.value is BackupState.Done) _state.value = BackupState.Idle
