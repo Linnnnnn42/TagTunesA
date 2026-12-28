@@ -12,6 +12,10 @@ by kind.
 
 ## [Unreleased]
 
+### Songs
+- **Changed** The pencil for editing a song in Lyrico, in the panel of a long-pressed song, is there without Lyrico
+  too: greyed out, and a tap says that it isn't installed.
+
 ### Player & lyrics
 - **Added** Comments: swipe up in the player to go to the song's comments, and write what you think of it, as often
   as you like; you can edit or delete what you wrote. Matching the song and editing it in Lyrico are there too.
@@ -19,6 +23,9 @@ by kind.
   they stay with the song you are writing on until you tap to go to the one that plays. They are kept on your phone:
   nothing is sent to a platform or to Tagi, or written into the music file. They belong to the song as its tags do,
   also when its file is moved, and go to the copy you keep when you delete duplicates.
+- **Changed** Swiping up in the player, or tapping the arrow at the bottom, no longer opens "more" but goes to the
+  comments. What was in "more", editing the song in Lyrico, is at the top of that page, or beside it with the phone on
+  its side.
 
 ### Settings & more
 - **Added** Plugins: Settings → Plugins runs plugins made for MusicFree, to look up information about music and
