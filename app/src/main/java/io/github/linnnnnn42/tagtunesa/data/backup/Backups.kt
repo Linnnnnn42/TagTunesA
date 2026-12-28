@@ -113,12 +113,15 @@ class Backups(
         }
     }
 
-    /** Stops waiting for the songs of restored backups that weren't found. */
+    /**
+     * Stops waiting for the songs of restored backups that weren't found. A scan that runs is waited
+     * for, so that those it finds get what is theirs first.
+     */
     fun forgetWaiting() {
         if (_state.value != BackupState.Idle) return
         scope.launch {
             try {
-                withContext(Dispatchers.IO) { repository.forgetWaiting() }
+                library.withSongsAtRest { repository.forgetWaiting() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -14,14 +14,21 @@ import io.github.linnnnnn42.tagtunesa.domain.SongTraits
  * (see `Song`) that holds its tags, plays and preset covers until its file turns up.
  */
 class WaitingSongs(private val db: AppDatabase) {
+    private var settledBefore = false
+
     /**
      * For a library scan, once its songs are in the database: hands over what waits for those found
      * now. Songs that are another one of a backup already are left out, so that of two copies in the
      * backup the one still missing doesn't land on them too. Where it can't tell which song it is,
      * everything goes on waiting but the tag "Hidden from Tagi", see [tagAllThatMayBeHidden].
+     *
+     * Only the first time, right after the app has started, are songs with nothing left deleted: later
+     * the user may just have deleted their last tag, and undoing that needs them.
      */
     suspend fun settle() {
         val dao = db.backupDao()
+        val first = !settledBefore
+        settledBefore = true
         if (!dao.hasWaiting()) return
         db.withTransaction {
             val (waiting, library) = dao.getTraits().partition { it.id < 0 }
@@ -30,18 +37,20 @@ class WaitingSongs(private val db: AppDatabase) {
             if (found.isNotEmpty()) {
                 found.forEach { (from, to) -> db.handOver(from, to) }
                 found.keys.chunked(500).forEach { db.songDao().deleteByIds(it) }
-                dao.markRestored(found.values.map(::RestoredSong))
+                // The marks only matter as long as others wait.
+                if (found.size == waiting.size) dao.clearRestored() else dao.markRestored(found.values.map(::RestoredSong))
                 Log.i(TAG, "${found.size} of ${waiting.size} songs a backup was restored for are here now")
             }
             db.tagAllThatMayBeHidden()
-            db.forgetWaitingIfEmpty()
+            if (first) db.forgetWaitingIfEmpty()
         }
     }
 
     /**
      * The user doesn't want to wait for any of them any longer. What is kept for them is deleted, and
-     * the library stays as it is. That goes for songs a running scan has just brought too: those that
-     * are hidden from Tagi only because they may be one of the waiting get the tag itself.
+     * the library stays as it is. Not to be run during a scan, which hands over only at its end what
+     * waits for the songs it finds. One that was cut short may have left songs that are hidden from
+     * Tagi only because they may be one of the waiting: they get the tag itself.
      */
     suspend fun forget() = db.withTransaction {
         db.tagAllThatMayBeHidden()

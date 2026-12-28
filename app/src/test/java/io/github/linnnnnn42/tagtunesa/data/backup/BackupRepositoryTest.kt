@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.LibraryScope
+import io.github.linnnnnn42.tagtunesa.data.PresetRepository
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
 import io.github.linnnnnn42.tagtunesa.data.TagRepository
 import io.github.linnnnnn42.tagtunesa.data.ThemeMode
@@ -514,7 +515,7 @@ class BackupRepositoryTest {
     }
 
     @Test
-    fun `songs a scan has just brought stay hidden when what waits is forgotten`() = runBlocking {
+    fun `songs of a scan that was cut short stay hidden when what waits is forgotten`() = runBlocking {
         restore(new, hiddenBackup())
         new.songDao().upsert(listOf(song(11, "A"), song(13, "C")))
         assertEquals(setOf(11L), TagRepository(new).hiddenSongIds.first())
@@ -543,7 +544,7 @@ class BackupRepositoryTest {
         tags.deleteTags(new.tagDao().getAllTagIds())
         assertTrue("not at once", new.backupDao().hasWaiting())
         WaitingSongs(new).settle()
-        assertFalse("but with the next scan", new.backupDao().hasWaiting())
+        assertFalse("but when the app starts the next time", new.backupDao().hasWaiting())
         assertEquals(emptyList<Long>(), new.backupDao().getRestored())
         new.assertHidden(11, 12)
 
@@ -554,6 +555,60 @@ class BackupRepositoryTest {
         assertFalse(third.backupDao().hasWaiting())
         assertEquals(emptyList<Long>(), third.backupDao().getRestored())
         assertEquals(listOf("B:Calm"), third.links())
+    }
+
+    @Test
+    fun `a deleted tag comes back to the songs that wait after a scan`() = runBlocking {
+        old.songDao().upsert(listOf(song(1, "A")))
+        old.tag("Calm", 1)
+        restore(new, export(old))
+        val waiting = WaitingSongs(new)
+        waiting.settle()
+        val tags = TagRepository(new)
+        val deleted = tags.deleteTags(new.tagDao().getAllTagIds())
+        new.songDao().upsert(listOf(song(12, "B")))
+        waiting.settle()
+        assertEquals(0, new.backupDao().observeWaitingCount().first())
+        tags.restoreTags(deleted)
+        assertEquals(listOf("?A:Calm"), new.links())
+        new.songDao().upsert(listOf(song(11, "A")))
+        waiting.settle()
+        assertEquals(listOf("A:Calm"), new.links())
+        assertFalse(new.backupDao().hasWaiting())
+        assertEquals(emptyList<Long>(), new.backupDao().getRestored())
+    }
+
+    @Test
+    fun `a deleted preset comes back without the cover of a song that isn't waited for any more`() = runBlocking {
+        fillOld()
+        restore(new, export(old))
+        val presets = PresetRepository(new)
+        suspend fun evening() = new.backupDao().getPresets().first { it.name == "Evening" }
+        val cover = evening().coverSongId
+        assertTrue(cover != null && cover < 0)
+        presets.restore(requireNotNull(presets.delete(evening().id)))
+        assertEquals("it still waits", cover, evening().coverSongId)
+
+        val deleted = requireNotNull(presets.delete(evening().id))
+        repository(new).forgetWaiting()
+        presets.restore(deleted)
+        assertEquals(null, evening().coverSongId)
+        assertEquals(2, presets.presets.first().first { it.name == "Evening" }.rule.size)
+    }
+
+    @Test
+    fun `a cover the user chose stays, and a preset without one gets that of the backup`() = runBlocking {
+        fillOld()
+        val file = export(old)
+        new.songDao().upsert(listOf(song(11, "A"), song(12, "B"), song(13, "C")))
+        restore(new, file)
+        val id = new.backupDao().getPresets().first { it.name == "Evening" }.id
+        new.presetDao().setCover(id, 11)
+        restore(new, file)
+        assertEquals(11L, new.presetDao().getPreset(id)?.coverSongId)
+        new.presetDao().setCover(id, null)
+        restore(new, file)
+        assertEquals(13L, new.presetDao().getPreset(id)?.coverSongId)
     }
 
     @Test

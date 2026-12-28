@@ -11,11 +11,17 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.linnnnnn42.tagtunesa.data.SavedSession
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
+import io.github.linnnnnn42.tagtunesa.data.backup.BackupRepository
+import io.github.linnnnnn42.tagtunesa.data.backup.Backups
+import io.github.linnnnnn42.tagtunesa.data.backup.SettingsBackup
+import io.github.linnnnnn42.tagtunesa.data.backup.ThisPhone
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
+import io.github.linnnnnn42.tagtunesa.data.db.PlayRecord
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.domain.AlbumNames
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.DuplicateKind
 import io.github.linnnnnn42.tagtunesa.domain.LyricsText
 import io.github.linnnnnn42.tagtunesa.domain.NotDuplicates
@@ -25,14 +31,19 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenStage
 import io.github.linnnnnn42.tagtunesa.domain.addLoop
 import io.github.linnnnnn42.tagtunesa.domain.withoutPresets
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,9 +58,11 @@ class LibraryScanTest {
     private class FakeMediaStore : ContentProvider() {
         var answers = true
         var rows = emptyList<Row>()
+        var onQuery: () -> Unit = {}
 
         override fun onCreate() = true
         override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): Cursor? {
+            onQuery()
             if (!answers) return null
             val cursor = MatrixCursor(projection!!)
             // Everything it has is music.
@@ -246,6 +259,39 @@ class LibraryScanTest {
         assertEquals(1, library.scan()?.added)
         assertEquals(listOf(path("C"), "Rain", null), songs()[30])
         assertEquals(false, db.backupDao().hasWaiting())
+    }
+
+    @Test
+    fun `what waits is forgotten only after the scan that runs has handed over`() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        val backups = Backups(
+            scope, BackupRepository(db, SettingsBackup(settings, ThisPhone(context))), library, FileJobs(), context.contentResolver,
+        )
+        val hidden = AppTag.HiddenFromTagi
+        db.tagDao().insertTag(Tag(id = hidden.id, name = hidden.key, appKey = hidden.key))
+        val calm = db.tagDao().insertTag(Tag(name = "Calm"))
+        listOf(-1L to "B", -2L to "C").forEach { (id, name) ->
+            db.songDao().upsert(listOf(Song(id = id, uri = "", path = path(name), title = name, size = row(0, name).size)))
+            db.tagDao().insertLink(SongTag(id, calm))
+            db.tagDao().insertLink(SongTag(id, hidden.id))
+            db.playDao().insert(PlayRecord(songId = id, startedAt = -id))
+        }
+        mediaStore.rows = listOf(row(20, "B"))
+        var asked = false
+        mediaStore.onQuery = {
+            if (!asked) {
+                asked = true
+                backups.forgetWaiting()
+            }
+        }
+        assertEquals(1, library.scan()?.added)
+        assertTrue(asked)
+        withTimeout(10_000) { db.backupDao().observeWaitingCount().first { it == 0 } }
+        assertEquals("C is gone, B has got what is its own", listOf(SongTag(20, calm)), db.tagDao().getAllLinks())
+        assertEquals(listOf(20L), db.tagDao().getSongIdsOfTag(hidden.id))
+        assertEquals(listOf(20L), db.backupDao().getPlays().map { it.songId })
+        assertEquals(false, db.backupDao().hasWaiting())
+        scope.cancel()
     }
 
     @Test

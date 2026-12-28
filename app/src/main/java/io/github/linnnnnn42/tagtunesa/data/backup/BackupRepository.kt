@@ -146,7 +146,10 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
         return report.copy(settings = written)
     }
 
-    /** Deletes what is kept for songs of restored backups that weren't found, see [WaitingSongs.forget]. */
+    /**
+     * Deletes what is kept for songs of restored backups that weren't found, see [WaitingSongs.forget].
+     * To be run in `LibraryRepository.withSongsAtRest` too.
+     */
     suspend fun forgetWaiting() = WaitingSongs(db).forget()
 
     /** One restore of the database's part. */
