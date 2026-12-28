@@ -1,0 +1,55 @@
+package io.github.linnnnnn42.tagtunesa.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.linnnnnn42.tagtunesa.AppContainer
+import io.github.linnnnnn42.tagtunesa.ui.player.PlayerViewModel
+
+/** The view models of the app's tabs and pages, which live as long as the activity. */
+@Stable
+internal class AppViewModels(
+    val library: LibraryViewModel,
+    val tags: TagsViewModel,
+    val playing: PlayingViewModel,
+    val songs: SongsViewModel,
+    val player: PlayerViewModel,
+    val ai: AiViewModel,
+    val presets: PresetsViewModel,
+    val mixSuggest: MixSuggestViewModel,
+    val zen: ZenViewModel,
+    val duplicates: DuplicatesViewModel,
+    val move: MoveViewModel,
+)
+
+/** Every one that reads the songs shares the list of [libraryVm]. */
+@Composable
+internal fun rememberAppViewModels(container: AppContainer, libraryVm: LibraryViewModel): AppViewModels {
+    val tagsVm: TagsViewModel = viewModel { TagsViewModel(container, libraryVm.songs) }
+    val playingVm: PlayingViewModel = viewModel { PlayingViewModel(container, libraryVm.songs) }
+    val songsVm: SongsViewModel = viewModel { SongsViewModel(container, libraryVm.songs) }
+    val playerVm: PlayerViewModel = viewModel { PlayerViewModel(container, libraryVm.songsById) }
+    val aiVm: AiViewModel = viewModel { AiViewModel(container, libraryVm.songs) }
+    val presetsVm: PresetsViewModel = viewModel { PresetsViewModel(container, libraryVm.songs) }
+    val mixSuggestVm: MixSuggestViewModel = viewModel { MixSuggestViewModel(container, libraryVm.songs) }
+    val zenVm: ZenViewModel = viewModel { ZenViewModel(container) }
+    val duplicatesVm: DuplicatesViewModel = viewModel { DuplicatesViewModel(container) }
+    val moveVm: MoveViewModel = viewModel { MoveViewModel(container, libraryVm.songs) }
+    // They all come from the one store of the activity, so they only ever change together.
+    return remember(libraryVm) {
+        AppViewModels(
+            library = libraryVm,
+            tags = tagsVm,
+            playing = playingVm,
+            songs = songsVm,
+            player = playerVm,
+            ai = aiVm,
+            presets = presetsVm,
+            mixSuggest = mixSuggestVm,
+            zen = zenVm,
+            duplicates = duplicatesVm,
+            move = moveVm,
+        )
+    }
+}
