@@ -167,6 +167,9 @@ internal object SongVersions {
 
     fun of(title: String, album: String?): Set<String> = of(title) + album?.let { of(it) }.orEmpty()
 
+    /** Whether a song of these [versions] is one without its singer, which is as long as the one with. */
+    fun isWithoutVoice(versions: Set<String>): Boolean = "backing" in versions || "music" in versions
+
     private fun of(text: String): Set<String> {
         val folded = TitleText.fold(text)
         val found = versions.filterValues { it.containsMatchIn(folded) }.keys

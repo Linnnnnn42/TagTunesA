@@ -84,6 +84,75 @@ class SongCandidatesTest {
         assertEquals(found[0], ranked.last().first)
     }
 
+    /** The [found] ones as they are ranked, by their places in the list; all are possible ones. */
+    private fun order(song: SongFacts, vararg found: SongFacts): List<Int> {
+        val ranked = SongCandidates.rank(song, found.toList()) { it }
+        assertEquals(setOf(Likeness.Possible), ranked.map { it.second }.toSet())
+        return ranked.map { (facts, _) -> found.indexOfFirst { it === facts } }
+    }
+
+    @Test
+    fun `of the possible ones those of the same length come first`() {
+        val song = facts("秒针", artist = "阿梨粤", seconds = 178, album = "秒针")
+        assertEquals(
+            listOf(1, 2, 0, 3, 4),
+            order(
+                song,
+                facts("秒针", artist = "阿梨粤", seconds = 108),
+                facts("秒针 (DJ R7版)", artist = "阿梨粤, R7", seconds = 178),
+                facts("秒针 (网友自制版)", artist = "阿梨粤", seconds = 178),
+                facts("秒针 (网友改编)", artist = "阿梨粤, R7", seconds = 168),
+                facts("秒针 (复古版片段)", artist = "阿梨粤", seconds = 42),
+            ),
+        )
+    }
+
+    @Test
+    fun `a length that isn't known comes after a near one and before one that is off`() {
+        val song = facts("晴天", seconds = 269)
+        val off = facts("晴天", seconds = 276)
+        val unknown = facts("晴天 (Live)", seconds = null)
+        val near = facts("晴天 (Live)", seconds = 275)
+        val same = facts("晴天 (Live)", artist = "周杰", seconds = 271)
+        assertEquals(listOf(3, 2, 1, 0), order(song, off, unknown, near, same))
+        // The library's isn't known: only the names tell.
+        assertEquals(listOf(2, 0, 1), order(facts("晴天", seconds = null), facts("晴天 (Live)"), facts("晴天 (Live)", seconds = 1), off))
+    }
+
+    @Test
+    fun `what is alike otherwise is ordered by the length, and then as the platform has it`() {
+        val song = facts("晴天", seconds = 269)
+        fun live(seconds: Int?) = facts("晴天 (Live)", seconds = seconds)
+        assertEquals(listOf(1, 0, 2), order(song, live(271), live(269), live(267)))
+        assertEquals(listOf(1, 2, 0), order(song, live(400), live(280), live(258)))
+        assertEquals(listOf(0, 1), order(song, live(null), live(null)))
+        // Within a step the names go first.
+        assertEquals(listOf(1, 0), order(song, facts("晴天 (Live)", artist = "周杰", seconds = 269), live(271)))
+    }
+
+    @Test
+    fun `a backing track doesn't come first for being as long as the song`() {
+        val song = facts("晴天", seconds = 269)
+        val original = facts("晴天", seconds = 276)
+        for (title in listOf("晴天 (伴奏)", "晴天 (Instrumental)", "晴天 (纯音乐)")) {
+            val backing = facts(title, seconds = 269)
+            assertEquals(title, listOf(1, 0), order(song, backing, original))
+            assertEquals(title, listOf(1, 0), order(song, facts(title, seconds = null), original))
+            assertEquals("$title is in the library", listOf(1, 0), order(backing, facts("晴天", seconds = 269), facts(title, seconds = 276)))
+        }
+        // Both are sung by nobody, whatever it is called.
+        assertEquals(listOf(1, 0), order(facts("晴天 (伴奏)"), original, facts("晴天 (纯音乐)")))
+    }
+
+    @Test
+    fun `the order of the certain and of the others isn't by length`() {
+        val certain = listOf(facts("晴天", seconds = 271), facts("晴天", seconds = 269))
+        val others = listOf(facts("雨天", seconds = 100), facts("雨天", seconds = 270), facts("雨天", artist = "别人", seconds = 269))
+        val possible = facts("晴天 (Live)")
+        val ranked = SongCandidates.rank(facts("晴天"), others + possible + certain) { it }
+        assertEquals(certain + possible + listOf(others[1], others[0], others[2]), ranked.map { it.first })
+    }
+
     @Test
     fun `the title and its first artist are searched for`() {
         assertEquals("千里之外 周杰伦", SongCandidates.words(facts("千里之外", artist = "周杰伦/费玉清")))

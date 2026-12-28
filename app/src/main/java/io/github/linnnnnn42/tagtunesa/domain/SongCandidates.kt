@@ -58,7 +58,21 @@ object SongCandidates {
         val durationMs: Long? = facts.durationMs?.takeIf { it > 0 }
     }
 
-    private class Rating(val likeness: Likeness, val score: Int)
+    /** How near the length of a possible song is, the nearest first. */
+    private enum class Nearness { Same, Near, Unknown, Apart }
+
+    private class Rating(
+        val likeness: Likeness,
+        /** By the names, the version and, unless [nearness] tells it, the length. */
+        val score: Int,
+        /** Only told among the possible ones, and so the same for all others. */
+        val nearness: Nearness = Nearness.Same,
+        val gapMs: Long = 0,
+    )
+
+    /** Among the possible ones the length says more than how much alike the names are: another length is another recording. */
+    private val likeliest = compareByDescending<Rating> { it.likeness }
+        .thenBy { it.nearness }.thenByDescending { it.score }.thenBy { it.gapMs }
 
     /** What to search for to find [song]. */
     fun words(song: SongFacts): String {
@@ -70,7 +84,7 @@ object SongCandidates {
     fun <T> rank(song: SongFacts, found: List<T>, factsOf: (T) -> SongFacts): List<Pair<T, Likeness>> {
         val sought = Entry(song)
         return found.map { it to rate(sought, Entry(factsOf(it))) }
-            .sortedWith(compareByDescending<Pair<T, Rating>> { it.second.likeness }.thenByDescending { it.second.score })
+            .sortedWith(compareBy(likeliest) { it.second })
             .map { (item, rating) -> item to rating.likeness }
     }
 
@@ -112,7 +126,20 @@ object SongCandidates {
             else -> Likeness.Other
         }
         val sameAlbum = if (song.album.isNotEmpty() && song.album == other.album) 1 else 0
-        return Rating(likeness, 8 * title + 6 * artist + 5 * length + (if (isSameVersion) 6 else 0) + 2 * sameAlbum)
+        val names = 8 * title + 6 * artist + (if (isSameVersion) 6 else 0) + 2 * sameAlbum
+        if (likeness != Likeness.Possible) return Rating(likeness, names + 5 * length)
+
+        // A backing track is as long as its song, so between the two an equal length says nothing.
+        val isOnlyOneSung = SongVersions.isWithoutVoice(song.versions) != SongVersions.isWithoutVoice(other.versions)
+        val nearness = when {
+            song.durationMs == null -> Nearness.Unknown
+            isOnlyOneSung -> Nearness.Apart
+            gap == null -> Nearness.Unknown
+            gap <= SAME_GAP_MS -> Nearness.Same
+            gap <= NEAR_GAP_MS -> Nearness.Near
+            else -> Nearness.Apart
+        }
+        return Rating(likeness, names, nearness, gapMs = gap?.takeUnless { isOnlyOneSung } ?: Long.MAX_VALUE)
     }
 
     /**
