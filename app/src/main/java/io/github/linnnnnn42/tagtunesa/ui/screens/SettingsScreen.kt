@@ -8,9 +8,11 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -79,7 +81,11 @@ private enum class SettingsPage(val parent: SettingsPage?) {
 
     /** One prompt's editor. */
     AiPrompt(AiPrompts),
-    Backup(Main);
+    Backup(Main),
+    Libraries(Main),
+
+    /** The license of one of the [Libraries]. */
+    LibraryLicense(Libraries);
 
     /** How many steps down from [Main]. */
     val depth: Int = if (parent == null) 0 else parent.depth + 1
@@ -120,6 +126,10 @@ fun SettingsScreen(
     // Kept here, as the main page leaves the screen while another one is open.
     val mainScroll = rememberScrollState()
     var openPrompt by rememberSaveable { mutableStateOf(AiPromptId.SongTags) }
+    /** The library whose license is open, by its place in [libraries]. */
+    var openLibrary by rememberSaveable { mutableIntStateOf(0) }
+    // The list keeps its place while a license is open, and starts at the top when opened anew.
+    var librariesScroll by rememberSaveable(stateSaver = ScrollState.Saver) { mutableStateOf(ScrollState(0)) }
     // The prompt editor has unsaved changes: leaving it asks first.
     var promptDirty by remember { mutableStateOf(false) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
@@ -175,6 +185,8 @@ fun SettingsScreen(
                         SettingsPage.Ai -> R.string.settings_ai
                         SettingsPage.AiPrompts -> R.string.ai_prompts
                         SettingsPage.AiPrompt -> openPrompt.title
+                        SettingsPage.Libraries -> R.string.about_libraries
+                        SettingsPage.LibraryLicense -> R.string.about_license
                     },
                 ),
                 style = MaterialTheme.typography.titleLarge,
@@ -196,13 +208,17 @@ fun SettingsScreen(
             duplicatesPage()
             return@AnimatedContent
         }
+        if (shown == SettingsPage.LibraryLicense) {
+            LibraryLicensePage(libraries[openLibrary.coerceIn(libraries.indices)])
+            return@AnimatedContent
+        }
         if (shown != SettingsPage.Main) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     // Above the keyboard, for the prompt editor's text fields and its Save.
                     .imePadding()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(if (shown == SettingsPage.Libraries) librariesScroll else rememberScrollState())
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -229,6 +245,12 @@ fun SettingsScreen(
                         onLocateFallback = onLocateFallback,
                     )
                     SettingsPage.Backup -> backupPage()
+                    SettingsPage.Libraries -> LibrariesPage(
+                        onOpen = {
+                            openLibrary = it
+                            page = SettingsPage.LibraryLicense
+                        },
+                    )
                     SettingsPage.AiPrompts -> AiPromptsPage(settings.ai.prompts, aiActions) {
                         openPrompt = it
                         page = SettingsPage.AiPrompt
@@ -321,7 +343,12 @@ fun SettingsScreen(
                 )
             }
 
-            AboutSection()
+            AboutSection(
+                onOpenLibraries = {
+                    librariesScroll = ScrollState(0)
+                    page = SettingsPage.Libraries
+                },
+            )
             if (confirmReset) {
                 ConfirmDialog(
                     icon = Icons.Rounded.RestartAlt,
@@ -341,14 +368,16 @@ fun SettingsScreen(
 }
 
 @Composable
-internal fun SettingsSection(title: String, content: @Composable () -> Unit) {
+internal fun SettingsSection(title: String?, content: @Composable () -> Unit) {
     Column {
-        Text(
-            title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
-        )
+        if (title != null) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+            )
+        }
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -361,7 +390,7 @@ internal fun SettingsSection(title: String, content: @Composable () -> Unit) {
 
 @Composable
 internal fun SettingsRow(
-    icon: ImageVector,
+    icon: ImageVector?,
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
@@ -373,8 +402,10 @@ internal fun SettingsRow(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.width(16.dp))
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(16.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) {

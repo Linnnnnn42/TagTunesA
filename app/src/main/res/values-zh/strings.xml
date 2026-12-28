@@ -798,6 +798,7 @@
     <string name="about_license_full_text">查看全文</string>
     <string name="about_libraries">开源库</string>
     <string name="about_libraries_desc">本应用用到的开源库及其许可证</string>
+    <string name="about_library_website">项目网站</string>
     <!-- 预设 -->
     <string name="tab_presets">预设</string>
     <plurals name="presets_count">
