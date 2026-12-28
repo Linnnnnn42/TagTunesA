@@ -1,0 +1,145 @@
+package io.github.linnnnnn42.tagtunesa.ui
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.mapSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
+import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.SearchField
+import io.github.linnnnnn42.tagtunesa.ui.components.LocateRequest
+import io.github.linnnnnn42.tagtunesa.ui.screens.SearchRequest
+
+internal enum class Tab(val label: Int, val icon: ImageVector) {
+    Presets(R.string.tab_presets, Icons.Rounded.Layers),
+    Playing(R.string.tab_playing, Icons.AutoMirrored.Rounded.QueueMusic),
+    Tags(R.string.tab_tags, Icons.Rounded.Sell),
+    Songs(R.string.tab_songs, Icons.Rounded.LibraryMusic),
+}
+
+/**
+ * Where the user is in the app: the tab, the pages open over it, and what those were opened for.
+ * What the constructor takes is saved with the activity; the rest is meant to be gone after that.
+ *
+ * The jumps here only change that state. Those that look something up first, or have something to
+ * say about it, are in [AppJumps].
+ */
+@Stable
+internal class AppNavigation(
+    tab: Tab = Tab.Presets,
+    openPresetId: Long? = null,
+    openPresetEdit: Boolean = false,
+    playerOpen: Boolean = false,
+    settingsOpen: Boolean = false,
+    aiOpen: Boolean = false,
+    zenOpen: Boolean = false,
+) {
+    var tab by mutableStateOf(tab)
+
+    /** The preset whose page is open over the Presets tab; [openPresetEdit] opens its tags too. */
+    var openPresetId by mutableStateOf(openPresetId)
+    var openPresetEdit by mutableStateOf(openPresetEdit)
+        private set
+    var playerOpen by mutableStateOf(playerOpen)
+    var settingsOpen by mutableStateOf(settingsOpen)
+    var aiOpen by mutableStateOf(aiOpen)
+    var zenOpen by mutableStateOf(zenOpen)
+
+    /** Song the AI helper was opened for, from its tag sheet. */
+    var aiSong by mutableStateOf<Song?>(null)
+        private set
+
+    /** Tag the AI helper was opened for, to find songs for it. */
+    var aiTag by mutableStateOf<Long?>(null)
+        private set
+
+    /** The song whose tags are being edited, in a sheet over everything. */
+    var editingSong by mutableStateOf<Song?>(null)
+
+    /** Long press on the floating player: bring the playing song into view in a list. */
+    var playingLocate by mutableStateOf<LocateRequest?>(null)
+    var songsLocate by mutableStateOf<LocateRequest?>(null)
+
+    /** From the player (a tap on an artist, words picked from the lyrics): the songs found, in the Songs tab. */
+    var searchRequest by mutableStateOf<SearchRequest?>(null)
+
+    /** The full player or a full-screen page covers the tabs. */
+    val tabsCovered: Boolean get() = playerOpen || settingsOpen || aiOpen || zenOpen
+
+    fun openPreset(id: Long, editRule: Boolean) {
+        openPresetId = id
+        openPresetEdit = editRule
+        tab = Tab.Presets
+    }
+
+    /** Opens Tagi: for [song], to find songs for the tag [tagId], or for neither. */
+    fun openAi(song: Song? = null, tagId: Long? = null) {
+        aiSong = song
+        aiTag = tagId
+        aiOpen = true
+    }
+
+    /** The full player is drawn over the Zen page, so it steps aside for the Zen notification. */
+    fun openZenFromNotification() {
+        zenOpen = true
+        playerOpen = false
+    }
+
+    /** Leaves the player for the Songs tab, with its search panel showing [query] in [field]. */
+    fun showSearch(query: String, field: SearchField) {
+        searchRequest = SearchRequest(query, field)
+        playerOpen = false
+        tab = Tab.Songs
+    }
+
+    fun locateInSongs(songId: Long) {
+        tab = Tab.Songs
+        songsLocate = LocateRequest(songId)
+    }
+
+    fun locateInPlaying(songId: Long) {
+        tab = Tab.Playing
+        playingLocate = LocateRequest(songId)
+    }
+
+    companion object {
+        val Saver: Saver<AppNavigation, Any> = mapSaver(
+            save = {
+                mapOf(
+                    "tab" to it.tab,
+                    "openPresetId" to it.openPresetId,
+                    "openPresetEdit" to it.openPresetEdit,
+                    "playerOpen" to it.playerOpen,
+                    "settingsOpen" to it.settingsOpen,
+                    "aiOpen" to it.aiOpen,
+                    "zenOpen" to it.zenOpen,
+                )
+            },
+            restore = {
+                AppNavigation(
+                    tab = it["tab"] as Tab,
+                    openPresetId = it["openPresetId"] as Long?,
+                    openPresetEdit = it["openPresetEdit"] as Boolean,
+                    playerOpen = it["playerOpen"] as Boolean,
+                    settingsOpen = it["settingsOpen"] as Boolean,
+                    aiOpen = it["aiOpen"] as Boolean,
+                    zenOpen = it["zenOpen"] as Boolean,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+internal fun rememberAppNavigation(): AppNavigation =
+    rememberSaveable(saver = AppNavigation.Saver) { AppNavigation() }
