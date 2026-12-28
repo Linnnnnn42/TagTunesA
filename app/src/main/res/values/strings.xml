@@ -1324,6 +1324,8 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="match_end_no_plugin">No plugin can search for songs, so only the files were read.</string>
     <string name="match_end_failed">Stopped: %1$s. You can go on later.</string>
     <string name="match_end_empty">Stopped: the platform had no results at all for %1$d songs in a row, so it may not be answering properly right now. These songs don\'t count as not found; you can go on later.</string>
+    <string name="match_end_stopped_retry">Stopped. What was found is kept.</string>
+    <string name="match_end_empty_retry">Stopped: the platform had no results at all for %1$d songs in a row. It may not be answering properly right now, or not have these songs. You can try again later or on another platform.</string>
     <string name="match_end_unforeseen">Something unforeseen stopped it. What was found is kept.</string>
     <string name="match_error_time">the plugin took too long to answer</string>
     <string name="match_error_off">the plugin is switched off</string>
@@ -1350,6 +1352,9 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="match_unsure_desc">Open a song to choose which one it is, or to search with other words.</string>
     <string name="match_not_found">Not found</string>
     <string name="match_not_found_desc">They aren\'t searched for again by themselves. Open one to search with other words.</string>
+    <string name="match_not_found_desc_switch">They aren\'t searched for again by themselves. Open one to search with other words or on another platform, or try them all on another platform.</string>
+    <string name="match_retry_title">Try again on which platform?</string>
+    <string name="match_retry_start">Search</string>
     <string name="match_retry_all">Try all again</string>
     <string name="match_found_on">Found on %1$s</string>
     <string name="match_length_differs">%1$s, not the same length</string>
@@ -1389,6 +1394,10 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <plurals name="match_end_errors">
         <item quantity="one">%d search failed and is tried next time</item>
         <item quantity="other">%d searches failed and are tried next time</item>
+    </plurals>
+    <plurals name="match_retry_text">
+        <item quantity="one">%1$d song that wasn\'t found is searched for there. You confirm the result as usual.</item>
+        <item quantity="other">%1$d songs that weren\'t found are searched for there. You confirm the results as usual.</item>
     </plurals>
     <plurals name="match_stranger">
         <item quantity="one">%1$d song is from \"%2$s\", which has no plugin</item>

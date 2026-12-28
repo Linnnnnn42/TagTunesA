@@ -88,7 +88,7 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
         val ids = when (scope) {
             MatchScope.All -> null
             is MatchScope.Tagged -> tags.graph.first().songIdsOf(scope.id, tags.songIdsByAnyTag.first())
-            is MatchScope.Some -> scope.ids
+            is MatchScope.Again -> scope.ids
             is MatchScope.OnPlatform -> matches.idsOn(scope.platform)
         }
         return library.songs.first().filter { ids == null || it.id in ids }.map { SongToMatch(it.id, it.dateModified) }

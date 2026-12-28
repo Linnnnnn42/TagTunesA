@@ -234,6 +234,14 @@ interface MatchDao {
     @Query("SELECT words FROM match_proposal WHERE platform = :platform AND state != :notFound LIMIT 1")
     suspend fun getWordsWithResults(platform: String, notFound: Int): String?
 
+    /** Some of what something was found with, wherever. */
+    @Query("SELECT words FROM match_proposal WHERE state != :notFound ORDER BY RANDOM() LIMIT :count")
+    suspend fun getAnyWordsWithResults(notFound: Int, count: Int): List<String>
+
+    /** A few songs of any platform. */
+    @Query("SELECT * FROM song_match WHERE rowid IN (SELECT rowid FROM song_match WHERE songId > 0 ORDER BY RANDOM() LIMIT :count)")
+    suspend fun getAny(count: Int): List<SongMatch>
+
     @Upsert
     suspend fun upsertProposal(proposal: MatchProposal)
 

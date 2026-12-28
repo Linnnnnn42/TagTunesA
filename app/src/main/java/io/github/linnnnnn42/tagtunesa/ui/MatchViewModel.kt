@@ -15,6 +15,7 @@ import io.github.linnnnnn42.tagtunesa.data.match.TrialResult
 import io.github.linnnnnn42.tagtunesa.data.match.group
 import io.github.linnnnnn42.tagtunesa.plugins.PluginException
 import io.github.linnnnnn42.tagtunesa.plugins.finder
+import io.github.linnnnnn42.tagtunesa.plugins.finders
 import io.github.linnnnnn42.tagtunesa.plugins.pluginFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -49,8 +50,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 data class MatchRow(val line: MatchProposalLine, val title: String, val artist: String?, val album: String?, val durationMs: Long)
 
 data class MatchPageState(
-    /** The platform whose plugin looks for songs; null if there is none that can. */
-    val finder: String?,
+    /** The platforms whose plugins can look for songs, in the user's order. */
+    val finders: List<String>,
     val hasPlugins: Boolean,
     /** Songs in question without a match or a result, whether or not they are to be asked for again. */
     val left: Int,
@@ -61,6 +62,9 @@ data class MatchPageState(
     /** Platforms that songs are matched on, but there is no plugin for. */
     val strangers: List<PlatformCount>,
 ) {
+    /** The one that does unless another is asked for; null if there is none. */
+    val finder: String? = finders.firstOrNull()
+
     /** What the user would confirm now: song -> id of what was found. */
     val ticked: Map<Long, String> = (certain + unsure).filter { it.line.isTicked }.associate { it.line.songId to it.line.itemId }
 }
@@ -121,7 +125,7 @@ class MatchViewModel(private val container: AppContainer) : ViewModel() {
             // As the run does: what one platform doesn't have is looked for on the next one that comes first.
             val done = found.lines.filter { it.group != MatchGroup.NotFound || finder == null }.mapTo(HashSet(found.missed)) { it.songId }
             MatchPageState(
-                finder = finder,
+                finders = plugins.finders.map { it.platform },
                 hasPlugins = plugins.plugins.isNotEmpty(),
                 left = songs.count { it.id !in found.matched && it.id !in done && (ids == null || it.id in ids) },
                 matched = songs.count { it.id in found.matched },
@@ -183,14 +187,10 @@ class MatchViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    /** Looks once more for all the songs that weren't found. */
-    fun retryNotFound() {
+    /** Looks once more for all the songs that weren't found, on [platform]. */
+    fun retryNotFound(platform: String) {
         val ids = state.value?.notFound.orEmpty().map { it.line.songId }
-        if (ids.isEmpty() || run.value is MatchRun.Running) return
-        viewModelScope.launch {
-            matches.forgetNotFound(ids)
-            runner.start(MatchScope.Some(ids.toSet()))
-        }
+        if (ids.isNotEmpty()) runner.start(MatchScope.Again(ids.toSet(), platform))
     }
 
     // --- Platforms of another name

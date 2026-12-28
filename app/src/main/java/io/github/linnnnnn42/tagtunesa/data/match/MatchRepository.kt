@@ -133,26 +133,35 @@ class MatchRepository(
 
     /**
      * Those of the songs [ids] to search for: without anything to confirm, and not looked for in vain
-     * where it would be done now, whatever has become of them on other platforms since. If [isMatchedToo], also those matched, but not there.
+     * where it would be done now, whatever has become of them on other platforms since. If [isMatchedToo],
+     * also those matched, but not there. If they are [retriedOn] a platform, also those looked for in vain.
      */
-    suspend fun unsearched(ids: List<Long>, isMatchedToo: Boolean = false): List<Long> {
-        val platform = plugins().finder?.platform
+    suspend fun unsearched(ids: List<Long>, isMatchedToo: Boolean = false, retriedOn: String? = null): List<Long> {
+        val platform = retriedOn ?: plugins().finder?.platform
         val matched = when {
             !isMatchedToo -> matchedIds()
             platform != null -> dao.getIdsOnPlatform(platform).toHashSet()
             else -> emptySet()
         }
         val done = dao.getProposals().filter { it.group != MatchGroup.NotFound || platform == null }.mapTo(HashSet()) { it.songId }
-        if (platform != null) done += dao.getMissedIds(platform)
+        if (platform != null && retriedOn == null) done += dao.getMissedIds(platform)
         return ids.filter { it !in matched && it !in done }
     }
 
     /** A few songs of a [platform], to try whether a plugin knows them. */
     suspend fun someOn(platform: String, count: Int): List<SongMatch> = dao.getSome(platform, count)
 
-    /** What to search [platform] for to get results, if it is known: what gave some before, or a song matched there. */
-    suspend fun wordsFoundOn(platform: String): String? = dao.getWordsWithResults(platform, MatchGroup.NotFound.code)
-        ?: someOn(platform, 1).firstOrNull()?.let { SongCandidates.words(it.song().facts) }
+    /**
+     * What to search [platform] for to see whether it answers: what gave results there before, or a song matched
+     * there. If nothing of that is known, a few songs that other platforms have, of which it may well have one.
+     */
+    suspend fun wordsToTry(platform: String): List<String> {
+        fun words(match: SongMatch) = SongCandidates.words(match.song().facts)
+        val known = dao.getWordsWithResults(platform, MatchGroup.NotFound.code) ?: someOn(platform, 1).firstOrNull()?.let(::words)
+        if (known != null) return listOf(known)
+        val others = dao.getAnyWordsWithResults(MatchGroup.NotFound.code, MAX_TRIES) + dao.getAny(MAX_TRIES).map(::words)
+        return others.filter { it.isNotBlank() }.distinct().take(MAX_TRIES)
+    }
 
     // --- Matches
 
@@ -319,11 +328,6 @@ class MatchRepository(
         return count
     }
 
-    /** Has the songs that weren't found looked for again next time. */
-    suspend fun forgetNotFound(songIds: Collection<Long>) = db.withTransaction {
-        songIds.forEach { id -> if (dao.getProposal(id)?.state == MatchGroup.NotFound.code) forgetSearches(id) }
-    }
-
     private fun proposal(
         sought: SongSought,
         platform: String,
@@ -355,5 +359,6 @@ class MatchRepository(
         /** Kept for one song. */
         const val MAX_PLATFORMS = 20
         const val MAX_CANDIDATES = 5
+        private const val MAX_TRIES = 3
     }
 }

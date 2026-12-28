@@ -310,6 +310,16 @@ class MatchPageTest {
         press("Cancel")
         waitUntil("it is closed") { match.question.value == null }
 
+        press("Try all again")
+        waitFor("Try again on which platform?")
+        waitFor("1 song that wasn't found is searched for there. You confirm the result as usual.")
+        fun chosen() = listOf("P", "Q", "R").filter { row(it).config[SemanticsProperties.Selected] }
+        assertEquals("the first", listOf("P"), chosen())
+        press("Q")
+        assertEquals(listOf("Q"), chosen())
+        press("Cancel")
+        pass(20)
+
         press("All songs not matched yet")
         waitFor("Which songs?")
         press("Cancel")

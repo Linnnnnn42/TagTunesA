@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -89,6 +90,7 @@ internal fun MatchPage(viewModel: MatchViewModel, onOpenSong: (Long) -> Unit, on
     val question by viewModel.question.collectAsStateWithLifecycle()
     val isConfirming by viewModel.isConfirming.collectAsStateWithLifecycle()
     var isChoosingScope by rememberSaveable { mutableStateOf(false) }
+    var isChoosingPlatform by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
     LaunchedEffect(viewModel) {
@@ -120,6 +122,17 @@ internal fun MatchPage(viewModel: MatchViewModel, onOpenSong: (Long) -> Unit, on
                 isChoosingScope = false
             },
             onDismiss = { isChoosingScope = false },
+        )
+    }
+    if (isChoosingPlatform && state != null) {
+        RetryDialog(
+            platforms = state.finders,
+            count = state.notFound.size,
+            onRetry = {
+                viewModel.retryNotFound(it)
+                isChoosingPlatform = false
+            },
+            onDismiss = { isChoosingPlatform = false },
         )
     }
 
@@ -154,7 +167,16 @@ internal fun MatchPage(viewModel: MatchViewModel, onOpenSong: (Long) -> Unit, on
                             Column(Modifier.animateItem().padding(top = 20.dp)) { Strangers(state.strangers, viewModel::ask) }
                         }
                     }
-                    found(state, viewModel, canRetry = run !is MatchRun.Running, onOpenSong)
+                    found(
+                        state = state,
+                        viewModel = viewModel,
+                        canRetry = run !is MatchRun.Running,
+                        onRetry = {
+                            val only = state.finders.singleOrNull()
+                            if (only != null) viewModel.retryNotFound(only) else isChoosingPlatform = true
+                        },
+                        onOpenSong = onOpenSong,
+                    )
                 }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -174,7 +196,13 @@ private fun scopeName(scope: MatchScope, tags: List<TagWithCount>): String =
     (scope as? MatchScope.Tagged)?.let { chosen -> tags.find { it.id == chosen.id } }
         ?.let { stringResource(R.string.match_scope_tag, it.name) } ?: stringResource(R.string.match_scope_all)
 
-private fun LazyListScope.found(state: MatchPageState, viewModel: MatchViewModel, canRetry: Boolean, onOpenSong: (Long) -> Unit) {
+private fun LazyListScope.found(
+    state: MatchPageState,
+    viewModel: MatchViewModel,
+    canRetry: Boolean,
+    onRetry: () -> Unit,
+    onOpenSong: (Long) -> Unit,
+) {
     if (state.certain.isNotEmpty()) {
         item(key = "certain") {
             val isAll = state.certain.all { it.line.isTicked }
@@ -194,8 +222,9 @@ private fun LazyListScope.found(state: MatchPageState, viewModel: MatchViewModel
     }
     if (state.notFound.isNotEmpty()) {
         item(key = "not found") {
-            GroupHeading(stringResource(R.string.match_not_found), state.notFound.size, stringResource(R.string.match_not_found_desc), Modifier.animateItem()) {
-                TextButton(onClick = viewModel::retryNotFound, enabled = canRetry && state.finder != null) {
+            val text = if (state.finders.size > 1) R.string.match_not_found_desc_switch else R.string.match_not_found_desc
+            GroupHeading(stringResource(R.string.match_not_found), state.notFound.size, stringResource(text), Modifier.animateItem()) {
+                TextButton(onClick = onRetry, enabled = canRetry && state.finder != null) {
                     Text(stringResource(R.string.match_retry_all))
                 }
             }
@@ -261,7 +290,7 @@ private fun RunSection(
             ended?.let { EndedNote(it, onDismissEnd) }
         }
         if (run is MatchRun.Running) {
-            Progress(run, state.finder, onStop)
+            Progress(run, run.platform ?: state.finder, onStop)
         } else {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
                 Button(onClick = onStart, enabled = state.left > 0) { Text(stringResource(R.string.match_start)) }
@@ -301,10 +330,11 @@ private fun EndedNote(ended: MatchRun.Ended, onDismiss: () -> Unit) {
     val lines = listOfNotNull(
         when (ended.end) {
             MatchEnd.Done -> stringResource(R.string.match_end_done)
-            MatchEnd.Stopped -> stringResource(R.string.match_end_stopped)
+            MatchEnd.Stopped -> stringResource(if (ended.isRetry) R.string.match_end_stopped_retry else R.string.match_end_stopped)
             MatchEnd.NoPlugin -> stringResource(R.string.match_end_no_plugin)
             MatchEnd.PluginFailed -> stringResource(R.string.match_end_failed, searchErrorText(ended.error))
-            MatchEnd.OnlyEmpty -> stringResource(R.string.match_end_empty, MatchRunner.MAX_EMPTY)
+            MatchEnd.OnlyEmpty ->
+                stringResource(if (ended.isRetry) R.string.match_end_empty_retry else R.string.match_end_empty, MatchRunner.MAX_EMPTY)
             MatchEnd.Unforeseen -> stringResource(R.string.match_end_unforeseen)
         },
         ended.fromFiles.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.match_end_files, it, it) },
@@ -457,6 +487,28 @@ private fun ScopeDialog(tags: List<TagWithCount>, chosen: MatchScope, onChoose: 
             }
         },
         confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.alert_cancel)) } },
+    )
+}
+
+/** On which platform to look once more for the [count] songs that weren't found. */
+@Composable
+private fun RetryDialog(platforms: List<String>, count: Int, onRetry: (String) -> Unit, onDismiss: () -> Unit) {
+    var tapped by rememberSaveable { mutableStateOf<String?>(null) }
+    val chosen = tapped?.takeIf { it in platforms } ?: platforms.firstOrNull()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.TravelExplore, contentDescription = null) },
+        title = { Text(stringResource(R.string.match_retry_title)) },
+        text = {
+            LazyColumn(Modifier.selectableGroup()) {
+                item(key = "text") { Text(pluralStringResource(R.plurals.match_retry_text, count, count), Modifier.padding(bottom = 8.dp)) }
+                items(platforms, key = { "on $it" }) { platform -> Choice(platform, null, platform == chosen) { tapped = platform } }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { chosen?.let(onRetry) }, enabled = chosen != null && count > 0) { Text(stringResource(R.string.match_retry_start)) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.alert_cancel)) } },
     )
 }

@@ -94,7 +94,7 @@ class MatchRunnerTest {
     private fun runner(order: (List<Long>) -> List<Long> = { it }) = MatchRunner(
         scope, matches,
         songsOf = { what ->
-            db.songDao().getStamps().map { SongToMatch(it.id, it.dateModified) }.filter { what !is MatchScope.Some || it.id in what.ids }
+            db.songDao().getStamps().map { SongToMatch(it.id, it.dateModified) }.filter { what !is MatchScope.Again || it.id in what.ids }
         },
         search = {
             SongSearch({ plugins }) { id ->
@@ -399,21 +399,75 @@ class MatchRunnerTest {
         assertEquals(0, asked.size)
     }
 
+    private suspend fun platforms() = matches.proposals.first().associate { it.songId to it.platform }
+
     @Test
-    fun `only the songs that weren't found are tried once more`() = runBlocking {
-        db.songDao().upsert((1L..4L).map { song(it) })
+    fun `songs that weren't found are tried on another platform, and not on the first again`() = runBlocking {
+        plugins = PluginsState(listOf(plugin("P"), plugin("Q")))
+        db.songDao().upsert((1L..6L).map { song(it) })
         db.backupDao().insertMatches(listOf(SongMatch(1, "Gone", "1", "x", "", "", null, 1, "{}")))
-        answer = { _, _ -> """{"data":[]}""" }
+        answer = { words, code -> if (code == "Q" && ("2" in words || "3" in words)) found(words.substringBefore(" by")) else empty }
         runner().run()
         runner().run(MatchScope.OnPlatform("Gone"))
-        assertEquals((1L..4L).map { it to MatchGroup.NotFound }, groups())
-        db.songDao().upsert(listOf(song(5)))
+        assertEquals((1L..6L).map { it to MatchGroup.NotFound }, groups())
+        assertEquals("the first only", setOf("P"), asked.map { it.second }.toSet())
+        db.songDao().upsert(listOf(song(7)))
         asked.clear()
-        val ids = setOf(1L, 2L)
-        matches.forgetNotFound(ids)
-        answer = { words, _ -> found(words.substringBefore(" by")) }
-        assertEquals(2, runner().run(MatchScope.Some(ids)).searched)
-        assertEquals(listOf("Song 1 by", "Song 2 by"), asked.map { it.first }.sorted())
+        val again = MatchScope.Again((1L..5L).toSet(), "Q")
+        assertEquals(MatchRun.Ended(MatchEnd.Done, searched = 5, isRetry = true), runner().run(again))
+        assertEquals((1..5).map { "Song $it by" to "Q" }, asked.sortedBy { it.first })
+        assertEquals(setOf(2L, 3L), groups().filter { it.second == MatchGroup.Certain }.map { it.first }.toSet())
+        assertEquals(mapOf(1L to "Q", 2L to "Q", 3L to "Q", 4L to "Q", 5L to "Q", 6L to "P"), platforms())
+
+        // The user wants none of what was found for one, and an ordinary run follows.
+        matches.reject(2, "Q", "words", matches.proposal(2)!!.songs)
+        asked.clear()
+        assertEquals(MatchRun.Ended(MatchEnd.Done, searched = 1), runner().run())
+        assertEquals(listOf("Song 7 by" to "P"), asked.toList())
+        assertEquals("nothing goes on to the next one by itself", "P", platforms()[7L])
+    }
+
+    @Test
+    fun `a retry that is stopped or can't go on leaves the songs where they were`() = runBlocking {
+        plugins = PluginsState(listOf(plugin("P"), plugin("Q")))
+        db.songDao().upsert((1L..4L).map { song(it) })
+        answer = { _, _ -> empty }
+        runner().run()
+        val before = groups()
+        asked.clear()
+        val gate = CompletableDeferred<Unit>()
+        answer = { words, _ ->
+            gate.await()
+            found(words.substringBefore(" by"))
+        }
+        val again = MatchScope.Again((1L..4L).toSet(), "Q")
+        val runner = runner()
+        runner.start(again)
+        withTimeout(20_000) { runner.state.first { it is MatchRun.Running && it.phase == MatchPhase.Searching && it.platform == "Q" } }
+        runner.stop()
+        assertEquals(MatchRun.Ended(MatchEnd.Stopped, isRetry = true), runner.end())
+        assertEquals(before, groups())
+
+        asked.clear()
+        plugins = PluginsState(listOf(plugin("P"), plugin("Q").copy(isEnabled = false)))
+        val ended = runner().run(again)
+        assertEquals(MatchEnd.PluginFailed to PluginException.Kind.NotLoaded, ended.end to ended.error)
+        assertEquals("no other is asked in its place", emptyList<Any>(), asked)
+        assertEquals(before, groups())
+    }
+
+    @Test
+    fun `songs of other platforms tell whether one that was never asked answers`() = runBlocking {
+        plugins = PluginsState(listOf(plugin("P"), plugin("Q")))
+        db.songDao().upsert((1L..45L).map { song(it) } + song(100))
+        answer = knowing { it == 100 }
+        assertEquals(MatchRun.Ended(MatchEnd.Done, searched = 46), runner { it.sortedDescending() }.run())
+        val again = MatchScope.Again((1L..45L).toSet(), "Q")
+        asked.clear()
+        assertEquals(MatchRun.Ended(MatchEnd.Done, searched = 45, isRetry = true), runner().run(again))
+        assertTrue("Song 100 by" to "Q" in asked)
+        answer = { _, _ -> empty }
+        assertEquals(MatchRun.Ended(MatchEnd.OnlyEmpty, isRetry = true), runner().run(again))
     }
 
     // --- Whether two names are one platform

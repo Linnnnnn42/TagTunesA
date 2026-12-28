@@ -1216,6 +1216,8 @@
     <string name="match_end_no_plugin">没有能搜索歌曲的插件，只读取了文件</string>
     <string name="match_end_failed">已停止：%1$s。稍后可以继续。</string>
     <string name="match_end_empty">已停止：连续 %1$d 首歌都没有任何搜索结果，平台现在可能无法正常搜索。这些歌没有算作「没找到」，稍后可以继续。</string>
+    <string name="match_end_stopped_retry">已停止，找到的结果都保留着</string>
+    <string name="match_end_empty_retry">已停止：连续 %1$d 首歌都没有任何搜索结果。平台现在可能无法正常搜索，也可能没有这些歌。可以稍后再试，或换个平台重试。</string>
     <string name="match_end_unforeseen">出现了意外的问题，已停止。已有的结果都保留着。</string>
     <string name="match_error_time">插件太久没有响应</string>
     <string name="match_error_off">插件已关闭</string>
@@ -1242,6 +1244,9 @@
     <string name="match_unsure_desc">点开看看是哪一首，也可以换个词再搜。</string>
     <string name="match_not_found">没找到</string>
     <string name="match_not_found_desc">不会自动再搜。点开可以换个词搜索。</string>
+    <string name="match_not_found_desc_switch">不会自动再搜。点开可以换个平台或换个词搜索，也可以换个平台全部重试。</string>
+    <string name="match_retry_title">在哪个平台上重试？</string>
+    <string name="match_retry_start">开始搜索</string>
     <string name="match_retry_all">全部重试</string>
     <string name="match_found_on">在「%1$s」找到</string>
     <string name="match_length_differs">%1$s，时长不一致</string>
@@ -1277,6 +1282,9 @@
     </plurals>
     <plurals name="match_end_errors">
         <item quantity="other">%d 首搜索失败，下次会再搜</item>
+    </plurals>
+    <plurals name="match_retry_text">
+        <item quantity="other">会在所选的平台上重新搜索 %1$d 首没找到的歌，结果仍由你确认。</item>
     </plurals>
     <plurals name="match_stranger">
         <item quantity="other">%1$d 首歌来自「%2$s」，没有这个插件</item>

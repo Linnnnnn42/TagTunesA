@@ -202,6 +202,7 @@ class MatchRepositoryTest {
         propose(1, platform = "Q")
         propose(2, found("a", "Song 2 (Live)"), platform = "Q")
         matches.reject(2, "Q", "words", matches.proposal(2)!!.songs)
+        assertEquals("to try them again", ids, matches.unsearched(ids, isMatchedToo = true, retriedOn = "P"))
         assertEquals("not on either", listOf("Q", "Q", "P", "P"), lines().map { it.platform })
         assertEquals(emptyList<Long>(), matches.unsearched(ids))
         assertEquals(ids, matches.missedIdsOn("P").first().sorted())
@@ -304,13 +305,5 @@ class MatchRepositoryTest {
         isRunning.value = false
         until { it.size == 39 }
         reading.cancel()
-    }
-
-    @Test
-    fun `songs that weren't found can be looked for again`() = runBlocking {
-        propose(1)
-        propose(2, found("a", "Song 2"))
-        matches.forgetNotFound(listOf(1, 2, 3))
-        assertEquals(listOf(2L), lines().map { it.songId })
     }
 }

@@ -37,26 +37,28 @@ class SongSearch(
 
     /**
      * What the platform has for [words], compared with [song]. If [platform] has a plugin that can look
-     * for songs it is that one. Throws a [NoFinderException], or a [PluginException].
+     * for songs it is that one, else the first, or, if [isOnly], none. Throws a [NoFinderException], or a [PluginException].
      */
-    suspend fun find(words: String, song: SongFacts, platform: String? = null): FoundSongs = try {
-        search(words, song, platform)
+    suspend fun find(words: String, song: SongFacts, platform: String? = null, isOnly: Boolean = false): FoundSongs = try {
+        search(words, song, platform, isOnly)
     } catch (e: PluginException) {
         // It was changed or updated at this very moment; what is there now may well answer.
         if (e.kind != PluginException.Kind.Unloaded) throw e
         mutex.withLock { opened = null }
-        search(words, song, platform)
+        search(words, song, platform, isOnly)
     }
 
-    private suspend fun search(words: String, song: SongFacts, platform: String?): FoundSongs {
-        val plugin = opened(platform)
+    private suspend fun search(words: String, song: SongFacts, platform: String?, isOnly: Boolean): FoundSongs {
+        val plugin = opened(platform, isOnly)
         val found = plugin.asked.search(words, PlatformType.Song).items.filterIsInstance<PlatformSong>().distinctBy { it.id }
         return FoundSongs(plugin.plugin.platform, SongCandidates.rank(song, found.take(MAX_COMPARED), PlatformSong::facts))
     }
 
-    private suspend fun opened(platform: String?): Opened = mutex.withLock {
+    private suspend fun opened(platform: String?, isOnly: Boolean): Opened = mutex.withLock {
         val state = plugins()
-        val plugin = platform?.let(state::pluginFor)?.takeIf { it.findsSongs } ?: state.finder ?: throw NoFinderException()
+        val asked = platform?.let(state::pluginFor)?.takeIf { it.findsSongs }
+        if (asked == null && isOnly) throw PluginException(PluginException.Kind.NotLoaded)
+        val plugin = asked ?: state.finder ?: throw NoFinderException()
         opened?.takeIf { it.plugin.isSameAs(plugin) } ?: Opened(plugin, open(plugin.id)).also { opened = it }
     }
 
