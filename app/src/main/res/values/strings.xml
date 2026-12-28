@@ -400,7 +400,14 @@
         <item>Pink</item>
         <item>Purple</item>
     </string-array>
+    <string name="settings_personalization">Personalization</string>
     <string name="settings_appearance">Appearance</string>
+    <!-- What is on the page "Appearance"; the second one for Android versions without an app language -->
+    <string name="settings_appearance_desc">Light and dark, theme color, how presets are shown, app language</string>
+    <string name="settings_appearance_desc_no_language">Light and dark, theme color, how presets are shown</string>
+    <string name="settings_playback">Playback and lyrics</string>
+    <string name="settings_playback_desc">Player lyrics, floating player, notification</string>
+    <string name="settings_theme_mode">Light and dark</string>
     <string name="theme_system">Follow system</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>

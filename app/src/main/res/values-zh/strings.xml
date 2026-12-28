@@ -352,7 +352,14 @@
         <item>粉</item>
         <item>紫</item>
     </string-array>
+    <string name="settings_personalization">个性化</string>
     <string name="settings_appearance">外观</string>
+    <!-- What is on the page "Appearance"; the second one for Android versions without an app language -->
+    <string name="settings_appearance_desc">深浅色、主题色、预设显示方式、应用语言</string>
+    <string name="settings_appearance_desc_no_language">深浅色、主题色、预设显示方式</string>
+    <string name="settings_playback">播放与歌词</string>
+    <string name="settings_playback_desc">播放页歌词、悬浮播放器、通知栏</string>
+    <string name="settings_theme_mode">深浅色</string>
     <string name="theme_system">跟随系统</string>
     <string name="theme_light">浅色</string>
     <string name="theme_dark">深色</string>

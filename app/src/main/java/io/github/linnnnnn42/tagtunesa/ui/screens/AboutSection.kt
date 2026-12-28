@@ -13,7 +13,6 @@ import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,7 +58,7 @@ private fun Context.openUrl(url: String) {
  * license (GPL notices, as the GPL asks of an interactive program) and the libraries it uses.
  */
 @Composable
-internal fun AboutSection(onReset: () -> Unit) {
+internal fun AboutSection() {
     val context = LocalContext.current
     var showLicense by remember { mutableStateOf(false) }
     var showLibraries by remember { mutableStateOf(false) }
@@ -91,12 +90,6 @@ internal fun AboutSection(onReset: () -> Unit) {
             title = stringResource(R.string.about_libraries),
             subtitle = stringResource(R.string.about_libraries_desc),
             modifier = Modifier.clickable { showLibraries = true },
-        )
-        SettingsRow(
-            icon = Icons.Rounded.RestartAlt,
-            title = stringResource(R.string.settings_reset),
-            subtitle = stringResource(R.string.settings_reset_desc),
-            modifier = Modifier.clickable(onClick = onReset),
         )
     }
 
