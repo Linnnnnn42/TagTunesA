@@ -297,7 +297,8 @@ fun TagRuleChip(
  *
  * [inherited] marks a tag the song already belongs to through one of its sub-tags; tapping it
  * still attaches the tag directly. A group tag ([isGroup]) has the border and icon it has in
- * [TriStateTagChip], grayed out while the chip is disabled.
+ * [TriStateTagChip], grayed out while the chip is disabled. [icon] shows while the tag isn't
+ * attached; one of the app's own tags has its own, see [AttachAppTagChip].
  */
 @Composable
 fun AttachTagChip(
@@ -308,6 +309,7 @@ fun AttachTagChip(
     enabled: Boolean = true,
     inherited: Boolean = false,
     isGroup: Boolean = false,
+    icon: ImageVector? = null,
     accent: Color = MaterialTheme.colorScheme.primary,
     onAccent: Color = MaterialTheme.colorScheme.onPrimary,
     idleContent: Color = MaterialTheme.colorScheme.onSurface,
@@ -346,6 +348,9 @@ fun AttachTagChip(
             }
             inherited -> {
                 { Icon(Icons.Rounded.AccountTree, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+            }
+            icon != null -> {
+                { Icon(icon, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
             }
             else -> null
         },
@@ -387,6 +392,25 @@ fun AttachTagChip(
             },
     )
 }
+
+/** [AttachTagChip] for a tag of the app's own that songs can be given, with its icon and name. */
+@Composable
+fun AttachAppTagChip(
+    tag: AppTag,
+    attached: Boolean,
+    onClick: () -> Unit,
+    accent: Color = MaterialTheme.colorScheme.primary,
+    onAccent: Color = MaterialTheme.colorScheme.onPrimary,
+    idleContent: Color = MaterialTheme.colorScheme.onSurface,
+) = AttachTagChip(
+    name = tag.label(),
+    attached = attached,
+    onClick = onClick,
+    icon = tag.icon,
+    accent = accent,
+    onAccent = onAccent,
+    idleContent = idleContent,
+)
 
 /** Bottom sheet to edit the tags of any song without playing it (long-press a song). */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -480,6 +504,10 @@ fun SongTagsSheet(
             SectionedTagChips(
                 sections = sections,
                 modifier = Modifier.verticalScroll(rememberScrollState()),
+                leading = {
+                    val hidden = AppTag.HiddenFromTagi.id in attachedIds
+                    AttachAppTagChip(AppTag.HiddenFromTagi, hidden, onClick = { onToggle(AppTag.HiddenFromTagi.id, !hidden) })
+                },
                 trailing = {
                     AssistChip(
                         onClick = { creating = true },

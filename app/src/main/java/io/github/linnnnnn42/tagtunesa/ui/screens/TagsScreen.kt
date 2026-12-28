@@ -65,6 +65,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
 import io.github.linnnnnn42.tagtunesa.ui.components.NameDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.errorMessage
+import io.github.linnnnnn42.tagtunesa.ui.components.label
 import io.github.linnnnnn42.tagtunesa.ui.components.message
 import io.github.linnnnnn42.tagtunesa.ui.components.TabHeader
 import io.github.linnnnnn42.tagtunesa.ui.components.scrollToTop
@@ -91,6 +92,11 @@ fun TagsScreen(
     val covers by viewModel.covers.collectAsStateWithLifecycle()
     val appTags by viewModel.appTags.collectAsStateWithLifecycle()
     val tagsById = remember(tags) { tags.associateBy { it.id } }
+    // The app's tag that songs can be given, for the panel and what opens from it: like a tag of the
+    // user's there, under its name in the app's language.
+    val givenAppTags = appTags.filter { it.tag.onSongs }.associate { (tag, songCount) ->
+        tag.id to TagWithCount(tag.id, tag.label(), filterState = 0, createdAt = 0, isGroup = false, songCount, tag.key)
+    }
 
     var adding by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<TagWithCount?>(null) }
@@ -238,7 +244,8 @@ fun TagsScreen(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(bottom = bottomInset + 16.dp),
         ) {
-            // The app's own tags first, read-only: a tap shows their songs.
+            // The app's own tags first, read-only: a tap shows their songs, or the panel of the one
+            // that songs can be given.
             itemsIndexed(appTags, key = { _, summary -> "app/" + summary.tag.key }) { index, summary ->
                 AppTagRow(
                     summary = summary,
@@ -249,7 +256,7 @@ fun TagsScreen(
                     enabled = !selecting,
                     onOpen = {
                         openKey = null
-                        onViewSongs(summary.tag.id)
+                        if (summary.tag.onSongs) panelId = summary.tag.id else onViewSongs(summary.tag.id)
                     },
                 )
             }
@@ -384,7 +391,8 @@ fun TagsScreen(
     }
 
     panelId?.let { id ->
-        val tag = tagsById[id]
+        val tag = tagsById[id] ?: givenAppTags[id]
+        val app = appTags.firstOrNull { it.tag.id == id }
         if (tag == null) {
             // Deleted while the panel was open.
             LaunchedEffect(id) { panelId = null }
@@ -394,7 +402,7 @@ fun TagsScreen(
             tag = tag,
             totalSongs = totals[tag.id] ?: tag.songCount,
             childCount = graph.children(tag.id).size,
-            covers = covers[tag.id].orEmpty(),
+            covers = app?.covers ?: covers[tag.id].orEmpty(),
             // Groups carry no songs: there is nothing to put on folders.
             onByFolder = if (tag.isGroup) {
                 null
@@ -414,8 +422,8 @@ fun TagsScreen(
                 }
             },
             // For a group, Tagi sorts songs into the plain tags under it; without any, there is
-            // nothing to find songs for.
-            onFindSongs = if (TagFinding.subtreeTargets(tag.id, graph) { tagsById[it]?.isGroup == true }.isEmpty()) {
+            // nothing to find songs for. The app's own tag is the user's to give, never Tagi's.
+            onFindSongs = if (app != null || TagFinding.subtreeTargets(tag.id, graph) { tagsById[it]?.isGroup == true }.isEmpty()) {
                 null
             } else {
                 {
@@ -423,10 +431,14 @@ fun TagsScreen(
                     onFindSongs(tag.id)
                 }
             },
-            onNest = {
-                panelId = null
-                nestError = null
-                nestingId = tag.id
+            onNest = if (app != null) {
+                null
+            } else {
+                {
+                    panelId = null
+                    nestError = null
+                    nestingId = tag.id
+                }
             },
             onViewSongs = {
                 panelId = null
@@ -437,7 +449,7 @@ fun TagsScreen(
     }
 
     folderTagId?.let { id ->
-        val tag = tagsById[id]
+        val tag = tagsById[id] ?: givenAppTags[id]
         if (tag == null || tag.isGroup) {
             LaunchedEffect(id) { folderTagId = null }
             return@let
@@ -455,7 +467,7 @@ fun TagsScreen(
     }
 
     movingTagId?.let { id ->
-        val tag = tagsById[id]
+        val tag = tagsById[id] ?: givenAppTags[id]
         if (tag == null) {
             // Deleted while the sheet was open.
             LaunchedEffect(id) { movingTagId = null }

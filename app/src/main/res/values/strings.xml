@@ -556,6 +556,14 @@
         <item quantity="other">%d songs got no answer</item>
     </plurals>
     <string name="ai_retry">Retry</string>
+    <plurals name="ai_hidden_will_skip">
+        <item quantity="one">%d song is hidden from Tagi, who will skip it without a peek.</item>
+        <item quantity="other">%d songs are hidden from Tagi, who will skip them without a peek.</item>
+    </plurals>
+    <plurals name="ai_hidden_skipped">
+        <item quantity="one">Skipped %d song hidden from Tagi</item>
+        <item quantity="other">Skipped %d songs hidden from Tagi</item>
+    </plurals>
     <plurals name="ai_unchanged">
         <item quantity="one">%d song needs no change</item>
         <item quantity="other">%d songs need no change</item>
@@ -755,6 +763,9 @@
     <string name="settings_ai_library_fields">Sent when tidying up tags</string>
     <string name="settings_ai_cover_note">Covers are only sent to DeepSeek Flash.</string>
     <string name="settings_ai_library_note">Only the start of the lyrics is sent, and never covers.</string>
+    <string name="settings_ai_hidden_fields">May be sent about songs hidden from Tagi</string>
+    <string name="settings_ai_hidden_none">Nothing ticked: nothing is sent about these songs, and Tagi skips them.</string>
+    <string name="settings_ai_hidden_some">Only what is ticked is sent, and only when Tagi\'s task would send it anyway.</string>
     <string name="settings_ai_privacy">The selected information and your tag names are sent to DeepSeek.</string>
     <string name="settings_ai_advanced">Advanced</string>
     <string name="ai_prompts">Prompts</string>
@@ -920,6 +931,10 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="mix_suggest_running">Tagi is thinking…</string>
     <string name="mix_suggest_no_tags">Tag some songs first: Tagi only combines your own tags.</string>
     <string name="mix_suggest_none">None of Tagi\'s ideas worked out this time (unknown tags or no songs). Try other ones.</string>
+    <plurals name="mix_suggest_hidden">
+        <item quantity="one">%d song is hidden from Tagi, who won\'t be told its title.</item>
+        <item quantity="other">%d songs are hidden from Tagi, who won\'t be told their titles.</item>
+    </plurals>
     <plurals name="mix_suggest_fewer">
         <item quantity="one">Only %d of Tagi\'s ideas worked out this time.</item>
         <item quantity="other">Only %d of Tagi\'s ideas worked out this time.</item>

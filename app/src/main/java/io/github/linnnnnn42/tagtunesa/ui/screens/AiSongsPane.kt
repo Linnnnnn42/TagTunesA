@@ -119,8 +119,16 @@ internal fun SongsPane(
         AiSongScope.Tags -> songs.filter { it.id in tagCandidates }
     }
 
+    // Songs hidden from Tagi, which a run would skip.
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val disclosure by viewModel.disclosure.collectAsStateWithLifecycle()
+    val chosenSongs = remember(scope, songs, untagged, tagCandidates, initialSong, currentSong) { songsOf(scope) }
+    val skipped = remember(chosenSongs, disclosure, settings, scope) {
+        viewModel.countSkipped(chosenSongs, disclosure, settings, forTags = scope == AiSongScope.Tags)
+    }
+
     fun startRun() {
-        if (scope == AiSongScope.Tags) viewModel.findSongsForTags(checkedTags) else viewModel.suggestForSongs(songsOf(scope))
+        if (scope == AiSongScope.Tags) viewModel.findSongsForTags(checkedTags) else viewModel.suggestForSongs(chosenSongs)
     }
 
     // Final tags per answered song, without the changes the user dropped; only songs whose tags
@@ -207,8 +215,17 @@ internal fun SongsPane(
                                 if (checkedTags.isEmpty()) {
                                     stringResource(R.string.ai_find_pick)
                                 } else {
-                                    pluralStringResource(R.plurals.ai_find_candidates, tagCandidates.size, tagCandidates.size)
+                                    val checks = chosenSongs.size - skipped
+                                    pluralStringResource(R.plurals.ai_find_candidates, checks, checks)
                                 },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+                            )
+                        }
+                        if (skipped > 0) {
+                            Text(
+                                pluralStringResource(R.plurals.ai_hidden_will_skip, skipped, skipped),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
@@ -261,7 +278,7 @@ internal fun SongsPane(
             if (!started) {
                 Button(
                     onClick = ::startRun,
-                    enabled = enabled && songsOf(scope).isNotEmpty(),
+                    enabled = enabled && chosenSongs.size > skipped,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -341,6 +358,13 @@ private fun LazyListScope.progressItems(run: AiSongRun, onRetry: () -> Unit, onS
                         .padding(end = 8.dp),
                 )
                 run.error?.let { ErrorLine(it) }
+                if (run.hidden > 0) {
+                    Text(
+                        pluralStringResource(R.plurals.ai_hidden_skipped, run.hidden, run.hidden),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (!run.running && run.failed.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(

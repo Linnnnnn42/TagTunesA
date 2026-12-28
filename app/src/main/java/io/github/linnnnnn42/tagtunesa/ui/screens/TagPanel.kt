@@ -52,17 +52,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.FolderTagPlan
 import io.github.linnnnnn42.tagtunesa.domain.FolderTagging
 import io.github.linnnnnn42.tagtunesa.ui.FolderTagData
 import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverStack
+import io.github.linnnnnn42.tagtunesa.ui.components.icon
 
 /**
  * The panel a tap on a tag opens: the tag with its song count and covers, then what can be done
  * with it. [onByFolder] is null when songs can't carry the tag (a group). [onFindSongs] opens Tagi
  * with the tag and its subtree checked; null for a group with no plain tag under it. [onMove] is
- * null where the system doesn't let apps move files, which the panel says.
+ * null where the system doesn't let apps move files, which the panel says. A tag of the app's own
+ * has neither [onFindSongs] nor [onNest].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,7 +77,7 @@ internal fun TagPanelSheet(
     onByFolder: (() -> Unit)?,
     onMove: (() -> Unit)?,
     onFindSongs: (() -> Unit)?,
-    onNest: () -> Unit,
+    onNest: (() -> Unit)?,
     onViewSongs: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -114,7 +117,8 @@ internal fun TagPanelSheet(
                             .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.Sell, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        val icon = AppTag.of(tag.id)?.icon ?: Icons.Rounded.Sell
+                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
             }
@@ -140,12 +144,14 @@ internal fun TagPanelSheet(
                     onFindSongs,
                 )
             }
-            PanelAction(
-                Icons.Rounded.AccountTree,
-                stringResource(R.string.tags_hierarchy),
-                stringResource(R.string.tag_panel_nest_desc),
-                onNest,
-            )
+            if (onNest != null) {
+                PanelAction(
+                    Icons.Rounded.AccountTree,
+                    stringResource(R.string.tags_hierarchy),
+                    stringResource(R.string.tag_panel_nest_desc),
+                    onNest,
+                )
+            }
             PanelAction(
                 Icons.AutoMirrored.Rounded.QueueMusic,
                 stringResource(R.string.tag_panel_view_songs),

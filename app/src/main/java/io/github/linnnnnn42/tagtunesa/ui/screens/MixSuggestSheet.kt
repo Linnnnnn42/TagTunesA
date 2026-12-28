@@ -96,6 +96,7 @@ fun MixSuggestSheet(
     // known yet, so the hint doesn't flash up while the library is read).
     val canSuggest by viewModel.canSuggest.collectAsStateWithLifecycle()
     val hasTags = canSuggest != false
+    val hidden by viewModel.hiddenExamples.collectAsStateWithLifecycle()
     val language = LocalConfiguration.current.locales[0].getDisplayLanguage(Locale.ENGLISH)
     val focus = LocalFocusManager.current
     val hasKey = settings.apiKey.isNotBlank()
@@ -187,6 +188,15 @@ fun MixSuggestSheet(
                         )
                         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                         Text(stringResource(if (again) R.string.mix_suggest_more else R.string.mix_suggest_ask))
+                    }
+                    if (hidden > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            pluralStringResource(R.plurals.mix_suggest_hidden, hidden, hidden),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 24.dp),
+                        )
                     }
                     Spacer(Modifier.height(12.dp))
                     Results(

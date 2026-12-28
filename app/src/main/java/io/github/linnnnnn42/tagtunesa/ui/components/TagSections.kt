@@ -71,7 +71,7 @@ fun SectionedTagChips(
 ) {
     val arrangement = if (centered) Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(8.dp)
     // The extra chips need a row of their own when there is no untitled section to join.
-    val leadingAlone = leading != null && sections.firstOrNull()?.title != null
+    val leadingAlone = leading != null && (sections.isEmpty() || sections.first().title != null)
     val trailingAlone = trailing != null && sections.isEmpty()
     Column(modifier, horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
         if (leadingAlone) FlowRow(horizontalArrangement = arrangement) { leading?.invoke() }

@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.TagTreeRow
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.ui.AppTagSummary
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverStack
 import io.github.linnnnnn42.tagtunesa.ui.components.icon
@@ -314,8 +315,9 @@ private fun TagRowContent(
 
 /**
  * One of the app's own tags at the top of the Tags tab, in a card of their own like a tag tree's.
- * Read-only: no swipe actions, selection or panel; a tap shows its songs. While the user's tags
- * are being selected it is dimmed and can't be tapped.
+ * Read-only: no swipe actions or selection. A tap shows its songs, or opens the panel of a tag
+ * that songs can be given ([AppTag.onSongs]). While the user's tags are being selected it is
+ * dimmed and can't be tapped.
  */
 @Composable
 internal fun AppTagRow(
@@ -343,7 +345,7 @@ internal fun AppTagRow(
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
-                onClickLabel = stringResource(R.string.tag_panel_view_songs),
+                onClickLabel = stringResource(if (summary.tag.onSongs) R.string.tag_panel_open else R.string.tag_panel_view_songs),
                 onClick = onOpen,
             )
             .graphicsLayer { alpha = if (enabled) 1f else 0.38f }

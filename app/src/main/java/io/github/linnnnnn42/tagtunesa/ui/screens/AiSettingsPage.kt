@@ -76,6 +76,8 @@ class AiSettingsActions(
     val onAutoSuggestUntaggedOnly: (Boolean) -> Unit,
     val onToggleSongField: (AiField) -> Unit,
     val onToggleLibraryField: (AiField) -> Unit,
+    /** For songs hidden from Tagi; none may be selected. */
+    val onToggleHiddenField: (AiField) -> Unit,
     /** Sets a prompt's editable parts (part key -> text). */
     val onSavePrompt: (AiPromptId, Map<String, String>) -> Unit,
     val onRestorePrompt: (AiPromptId) -> Unit,
@@ -230,6 +232,21 @@ fun AiSettingsPage(ai: AiSettings, actions: AiSettingsActions, onOpenPrompts: ()
             onToggle = actions.onToggleLibraryField,
         )
         Note(stringResource(R.string.settings_ai_library_note))
+
+        // Unlike the two above, this one may be left empty, which it is by default.
+        val hiddenDisabled = if (ai.model.vision) emptySet() else setOf(AiField.Cover)
+        SubHeader(stringResource(R.string.settings_ai_hidden_fields))
+        FieldChips(
+            fields = AiField.entries,
+            selected = ai.hiddenFields,
+            disabled = hiddenDisabled,
+            onToggle = actions.onToggleHiddenField,
+        )
+        Note(
+            stringResource(
+                if ((ai.hiddenFields - hiddenDisabled).isEmpty()) R.string.settings_ai_hidden_none else R.string.settings_ai_hidden_some,
+            ),
+        )
         Note(stringResource(R.string.settings_ai_privacy))
     }
 

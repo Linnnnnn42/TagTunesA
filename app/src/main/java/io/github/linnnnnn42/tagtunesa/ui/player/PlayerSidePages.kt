@@ -44,9 +44,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
+import io.github.linnnnnn42.tagtunesa.ui.components.AttachAppTagChip
 import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
 import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
@@ -228,6 +230,14 @@ private fun TagsPage(
                         enabled = true,
                         borderColor = palette.title.copy(alpha = 0.45f),
                     ),
+                )
+                AttachAppTagChip(
+                    tag = AppTag.HiddenFromTagi,
+                    attached = AppTag.HiddenFromTagi.id in attachedTagIds,
+                    onClick = { actions.onToggleTag(AppTag.HiddenFromTagi.id) },
+                    accent = palette.title,
+                    onAccent = palette.onTitle,
+                    idleContent = palette.title,
                 )
             },
         ) { tag ->

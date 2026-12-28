@@ -260,7 +260,18 @@ internal fun LibraryPane(
                             }
                         }
                     }
-                    item { Hint(pluralStringResource(R.plurals.ai_plan_sends, songs.size, songs.size)) }
+                    item {
+                        val settings by viewModel.settings.collectAsStateWithLifecycle()
+                        val disclosure by viewModel.disclosure.collectAsStateWithLifecycle()
+                        val skipped = remember(songs, disclosure, settings) {
+                            viewModel.countSkippedForLibrary(songs, disclosure, settings)
+                        }
+                        val sent = songs.size - skipped
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Hint(pluralStringResource(R.plurals.ai_plan_sends, sent, sent))
+                            if (skipped > 0) Hint(pluralStringResource(R.plurals.ai_hidden_will_skip, skipped, skipped))
+                        }
+                    }
                     (state as? AiEditState.Failed)?.let {
                         item { TagiStatus(TagiMood.Oops, aiErrorMessage(it.error), Modifier.padding(horizontal = 8.dp)) }
                     }

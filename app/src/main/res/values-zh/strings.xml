@@ -497,6 +497,12 @@
         <item quantity="other">%d 首歌曲没有得到回答</item>
     </plurals>
     <string name="ai_retry">重试</string>
+    <plurals name="ai_hidden_will_skip">
+        <item quantity="other">有 %d 首歌曲不给 Tagi 看，它会乖乖跳过。</item>
+    </plurals>
+    <plurals name="ai_hidden_skipped">
+        <item quantity="other">跳过了 %d 首不给 Tagi 看的歌曲</item>
+    </plurals>
     <plurals name="ai_unchanged">
         <item quantity="other">%d 首歌曲无需修改</item>
     </plurals>
@@ -681,6 +687,9 @@
     <string name="settings_ai_library_fields">整理标签库时发送</string>
     <string name="settings_ai_cover_note">只有 DeepSeek Flash 会收到封面。</string>
     <string name="settings_ai_library_note">歌词只发送开头一小段，不发送封面。</string>
+    <string name="settings_ai_hidden_fields">「不给 Tagi 看」的歌曲可以发送</string>
+    <string name="settings_ai_hidden_none">一项都没勾：不发送这些歌曲的任何信息，Tagi 会跳过它们。</string>
+    <string name="settings_ai_hidden_some">只发送勾选的内容，而且只在 Tagi 做的事本来就要用到时才发送。</string>
     <string name="settings_ai_privacy">所选信息和你的标签名称会发送给 DeepSeek。</string>
     <string name="settings_ai_advanced">高级</string>
     <string name="ai_prompts">提示词</string>
@@ -841,6 +850,9 @@
     <string name="mix_suggest_running">Tagi 正在想…</string>
     <string name="mix_suggest_no_tags">先给歌曲加上标签吧：Tagi 只用你自己的标签来搭配。</string>
     <string name="mix_suggest_none">这次 Tagi 的组合都用不了（标签不存在或没有歌曲），换一批试试。</string>
+    <plurals name="mix_suggest_hidden">
+        <item quantity="other">有 %d 首歌曲不给 Tagi 看，不会告诉它歌名。</item>
+    </plurals>
     <plurals name="mix_suggest_fewer">
         <item quantity="other">这次只有 %d 个组合可用。</item>
     </plurals>
