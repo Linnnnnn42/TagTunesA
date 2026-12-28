@@ -51,6 +51,9 @@ class PluginManagerTest {
     private val directory = Files.createTempDirectory("plugins").toFile()
     private val server = MockWebServer()
     private val files = ConcurrentHashMap<String, String>()
+
+    @Volatile
+    private var onRequest: (String) -> Unit = {}
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val store = PluginStore(File(directory, "data")) { it() }
     private val engine = InfoEngine()
@@ -64,8 +67,10 @@ class PluginManagerTest {
     @Before
     fun start() {
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse =
-                files[request.url.encodedPath]?.let { MockResponse(body = it) } ?: MockResponse(code = 404)
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                onRequest(request.url.encodedPath)
+                return files[request.url.encodedPath]?.let { MockResponse(body = it) } ?: MockResponse(code = 404)
+            }
         }
         server.start(InetAddress.getByName("127.0.0.1"), 0)
     }
@@ -213,6 +218,55 @@ class PluginManagerTest {
         assertEquals("1.0", state { true }.plugin(mine.id)?.info?.version)
         plugins.sync()
         assertEquals("nor offered again", 1, result<PluginResult.Summary>().upToDate)
+
+        // A newer version of the other one is no newer version of this one.
+        files["/list.json"] = list(Triple("Other name", "/a.js", "3.1"))
+        files["/a.js"] = code("A", "3.1")
+        plugins.update()
+        assertEquals(PluginResult.Summary(upToDate = 1), result<PluginResult.Summary>())
+        plugins.sync()
+        val offer = next<PluginWork.ChooseOffers>().offers.single()
+        assertNull(offer.installed)
+        assertFalse("it was the user's once already to say no", offer.isTicked)
+        plugins.install(setOf(offer.listed.url))
+        assertEquals(listOf("A"), result<PluginResult.Summary>().kept)
+        assertEquals("1.0", state { true }.plugin(mine.id)?.info?.version)
+        plugins.sync()
+        assertEquals(1, result<PluginResult.Summary>().upToDate)
+    }
+
+    @Test
+    fun aListThatPromisesMoreThanThereIsOffersItOnce() = runBlocking {
+        files["/list.json"] = list(Triple("A", "/a.js", "2.0"), Triple("B", "/b.js", "2.0"))
+        files["/a.js"] = code("A", "1.8")
+        files["/b.js"] = code("B", "1.9")
+        source("/list.json")
+        assertEquals(listOf("A", "B"), sync().added)
+        plugins.sync()
+        assertEquals("after adding", 2, result<PluginResult.Summary>().upToDate)
+
+        files["/list.json"] = list(Triple("A", "/a.js", "2.1"), Triple("B", "/b.js", "2.1"))
+        files["/a.js"] = code("A", "1.9")
+        files["/b.js"] = code("Other", "2.1")
+        val second = sync()
+        assertEquals(listOf("A"), second.updated)
+        assertEquals(PluginFailure.OtherPlatform, second.problems.single().failure)
+        plugins.sync()
+        assertEquals("after updating or finding another plugin there", 2, result<PluginResult.Summary>().upToDate)
+    }
+
+    @Test
+    fun ofManyAddressesOnlyTheMostPromisingAreAsked() = runBlocking {
+        files["/a.js"] = code("A", "1.0")
+        add("/a.js")
+        val asked = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        onRequest = { asked += it }
+        files["/list.json"] = list(*Array(20) { Triple("A", "/$it.js", "1.${it + 1}") })
+        source("/list.json")
+        files["/19.js"] = code("A", "1.20")
+        plugins.update()
+        assertEquals(listOf("A"), result<PluginResult.Summary>().updated)
+        assertEquals(listOf("/list.json", "/19.js", "/18.js", "/17.js", "/a.js"), asked.toList())
     }
 
     @Test

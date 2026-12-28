@@ -233,10 +233,13 @@ internal object PluginAnswers {
 
     /** Text on one line. */
     private fun JSONObject.name(key: String, max: Int = MAX_NAME): String? = when (val value = opt(key)) {
-        is String -> clean(value, max).replace('\n', ' ').trim().ifEmpty { null }
+        is String -> line(value, max)
         is Number -> value.toString()
         else -> null
     }
+
+    /** What a stranger calls something, fit to be shown on one line; null if nothing is left of it. */
+    fun line(text: String, max: Int = MAX_NAME): String? = clean(text, max).replace('\n', ' ').trim().ifEmpty { null }
 
     private fun JSONObject.text(key: String, max: Int): String? =
         (opt(key) as? String)?.let { clean(it, max).trim() }?.ifEmpty { null }

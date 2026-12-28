@@ -29,16 +29,26 @@ data class InstalledPlugin(
     /** What the user filled in for it. */
     val variables: Map<String, String> = emptyMap(),
     /**
-     * Versions that lists promised at an address, but that turned out to be no newer than this one.
-     * They aren't offered again.
+     * What version a list promised at an address when what is there was last looked at, whatever it
+     * turned out to be. It isn't offered again, and that is all this is for: the address may be
+     * another plugin's for the same platform.
      */
     val settled: Map<String, String> = emptyMap(),
 ) {
     val platform: String get() = info.platform
 
+    fun settling(listed: List<ListedPlugin>): InstalledPlugin {
+        val new = listed.associate { it.url to it.version.orEmpty() }
+        return copy(settled = (settled - new.keys + new).entries.toList().takeLast(MAX_SETTLED).associate { it.toPair() })
+    }
+
     /** All addresses to ask for a newer version, the one the plugin names first. */
     val updateLinks: List<String>
         get() = (listOfNotNull(info.sourceUrl) + links).mapNotNull(PluginLists::addressOf).distinct()
+
+    private companion object {
+        const val MAX_SETTLED = 100
+    }
 }
 
 /** A list of plugins on the internet, which the user added. */

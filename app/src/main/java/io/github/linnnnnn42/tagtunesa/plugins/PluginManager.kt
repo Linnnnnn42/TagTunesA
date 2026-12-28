@@ -222,27 +222,28 @@ class PluginManager(
         val new = inspect(download(url).text)
         val platform = new.info.platform
         val wanted = offer.installed
-        if (wanted != null && wanted.platform != platform) throw ProblemException(PluginFailure.OtherPlatform)
         if (wanted != null) {
-            return when (update(wanted.id, new, url)) {
-                null -> summary
-                true -> summary.copy(updated = summary.updated + platform)
-                false -> {
-                    settle(wanted.id, offer.listed)
-                    summary.copy(upToDate = summary.upToDate + 1)
-                }
+            val isUpdated = if (wanted.platform == platform) update(wanted.id, new, url) ?: return summary else false
+            // Even if it was updated: the list may promise more than there is.
+            settle(wanted.id, listOf(offer.listed))
+            return when {
+                wanted.platform != platform -> throw ProblemException(PluginFailure.OtherPlatform)
+                isUpdated -> summary.copy(updated = summary.updated + platform)
+                else -> summary.copy(upToDate = summary.upToDate + 1)
             }
         }
-        val added = library.put(new.code) { state -> if (state.ofPlatform(platform) == null) installed(new, url) else null }
+        val added = library.put(new.code) { state ->
+            if (state.ofPlatform(platform) == null) installed(new, url).settling(listOf(offer.listed)) else null
+        }
         if (added != null) return summary.copy(added = summary.added + platform)
         // The list calls it something else. Whether to replace the other one is for the user to say.
-        library.current().ofPlatform(platform)?.let { settle(it.id, offer.listed) }
+        library.current().ofPlatform(platform)?.let { settle(it.id, listOf(offer.listed)) }
         return summary.copy(kept = summary.kept + platform)
     }
 
-    /** Remembers that what is [listed] is no newer version of the plugin [id]. */
-    private suspend fun settle(id: String, listed: ListedPlugin) {
-        library.edit { state -> state.changed(id) { it.copy(settled = it.settled + (listed.url to listed.version.orEmpty())) } }
+    /** Remembers that what is [listed] was looked at for the plugin [id], see [InstalledPlugin.settled]. */
+    private suspend fun settle(id: String, listed: List<ListedPlugin>) {
+        if (listed.isNotEmpty()) library.edit { state -> state.changed(id) { it.settling(listed) } }
     }
 
     // --- Updating
@@ -269,23 +270,32 @@ class PluginManager(
         PluginWork.Done(summary.copy(problems = problems))
     }
 
-    /** Takes the newest version there is at all places the plugin may be found; false if it has that already. */
+    /**
+     * Takes the newest version there is at the places the plugin may be found, of which only a few
+     * are asked, those that promise the most first; false if it has that already.
+     */
     private suspend fun update(plugin: InstalledPlugin, lists: List<ListedPlugin>): Boolean {
         val now = library.current()
         val listed = lists.filter { PluginLists.installed(it, now)?.id == plugin.id && PluginLists.isUpdate(it, plugin) }
-        val urls = (plugin.updateLinks + listed.map { it.url }).distinct()
+            .sortedWith { a, b -> PluginVersions.compare(b.version, a.version) }
+            .distinctBy { it.url }
+            .take(MAX_LISTED_TRIED)
+        val urls = (listed.map { it.url } + plugin.updateLinks).distinct().take(MAX_TRIED)
         if (urls.isEmpty()) throw ProblemException(PluginFailure.NoLink)
         var newest: Pair<Candidate, String>? = null
+        val read = HashSet<String>()
         var isReached = false
         var problem: ProblemException? = null
         for (url in urls) {
             try {
                 val code = download(url).text
                 if (PluginLibrary.hashOf(code) == plugin.hash) {
+                    read += url
                     isReached = true
                     continue
                 }
                 val new = inspect(code)
+                read += url
                 if (new.info.platform != plugin.platform) throw ProblemException(PluginFailure.OtherPlatform)
                 isReached = true
                 val version = newest?.first?.info?.version ?: plugin.info.version
@@ -295,8 +305,8 @@ class PluginManager(
             }
         }
         val isUpdated = newest?.let { (new, url) -> update(plugin.id, new, url) } == true
-        val version = if (isUpdated) newest.first.info.version else plugin.info.version
-        listed.filter { PluginVersions.isNewer(it.version, version) }.forEach { settle(plugin.id, it) }
+        // What couldn't be read may well have what is promised next time.
+        settle(plugin.id, listed.filter { it.url in read })
         if (!isUpdated && !isReached) throw problem ?: ProblemException(PluginFailure.NoConnection)
         return isUpdated
     }
@@ -536,6 +546,10 @@ class PluginManager(
         /** In characters or bytes; plugins mostly have a few ten thousand. */
         const val MAX_CODE = 2 shl 20
         const val MAX_LINKS = 5
+
+        /** Addresses asked in one update of a plugin, and how many of those only lists know. */
+        const val MAX_TRIED = 6
+        const val MAX_LISTED_TRIED = 3
 
         /** All of [stream], or null if that's more than [max] bytes. */
         fun readUpTo(stream: InputStream, max: Int): ByteArray? {

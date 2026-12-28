@@ -21,6 +21,7 @@ data class PluginOffer(
 object PluginLists {
     private const val MAX_LISTED = 1_000
     private const val MAX_NAME = 200
+    private const val MAX_ADDRESS = 2_000
     private const val MAX_VALUES = 20_000
 
     /** The plugins in [text], which was found at [url]; null if that's no such list. */
@@ -36,7 +37,9 @@ object PluginLists {
         return (0 until minOf(list.length(), MAX_LISTED)).mapNotNull { index ->
             val entry = list.optJSONObject(index) ?: return@mapNotNull null
             val written = (entry.opt("url") as? String)?.trim()?.ifEmpty { null } ?: return@mapNotNull null
+            if (written.length > MAX_ADDRESS) return@mapNotNull null
             val address = (if (base != null) base.resolve(written) else written.toHttpUrlOrNull()) ?: return@mapNotNull null
+            if (address.toString().length > MAX_ADDRESS) return@mapNotNull null
             ListedPlugin(
                 name = entry.line("name") ?: address.pathSegments.last().removeSuffix(".js").ifEmpty { address.host },
                 url = address.toString(),
@@ -46,7 +49,7 @@ object PluginLists {
     }
 
     private fun JSONObject.line(key: String): String? = when (val value = opt(key)) {
-        is String -> value.filterNot { it.isISOControl() || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' }.trim().take(MAX_NAME).ifEmpty { null }
+        is String -> PluginAnswers.line(value, MAX_NAME)
         is Number -> value.toString()
         else -> null
     }
@@ -57,13 +60,21 @@ object PluginLists {
      */
     fun addressOf(typed: String): String? {
         val text = typed.trim()
+        if (text.length > MAX_ADDRESS) return null
         val full = if ("://" in text) text else "https://$text"
-        return full.takeIf { it.none(Char::isWhitespace) }?.toHttpUrlOrNull()?.toString()
+        return full.takeIf { it.none(Char::isWhitespace) }?.toHttpUrlOrNull()?.toString()?.takeIf { it.length <= MAX_ADDRESS }
     }
 
     /** The plugin that [listed] is a version of: known by its address, or else by the platform's name. */
     fun installed(listed: ListedPlugin, state: PluginsState): InstalledPlugin? =
-        state.plugins.find { listed.url in it.updateLinks || listed.url in it.settled } ?: state.ofPlatform(listed.name)
+        state.plugins.find { listed.url in it.updateLinks } ?: state.ofPlatform(listed.name)
+
+    /**
+     * Whether what is [listed] was looked at in this version already, and is another plugin for a
+     * platform there is one for. That says nothing about whose version it is: see [installed].
+     */
+    private fun isSettled(listed: ListedPlugin, state: PluginsState): Boolean =
+        state.plugins.any { it.settled[listed.url] == listed.version.orEmpty() }
 
     /** Whether [listed] promises a newer version of [plugin], and hasn't been found not to have one. */
     fun isUpdate(listed: ListedPlugin, plugin: InstalledPlugin): Boolean =
@@ -77,12 +88,14 @@ object PluginLists {
         val found = lists.flatMap { (source, plugins) ->
             plugins.mapNotNull { listed ->
                 val installed = installed(listed, state)
-                if (installed != null && !isUpdate(listed, installed)) return@mapNotNull null
+                if (if (installed != null) !isUpdate(listed, installed) else isSettled(listed, state)) return@mapNotNull null
+                // Left out, or most likely still for a platform there is a plugin for
+                val isUnwanted = listed.name in state.leftOut || listed.url in state.leftOut || state.plugins.any { listed.url in it.settled }
                 PluginOffer(
                     listed = listed,
                     source = source.name,
                     installed = installed,
-                    isTicked = installed != null || (listed.name !in state.leftOut && listed.url !in state.leftOut),
+                    isTicked = installed != null || !isUnwanted,
                 )
             }
         }
