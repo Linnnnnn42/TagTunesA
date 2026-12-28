@@ -1,0 +1,266 @@
+package io.github.linnnnnn42.tagtunesa.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.linnnnnn42.tagtunesa.AppContainer
+import io.github.linnnnnn42.tagtunesa.data.ai.SongSuggestion
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.library.ScanState
+import io.github.linnnnnn42.tagtunesa.domain.SearchField
+import io.github.linnnnnn42.tagtunesa.domain.SongSearch
+import io.github.linnnnnn42.tagtunesa.ui.components.SongTagsSheet
+import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
+import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayer
+import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayerActions
+import io.github.linnnnnn42.tagtunesa.ui.player.LyricsStyle
+import io.github.linnnnnn42.tagtunesa.ui.player.PlayerAi
+import io.github.linnnnnn42.tagtunesa.ui.player.PlayerPalette
+import io.github.linnnnnn42.tagtunesa.ui.screens.AiAssistantScreen
+import io.github.linnnnnn42.tagtunesa.ui.screens.AiSettingsActions
+import io.github.linnnnnn42.tagtunesa.ui.screens.BackupPage
+import io.github.linnnnnn42.tagtunesa.ui.screens.DuplicatesPage
+import io.github.linnnnnn42.tagtunesa.ui.screens.SettingsScreen
+import io.github.linnnnnn42.tagtunesa.ui.screens.ZenActions
+import io.github.linnnnnn42.tagtunesa.ui.screens.ZenScreen
+import io.github.linnnnnn42.tagtunesa.ui.screens.duplicatesSummary
+
+// The pages over the tabs. Each reads what it shows itself, and is always composed: what may only be
+// read while its page is open goes inside the page's AnimatedVisibility. MainScaffoldContent puts them
+// in order, which decides what is drawn over what and which page Back is for.
+
+/** Tagi, for the song or the tag it was opened for. */
+@Composable
+internal fun TagiPage(vms: AppViewModels, nav: AppNavigation) {
+    AnimatedVisibility(
+        visible = nav.aiOpen,
+        enter = slideInHorizontally { it } + fadeIn(),
+        exit = slideOutHorizontally { it } + fadeOut(),
+    ) {
+        val currentSong by vms.player.currentSong.collectAsStateWithLifecycle()
+        AiAssistantScreen(
+            viewModel = vms.ai,
+            initialSong = nav.aiSong,
+            initialTag = nav.aiTag,
+            currentSong = currentSong,
+            onBack = { nav.aiOpen = false },
+            onOpenSettings = { nav.settingsOpen = true },
+        )
+    }
+}
+
+@Composable
+internal fun SettingsPage(container: AppContainer, vms: AppViewModels, nav: AppNavigation) {
+    AnimatedVisibility(
+        visible = nav.settingsOpen,
+        enter = slideInHorizontally { it } + fadeIn(),
+        exit = slideOutHorizontally { it } + fadeOut(),
+    ) {
+        val settings by vms.library.settings.collectAsStateWithLifecycle()
+        val songs by vms.library.songs.collectAsStateWithLifecycle()
+        val scanState by vms.library.scanState.collectAsStateWithLifecycle()
+        val nowPlaying by vms.nowPlaying()
+        SettingsScreen(
+            settings = settings,
+            songCount = songs.size,
+            scanState = scanState,
+            onBack = { nav.settingsOpen = false },
+            // Collected only while the settings are open: the tree goes through every song.
+            folderTree = vms.library.folderTree.collectAsStateWithLifecycle().value,
+            onLibraryScope = vms.library::setLibraryScope,
+            onLibraryFolders = vms.library::setLibraryFolders,
+            onRescan = vms.library::rescan,
+            onThemeMode = vms.library::setThemeMode,
+            onThemeColorSource = vms.library::setThemeColorSource,
+            onThemePreset = vms.library::setThemePreset,
+            onSongThemeStyle = vms.library::setSongThemeStyle,
+            onMiniLyricsMode = vms.library::setMiniLyricsMode,
+            onMiniLyricsWordByWord = vms.library::setMiniLyricsWordByWord,
+            onLyricsWordByWord = vms.library::setLyricsWordByWord,
+            onLineLyricsWordByWord = vms.library::setLineLyricsWordByWord,
+            onLyricsPronunciation = vms.library::setLyricsPronunciation,
+            onStatusBarLyrics = vms.library::setStatusBarLyrics,
+            onRoundedNotificationIcons = vms.library::setRoundedNotificationIcons,
+            onResetSettings = vms.library::resetSettings,
+            onLocateFallback = vms.library::setLocateFallback,
+            onPresetView = vms.library::setPresetView,
+            aiActions = remember(vms.ai) {
+                AiSettingsActions(
+                    onApiKey = { vms.ai.setApiKey(it) },
+                    onModel = { vms.ai.setModel(it) },
+                    onSpeed = { task, speed -> vms.ai.setSpeed(task, speed) },
+                    onTagiStyle = { vms.ai.setTagiStyle(it) },
+                    onAutoSuggest = { vms.ai.setAutoSuggest(it) },
+                    onAutoSuggestUntaggedOnly = { vms.ai.setAutoSuggestUntaggedOnly(it) },
+                    onToggleSongField = { vms.ai.toggleSongField(it) },
+                    onToggleLibraryField = { vms.ai.toggleLibraryField(it) },
+                    onToggleHiddenField = { vms.ai.toggleHiddenField(it) },
+                    onSavePrompt = { id, texts -> vms.ai.savePrompt(id, texts) },
+                    onRestorePrompt = { vms.ai.restorePrompt(it) },
+                    onRestoreAllPrompts = { vms.ai.restoreAllPrompts() },
+                    onImportPrompts = { vms.ai.importPrompts(it) },
+                    onMixCount = { vms.ai.setMixCount(it) },
+                )
+            },
+            // Looked for only while the settings are open, like the folder tree.
+            duplicatesSummary = duplicatesSummary(vms.duplicates.state.collectAsStateWithLifecycle().value),
+            duplicatesPage = {
+                DuplicatesPage(
+                    viewModel = vms.duplicates,
+                    currentSongId = nowPlaying.songId,
+                    isPlaying = nowPlaying.isPlaying,
+                    scanning = scanState is ScanState.Scanning,
+                    onPlay = vms.player::playQueue,
+                    onPlayPause = vms.player::togglePlayPause,
+                )
+            },
+            backupPage = {
+                BackupPage(
+                    state = container.backups.state.collectAsStateWithLifecycle().value,
+                    waitingSongs = remember { container.database.backupDao().observeWaitingCount() }
+                        .collectAsStateWithLifecycle(null).value,
+                    scanning = scanState is ScanState.Scanning,
+                    backups = container.backups,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+internal fun ZenPage(vms: AppViewModels, nav: AppNavigation) {
+    val zenState by vms.zen.state.collectAsStateWithLifecycle()
+    val presets by vms.presets.presets.collectAsStateWithLifecycle()
+    val currentSong by vms.player.currentSong.collectAsStateWithLifecycle()
+    val nowPlaying by vms.nowPlaying()
+    ZenScreen(
+        open = nav.zenOpen,
+        flow = vms.zen.flow.collectAsStateWithLifecycle().value,
+        totalMs = vms.zen.totalMs.collectAsStateWithLifecycle().value,
+        state = zenState,
+        display = vms.zen.display.collectAsStateWithLifecycle().value,
+        presets = presets,
+        song = currentSong,
+        isPlaying = nowPlaying.isPlaying,
+        covered = nav.playerOpen,
+        actions = remember(vms.zen) {
+            ZenActions(
+                onClose = { nav.zenOpen = false },
+                onUpdate = vms.zen::update,
+                onStart = { vms.zen.start(vms.presets.presets.value) },
+                onPause = vms.zen::pause,
+                onResume = vms.zen::resume,
+                onSkip = vms.zen::skip,
+                onEnd = vms.zen::end,
+                onMusic = { phase, preset -> vms.zen.changeMusic(phase, preset, vms.presets.presets.value) },
+                onStyle = vms.zen::setStyle,
+                onClock = vms.zen::setClock,
+                onChart = vms.zen::setChart,
+                onKeepScreenOn = vms.zen::setKeepScreenOn,
+            )
+        },
+    )
+}
+
+/** The full player. It follows the playback's position. */
+@Composable
+internal fun PlayerPage(
+    vms: AppViewModels,
+    nav: AppNavigation,
+    jumps: AppJumps,
+    palette: PlayerPalette,
+    tagSections: List<TagChipSection>,
+    /** Null when Lyrico isn't installed. */
+    onEditInLyrico: ((Song) -> Unit)?,
+) {
+    val settings by vms.library.settings.collectAsStateWithLifecycle()
+    val tagGraph by vms.tags.graph.collectAsStateWithLifecycle()
+    val playback by vms.player.playback.collectAsStateWithLifecycle()
+    val currentSong by vms.player.currentSong.collectAsStateWithLifecycle()
+    val lyrics by vms.player.lyrics.collectAsStateWithLifecycle()
+    val currentTagIds by vms.player.currentTagIds.collectAsStateWithLifecycle()
+    val playQueue by vms.player.queue.collectAsStateWithLifecycle()
+    val playingSuggestion by vms.ai.playingSuggestion.collectAsStateWithLifecycle()
+    FullPlayer(
+        visible = nav.playerOpen,
+        song = currentSong,
+        playback = playback,
+        lyrics = lyrics,
+        lyricsStyle = LyricsStyle(
+            wordByWord = settings.lyricsWordByWord,
+            pronunciation = settings.lyricsPronunciation,
+            lineWordByWord = settings.lineLyricsWordByWord,
+        ),
+        palette = palette,
+        tagSections = tagSections,
+        attachedTagIds = currentTagIds,
+        inheritedTagIds = remember(tagGraph, currentTagIds) { tagGraph.inheritedTagIds(currentTagIds) },
+        queue = playQueue,
+        // Without a key there is nothing the AI can do, so the player stays as it was.
+        ai = currentSong?.takeIf { settings.ai.apiKey.isNotBlank() }?.let { song ->
+            PlayerAi(
+                state = if (playingSuggestion.songId == song.id) playingSuggestion.state else SongSuggestion.None,
+                onAsk = { vms.ai.suggestForPlaying(song.id) },
+                onAccept = { vms.ai.acceptSuggested(song.id, it) },
+            )
+        },
+        actions = remember(vms.player, onEditInLyrico != null) {
+            FullPlayerActions(
+                onDismiss = { nav.playerOpen = false },
+                onPlayPause = vms.player::togglePlayPause,
+                onPrevious = vms.player::previous,
+                onNext = vms.player::next,
+                onSeek = vms.player::seekTo,
+                onCycleRepeat = vms.player::cycleRepeatMode,
+                onToggleShuffle = vms.player::toggleShuffle,
+                onToggleTag = vms.player::toggleTagOnCurrentSong,
+                onCreateTag = { songId, name, onResult -> vms.tags.addTag(name, songId = songId, onResult = onResult) },
+                onEditInLyrico = onEditInLyrico,
+                onPlayAt = vms.player::playAt,
+                onArtist = { jumps.searchSongs(SongSearch.quoted(it), SearchField.Artist) },
+                onSearchLyrics = { jumps.searchSongs(it, SearchField.Lyrics) },
+            )
+        },
+    )
+}
+
+/** The tags of the song being edited, in a sheet over all the rest. */
+@Composable
+internal fun EditedSongTags(
+    vms: AppViewModels,
+    nav: AppNavigation,
+    tagSections: List<TagChipSection>,
+    /** Null when Lyrico isn't installed. */
+    onEditInLyrico: ((Song) -> Unit)?,
+) {
+    val tagGraph by vms.tags.graph.collectAsStateWithLifecycle()
+    nav.editingSong?.let { song ->
+        val attached by remember(song.id) { vms.tags.tagIdsOfSong(song.id) }
+            .collectAsStateWithLifecycle(initialValue = emptySet())
+        SongTagsSheet(
+            song = song,
+            sections = tagSections,
+            attachedIds = attached,
+            inheritedIds = remember(tagGraph, attached) { tagGraph.inheritedTagIds(attached) },
+            onToggle = { tagId, attach -> vms.tags.setTagOnSong(song.id, tagId, attach) },
+            onCreateTag = { name, onResult -> vms.tags.addTag(name, songId = song.id, onResult = onResult) },
+            onDismiss = { nav.editingSong = null },
+            onAiSuggest = {
+                nav.editingSong = null
+                nav.openAi(song = song)
+            },
+            onEditInLyrico = onEditInLyrico?.let { edit ->
+                {
+                    nav.editingSong = null
+                    edit(song)
+                }
+            },
+        )
+    }
+}
