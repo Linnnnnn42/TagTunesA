@@ -24,7 +24,9 @@ import posixpath
 import re
 import sys
 import tarfile
+import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,6 +34,7 @@ LOCK = Path(__file__).with_name("plugin_libs.lock.json")
 OUT = ROOT / "app/src/main/assets/plugins/lib"
 REGISTRY = "https://registry.npmjs.org/"
 MAX_PACKAGE = 20 << 20
+ATTEMPTS = 4
 
 # A require() of a name in quotes, outside of comments as far as the libraries here go.
 REQUIRE = re.compile(r"""(?<![\w.$])require\(\s*(["'])([^"'\n]+)\1\s*\)""")
@@ -61,19 +64,36 @@ def checked(data: bytes, integrity: str, what: str) -> bytes:
     return data
 
 
+def download(url: str) -> bytes:
+    for attempt in range(ATTEMPTS):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as response:
+                return response.read(MAX_PACKAGE + 1)
+        except OSError as e:
+            if attempt == ATTEMPTS - 1:
+                raise SystemExit(f"{url}: {e}")
+            time.sleep(1 + attempt)
+    raise AssertionError
+
+
 def fetch(scratch: Path) -> None:
+    """Downloads what isn't there yet, so that it can be run again after an error."""
     scratch.mkdir(parents=True, exist_ok=True)
-    for place, package in locked().items():
+
+    def get(entry: tuple[str, dict]) -> None:
+        place, package = entry
         name = name_of(place)
         file = scratch / file_of(place, package)
-        if not file.is_file():
-            url = f"{REGISTRY}{name}/-/{name}-{package['version']}.tgz"
-            print(url)
-            with urllib.request.urlopen(url, timeout=60) as response:
-                data = response.read(MAX_PACKAGE + 1)
-            if len(data) > MAX_PACKAGE:
-                raise SystemExit(f"{name}: larger than expected")
-            file.write_bytes(checked(data, package["integrity"], name))
+        if file.is_file():
+            return
+        data = download(f"{REGISTRY}{name}/-/{name}-{package['version']}.tgz")
+        if len(data) > MAX_PACKAGE:
+            raise SystemExit(f"{name}: larger than expected")
+        file.write_bytes(checked(data, package["integrity"], name))
+        print(file.name)
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(get, locked().items()))
 
 
 class Package:
@@ -96,6 +116,8 @@ class Package:
                     self.files[path] = tar.extractfile(member).read().decode("utf-8", errors="strict")
         self.json = json.loads(self.files["package.json"])
         self.id = f"{self.name}@{self.version}"
+        # For a package without a licence file: the text from its repository
+        self.pinned_license = "\n".join(locked_as.get("license", []))
 
     def main(self) -> str:
         return self.export(".") or self.file(self.json.get("main") or "index.js")
@@ -133,11 +155,13 @@ class Package:
         return None
 
     def license(self) -> str:
-        """The licence and notice files' texts, or what the package says of it where it has none."""
+        """The licence and notice files' texts, or the one in the lock file."""
         texts = [self.files[name].strip() for name in sorted(self.files) if LICENSE_NAMES.match(name)]
         if texts:
             return "\n\n".join(texts)
-        raise SystemExit(f"{self.id}: no licence file; add its text by hand")
+        if self.pinned_license:
+            return self.pinned_license
+        raise SystemExit(f"{self.id}: no licence file; add the text from its repository to the lock file")
 
 
 class Packer:
@@ -211,9 +235,7 @@ class Packer:
             # Files plugins ask for by their path, such as dayjs's plugins
             for path in extra:
                 mains[f"{name}/{path}"] = self.add(package, package.file(path))
-        OUT.mkdir(parents=True, exist_ok=True)
-        for old in OUT.glob("*.js"):
-            old.unlink()
+        files = {}
         about = []
         for place, modules in sorted(self.modules.items()):
             package = self.packages[place]
@@ -225,7 +247,7 @@ class Packer:
                     f"define({json.dumps(f'{package.id}/{path}')}, {json.dumps(links, sort_keys=True)}, "
                     f"function (require, module, exports) {{\n{source.rstrip()}\n}});\n"
                 )
-            (OUT / self.out_name(place)).write_text("\n".join(text), encoding="utf-8", newline="\n")
+            files[self.out_name(place)] = "\n".join(text)
             about.append({
                 "name": package.name, "version": package.version, "license": package.json.get("license"),
                 "source": f"{REGISTRY}{package.name}/-/{package.name}-{package.version}.tgz",
@@ -235,7 +257,13 @@ class Packer:
             "entries": {name: {"files": self.files_for(name.split("/")[0]), "main": main} for name, main in mains.items()},
             "packages": about,
         }
-        (OUT / "index.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8", newline="\n")
+        files["index.json"] = json.dumps(index, indent=2) + "\n"
+        # Only now that nothing can be missing any more
+        OUT.mkdir(parents=True, exist_ok=True)
+        for old in OUT.glob("*.js"):
+            old.unlink()
+        for name, text in files.items():
+            (OUT / name).write_text(text, encoding="utf-8", newline="\n")
         size = sum(file.stat().st_size for file in OUT.iterdir())
         print(f"{len(about)} packages, {sum(it['modules'] for it in about)} modules, {size / 1024:.0f} KB")
         for place in self.packages:
