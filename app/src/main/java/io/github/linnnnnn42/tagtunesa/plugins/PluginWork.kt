@@ -36,6 +36,9 @@ enum class PluginFailure {
 
     /** No room, say. */
     NotSaved,
+
+    /** A mistake in the app, most likely. */
+    Unforeseen,
 }
 
 /** What didn't work out; [name] is that of the plugin or source, or its address. */
@@ -57,7 +60,12 @@ sealed interface PluginWork {
     data class ConfirmSource(val name: String, val url: String, val count: Int) : PluginWork
 
     /** What a sync found, for the user to choose from. */
-    data class ChooseOffers(val number: Int, val offers: List<PluginOffer>, val problems: List<PluginProblem>) : PluginWork
+    data class ChooseOffers(
+        /** Tells this sync from all others, those before the app was started again too. */
+        val id: String,
+        val offers: List<PluginOffer>,
+        val problems: List<PluginProblem>,
+    ) : PluginWork
 
     /** How it went, until the user has seen it. */
     data class Done(val result: PluginResult) : PluginWork
@@ -76,6 +84,8 @@ sealed interface PluginResult {
         val kept: List<String> = emptyList(),
         /** How many had nothing newer. */
         val upToDate: Int = 0,
+        /** They came from a file and name no address, so there was nowhere to look. */
+        val withoutLink: List<String> = emptyList(),
         val problems: List<PluginProblem> = emptyList(),
     ) : PluginResult
 }

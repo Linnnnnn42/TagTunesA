@@ -1137,6 +1137,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="plugins_error_time">It took too long to start</string>
     <string name="plugins_error_memory">It needs too much memory</string>
     <string name="plugins_error_crashed">It stopped unexpectedly</string>
+    <string name="plugins_error_missing">It can\'t be run: its file is gone. Update it or add it again.</string>
     <string name="plugins_confirm_title">Add this plugin?</string>
     <string name="plugins_confirm_add">Add</string>
     <string name="plugins_confirm_from_file">From a file</string>
@@ -1163,6 +1164,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="plugins_summary_added">Added: %1$s</string>
     <string name="plugins_summary_updated">Updated: %1$s</string>
     <string name="plugins_summary_kept">You already have another plugin for these platforms, which was kept: %1$s</string>
+    <string name="plugins_summary_without_link">Added from a file and without an address for updates: %1$s</string>
     <string name="plugins_summary_problem">%1$s: %2$s</string>
     <string name="plugins_failed_title">That didn\'t work</string>
     <string name="plugins_failure_link">This isn\'t an http or https address.</string>
@@ -1182,6 +1184,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="plugins_failure_unreadable">The file couldn\'t be read.</string>
     <string name="plugins_failure_engine">The plugin took too long or too much memory to start.</string>
     <string name="plugins_failure_save">It couldn\'t be saved. Check the free space on the phone.</string>
+    <string name="plugins_failure_unforeseen">Something unexpected went wrong. Try again.</string>
     <string name="plugin_details">Plugin</string>
     <string name="plugin_enabled">Use this plugin</string>
     <string name="plugin_abilities">What it can do</string>

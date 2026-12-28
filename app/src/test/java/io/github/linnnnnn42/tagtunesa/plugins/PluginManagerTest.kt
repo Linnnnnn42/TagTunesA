@@ -37,8 +37,13 @@ class PluginManagerTest {
         @Volatile
         var gate: CompletableDeferred<Unit>? = null
 
+        @Volatile
+        var last: PluginScript? = null
+
         override suspend fun load(script: PluginScript): String {
             gate?.await()
+            last = script
+            check("bug" != script.source)
             if ("fail" in script.source) throw PluginException(PluginException.Kind.NotLoaded, "SyntaxError")
             return script.source
         }
@@ -331,10 +336,80 @@ class PluginManagerTest {
         state { !it.plugin(id)!!.isEnabled }
         assertEquals("one that is off isn't tried", emptyMap<String, Any>(), plugins.errors.value)
         plugins.setEnabled(id, true)
-        assertEquals(PluginException.Kind.NotLoaded, withTimeout(20_000) { plugins.errors.first { it.isNotEmpty() } }[id])
-        file.writeText(files.getValue("/a.js"))
+        assertEquals(PluginException.Kind.Missing, withTimeout(20_000) { plugins.errors.first { it.isNotEmpty() } }[id])
+        assertEquals(
+            "known from the start on",
+            PluginException.Kind.Missing,
+            withTimeout(20_000) { manager().errors.first { it.isNotEmpty() } }[id],
+        )
+
+        // The same version again puts it back.
+        plugins.update()
+        assertEquals(listOf("A"), result<PluginResult.Summary>().updated)
+        assertEquals(files.getValue("/a.js"), file.readText())
         plugins.open(id)
         assertEquals(emptyMap<String, Any>(), plugins.errors.value)
+        val backup = plugins.collect()
+        file.delete()
+        assertEquals(listOf("A"), plugins.restore(backup).updated)
+        assertTrue(file.exists())
+        plugins.update()
+        assertEquals("and only then", PluginResult.Summary(upToDate = 1), result<PluginResult.Summary>())
+    }
+
+    @Test
+    fun aPluginThatIsOffIsNotOpenedAndOnlyGetsWhatItAsksFor() = runBlocking {
+        val asks = { key: String -> ""","userVariables":[{"key":"$key"}]""" }
+        files["/a.js"] = code("A", "1.0", asks("old"))
+        files["/b.js"] = code("A", "2.0", asks("new"))
+        val id = add("/a.js").id
+        plugins.setVariable(id, "old", "secret")
+        state { it.plugin(id)!!.variables.isNotEmpty() }
+        plugins.open(id)
+        assertEquals(mapOf("old" to "secret"), engine.last?.variables)
+        add("/b.js")
+        plugins.open(id)
+        assertEquals("kept, but another one's", emptyMap<String, String>(), engine.last?.variables)
+
+        plugins.setEnabled(id, false)
+        state { !it.plugin(id)!!.isEnabled }
+        val refused = try {
+            plugins.open(id)
+            null
+        } catch (e: PluginException) {
+            e.kind
+        }
+        assertEquals(PluginException.Kind.Off, refused)
+        assertEquals("nothing is wrong with it", emptyMap<String, Any>(), plugins.errors.value)
+    }
+
+    @Test
+    fun aPluginWithoutAnAddressIsNoProblemAmongOthers() = runBlocking {
+        plugins.addFromFile("x.js") { code("File", "1.0").byteInputStream() }
+        next<PluginWork.ConfirmPlugin>()
+        plugins.confirm()
+        result<PluginResult.Added>()
+        files["/a.js"] = code("A", "1.0")
+        add("/a.js")
+        plugins.update()
+        assertEquals(PluginResult.Summary(upToDate = 1, withoutLink = listOf("File")), result<PluginResult.Summary>())
+        plugins.update(state { true }.ofPlatform("File")!!.id)
+        assertEquals(PluginFailure.NoLink, result<PluginResult.Summary>().problems.single().failure)
+    }
+
+    @Test
+    fun whateverGoesWrongIsAResult() = runBlocking {
+        plugins.addFromFile("x.js") { error("The other app has a bug") }
+        assertEquals(PluginFailure.Unreadable, result<PluginResult.Failed>().problem.failure)
+        files["/a.js"] = "bug"
+        plugins.addFromLink(url("/a.js"))
+        assertEquals(PluginFailure.Unforeseen, result<PluginResult.Failed>().problem.failure)
+
+        files["/a.js"] = code("A", "1.0")
+        val id = add("/a.js").id
+        File(directory, "code").listFiles()!!.single().writeText("bug")
+        plugins.setEnabled(id, true)
+        assertEquals(PluginFailure.Unforeseen, result<PluginResult.Failed>().problem.failure)
     }
 
     @Test

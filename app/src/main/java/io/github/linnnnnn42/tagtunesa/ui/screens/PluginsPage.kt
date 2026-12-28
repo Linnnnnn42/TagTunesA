@@ -343,6 +343,7 @@ internal fun errorText(error: PluginException.Kind): String = stringResource(
         PluginException.Kind.TimedOut -> R.string.plugins_error_time
         PluginException.Kind.OutOfMemory -> R.string.plugins_error_memory
         PluginException.Kind.Crashed -> R.string.plugins_error_crashed
+        PluginException.Kind.Missing -> R.string.plugins_error_missing
         else -> R.string.plugins_error_load
     },
 )

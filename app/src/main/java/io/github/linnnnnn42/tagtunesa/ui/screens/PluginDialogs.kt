@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -144,7 +145,11 @@ private fun ConfirmPluginDialog(work: PluginWork.ConfirmPlugin, onConfirm: () ->
 private fun OffersDialog(work: PluginWork.ChooseOffers, onInstall: (Set<String>) -> Unit, onDismiss: () -> Unit) {
     val offers = work.offers
     // By their places in the list: dozens of addresses are much to save.
-    var ticked by rememberSaveable(work.number) { mutableStateOf(offers.indices.filter { offers[it].isTicked }.toSet()) }
+    // With the sync they belong to, as what was saved may be of one before the app was started again.
+    var saved by rememberSaveable { mutableStateOf<Pair<String, Set<Int>>?>(null) }
+    val ticked = saved?.takeIf { it.first == work.id }?.second
+        ?: remember(work.id) { offers.indices.filter { offers[it].isTicked }.toSet() }
+    val tick: (Set<Int>) -> Unit = { saved = work.id to it }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Checklist, contentDescription = null) },
@@ -164,12 +169,12 @@ private fun OffersDialog(work: PluginWork.ChooseOffers, onInstall: (Set<String>)
                     )
                 }
                 val isAll = ticked.size == offers.size
-                TextButton(onClick = { ticked = if (isAll) emptySet() else offers.indices.toSet() }, Modifier.align(Alignment.End)) {
+                TextButton(onClick = { tick(if (isAll) emptySet() else offers.indices.toSet()) }, Modifier.align(Alignment.End)) {
                     Text(stringResource(if (isAll) R.string.plugins_offers_nothing else R.string.plugins_offers_all))
                 }
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     itemsIndexed(offers) { index, offer ->
-                        OfferRow(offer, isTicked = index in ticked) { ticked = if (it) ticked + index else ticked - index }
+                        OfferRow(offer, isTicked = index in ticked) { tick(if (it) ticked + index else ticked - index) }
                     }
                 }
             }
@@ -252,6 +257,9 @@ private fun summaryLines(summary: PluginResult.Summary): List<String> {
         } else if (summary.upToDate > 0) {
             add(pluralStringResource(R.plurals.plugins_summary_up_to_date, summary.upToDate, summary.upToDate))
         }
+        if (summary.withoutLink.isNotEmpty()) {
+            add(stringResource(R.string.plugins_summary_without_link, summary.withoutLink.joinToString(separator)))
+        }
         summary.problems.forEach { add(stringResource(R.string.plugins_summary_problem, it.name, failureText(it))) }
     }
 }
@@ -278,6 +286,7 @@ private fun failureText(problem: PluginProblem): String {
         PluginFailure.Unreadable -> stringResource(R.string.plugins_failure_unreadable)
         PluginFailure.EngineFailed -> stringResource(R.string.plugins_failure_engine)
         PluginFailure.NotSaved -> stringResource(R.string.plugins_failure_save)
+        PluginFailure.Unforeseen -> stringResource(R.string.plugins_failure_unforeseen)
     }
 }
 

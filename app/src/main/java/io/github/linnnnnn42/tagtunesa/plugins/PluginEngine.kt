@@ -55,6 +55,12 @@ class PluginException(val kind: Kind, message: String? = null, cause: Throwable?
         /** It isn't a plugin, or fails as soon as it's loaded. */
         NotLoaded,
 
+        /** The user switched it off. */
+        Off,
+
+        /** The file with its code is gone. */
+        Missing,
+
         /** The plugin itself reports an error, which the message has. */
         Failed,
 

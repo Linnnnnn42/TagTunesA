@@ -57,7 +57,6 @@ class PluginManager(
 
     /** What [PluginWork.ConfirmPlugin] is about. */
     private var candidate: Candidate? = null
-    private var syncs = 0
 
     init {
         change {
@@ -67,20 +66,28 @@ class PluginManager(
                 val state = library.current()
                 // The app may have ended while a plugin was deleted.
                 if (!library.wasDamaged) kept.filter { state.plugin(it) == null }.forEach(store::remove)
+                val missing = state.plugins.filter { it.isEnabled && !library.hasCode(it) }
+                _errors.update { it + missing.associate { plugin -> plugin.id to PluginException.Kind.Missing } }
             }
         }
     }
 
-    /** The plugin [id], loaded and ready to be asked. Throws a [PluginException], which [errors] has then too. */
+    /**
+     * The plugin [id], loaded and ready to be asked. Throws a [PluginException], which [errors] has
+     * then too, unless the plugin is switched off or not there.
+     */
     suspend fun open(id: String): MusicPlugin {
         val plugin = library.current().plugin(id) ?: throw PluginException(PluginException.Kind.NotLoaded, "No such plugin")
+        if (!plugin.isEnabled) throw PluginException(PluginException.Kind.Off)
         try {
             val code = try {
                 library.code(plugin)
             } catch (e: IOException) {
-                throw PluginException(PluginException.Kind.NotLoaded, "Its file is gone", e)
+                throw PluginException(PluginException.Kind.Missing, "Its file is gone", e)
             }
-            return MusicPlugin.load(engine, PluginScript(id, code, plugin.variables)).also { _errors.update { it - id } }
+            // Only what its page shows: another one for the platform may have had others.
+            val variables = plugin.info.variables.mapTo(HashSet()) { it.key }.let { keys -> plugin.variables.filterKeys { it in keys } }
+            return MusicPlugin.load(engine, PluginScript(id, code, variables)).also { _errors.update { it - id } }
         } catch (e: PluginException) {
             Log.w(TAG, "${plugin.platform} can't be loaded", e)
             if (e.kind != PluginException.Kind.Unloaded) _errors.update { it + (id to e.kind) }
@@ -104,9 +111,10 @@ class PluginManager(
         val bytes = withContext(Dispatchers.IO) {
             try {
                 (open() ?: throw IOException("No stream")).use { readUpTo(it, MAX_CODE) }
-            } catch (e: IOException) {
-                throw ProblemException(PluginFailure.Unreadable, cause = e)
-            } catch (e: SecurityException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Apps that provide files throw all kinds of things.
                 throw ProblemException(PluginFailure.Unreadable, cause = e)
             }
         } ?: throw ProblemException(PluginFailure.TooLarge)
@@ -185,7 +193,7 @@ class PluginManager(
         if (offers.isEmpty()) {
             PluginWork.Done(PluginResult.Summary(upToDate = library.current().plugins.size, problems = problems))
         } else {
-            PluginWork.ChooseOffers(++syncs, offers, problems)
+            PluginWork.ChooseOffers(UUID.randomUUID().toString(), offers, problems)
         }
     }
 
@@ -268,10 +276,12 @@ class PluginManager(
             val plugin = library.current().plugin(one) ?: return@forEachIndexed
             attempt(plugin.platform, problems) {
                 val isUpdated = update(plugin, lists)
-                summary = if (isUpdated) {
-                    summary.copy(updated = summary.updated + plugin.platform)
-                } else {
-                    summary.copy(upToDate = summary.upToDate + 1)
+                summary = when {
+                    // For all of them it's nothing that went wrong.
+                    isUpdated == null && id == null -> summary.copy(withoutLink = summary.withoutLink + plugin.platform)
+                    isUpdated == null -> throw ProblemException(PluginFailure.NoLink)
+                    isUpdated -> summary.copy(updated = summary.updated + plugin.platform)
+                    else -> summary.copy(upToDate = summary.upToDate + 1)
                 }
             }
         }
@@ -280,16 +290,17 @@ class PluginManager(
 
     /**
      * Takes the newest version there is at the places the plugin may be found, of which only a few
-     * are asked, those that promise the most first; false if it has that already.
+     * are asked, those that promise the most first; false if it has that already, and null if there
+     * is no such place.
      */
-    private suspend fun update(plugin: InstalledPlugin, lists: List<ListedPlugin>): Boolean {
+    private suspend fun update(plugin: InstalledPlugin, lists: List<ListedPlugin>): Boolean? {
         val now = library.current()
         val listed = lists.filter { PluginLists.installed(it, now)?.id == plugin.id && PluginLists.isUpdate(it, plugin) }
             .sortedWith { a, b -> PluginVersions.compare(b.version, a.version) }
             .distinctBy { it.url }
             .take(MAX_LISTED_TRIED)
         val urls = (listed.map { it.url } + plugin.updateLinks).distinct().take(MAX_TRIED)
-        if (urls.isEmpty()) throw ProblemException(PluginFailure.NoLink)
+        if (urls.isEmpty()) return null
         var newest: Pair<Candidate, String>? = null
         val read = HashSet<String>()
         var isReached = false
@@ -297,7 +308,7 @@ class PluginManager(
         for (url in urls) {
             try {
                 val code = download(url).text
-                if (PluginLibrary.hashOf(code) == plugin.hash) {
+                if (PluginLibrary.hashOf(code) == plugin.hash && library.hasCode(plugin)) {
                     read += url
                     isReached = true
                     continue
@@ -306,8 +317,9 @@ class PluginManager(
                 read += url
                 if (new.info.platform != plugin.platform) throw ProblemException(PluginFailure.OtherPlatform)
                 isReached = true
-                val version = newest?.first?.info?.version ?: plugin.info.version
-                if (PluginVersions.isNewer(new.info.version, version)) newest = new to url
+                val best = newest?.first?.info?.version
+                val isBetter = if (best != null) PluginVersions.isNewer(new.info.version, best) else isFor(plugin, new.info.version)
+                if (isBetter) newest = new to url
             } catch (e: ProblemException) {
                 if (problem == null) problem = e
             }
@@ -319,13 +331,18 @@ class PluginManager(
         return isUpdated
     }
 
-    /** Puts [new] in the place of the plugin [id] if it's newer; null if that is gone. */
+    /** Whether [version] is to take the place of [plugin]: if it's newer, or puts back a file that is gone. */
+    private fun isFor(plugin: InstalledPlugin, version: String): Boolean =
+        PluginVersions.isNewer(version, plugin.info.version) ||
+            (!library.hasCode(plugin) && !PluginVersions.isNewer(plugin.info.version, version))
+
+    /** Puts [new] in the place of the plugin [id] if that is due ([isFor]); null if that is gone. */
     private suspend fun update(id: String, new: Candidate, link: String): Boolean? {
         var isThere = false
         val updated = library.put(new.code) { state ->
             val old = state.plugin(id) ?: return@put null
             isThere = true
-            if (!PluginVersions.isNewer(new.info.version, old.info.version)) return@put null
+            if (!isFor(old, new.info.version)) return@put null
             old.copy(info = new.info, hash = new.hash, links = (listOf(link) + old.links).distinct().take(MAX_LINKS))
         }
         if (updated != null) restarted(id)
@@ -411,7 +428,7 @@ class PluginManager(
                     wasThere = old != null
                     when {
                         old == null -> installed(new, null).copy(isEnabled = plugin.isEnabled, links = links)
-                        PluginVersions.isNewer(new.info.version, old.info.version) ->
+                        isFor(old, new.info.version) ->
                             old.copy(info = new.info, hash = new.hash, links = (links + old.links).distinct().take(MAX_LINKS))
                         else -> null
                     }
@@ -507,6 +524,12 @@ class PluginManager(
         Log.e(TAG, "$name can't be saved", e)
         problems += PluginProblem(name, PluginFailure.NotSaved)
         null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(TAG, "$name failed", e)
+        problems += PluginProblem(name, PluginFailure.Unforeseen)
+        null
     }
 
     /** Begins [block] unless something is under way or asked; [after] is the question it follows from. */
@@ -541,12 +564,9 @@ class PluginManager(
     /** A small change, which needn't wait for what is under way. */
     private fun change(block: suspend () -> Unit) {
         scope.launch {
-            try {
-                block()
-            } catch (e: IOException) {
-                Log.e(TAG, "The plugins can't be saved", e)
-                _work.compareAndSet(PluginWork.Idle, PluginWork.Done(PluginResult.Failed(PluginProblem("", PluginFailure.NotSaved))))
-            }
+            val problems = ArrayList<PluginProblem>()
+            attempt("A change", problems, block)
+            problems.firstOrNull()?.let { _work.compareAndSet(PluginWork.Idle, PluginWork.Done(PluginResult.Failed(it))) }
         }
     }
 

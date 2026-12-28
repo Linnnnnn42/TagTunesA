@@ -1036,6 +1036,7 @@
     <string name="plugins_error_time">启动时间太长，已停止</string>
     <string name="plugins_error_memory">占用内存太多，已停止</string>
     <string name="plugins_error_crashed">意外停止</string>
+    <string name="plugins_error_missing">无法运行：插件文件丢失，请更新或重新添加</string>
     <string name="plugins_confirm_title">添加这个插件？</string>
     <string name="plugins_confirm_add">添加</string>
     <string name="plugins_confirm_from_file">来自文件</string>
@@ -1062,6 +1063,7 @@
     <string name="plugins_summary_added">已添加：%1$s</string>
     <string name="plugins_summary_updated">已更新：%1$s</string>
     <string name="plugins_summary_kept">这些平台已经有别的插件，保留了原来的：%1$s</string>
+    <string name="plugins_summary_without_link">从文件添加且没有更新地址：%1$s</string>
     <string name="plugins_summary_problem">%1$s：%2$s</string>
     <string name="plugins_failed_title">没有成功</string>
     <string name="plugins_failure_link">这不是 http 或 https 地址。</string>
@@ -1081,6 +1083,7 @@
     <string name="plugins_failure_unreadable">无法读取这个文件。</string>
     <string name="plugins_failure_engine">插件启动时间太长或占用内存太多。</string>
     <string name="plugins_failure_save">无法保存，请检查手机的剩余空间。</string>
+    <string name="plugins_failure_unforeseen">出现了意外的问题，请重试。</string>
     <string name="plugin_details">插件详情</string>
     <string name="plugin_enabled">启用这个插件</string>
     <string name="plugin_abilities">能做什么</string>
