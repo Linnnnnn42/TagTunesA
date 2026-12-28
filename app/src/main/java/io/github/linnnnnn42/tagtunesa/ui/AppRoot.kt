@@ -17,18 +17,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import io.github.linnnnnn42.tagtunesa.ui.theme.seededColorScheme
 import io.github.linnnnnn42.tagtunesa.ui.theme.colorScheme
@@ -45,15 +36,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,13 +52,8 @@ import kotlinx.coroutines.launch
 import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayer
 import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayerActions
 import io.github.linnnnnn42.tagtunesa.ui.player.LyricsStyle
-import io.github.linnnnnn42.tagtunesa.ui.player.MiniPlayer
-import io.github.linnnnnn42.tagtunesa.ui.player.miniLyricText
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerViewModel
 import io.github.linnnnnn42.tagtunesa.ui.player.animatedPlayerPalette
-import io.github.linnnnnn42.tagtunesa.ui.player.currentLyricLine
-import io.github.linnnnnn42.tagtunesa.ui.player.currentSyncedLine
-import io.github.linnnnnn42.tagtunesa.ui.player.miniLineSweep
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiAssistantScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiSettingsActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.BackupPage
@@ -91,21 +71,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import io.github.linnnnnn42.tagtunesa.ui.screens.MixSuggestActions
-import io.github.linnnnnn42.tagtunesa.ui.screens.MixSuggestSheet
-import io.github.linnnnnn42.tagtunesa.ui.screens.PlayingScreen
-import io.github.linnnnnn42.tagtunesa.ui.screens.PresetDetailActions
-import io.github.linnnnnn42.tagtunesa.ui.screens.PresetDetailScreen
-import io.github.linnnnnn42.tagtunesa.ui.screens.PresetsScreen
-import io.github.linnnnnn42.tagtunesa.ui.screens.SongsScreen
-import io.github.linnnnnn42.tagtunesa.ui.screens.TagsScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenScreen
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-
-/** Space reserved at the bottom of lists for the floating mini player. */
-private val MiniPlayerSpace = 92.dp
 
 private val audioPermission =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_AUDIO
@@ -202,7 +171,6 @@ private fun MainScaffoldContent(
     openPlayerRequests: Flow<Unit>,
     openZenRequests: Flow<Unit>,
 ) {
-    val resources = LocalResources.current
     val vms = rememberAppViewModels(container, libraryVm)
     val zenState by vms.zen.state.collectAsStateWithLifecycle()
 
@@ -222,15 +190,8 @@ private fun MainScaffoldContent(
     val playQueue by vms.player.queue.collectAsStateWithLifecycle()
     val playingSuggestion by vms.ai.playingSuggestion.collectAsStateWithLifecycle()
     val presets by vms.presets.presets.collectAsStateWithLifecycle()
-    val mixTags by vms.playing.filterTags.collectAsStateWithLifecycle()
-    // The Mix tab's whole filter, the app's own tags included.
-    val mixStates by vms.playing.states.collectAsStateWithLifecycle()
-    // The preset the Mix tab's filter is, if any.
-    val mixPreset = remember(mixStates, presets) { vms.presets.matching(mixStates) }
-
     val nav = rememberAppNavigation()
     val snackbar = remember { SnackbarHostState() }
-    val tabStates = rememberSaveableStateHolder()
     val palette = animatedPlayerPalette(coverColors, MaterialTheme.colorScheme.surfaceContainerHighest)
 
     LaunchedEffect(Unit) { openPlayerRequests.collect { nav.playerOpen = true } }
@@ -255,22 +216,6 @@ private fun MainScaffoldContent(
     val jumps = rememberAppJumps(vms, nav, snackbar, scope)
     val onEditInLyrico = rememberEditInLyrico(libraryVm, snackbar, scope)
 
-    val onPlay: (List<Song>, Int) -> Unit = { list, index -> vms.player.playQueue(list, index) }
-    val onEditTags: (Song) -> Unit = { nav.editingSong = it }
-    val mixSuggestActions = remember(vms.presets, presets) {
-        MixSuggestActions(
-            onListen = jumps::listenToMix,
-            // The sheet shows the combination as saved; a snackbar would be hidden behind it.
-            onSave = { name, rule, onResult -> vms.presets.create(name, rule, onResult) },
-            savedAs = { rule -> vms.presets.matching(rule)?.name },
-            onOpenSettings = { nav.settingsOpen = true },
-        )
-    }
-    // Kept through the page's exit animation, after its preset is gone from the list.
-    val openPresetCard = presets.firstOrNull { it.id == nav.openPresetId }
-    var lastPresetCard by remember { mutableStateOf<PresetCard?>(null) }
-    SideEffect { if (openPresetCard != null) lastPresetCard = openPresetCard }
-
     // The pages under the full player handle Back through their own dispatcher, switched off while the
     // player shows over them: Back then reaches the player first, however late a page joined. The
     // player itself stays on the activity's dispatcher.
@@ -280,154 +225,7 @@ private fun MainScaffoldContent(
 
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides underZenBack) {
-            Scaffold(
-                contentWindowInsets = WindowInsets(0),
-                bottomBar = {
-                    NavigationBar(tonalElevation = 0.dp, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        Tab.entries.forEach { item ->
-                            NavigationBarItem(
-                                selected = nav.tab == item,
-                                onClick = { nav.tab = item },
-                                icon = { Icon(item.icon, contentDescription = null) },
-                                label = { Text(stringResource(item.label), fontWeight = FontWeight.Bold) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                ),
-                            )
-                        }
-                    }
-                },
-            ) { padding ->
-                Box(
-                    Modifier
-                        .padding(padding)
-                        .fillMaxSize(),
-                ) {
-                    tabStates.SaveableStateProvider(nav.tab) {
-                        when (nav.tab) {
-                            Tab.Presets -> PresetsScreen(
-                                viewModel = vms.presets,
-                                view = settings.presetView,
-                                bottomInset = MiniPlayerSpace,
-                                onView = libraryVm::setPresetView,
-                                onOpen = nav::openPreset,
-                                onPlay = vms.player::playAll,
-                                zenRunning = zenState != null,
-                                onZen = { nav.zenOpen = true },
-                            )
-
-                            Tab.Playing -> PlayingScreen(
-                                viewModel = vms.playing,
-                                currentSongId = playback.currentSongId,
-                                isPlaying = playback.isPlaying,
-                                bottomInset = MiniPlayerSpace,
-                                onPlay = onPlay,
-                                onEditTags = onEditTags,
-                                locate = nav.playingLocate,
-                                onLocated = { nav.playingLocate = null },
-                                presetName = mixPreset?.name,
-                                onSavePreset = jumps::saveMixAsPreset,
-                                suggestSheet = { onDismiss ->
-                                    MixSuggestSheet(vms.mixSuggest, mixSuggestActions, onDismiss)
-                                },
-                            )
-
-                            Tab.Tags -> TagsScreen(
-                                vms.tags,
-                                vms.move,
-                                snackbar,
-                                bottomInset = MiniPlayerSpace,
-                                onOpenAi = { nav.openAi() },
-                                onFindSongs = { tagId -> nav.openAi(tagId = tagId) },
-                                onViewSongs = jumps::viewTagInMix,
-                            )
-
-                            Tab.Songs -> SongsScreen(
-                                viewModel = vms.songs,
-                                totalSongs = songs.size,
-                                settings = settings,
-                                scanState = scanState,
-                                currentSongId = playback.currentSongId,
-                                isPlaying = playback.isPlaying,
-                                bottomInset = MiniPlayerSpace,
-                                onPlay = onPlay,
-                                onEditTags = onEditTags,
-                                onSortOrder = libraryVm::setSortOrder,
-                                onOpenSettings = { nav.settingsOpen = true },
-                                locate = nav.songsLocate,
-                                onLocated = { nav.songsLocate = null },
-                                searchRequest = nav.searchRequest,
-                                onSearchShown = { nav.searchRequest = null },
-                                reshuffled = libraryVm.reshuffled,
-                            )
-                        }
-                    }
-
-                    AnimatedVisibility(
-                        visible = nav.tab == Tab.Presets && nav.openPresetId != null && openPresetCard != null,
-                        enter = slideInHorizontally { it } + fadeIn(),
-                        exit = slideOutHorizontally { it } + fadeOut(),
-                    ) {
-                        val preset = openPresetCard ?: lastPresetCard
-                        if (preset != null) {
-                            PresetDetailScreen(
-                                preset = preset,
-                                tags = mixTags,
-                                currentSongId = playback.currentSongId,
-                                isPlaying = playback.isPlaying,
-                                bottomInset = MiniPlayerSpace,
-                                editRule = nav.openPresetEdit,
-                                actions = remember(preset.id) {
-                                    PresetDetailActions(
-                                        onBack = { nav.openPresetId = null },
-                                        onPlay = { list, index -> if (list.isNotEmpty()) vms.player.playQueue(list, index) },
-                                        onPlayAll = vms.player::playAll,
-                                        onEditTags = { nav.editingSong = it },
-                                        onCycle = { vms.presets.cycle(preset.id, it) },
-                                        onLongPress = { vms.presets.longPress(preset.id, it) },
-                                        onClearRule = { vms.presets.clearRule(preset.id) },
-                                        onPinned = { vms.presets.setPinned(preset.id, it) },
-                                        onRename = { name, onResult -> vms.presets.rename(preset.id, name, onResult) },
-                                        onDelete = {
-                                            nav.openPresetId = null
-                                            vms.presets.delete(preset.id)
-                                        },
-                                    )
-                                },
-                            )
-                        }
-                    }
-
-                    SnackbarHost(
-                        hostState = snackbar,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = MiniPlayerSpace),
-                    )
-
-                    MiniPlayer(
-                        song = currentSong,
-                        playback = playback,
-                        lyricLine = miniLyricText(currentLyricLine(lyrics, playback.positionMs), settings.miniLyricsMode),
-                        lyricSweep = currentSyncedLine(lyrics, playback.positionMs)
-                            ?.takeIf { settings.miniLyricsWordByWord }
-                            .let { line -> remember(line, settings.miniLyricsMode) { miniLineSweep(line, settings.miniLyricsMode) } },
-                        // Covered by the full player and the full-screen pages.
-                        shown = !nav.tabsCovered,
-                        palette = palette,
-                        onOpen = { nav.playerOpen = true },
-                        onLocate = jumps::locatePlaying,
-                        onPlayPause = vms.player::togglePlayPause,
-                        onNext = vms.player::next,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        zen = zenState,
-                        onOpenZen = { nav.zenOpen = true },
-                    )
-                }
-            }
+            AppTabs(vms, nav, jumps, snackbar, palette)
 
             AnimatedVisibility(
                 visible = nav.aiOpen,

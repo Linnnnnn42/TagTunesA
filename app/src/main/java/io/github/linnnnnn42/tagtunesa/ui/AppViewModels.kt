@@ -2,7 +2,10 @@ package io.github.linnnnnn42.tagtunesa.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerViewModel
@@ -51,5 +54,20 @@ internal fun rememberAppViewModels(container: AppContainer, libraryVm: LibraryVi
             duplicates = duplicatesVm,
             move = moveVm,
         )
+    }
+}
+
+/** The song that plays, without its position. */
+internal data class NowPlaying(val songId: Long?, val isPlaying: Boolean)
+
+/**
+ * For the lists that mark the playing song: the whole playback state changes many times a second,
+ * and reading this out of it only when it changes keeps them from being composed again each time.
+ */
+@Composable
+internal fun AppViewModels.nowPlaying(): State<NowPlaying> {
+    val playback = player.playback.collectAsStateWithLifecycle()
+    return remember(playback) {
+        derivedStateOf { NowPlaying(playback.value.currentSongId, playback.value.isPlaying) }
     }
 }
