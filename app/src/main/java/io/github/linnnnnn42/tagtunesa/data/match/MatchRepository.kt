@@ -17,6 +17,7 @@ import io.github.linnnnnn42.tagtunesa.plugins.PluginAnswers
 import io.github.linnnnnn42.tagtunesa.plugins.PluginMethod
 import io.github.linnnnnn42.tagtunesa.plugins.PluginsState
 import io.github.linnnnnn42.tagtunesa.plugins.SongOnPlatform
+import io.github.linnnnnn42.tagtunesa.plugins.finder
 import io.github.linnnnnn42.tagtunesa.plugins.placesOf
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
@@ -88,6 +89,35 @@ class MatchRepository(
     suspend fun placesOf(songId: Long, method: PluginMethod? = null): List<PlatformPlace> =
         plugins().placesOf(dao.get(songId).map { SongOnPlatform(it.platform, it.song()) }, method)
 
+    // --- What there is to do
+
+    /** The song as it is now, null if it's gone. */
+    suspend fun sought(songId: Long): SongSought? = dao.getSought(songId)
+
+    suspend fun matchedIds(): Set<Long> = dao.getMatchedIds().toHashSet()
+
+    /** Which files have been read: song -> see [MatchCheck.dateModified]. */
+    suspend fun checks(): Map<Long, Long> = dao.getChecks().associate { it.songId to it.dateModified }
+
+    /**
+     * Those of the songs [ids] to search for: without anything to confirm, and not looked for in vain
+     * where it would be done now. If [isMatchedToo], also those matched, but not there.
+     */
+    suspend fun unsearched(ids: List<Long>, isMatchedToo: Boolean = false): List<Long> {
+        val platform = plugins().finder?.platform
+        val matched = when {
+            !isMatchedToo -> matchedIds()
+            platform != null -> dao.getIdsOnPlatform(platform).toHashSet()
+            else -> emptySet()
+        }
+        val waiting = dao.getProposals().filterNot { it.group == MatchGroup.NotFound && platform != null && it.platform != platform }
+            .mapTo(HashSet()) { it.songId }
+        return ids.filter { it !in matched && it !in waiting }
+    }
+
+    /** A few songs of a [platform], to try whether a plugin knows them. */
+    suspend fun someOn(platform: String, count: Int): List<SongMatch> = dao.getSome(platform, count)
+
     // --- Matches
 
     /** Makes [found] the match of a song on its platform, in place of any other. False when the song is gone. */
@@ -146,15 +176,18 @@ class MatchRepository(
 
     /**
      * Keeps what searching [platform] for [words] has [found] for the user to confirm. Not if [sought] is
-     * another song by now (ids change), or has got a match or something to confirm meanwhile.
+     * another song by now (ids change), or has got something to confirm or a match meanwhile; if
+     * [isMatchedToo], only a match there counts.
      */
     suspend fun propose(
         sought: SongSought,
         platform: String,
         words: String,
         found: List<Pair<PlatformSong, Likeness>>,
+        isMatchedToo: Boolean = false,
     ): Boolean = db.withTransaction {
-        if (dao.getSought(sought.id)?.facts != sought.facts || dao.isMatched(sought.id)) return@withTransaction false
+        if (dao.getSought(sought.id)?.facts != sought.facts) return@withTransaction false
+        if (if (isMatchedToo) dao.isMatchedOn(sought.id, platform) else dao.isMatched(sought.id)) return@withTransaction false
         val before = dao.getProposal(sought.id)
         if (before != null && before.state != MatchGroup.NotFound.code) return@withTransaction false
         val likely = found.filter { it.second != Likeness.Other }
@@ -206,7 +239,7 @@ class MatchRepository(
                 part.forEach { (songId, itemId) ->
                     val proposal = dao.getProposal(songId)?.takeIf { it.itemId == itemId && it.isTicked } ?: return@forEach
                     val song = proposal.songs.find { it.id == itemId } ?: return@forEach
-                    if (!dao.isMatched(songId)) {
+                    if (!dao.isMatchedOn(songId, proposal.platform)) {
                         put(songId, SongOnPlatform(proposal.platform, song))
                         count++
                     }

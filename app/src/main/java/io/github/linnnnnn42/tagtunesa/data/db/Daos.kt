@@ -168,6 +168,9 @@ interface MatchDao {
     @Query("SELECT EXISTS (SELECT 1 FROM song_match WHERE songId = :songId)")
     suspend fun isMatched(songId: Long): Boolean
 
+    @Query("SELECT EXISTS (SELECT 1 FROM song_match WHERE songId = :songId AND platform = :platform)")
+    suspend fun isMatchedOn(songId: Long, platform: String): Boolean
+
     @Query("SELECT DISTINCT songId FROM song_match WHERE songId > 0")
     fun observeMatchedIds(): Flow<List<Long>>
 
@@ -199,7 +202,7 @@ interface MatchDao {
     @Query(
         """
         SELECT songId, platform, state, isTicked, itemId, title, artist, album, durationMs FROM match_proposal p
-        WHERE NOT EXISTS (SELECT 1 FROM song_match WHERE songId = p.songId)
+        WHERE NOT EXISTS (SELECT 1 FROM song_match WHERE songId = p.songId AND platform = p.platform)
         """,
     )
     fun observeProposals(): Flow<List<MatchProposalLine>>
@@ -207,7 +210,7 @@ interface MatchDao {
     @Query(
         """
         SELECT songId, platform, state, isTicked, itemId, title, artist, album, durationMs FROM match_proposal p
-        WHERE NOT EXISTS (SELECT 1 FROM song_match WHERE songId = p.songId)
+        WHERE NOT EXISTS (SELECT 1 FROM song_match WHERE songId = p.songId AND platform = p.platform)
         """,
     )
     suspend fun getProposals(): List<MatchProposalLine>
