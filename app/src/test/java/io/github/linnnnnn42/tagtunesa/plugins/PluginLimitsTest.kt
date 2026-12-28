@@ -243,7 +243,7 @@ class PluginLimitsTest {
         val large = JSONObject(request("/")).put("method", "POST").put("body", "x".repeat(1100000)).toString()
         var reply: PluginNetwork.Reply? = null
         runBlocking { rig.network.answer("a", large) { reply = it } }
-        assertTrue(reply!!.head, reply!!.head.contains("too large"))
+        assertTrue(reply!!.head.contains("too large"))
         assertEquals(1, server.requestCount)
     }
 

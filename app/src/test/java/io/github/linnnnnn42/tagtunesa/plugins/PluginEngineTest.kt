@@ -449,6 +449,8 @@ class PluginEngineTest {
         delay(300)
         rig.kill()
         assertEquals(Kind.Crashed, call.await().kind)
+        // It wasn't made a second time by itself.
+        assertEquals(1, rig.starts)
         assertEquals("Back", (plugin.search("", PlatformType.Song).items.single() as PlatformSong).title)
         assertEquals(2, rig.starts)
     }

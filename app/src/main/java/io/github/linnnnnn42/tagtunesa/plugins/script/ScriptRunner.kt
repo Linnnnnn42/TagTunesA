@@ -90,12 +90,15 @@ internal class ScriptRunner(
         if (requests.remove(id)) whenCalled { script("reply", id.toString(), head, body) }
     }
 
-    /** Stops the plugin. Calls it still has are told that it isn't loaded. */
+    /**
+     * Stops the plugin. Calls that never began are told that it isn't loaded, so that they are tried
+     * again; what becomes of those under way is known to whoever closes this.
+     */
     fun close() {
         if (!closed.compareAndSet(false, true)) return
         engine?.interrupt()
         try {
-            thread.execute { shutDown(ScriptFailure.NotLoaded, "") }
+            thread.execute { shutDown() }
         } catch (_: RejectedExecutionException) {
         }
     }
@@ -103,14 +106,14 @@ internal class ScriptRunner(
     /** Gives up the engine and with it all calls under way. On the thread. */
     private fun end(failure: ScriptFailure, message: String) {
         if (!closed.compareAndSet(false, true)) return
-        shutDown(failure, message)
+        for (id in calls.keys) fail(id, failure, message)
+        shutDown()
         gone(this)
     }
 
     /** The last thing the thread does, with [closed] set. */
-    private fun shutDown(failure: ScriptFailure, message: String) {
+    private fun shutDown() {
         try {
-            for (id in calls.keys) fail(id, failure, message)
             calls.clear()
             val old = engine
             engine = null
@@ -119,7 +122,6 @@ internal class ScriptRunner(
             thread.shutdownNow()
             // That interrupts this thread too, which still has something to say.
             Thread.interrupted()
-            // They never got to the engine, so they can go to a new one.
             for (id in queued) failQueued(id)
         }
     }
@@ -187,7 +189,10 @@ internal class ScriptRunner(
         }
     }
 
-    /** Ends the call [id], maybe from within the script. */
+    /**
+     * Ends the call [id], maybe from within the script. Before its answer is sent: the next call may
+     * come at once, and has to be behind whatever this has the thread do.
+     */
     private fun finish(id: Int) {
         calls.remove(id)
         // An engine that ran out of memory may still hold most of it: start afresh next time.
@@ -205,13 +210,13 @@ internal class ScriptRunner(
         when (name) {
             "done" -> number(0).let { id ->
                 if (!calls.containsKey(id)) return null
+                finish(id)
                 val answer = argument(1)
                 if (answer.length > limits.answerChars) {
                     fail(id, ScriptFailure.AnswerTooLarge, "")
                 } else {
                     send(ScriptMessage(Kind.Done, load, id, text = answer))
                 }
-                finish(id)
             }
 
             "failed" -> number(0).let { id ->
@@ -223,8 +228,8 @@ internal class ScriptRunner(
                 } else {
                     ScriptFailure.entries.find { it.name == argument(1) } ?: ScriptFailure.Threw
                 }
-                fail(id, failure, argument(2))
                 finish(id)
+                fail(id, failure, argument(2))
             }
 
             "timer" -> {

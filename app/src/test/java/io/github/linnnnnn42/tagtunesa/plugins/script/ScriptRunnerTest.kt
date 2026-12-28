@@ -54,7 +54,7 @@ class ScriptRunnerTest {
     }
 
     @Test
-    fun closingClosesTheEngineAndAnswersEveryCall() {
+    fun closingClosesTheEngineAndAnswersTheCallsThatNeverBegan() {
         for (thread in threads) {
             val busy = CountDownLatch(1)
             val engine = FakeEngine {
@@ -69,7 +69,8 @@ class ScriptRunnerTest {
             runner.close()
             runner.call(6, "", "")
             runner.close()
-            assertEquals((1..6).associateWith { "NotLoaded" }, failures(thread))
+            // The first was under way: told that it isn't loaded, it would be made a second time.
+            assertEquals((2..6).associateWith { "NotLoaded" }, failures(thread))
             runner.call(7, "", "")
             assertEquals("NotLoaded", sent.last { it.id == 7 }.name)
             engine.closed.comes()
@@ -93,6 +94,34 @@ class ScriptRunnerTest {
             assertEquals(mapOf(1 to "TooLong") + (2..5).associateWith { "NotLoaded" }, failures(thread))
             engine.closed.comes()
             assertEquals(listOf(runner), gone)
+        }
+    }
+
+    @Test
+    fun noCallComesToAnEngineOutOfMemory() {
+        for (thread in threads) {
+            sent.clear()
+            lateinit var runner: ScriptRunner
+            val began = CopyOnWriteArrayList<String>()
+            runner = ScriptRunner(
+                1,
+                { _, bridge ->
+                    FakeEngine { arguments ->
+                        began += arguments[1]
+                        bridge.host("failed", listOf(arguments[1], "Threw", "out of memory"))
+                    }
+                },
+                { "" }, ScriptLimits(),
+                send = {
+                    sent += it
+                    // The next one comes as soon as it can.
+                    if (it.id == 1) runner.call(2, "", "")
+                },
+                gone::add, thread,
+            )
+            runner.load(1, "", "")
+            assertEquals(mapOf(1 to "OutOfMemory", 2 to "NotLoaded"), failures(thread))
+            assertEquals(listOf("1"), began)
         }
     }
 
