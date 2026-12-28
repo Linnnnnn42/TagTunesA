@@ -67,6 +67,12 @@ object BackupFile {
     /** Deeper than anything in the settings. */
     private const val MAX_DEPTH = 32
 
+    /**
+     * Far more than the app lets anyone write in a comment. The database would take one of megabytes, but
+     * couldn't read it any more.
+     */
+    private const val MAX_COMMENT = 100_000
+
     fun write(data: BackupData, out: OutputStream) {
         val writer = JsonWriter(out.bufferedWriter())
         writer.setIndent(INDENT)
@@ -249,7 +255,10 @@ object BackupFile {
             data.plays?.forEach { play ->
                 require(play.song in songs && play.startedAt > 0 && play.listenedMs >= 0 && play.durationMs >= 0)
             }
-            data.comments?.forEach { require(it.song in songs && it.createdAt > 0 && it.text.isNotBlank()) }
+            data.comments?.forEach { comment ->
+                require(comment.song in songs && comment.createdAt > 0)
+                require(comment.text.isNotBlank() && comment.text.length <= MAX_COMMENT)
+            }
         }
 
         private fun song(): SongTraits {

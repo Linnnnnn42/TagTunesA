@@ -146,6 +146,9 @@ class BackupFileTest {
         damaged("\"song\":2,\"createdAt\":300", "\"song\":2,\"createdAt\":0")
         damaged("\"song\":2,\"createdAt\":300", "\"createdAt\":300")
         damaged("\"text\":\"Mine\"", "\"text\":\" \"")
+        damaged("\"text\":\"Mine\"", "\"text\":\"${"a".repeat(100_001)}\"")
+        val longest = full.copy(comments = listOf(BackupComment(1, 400, "a".repeat(100_000))))
+        assertEquals(longest.comments, (read(text(longest)) as BackupReadResult.Read).data.comments)
     }
 
     @Test
