@@ -9,6 +9,7 @@ import io.github.linnnnnn42.tagtunesa.data.ai.AiErrorKind
 import io.github.linnnnnn42.tagtunesa.data.ai.AiException
 import io.github.linnnnnn42.tagtunesa.data.ai.AiMixPrompts
 import io.github.linnnnnn42.tagtunesa.data.ai.AiMixSeen
+import io.github.linnnnnn42.tagtunesa.data.ai.SongDisclosure
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.MixSuggestion
@@ -87,6 +88,18 @@ class MixSuggestViewModel(container: AppContainer, songs: Flow<List<Song>>) : Vi
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, whileShown, null)
 
+    /**
+     * How many tagged songs of the library Tagi isn't told as examples of their tags, being hidden
+     * from it. Their tags' names and song counts are sent all the same.
+     */
+    val hiddenExamples: StateFlow<Int> =
+        combine(this.songs, songIdsByTag, tagRepo.hiddenSongIds, settings) { library, byTag, hidden, ai ->
+            val disclosure = SongDisclosure(ai.hiddenFields, hidden::contains)
+            val tagged = byTag.values.flatMapTo(HashSet()) { it }
+            library.count { it.id in tagged && disclosure.example(it) == null }
+        }.flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, whileShown, 0)
+
     /** What the user typed, kept while the sheet is closed. */
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -160,14 +173,18 @@ class MixSuggestViewModel(container: AppContainer, songs: Flow<List<Song>>) : Vi
         val graph = tagRepo.graph.first()
         val direct = tagRepo.songIdsByTag.first()
         val names = tagList.associate { it.id to it.name }
-        val described = withContext(Dispatchers.Default) {
-            AiMixPrompts.describe(tagList, graph, direct, library, Random.Default)
-        }
         val seenNow = seen.map { s ->
             fun named(state: TagFilterState) = s.rule.filterValues { it == state }.keys.mapNotNull(names::get)
             AiMixSeen(s.name, named(TagFilterState.Include), named(TagFilterState.Require), named(TagFilterState.Exclude))
         }
-        val answers = helper.suggestMixes(ai, language, described, library.size, request, seenNow)
+        val answers = helper.suggestMixes(
+            ai,
+            language,
+            { disclosure -> AiMixPrompts.describe(tagList, graph, direct, library, disclosure, Random.Default) },
+            library.size,
+            request,
+            seenNow,
+        )
         return withContext(Dispatchers.Default) {
             MixSuggestions.validate(
                 answers,

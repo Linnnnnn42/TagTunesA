@@ -26,7 +26,7 @@ class AiPromptsTest {
 
     @Test
     fun `songJson only sends the chosen fields`() {
-        val json = AiPrompts.songJson(song, setOf(AiField.Title, AiField.Tags), lyricsLimit = 100)
+        val json = AiPrompts.songJson(AiOutgoingSong(song, setOf(AiField.Title, AiField.Tags)), lyricsLimit = 100)
         assertEquals(3, json.getInt("id"))
         assertEquals("Song", json.getString("title"))
         assertEquals("Rock", json.getJSONArray("tags").getString(0))
@@ -38,10 +38,10 @@ class AiPromptsTest {
     @Test
     fun `songTagsUser adds covers as image parts`() {
         val tags = listOf(AiTagDescription("Rock", isGroup = false, parents = emptyList()))
-        val plain = AiPrompts.songTagsUser(tags, listOf(song), AiField.entries.toSet(), emptyMap())
+        val outgoing = listOf(AiOutgoingSong(song, AiField.entries.toSet()))
+        val plain = AiPrompts.songTagsUser(tags, outgoing, emptyMap())
         assertTrue(plain is String)
-        val parts = AiPrompts.songTagsUser(tags, listOf(song), AiField.entries.toSet(), mapOf(3 to "data:image/jpeg;base64,AA"))
-            as JSONArray
+        val parts = AiPrompts.songTagsUser(tags, outgoing, mapOf(3 to "data:image/jpeg;base64,AA")) as JSONArray
         assertEquals(3, parts.length())
         assertEquals("image_url", parts.getJSONObject(2).getString("type"))
     }
@@ -104,7 +104,7 @@ class AiPromptsTest {
     fun `a tag sweep sends the targets with their neighbours, never covers, and reads the tags per song`() {
         val calm = AiSweepTag("Calm", listOf("By mood"), listOf("Energetic"), emptyList(), listOf("Song — Singer"))
         val chinese = AiSweepTag("Chinese", listOf("Language"), emptyList(), listOf("Cantonese"), emptyList())
-        val user = JSONObject(AiPrompts.tagSweepUser(listOf(calm, chinese), listOf(song), AiField.entries.toSet()))
+        val user = JSONObject(AiPrompts.tagSweepUser(listOf(calm, chinese), listOf(AiOutgoingSong(song, AiField.entries.toSet()))))
         val targets = user.getJSONArray("targets")
         assertEquals(2, targets.length())
         val sent = targets.getJSONObject(0)
@@ -135,7 +135,9 @@ class AiPromptsTest {
         val songs = (1L..40L).map { Song(id = it, uri = "content://$it", title = "song $it") }
         val direct = mapOf(2L to (1L..20L).toSet(), 3L to (21L..30L).toSet(), 4L to (31L..40L).toSet())
 
-        val all = describeTargets(listOf(2L, 3L, 4L, 99L), tags, graph, direct, songs, exampleBudget = 6)
+        val open = SongDisclosure(emptySet()) { false }
+
+        val all = describeTargets(listOf(2L, 3L, 4L, 99L), tags, graph, direct, songs, open, exampleBudget = 6)
         assertEquals(listOf("Chinese", "Cantonese", "English"), all.map { it.name })
         val chinese = all[0]
         assertEquals(listOf("Language"), chinese.parents)
@@ -145,12 +147,17 @@ class AiPromptsTest {
         assertEquals(2, chinese.examples.size)
 
         // Alone, a target lists its neighbours, and many targets still get one example each.
-        val alone = describeTargets(listOf(2L), tags, graph, direct, songs)
+        val alone = describeTargets(listOf(2L), tags, graph, direct, songs, open)
         assertEquals(listOf("English"), alone.single().siblings)
         assertEquals(listOf("Cantonese"), alone.single().children)
         assertEquals(10, alone.single().examples.size)
-        val crowded = describeTargets(listOf(2L, 3L, 4L), tags, graph, direct, songs, exampleBudget = 2)
+        val crowded = describeTargets(listOf(2L, 3L, 4L), tags, graph, direct, songs, open, exampleBudget = 2)
         assertTrue(crowded.all { it.examples.size == 1 })
+
+        // Hidden songs give up their place to others.
+        val hidden = SongDisclosure(emptySet()) { it <= 5 }
+        val others = describeTargets(listOf(2L), tags, graph, direct, songs, hidden).single().examples
+        assertEquals((6L..15L).map { "song $it" }, others)
     }
 
     @Test

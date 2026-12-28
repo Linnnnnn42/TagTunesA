@@ -40,18 +40,21 @@ object AiMixPrompts {
     /**
      * The tags as sent to the AI, in tree order. Only songs in [library] (the library scope) are
      * counted and listed; under each tag, the songs carrying it directly ([directIds]: tag id ->
-     * song ids), sampled by [MixSampling] with [random].
+     * song ids), sampled by [MixSampling] with [random] from those that may be named according to
+     * [disclosure].
      */
     fun describe(
         tags: List<TagWithCount>,
         graph: TagGraph,
         directIds: Map<Long, Set<Long>>,
         library: List<Song>,
+        disclosure: SongDisclosure,
         random: Random,
     ): List<AiMixTag> {
         val names = tags.associate { it.id to it.name }
         val visible = library.mapTo(HashSet()) { it.id }
-        val sampled = MixSampling.sample(MixSampling.directSongs(library, { it.id }, directIds), random)
+        val examples = library.mapNotNull(disclosure::example)
+        val sampled = MixSampling.sample(MixSampling.directSongs(examples, { it.id }, directIds), random)
         val order = graph.preorder().withIndex().associate { it.value to it.index }
         return tags.sortedBy { order[it.id] ?: Int.MAX_VALUE }.map { tag ->
             AiMixTag(

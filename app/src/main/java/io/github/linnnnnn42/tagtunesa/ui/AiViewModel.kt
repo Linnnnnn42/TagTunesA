@@ -19,6 +19,8 @@ import io.github.linnnnnn42.tagtunesa.data.ai.AiException
 import io.github.linnnnnn42.tagtunesa.data.ai.AiSongDescription
 import io.github.linnnnnn42.tagtunesa.data.ai.describeTargets
 import io.github.linnnnnn42.tagtunesa.data.ai.AiTagDescription
+import io.github.linnnnnn42.tagtunesa.data.ai.AiTagHelper
+import io.github.linnnnnn42.tagtunesa.data.ai.SongDisclosure
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.AiApplyMode
@@ -54,7 +56,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
 
 /**
  * Tags suggested for one song (ids of tags it may carry directly). In a run for [AiSongRun.targets],
@@ -85,6 +86,8 @@ data class AiSongRun(
     val found: Int = 0,
     /** How many songs were tagged from this run so far. */
     val applied: Int = 0,
+    /** Songs Tagi skipped, as they are hidden from it and nothing may be sent about them. */
+    val hidden: Int = 0,
 ) {
     val isTagRun: Boolean get() = targets.isNotEmpty()
 
@@ -226,6 +229,32 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         if (next.isNotEmpty()) container.settings.setAiLibraryFields(next)
     }
 
+    /** Toggles a field sent of songs hidden from Tagi; with none selected, nothing is sent of them. */
+    fun toggleHiddenField(field: AiField) = viewModelScope.launch {
+        val current = settings.value.hiddenFields
+        container.settings.setAiHiddenFields(if (field in current) current - field else current + field)
+    }
+
+    /**
+     * What may be sent about songs as things stand, to tell beforehand how many Tagi will skip. What
+     * is really sent is decided anew each time, by [AiTagHelper].
+     */
+    val disclosure: StateFlow<SongDisclosure> = combine(tagRepo.hiddenSongIds, settings) { hidden, ai ->
+        SongDisclosure(ai.hiddenFields, hidden::contains)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, SongDisclosure(emptySet()) { false })
+
+    /** How many of [songs] a run would skip; [forTags]: one that looks for songs for tags. */
+    fun countSkipped(songs: List<Song>, disclosure: SongDisclosure, settings: AiSettings, forTags: Boolean): Int {
+        val fields = if (forTags) helper.sweepFields(settings) else helper.songFields(settings)
+        return songs.count { disclosure.skips(it.id, fields) }
+    }
+
+    /** How many of [songs] Tagi won't see when it tidies up the tags. */
+    fun countSkippedForLibrary(songs: List<Song>, disclosure: SongDisclosure, settings: AiSettings): Int {
+        val fields = helper.libraryFields(settings)
+        return songs.count { disclosure.skips(it.id, fields) }
+    }
+
     fun savePrompt(id: AiPromptId, texts: Map<String, String>) =
         viewModelScope.launch { container.settings.setAiPrompt(id, texts) }
 
@@ -321,6 +350,9 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         if (token === runToken) _songRun.update(transform)
     }
 
+    /** The suggestions for a batch of songs, those that got no answer, and how many were skipped as hidden. */
+    private class BatchOutcome(val answered: List<AiSongSuggestion>, val unanswered: List<Song>, val hidden: Int)
+
     /** Runs [songs] in batches; with [targets], sorts them into those tags. */
     private suspend fun runSongs(songs: List<Song>, token: Any, targets: List<Long>) {
         val settings = settings.value
@@ -330,23 +362,19 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         val current = tagsBySong.value
         val open = runOpen
         val descriptions = if (targets.isEmpty()) tagDescriptions() else emptyList()
-        val sweep = if (targets.isEmpty()) {
-            emptyList()
-        } else {
-            val tagsNow = tags.value
-            val direct = songIdsByTag.value
-            // The whole library, for examples (the parameter is only the songs to ask about).
-            val songsNow = this.songs.value
-            withContext(Dispatchers.Default) { describeTargets(targets, tagsNow, graph, direct, songsNow) }
-        }
-        if (targets.isNotEmpty() && sweep.isEmpty()) {
+        val sweeping = targets.isNotEmpty()
+        val tagsNow = tags.value
+        val direct = songIdsByTag.value
+        // The whole library, for examples (the parameter is only the songs to ask about).
+        val songsNow = this.songs.value
+        if (sweeping && targets.none { it in names }) {
             // The tags are gone.
             updateRun(token) { it.copy(running = false, done = it.total, failed = songs) }
             return
         }
-        val withCovers = sweep.isEmpty() && AiField.Cover in helper.songFields(settings)
+        val withCovers = !sweeping && AiField.Cover in helper.songFields(settings)
         val batchSize = when {
-            sweep.isNotEmpty() -> SWEEP_BATCH
+            sweeping -> SWEEP_BATCH
             withCovers -> BATCH_WITH_COVERS
             else -> BATCH
         }
@@ -355,24 +383,30 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         // Songs that got an answer or failed; the batches all resume on the main thread.
         val handled = HashSet<Long>()
 
-        /** Suggestions for one batch, and the songs that got no answer. Throws when the request fails. */
-        suspend fun ask(described: List<AiSongDescription>): Pair<List<AiSongSuggestion>, List<Song>> {
-            if (sweep.isNotEmpty()) {
-                val answer = helper.findSongsForTags(settings, sweep, described)
-                val found = described.mapNotNull { d ->
-                    val picked = answer[d.id] ?: return@mapNotNull null
+        /** What came of one batch. Throws when the request fails. */
+        suspend fun ask(batch: List<AiSongDescription>): BatchOutcome {
+            if (sweeping) {
+                val answer = helper.findSongsForTags(
+                    settings,
+                    { disclosure -> describeTargets(targets, tagsNow, graph, direct, songsNow, disclosure) },
+                    batch,
+                )
+                val found = batch.filter { it.id !in answer.hidden }.mapNotNull { d ->
+                    val picked = answer.tags[d.id] ?: return@mapNotNull null
                     TagFinding.resolvePicks(picked, open[d.song.id].orEmpty(), names, graph)
                         .takeIf { it.isNotEmpty() }
                         ?.let { AiSongSuggestion(d.song, it) }
                 }
                 // Songs the answer leaves out fit none of the targets.
-                return found to emptyList()
+                return BatchOutcome(found, emptyList(), answer.hidden.size)
             }
-            val answer = helper.suggestSongTags(settings, descriptions, described)
-            val answered = described.mapNotNull { d ->
-                answer[d.id]?.let { AiSongSuggestion(d.song, AiTagging.resolveSongTags(it, tagInfos, graph)) }
+            val answer = helper.suggestSongTags(settings, descriptions, batch)
+            val asked = batch.filter { it.id !in answer.hidden }
+            val answered = asked.mapNotNull { d ->
+                answer.tags[d.id]?.let { AiSongSuggestion(d.song, AiTagging.resolveSongTags(it, tagInfos, graph)) }
             }
-            return answered to described.map { it.song }.filter { s -> answered.none { it.song.id == s.id } }
+            val unanswered = asked.map { it.song }.filter { s -> answered.none { it.song.id == s.id } }
+            return BatchOutcome(answered, unanswered, answer.hidden.size)
         }
 
         try {
@@ -390,8 +424,8 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
                                     Log.e(TAG, "Tag suggestion failed", it)
                                     AiErrorKind.BadResponse
                                 }
-                            val answered = outcome.getOrNull()?.first.orEmpty()
-                            val failed = outcome.getOrNull()?.second ?: batch
+                            val answered = outcome.getOrNull()?.answered.orEmpty()
+                            val failed = outcome.getOrNull()?.unanswered ?: batch
                             batch.forEach { handled += it.id }
                             updateRun(token) { run ->
                                 run.copy(
@@ -399,6 +433,7 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
                                     suggestions = (run.suggestions + answered).sortedBy { order[it.song.id] ?: Int.MAX_VALUE },
                                     found = run.found + if (run.isTagRun) answered.size else 0,
                                     failed = run.failed + failed,
+                                    hidden = run.hidden + (outcome.getOrNull()?.hidden ?: 0),
                                     error = error ?: run.error,
                                 )
                             }

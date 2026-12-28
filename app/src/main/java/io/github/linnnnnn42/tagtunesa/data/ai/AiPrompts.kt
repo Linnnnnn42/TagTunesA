@@ -38,7 +38,8 @@ data class AiSweepTag(
  * are targets themselves are left out of each other's descriptions (their own "parents" show
  * where they sit), to keep requests small. Examples are songs carrying the tag itself first, then
  * those of its sub-tags; about [exampleBudget] in all, between 1 and [maxExamples] per target.
- * [directSongIds]: tag id -> songs carrying it directly. Tags that are gone are skipped.
+ * [directSongIds]: tag id -> songs carrying it directly. Tags that are gone are skipped, and so are
+ * songs that may not be named according to [disclosure], in whose place others come.
  */
 fun describeTargets(
     targets: List<Long>,
@@ -46,6 +47,7 @@ fun describeTargets(
     graph: TagGraph,
     directSongIds: Map<Long, Set<Long>>,
     songs: List<Song>,
+    disclosure: SongDisclosure,
     exampleBudget: Int = 60,
     maxExamples: Int = 10,
 ): List<AiSweepTag> {
@@ -62,6 +64,7 @@ fun describeTargets(
         val underIt = graph.songIdsOf(tagId, directSongIds)
         val examples = (direct.asSequence() + (underIt - direct).asSequence())
             .mapNotNull(byId::get)
+            .mapNotNull(disclosure::example)
             .take(perTarget)
             .map { song -> listOfNotNull(song.title, song.artists ?: song.artist).joinToString(" — ") }
             .toList()
@@ -85,7 +88,7 @@ object AiPrompts {
     private const val SWEEP_LYRICS_LIMIT = 300
 
     /** The user message for sorting [songs] into the [targets]. */
-    fun tagSweepUser(targets: List<AiSweepTag>, songs: List<AiSongDescription>, fields: Set<AiField>): String = JSONObject()
+    fun tagSweepUser(targets: List<AiSweepTag>, songs: List<AiOutgoingSong>): String = JSONObject()
         .put(
             "targets",
             JSONArray().apply {
@@ -101,7 +104,7 @@ object AiPrompts {
                 }
             },
         )
-        .put("songs", JSONArray().apply { songs.forEach { put(songJson(it, fields - AiField.Cover, SWEEP_LYRICS_LIMIT)) } })
+        .put("songs", JSONArray().apply { songs.forEach { put(songJson(it, SWEEP_LYRICS_LIMIT)) } })
         .toString()
 
     fun tagsJson(tags: List<AiTagDescription>, withCounts: Boolean = false): JSONArray = JSONArray().apply {
@@ -116,8 +119,9 @@ object AiPrompts {
         }
     }
 
-    /** One song's information, limited to [fields]. Covers are sent separately as images. */
-    fun songJson(song: AiSongDescription, fields: Set<AiField>, lyricsLimit: Int): JSONObject {
+    /** One song's information, limited to its fields. Covers are sent separately as images. */
+    fun songJson(outgoing: AiOutgoingSong, lyricsLimit: Int): JSONObject {
+        val (song, fields) = outgoing
         val s = song.song
         return JSONObject().put("id", song.id).apply {
             if (AiField.Title in fields) put("title", s.title)
@@ -134,13 +138,12 @@ object AiPrompts {
      */
     fun songTagsUser(
         tags: List<AiTagDescription>,
-        songs: List<AiSongDescription>,
-        fields: Set<AiField>,
+        songs: List<AiOutgoingSong>,
         covers: Map<Int, String>,
     ): Any {
         val text = JSONObject()
             .put("tags", tagsJson(tags))
-            .put("songs", JSONArray().apply { songs.forEach { put(songJson(it, fields, SONG_LYRICS_LIMIT)) } })
+            .put("songs", JSONArray().apply { songs.forEach { put(songJson(it, SONG_LYRICS_LIMIT)) } })
             .toString()
         if (covers.isEmpty()) return text
         return JSONArray().apply {
@@ -162,15 +165,14 @@ object AiPrompts {
      */
     fun libraryEditUser(
         tags: List<AiTagDescription>,
-        songs: List<AiSongDescription>,
-        fields: Set<AiField>,
+        songs: List<AiOutgoingSong>,
         request: String,
         previous: List<LibraryOp>? = null,
         feedback: String? = null,
         previousPlan: LibraryPlan? = null,
     ): String = JSONObject()
         .put("existingTags", tagsJson(tags, withCounts = true))
-        .put("songs", JSONArray().apply { songs.forEach { put(songJson(it, fields, LIBRARY_LYRICS_LIMIT)) } })
+        .put("songs", JSONArray().apply { songs.forEach { put(songJson(it, LIBRARY_LYRICS_LIMIT)) } })
         .apply {
             if (request.isNotBlank()) put("userRequest", request.trim())
             if (previous != null) put("previousProposal", opsJson(previous))

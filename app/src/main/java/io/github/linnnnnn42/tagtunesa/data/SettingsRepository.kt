@@ -230,6 +230,11 @@ data class AiSettings(
     val songFields: Set<AiField> = DEFAULT_SONG_FIELDS,
     /** Sent when suggesting new tags from the whole library (never covers). */
     val libraryFields: Set<AiField> = DEFAULT_LIBRARY_FIELDS,
+    /**
+     * What may be sent of the songs with the app's tag "Hidden from Tagi", among what a task sends of
+     * any song. Nothing by default: they are left out. See `SongDisclosure`.
+     */
+    val hiddenFields: Set<AiField> = emptySet(),
     val tagiStyle: TagiStyle = TagiStyle(),
     /** Ask for tags in the background while a song plays, for the full player to show. */
     val autoSuggest: Boolean = true,
@@ -319,6 +324,7 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         fun aiSpeed(task: AiTask) = stringPreferencesKey("ai_speed_${task.name.lowercase()}")
         val aiSongFields = stringSetPreferencesKey("ai_song_fields")
         val aiLibraryFields = stringSetPreferencesKey("ai_library_fields")
+        val aiHiddenFields = stringSetPreferencesKey("ai_hidden_fields")
         /** Before shape and motion were separate: Smooth, Stepped (both pixel art) or Kaomoji. */
         val legacyTagiStyle = stringPreferencesKey("tagi_style")
         val tagiShape = stringPreferencesKey("tagi_shape")
@@ -361,7 +367,7 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
             onlyMusicDir, libraryScope, libraryFolders, themeMode, themeColorSource, themePreset, songThemeStyle,
             miniLyricsMode, miniLyricsWordByWord, lyricsWordByWord, lineLyricsWordByWord, lyricsPronunciation, statusBarLyrics,
             roundedNotificationIcons, locateFallback, presetView,
-            aiModel, aiSongFields, aiLibraryFields, legacyTagiStyle, tagiShape, tagiMotion,
+            aiModel, aiSongFields, aiLibraryFields, aiHiddenFields, legacyTagiStyle, tagiShape, tagiMotion,
             aiAutoSuggest, aiAutoUntaggedOnly, aiMixCount,
         ) + AiTask.entries.map { aiSpeed(it) }
     }
@@ -422,6 +428,7 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
             }.toMap(),
             songFields = this[Keys.aiSongFields]?.toAiFields() ?: AiSettings.DEFAULT_SONG_FIELDS,
             libraryFields = this[Keys.aiLibraryFields]?.toAiFields() ?: AiSettings.DEFAULT_LIBRARY_FIELDS,
+            hiddenFields = this[Keys.aiHiddenFields]?.toAiFields().orEmpty(),
             tagiStyle = tagiStyle(),
             autoSuggest = this[Keys.aiAutoSuggest] ?: true,
             autoSuggestUntaggedOnly = this[Keys.aiAutoUntaggedOnly] ?: true,
@@ -517,6 +524,10 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
 
     suspend fun setAiLibraryFields(fields: Set<AiField>) {
         context.dataStore.edit { it[Keys.aiLibraryFields] = fields.map { f -> f.name }.toSet() }
+    }
+
+    suspend fun setAiHiddenFields(fields: Set<AiField>) {
+        context.dataStore.edit { it[Keys.aiHiddenFields] = fields.map { f -> f.name }.toSet() }
     }
 
     /**

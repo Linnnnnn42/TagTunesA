@@ -28,7 +28,7 @@ class AiMixPromptsTest {
         val library = listOf(song(1), song(2), song(3, artist = null))
 
         // Songs come in a random order: compared as sets.
-        val described = AiMixPrompts.describe(tags, graph, direct, library, Random(0))
+        val described = AiMixPrompts.describe(tags, graph, direct, library, SongDisclosure(emptySet()) { false }, Random(0))
             .map { it.copy(songs = it.songs.sorted()) }
 
         assertEquals(

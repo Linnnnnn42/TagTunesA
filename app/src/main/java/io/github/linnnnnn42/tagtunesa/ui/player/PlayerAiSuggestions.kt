@@ -97,6 +97,16 @@ internal fun PlayerAiSuggestions(
                     Text(rememberSpinnerVerb(), style = MaterialTheme.typography.bodyMedium, color = text)
                 }
 
+                // Its eyes shut, and nothing to tap: the song isn't asked about.
+                SongSuggestion.Hidden -> StatusRow(TagiMood.Meditating) {
+                    Text(
+                        stringResource(R.string.player_ai_hidden),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = text,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+
                 is SongSuggestion.Failed -> StatusRow(TagiMood.Oops) {
                     Text(
                         aiErrorMessage(state.error),

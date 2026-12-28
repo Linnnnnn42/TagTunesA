@@ -41,6 +41,9 @@ sealed interface SongSuggestion {
     data class Ready(val tagIds: Set<Long>) : SongSuggestion
 
     data class Failed(val error: AiErrorKind) : SongSuggestion
+
+    /** The song is hidden from Tagi and nothing may be sent about it: it isn't asked about. */
+    data object Hidden : SongSuggestion
 }
 
 /** The AI's suggestion for the song that is playing. */
@@ -85,9 +88,25 @@ class AiAutoSuggester(
     private val currentSongId: StateFlow<Long?> =
         playback.map { it.currentSongId }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    val playing: StateFlow<PlayingSuggestion> = combine(currentSongId, states) { id, all ->
-        PlayingSuggestion(id, id?.let { all[it] } ?: SongSuggestion.None)
-    }.stateIn(scope, SharingStarted.Eagerly, PlayingSuggestion(null, SongSuggestion.None))
+    private val aiSettings: Flow<AiSettings> = settings.settings.map { it.ai }.distinctUntilChanged()
+
+    /** Being hidden from Tagi comes before any answer there is from earlier. */
+    val playing: StateFlow<PlayingSuggestion> =
+        combine(currentSongId, states, aiSettings, tagRepo.hiddenSongIds) { id, all, ai, hidden ->
+            val state = when {
+                id == null -> SongSuggestion.None
+                isLeftOut(id, ai, hidden) -> SongSuggestion.Hidden
+                else -> all[id] ?: SongSuggestion.None
+            }
+            PlayingSuggestion(id, state)
+        }.stateIn(scope, SharingStarted.Eagerly, PlayingSuggestion(null, SongSuggestion.None))
+
+    /** Whether nothing may be sent about a song as things stand; [helper] looks again before it sends. */
+    private fun isLeftOut(songId: Long, ai: AiSettings, hidden: Set<Long>): Boolean =
+        SongDisclosure(ai.hiddenFields, hidden::contains).skips(songId, helper.songFields(ai))
+
+    /** What decides whether the playing song is asked about; [leftOut]: nothing may be sent about it. */
+    private data class Situation(val songId: Long?, val isPlaying: Boolean, val ai: AiSettings, val leftOut: Boolean)
 
     /** Request started automatically, and the song it is for; dropped when another song plays. */
     private var autoJob: Job? = null
@@ -107,13 +126,19 @@ class AiAutoSuggester(
         scope.launch {
             combine(
                 playback.map { it.currentSongId to it.isPlaying }.distinctUntilChanged(),
-                settings.settings.map { it.ai }.distinctUntilChanged(),
-            ) { (songId, isPlaying), ai -> Triple(songId, isPlaying, ai) }
-                .collectLatest { (songId, isPlaying, ai) -> onPlayback(songId, isPlaying, ai) }
+                aiSettings,
+                tagRepo.hiddenSongIds,
+            ) { (songId, isPlaying), ai, hidden ->
+                Situation(songId, isPlaying, ai, leftOut = songId != null && isLeftOut(songId, ai, hidden))
+            }
+                // Hiding another song doesn't start the wait over.
+                .distinctUntilChanged()
+                .collectLatest(::onPlayback)
         }
     }
 
-    private suspend fun onPlayback(songId: Long?, isPlaying: Boolean, ai: AiSettings) {
+    private suspend fun onPlayback(situation: Situation) {
+        val (songId, isPlaying, ai, leftOut) = situation
         val prompt = ai.prompts.fingerprint(AiPromptId.SongTags)
         if (promptKey != null && prompt != promptKey) {
             // The user changed the prompt: answers made with the old one go, so the playing song
@@ -125,13 +150,13 @@ class AiAutoSuggester(
             states.value = emptyMap()
         }
         promptKey = prompt
-        if (autoSongId != null && songId != autoSongId) {
+        if (autoSongId != null && (songId != autoSongId || leftOut)) {
             // Dropped: [ask] clears its Loading state, so the song is asked about next time.
             autoJob?.cancel()
             autoJob = null
             autoSongId = null
         }
-        if (songId == null) return
+        if (songId == null || leftOut) return
         loadCached(songId, prompt)
         if (!isPlaying || !ai.autoSuggest || ai.apiKey.isBlank()) return
         if (states.value[songId] != null && states.value[songId] != SongSuggestion.None) return
@@ -197,13 +222,17 @@ class AiAutoSuggester(
         val key = AiTagging.libraryKey(infos, graph, prompt)
         val result = try {
             val described = listOf(AiSongDescription(1, song, tagIdsOf(songId).mapNotNull(names::get)))
-            val answer = helper.suggestSongTags(ai, describeTags(tags, graph), described, AiTask.Playing)[1]
-            if (answer == null) {
-                SongSuggestion.Failed(AiErrorKind.BadResponse)
-            } else {
-                val ids = AiTagging.resolveSongTags(answer, infos, graph)
-                runCatching { dao.upsert(AiSuggestionCache(songId, ids.joinToString(","), key, System.currentTimeMillis())) }
-                SongSuggestion.Ready(ids)
+            val answer = helper.suggestSongTags(ai, describeTags(tags, graph), described, AiTask.Playing)
+            val chosen = answer.tags[1]
+            when {
+                // Nothing was sent: [playing] tells why, and the song is asked about once it may be.
+                1 in answer.hidden -> null
+                chosen == null -> SongSuggestion.Failed(AiErrorKind.BadResponse)
+                else -> {
+                    val ids = AiTagging.resolveSongTags(chosen, infos, graph)
+                    runCatching { dao.upsert(AiSuggestionCache(songId, ids.joinToString(","), key, System.currentTimeMillis())) }
+                    SongSuggestion.Ready(ids)
+                }
             }
         } catch (e: AiException) {
             SongSuggestion.Failed(e.kind)

@@ -33,21 +33,23 @@ class AiException(val kind: AiErrorKind, message: String? = null, cause: Throwab
  */
 class DeepSeekClient(private val baseUrl: String = "https://api.deepseek.com") {
     /**
-     * Sends one chat and returns the JSON object the model answered with. [user] is either a
-     * string or a [JSONArray] of content parts (text and images). Blank or broken answers, rate
-     * limits and server errors are retried a couple of times. [reasoningEffort] turns thinking on
-     * at that effort (`low`, `high`, `max`); null answers without thinking.
+     * Sends one chat and returns the JSON object the model answered with. [user] gives the message:
+     * either a string or a [JSONArray] of content parts (text and images). It is asked for before
+     * every attempt, so that nothing is sent again that may no longer be; what it throws ends the
+     * chat. Blank or broken answers, rate limits and server errors are retried a couple of times.
+     * [reasoningEffort] turns thinking on at that effort (`low`, `high`, `max`); null answers
+     * without thinking.
      */
     suspend fun chatJson(
         apiKey: String,
         model: String,
         reasoningEffort: String?,
         system: String,
-        user: Any,
         maxTokens: Int,
+        user: suspend () -> Any,
     ): JSONObject {
         if (apiKey.isBlank()) throw AiException(AiErrorKind.NoApiKey)
-        val body = JSONObject()
+        fun body(user: Any) = JSONObject()
             .put("model", model)
             .put("thinking", JSONObject().put("type", if (reasoningEffort != null) "enabled" else "disabled"))
             .put("response_format", JSONObject().put("type", "json_object"))
@@ -65,8 +67,10 @@ class DeepSeekClient(private val baseUrl: String = "https://api.deepseek.com") {
         repeat(MAX_ATTEMPTS) { attempt ->
             if (attempt > 0) delay(1_500L * attempt)
             currentCoroutineContext().ensureActive()
+            // Off the main thread: it may be made from the whole library.
+            val message = withContext(Dispatchers.Default) { body(user()) }
             try {
-                return parseAnswer(post(apiKey, body))
+                return parseAnswer(post(apiKey, message))
             } catch (e: AiException) {
                 if (e.kind !in RETRIED) throw e
                 lastError = e

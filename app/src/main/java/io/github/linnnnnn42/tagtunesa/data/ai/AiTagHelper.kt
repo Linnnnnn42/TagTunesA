@@ -17,54 +17,108 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** Asks DeepSeek for tag suggestions. Each call is one request; batching is up to the caller. */
-class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
-    /** Fields actually sent for songs: covers only when the model can see images. */
+/** The names of the tags chosen for each song of a request, by the song's id within it. */
+data class AiSongAnswer(
+    val tags: Map<Int, List<String>>,
+    /** The songs left out of the request because nothing may be sent about them. */
+    val hidden: Set<Int>,
+)
+
+/**
+ * Asks DeepSeek for tag suggestions. Each call is one request; batching is up to the caller.
+ *
+ * Everything the app sends goes through here, and nothing about a song leaves without
+ * [disclosure]: it is asked right before each attempt to send, and what is sent is made from its
+ * answer.
+ */
+class AiTagHelper(
+    private val disclosure: suspend () -> SongDisclosure,
+    private val client: DeepSeekClient = DeepSeekClient(),
+) {
+    /** Fields sent when choosing tags for songs: covers only when the model can see images. */
     fun songFields(settings: AiSettings): Set<AiField> =
         if (settings.model.vision) settings.songFields else settings.songFields - AiField.Cover
 
-    /** Song id -> names of the tags chosen for it, for one batch of songs, at the speed of [task]. */
+    /** Fields sent when looking for songs for tags. Never covers: there are too many songs. */
+    fun sweepFields(settings: AiSettings): Set<AiField> = settings.songFields - AiField.Cover
+
+    /** Fields sent when tidying up the tags; never covers either. */
+    fun libraryFields(settings: AiSettings): Set<AiField> = settings.libraryFields - AiField.Cover
+
+    /** The tags chosen for one batch of songs, at the speed of [task]. */
     suspend fun suggestSongTags(
         settings: AiSettings,
         tags: List<AiTagDescription>,
         songs: List<AiSongDescription>,
         task: AiTask = AiTask.Songs,
-    ): Map<Int, List<String>> {
+    ): AiSongAnswer {
         val fields = songFields(settings)
         val covers = covers(songs, fields)
-        val effort = settings.speed(task).reasoningEffort
-        val answer = client.chatJson(
-            apiKey = settings.apiKey,
-            model = settings.model.id,
-            reasoningEffort = effort,
-            system = settings.prompts.system(AiPromptId.SongTags),
-            user = AiPrompts.songTagsUser(tags, songs, fields, covers),
-            // Thinking tokens count towards the limit too.
-            maxTokens = if (effort != null) 16_000 else 1_000 + 120 * songs.size,
-        )
-        return AiPrompts.parseSongTags(answer)
+        return askAboutSongs(
+            settings,
+            task,
+            AiPromptId.SongTags,
+            songs,
+            fields,
+            fastTokens = 1_000 + 120 * songs.size,
+        ) { _, outgoing ->
+            val withCover = outgoing.filter { AiField.Cover in it.fields }.mapTo(HashSet()) { it.description.id }
+            AiPrompts.songTagsUser(tags, outgoing, covers.filterKeys { it in withCover })
+        }
     }
 
-    /**
-     * Song id (within [songs]) -> names of the [targets] chosen for it, for the songs that got
-     * any. Covers are never sent: there are too many songs.
-     */
+    /** Which of the tags described by [targets] fit each of [songs]; songs that fit none may be missing. */
     suspend fun findSongsForTags(
         settings: AiSettings,
-        targets: List<AiSweepTag>,
+        targets: (SongDisclosure) -> List<AiSweepTag>,
         songs: List<AiSongDescription>,
-    ): Map<Int, List<String>> {
-        val effort = settings.speed(AiTask.TagSweep).reasoningEffort
-        val answer = client.chatJson(
-            apiKey = settings.apiKey,
-            model = settings.model.id,
-            reasoningEffort = effort,
-            system = settings.prompts.system(AiPromptId.TagSweep),
-            user = AiPrompts.tagSweepUser(targets, songs, settings.songFields),
-            maxTokens = if (effort != null) 16_000 else 300 + 30 * songs.size,
-        )
-        return AiPrompts.parseSongTags(answer)
+    ): AiSongAnswer = askAboutSongs(
+        settings,
+        AiTask.TagSweep,
+        AiPromptId.TagSweep,
+        songs,
+        sweepFields(settings),
+        fastTokens = 300 + 30 * songs.size,
+    ) { disclosure, outgoing -> AiPrompts.tagSweepUser(targets(disclosure), outgoing) }
+
+    /**
+     * One request about [songs], of which [fields] are sent, with the message that [user] makes of
+     * those that may be sent. When none may, nothing is.
+     */
+    private suspend fun askAboutSongs(
+        settings: AiSettings,
+        task: AiTask,
+        prompt: AiPromptId,
+        songs: List<AiSongDescription>,
+        fields: Set<AiField>,
+        fastTokens: Int,
+        user: (SongDisclosure, List<AiOutgoingSong>) -> Any,
+    ): AiSongAnswer {
+        val effort = settings.speed(task).reasoningEffort
+        var hidden = emptySet<Int>()
+        val answer = try {
+            client.chatJson(
+                apiKey = settings.apiKey,
+                model = settings.model.id,
+                reasoningEffort = effort,
+                system = settings.prompts.system(prompt),
+                // Thinking tokens count towards the limit too.
+                maxTokens = if (effort != null) 16_000 else fastTokens,
+            ) {
+                val now = disclosure()
+                val outgoing = now.outgoing(songs, fields)
+                hidden = songs.mapTo(HashSet()) { it.id } - outgoing.mapTo(HashSet()) { it.description.id }
+                if (outgoing.isEmpty()) throw NothingToSend()
+                user(now, outgoing)
+            }
+        } catch (_: NothingToSend) {
+            return AiSongAnswer(emptyMap(), hidden)
+        }
+        return AiSongAnswer(AiPrompts.parseSongTags(answer), hidden)
     }
+
+    /** Ends a request about songs that are all hidden before anything is sent. */
+    private class NothingToSend : Exception()
 
     private suspend fun covers(songs: List<AiSongDescription>, fields: Set<AiField>): Map<Int, String> =
         if (AiField.Cover in fields) {
@@ -75,7 +129,8 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
 
     /**
      * Changes to the tag library for the user's [request]. [language] is the name of the app
-     * language, in English. [previous] and [feedback] revise an earlier answer.
+     * language, in English. [previous] and [feedback] revise an earlier answer. Songs nothing may
+     * be sent about are left out of [songs].
      */
     suspend fun suggestLibraryEdits(
         settings: AiSettings,
@@ -86,11 +141,17 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
         previous: List<LibraryOp>? = null,
         feedback: String? = null,
         previousPlan: LibraryPlan? = null,
-    ): List<LibraryOp> = askLibrary(
-        settings,
-        language,
-        AiPrompts.libraryEditUser(tags, songs, settings.libraryFields - AiField.Cover, request, previous, feedback, previousPlan),
-    )
+    ): List<LibraryOp> = askLibrary(settings, language) { disclosure ->
+        val fields = libraryFields(settings)
+        AiPrompts.libraryEditUser(
+            tags,
+            disclosure.outgoing(songs, fields),
+            request,
+            previous?.let { disclosure.operations(it, fields) },
+            feedback,
+            previousPlan,
+        )
+    }
 
     /** Lets the AI fix its own proposal [ops], seeing the library after it ([plan]) and its problems. */
     suspend fun checkLibraryEdits(
@@ -100,22 +161,27 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
         request: String,
         ops: List<LibraryOp>,
         plan: LibraryPlan,
-    ): List<LibraryOp> = askLibrary(settings, language, AiPrompts.libraryCheckUser(tags, request, ops, plan))
+    ): List<LibraryOp> = askLibrary(settings, language) { disclosure ->
+        AiPrompts.libraryCheckUser(tags, request, disclosure.operations(ops, libraryFields(settings)), plan)
+    }
 
-    private suspend fun askLibrary(settings: AiSettings, language: String, user: String): List<LibraryOp> {
+    private suspend fun askLibrary(
+        settings: AiSettings,
+        language: String,
+        user: (SongDisclosure) -> String,
+    ): List<LibraryOp> {
         val answer = client.chatJson(
             apiKey = settings.apiKey,
             model = settings.model.id,
             reasoningEffort = settings.speed(AiTask.Library).reasoningEffort,
             system = settings.prompts.system(AiPromptId.LibraryEdit, language),
-            user = user,
             maxTokens = if (settings.speed(AiTask.Library).reasoningEffort != null) 32_000 else 8_000,
-        )
+        ) { user(disclosure()) }
         return AiPrompts.parseLibraryOps(answer)
     }
 
     /**
-     * Combinations of [tags] to listen to, for the user's [request] (may be blank), different
+     * Combinations of the tags that [tags] describes, for the user's [request] (may be blank), different
      * from those already suggested ([seen]). [language] is the name of the app language, in
      * English. It asks for `settings.mixCount` of them. The answer is unchecked: see
      * `MixSuggestions.validate`.
@@ -123,7 +189,7 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
     suspend fun suggestMixes(
         settings: AiSettings,
         language: String,
-        tags: List<AiMixTag>,
+        tags: (SongDisclosure) -> List<AiMixTag>,
         librarySongs: Int,
         request: String,
         seen: List<AiMixSeen>,
@@ -138,9 +204,11 @@ class AiTagHelper(private val client: DeepSeekClient = DeepSeekClient()) {
             model = settings.model.id,
             reasoningEffort = effort,
             system = settings.prompts.system(AiPromptId.Mix, language, count),
-            user = AiMixPrompts.user(tags, librarySongs, request, seen),
             maxTokens = (if (effort != null) 16_000 else 2_000) + extra,
-        )
+        ) {
+            val described = tags(disclosure())
+            AiMixPrompts.user(described, librarySongs, request, seen)
+        }
         return AiMixPrompts.parse(answer)
     }
 

@@ -527,6 +527,7 @@
     <string name="player_ai_accept_all">全部贴上</string>
     <string name="player_ai_all_attached">推荐的标签都贴上了</string>
     <string name="player_ai_nothing">没找到合适的标签</string>
+    <string name="player_ai_hidden">这首歌不给 Tagi 看，它闭着眼呢</string>
     <string name="player_ai_add_tag">添加标签 %1$s</string>
     <string name="settings_ai_auto">播放时自动推荐</string>
     <string name="settings_ai_auto_desc">播放 10 秒后在后台推荐，播放页左滑查看</string>

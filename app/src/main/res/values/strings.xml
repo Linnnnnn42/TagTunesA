@@ -590,6 +590,7 @@
     <string name="player_ai_accept_all">Add all</string>
     <string name="player_ai_all_attached">The suggested tags are all on</string>
     <string name="player_ai_nothing">No tag seems to fit</string>
+    <string name="player_ai_hidden">This song is hidden from Tagi. No peeking!</string>
     <string name="player_ai_add_tag">Add tag %1$s</string>
     <string name="settings_ai_auto">Suggest while playing</string>
     <string name="settings_ai_auto_desc">Suggests in the background after 10 seconds of playing; swipe left in the player to see</string>
