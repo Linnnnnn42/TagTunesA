@@ -18,7 +18,13 @@ class PluginStore(
     private class Kept(val values: LinkedHashMap<String, String>, val hosts: LinkedHashMap<String, Long>) {
         var size = values.entries.sumOf { it.key.length + it.value.length }
         var isWriting = false
+
+        /** Whether the file has all of it. */
+        var isSaved = true
     }
+
+    /** Held while a file is written or deleted; before the lock on this, if both are needed. */
+    private val files = Any()
 
     private val plugins = HashMap<String, Kept>()
 
@@ -57,10 +63,16 @@ class PluginStore(
     }
 
     /** Deletes all that was kept for a removed plugin. */
-    @Synchronized
     fun delete(plugin: String) {
-        plugins.remove(plugin)
-        file(plugin).delete()
+        synchronized(files) {
+            synchronized(this) { plugins.remove(plugin) }
+            file(plugin).delete()
+        }
+    }
+
+    /** Has the data of a plugin that isn't running any more in its file only. */
+    fun release(plugin: String) = write {
+        synchronized(this) { if (plugins[plugin]?.isSaved == true) plugins.remove(plugin) }
     }
 
     private fun kept(plugin: String): Kept = plugins.getOrPut(plugin) {
@@ -80,12 +92,14 @@ class PluginStore(
     }
 
     private fun writeLater(plugin: String, kept: Kept) {
+        kept.isSaved = false
         if (kept.isWriting) return
         kept.isWriting = true
         write { save(plugin, kept) }
     }
 
-    private fun save(plugin: String, kept: Kept) {
+    /** Writes what there is now; one at a time, so that what is written last is the latest. */
+    private fun save(plugin: String, kept: Kept): Unit = synchronized(files) {
         val text = synchronized(this) {
             kept.isWriting = false
             if (plugins[plugin] !== kept) return
@@ -96,7 +110,12 @@ class PluginStore(
             directory.mkdirs()
             val new = File(directory, "$plugin.json.tmp")
             new.writeText(text)
-            if (!new.renameTo(file(plugin))) new.delete()
+            if (new.renameTo(file(plugin))) {
+                // Unless it has changed since
+                synchronized(this) { kept.isSaved = !kept.isWriting }
+            } else {
+                new.delete()
+            }
         } catch (_: IOException) {
             // Full storage, say: it's kept in memory, and written with the next change.
         }
