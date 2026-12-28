@@ -74,7 +74,55 @@ internal val libraries = listOf(
         "Guava", "Apache-2.0", "https://github.com/google/guava",
         "notices/Guava.txt", "Apache-2.0.txt",
     ),
-    // Used by Coil and DataStore.
+    // Runs the plugins, with QuickJS and c-vector in its native library.
+    Library(
+        "quickjs-kt", "Apache-2.0", "https://github.com/dokar3/quickjs-kt",
+        "notices/quickjs-kt.txt", "Apache-2.0.txt",
+    ),
+    Library(
+        "QuickJS", "MIT", "https://bellard.org/quickjs/",
+        "MIT-QuickJS.txt",
+    ),
+    Library(
+        "c-vector", "MIT", "https://github.com/eteran/c-vector",
+        "MIT-c-vector.txt",
+    ),
+    // The plugins' requests.
+    Library(
+        "OkHttp", "Apache-2.0", "https://square.github.io/okhttp/",
+        "notices/OkHttp.txt", "Apache-2.0.txt",
+    ),
+    // Part of OkHttp.
+    Library(
+        "Public Suffix List", "MPL-2.0", "https://publicsuffix.org/",
+        "notices/PublicSuffixList.txt", "MPL-2.0.txt",
+    ),
+    // The scripts plugins can use (assets/plugins/lib), each with those it needs itself.
+    Library(
+        "cheerio", "MIT, BSD-2-Clause, ISC", "https://cheerio.js.org/",
+        "MIT-cheerio.txt", "BSD-2-Clause-cheerio.txt", "ISC-cheerio.txt",
+    ),
+    Library(
+        "crypto-js", "MIT", "https://github.com/brix/crypto-js",
+        "MIT-crypto-js.txt",
+    ),
+    Library(
+        "Day.js", "MIT", "https://day.js.org/",
+        "MIT-dayjs.txt",
+    ),
+    Library(
+        "he", "MIT", "https://github.com/mathiasbynens/he",
+        "MIT-he.txt",
+    ),
+    Library(
+        "qs", "BSD-3-Clause, MIT", "https://github.com/ljharb/qs",
+        "BSD-3-Clause-qs.txt", "MIT-qs.txt",
+    ),
+    Library(
+        "big-integer", "Unlicense", "https://github.com/peterolson/BigInteger.js",
+        "Unlicense-big-integer.txt",
+    ),
+    // Used by Coil, DataStore and OkHttp.
     Library(
         "Okio", "Apache-2.0", "https://square.github.io/okio/",
         "notices/Okio.txt", "Apache-2.0.txt",

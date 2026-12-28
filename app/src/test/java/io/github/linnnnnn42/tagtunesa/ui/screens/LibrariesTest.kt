@@ -24,7 +24,8 @@ class LibrariesTest {
             assertTrue("${library.name} has no texts", library.texts.isNotEmpty())
             library.texts.forEach { assertTrue("$it is empty", read(it).isNotBlank()) }
             // The shared license texts have none of a library's own, so it must come first.
-            assertTrue("${library.name} starts without a copyright notice", "Copyright" in read(library.texts.first()))
+            val first = read(library.texts.first())
+            assertTrue("${library.name} starts without a copyright notice", "Copyright" in first || "public domain" in first)
             assertTrue("${library.name} has only a notice", library.texts.any { !it.startsWith("notices/") })
             library.license.split(", ").forEach { id ->
                 val name = id.removeSuffix("-or-later").removeSuffix("-1.1")

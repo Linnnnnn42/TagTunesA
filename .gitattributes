@@ -10,3 +10,5 @@ gradlew text eol=lf
 licenses/** text eol=lf
 # So are the scripts plugins run with, some of which tools/plugin_libs.py writes.
 app/src/main/assets/plugins/** text eol=lf
+# Other people's code, which isn't counted as this project's.
+app/src/main/assets/plugins/lib/** linguist-vendored

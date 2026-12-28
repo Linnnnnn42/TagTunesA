@@ -1,0 +1,5 @@
+Copyright: the Public Suffix List names no holder. It starts with this notice:
+
+This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+The app has the list in the form OkHttp gives it. Its source is at https://publicsuffix.org/list/public_suffix_list.dat.
