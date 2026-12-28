@@ -79,10 +79,10 @@ import io.github.linnnnnn42.tagtunesa.ui.MatchViewModel
 
 /**
  * Matching many songs with those of platforms: which ones, how far it is, and what was found, in three
- * groups by how sure it is, to be confirmed. A tap on a song opens what else it could be.
+ * groups by how sure it is, to be confirmed. A tap on a song opens what else it could be; its button plays it.
  */
 @Composable
-internal fun MatchPage(viewModel: MatchViewModel, onOpenSong: (Long) -> Unit, onOpenPlugins: () -> Unit) {
+internal fun MatchPage(viewModel: MatchViewModel, listening: MatchListening, onOpenSong: (Long) -> Unit, onOpenPlugins: () -> Unit) {
     val state = viewModel.state.collectAsStateWithLifecycle().value
     val run by viewModel.run.collectAsStateWithLifecycle()
     val scope by viewModel.scope.collectAsStateWithLifecycle()
@@ -170,6 +170,7 @@ internal fun MatchPage(viewModel: MatchViewModel, onOpenSong: (Long) -> Unit, on
                     found(
                         state = state,
                         viewModel = viewModel,
+                        listening = listening,
                         canRetry = run !is MatchRun.Running,
                         onRetry = {
                             val only = state.finders.singleOrNull()
@@ -199,6 +200,7 @@ private fun scopeName(scope: MatchScope, tags: List<TagWithCount>): String =
 private fun LazyListScope.found(
     state: MatchPageState,
     viewModel: MatchViewModel,
+    listening: MatchListening,
     canRetry: Boolean,
     onRetry: () -> Unit,
     onOpenSong: (Long) -> Unit,
@@ -212,13 +214,13 @@ private fun LazyListScope.found(
                 }
             }
         }
-        rows(state.certain, viewModel, onOpenSong)
+        rows(state.certain, viewModel, listening, onOpenSong)
     }
     if (state.unsure.isNotEmpty()) {
         item(key = "unsure") {
             GroupHeading(stringResource(R.string.match_unsure), state.unsure.size, stringResource(R.string.match_unsure_desc), Modifier.animateItem())
         }
-        rows(state.unsure, viewModel, onOpenSong)
+        rows(state.unsure, viewModel, listening, onOpenSong)
     }
     if (state.notFound.isNotEmpty()) {
         item(key = "not found") {
@@ -229,14 +231,20 @@ private fun LazyListScope.found(
                 }
             }
         }
-        rows(state.notFound, viewModel, onOpenSong)
+        rows(state.notFound, viewModel, listening, onOpenSong)
     }
 }
 
-private fun LazyListScope.rows(rows: List<MatchRow>, viewModel: MatchViewModel, onOpenSong: (Long) -> Unit) {
+private fun LazyListScope.rows(
+    rows: List<MatchRow>,
+    viewModel: MatchViewModel,
+    listening: MatchListening,
+    onOpenSong: (Long) -> Unit,
+) {
     items(rows, key = { it.line.songId }, contentType = { "song" }) { row ->
         FoundRow(
             row = row,
+            listening = listening,
             onClick = { onOpenSong(row.line.songId) },
             onTick = { viewModel.setTicked(listOf(row), it) },
             modifier = Modifier.animateItem(),
@@ -549,7 +557,7 @@ private fun GroupHeading(title: String, count: Int, text: String, modifier: Modi
 
 /** A song of the library, and under it what was found for it, to be compared at a glance. */
 @Composable
-private fun FoundRow(row: MatchRow, onClick: () -> Unit, onTick: (Boolean) -> Unit, modifier: Modifier) {
+private fun FoundRow(row: MatchRow, listening: MatchListening, onClick: () -> Unit, onTick: (Boolean) -> Unit, modifier: Modifier) {
     val line = row.line
     Surface(
         onClick = onClick,
@@ -557,7 +565,10 @@ private fun FoundRow(row: MatchRow, onClick: () -> Unit, onTick: (Boolean) -> Un
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier.fillMaxWidth().padding(vertical = 3.dp),
     ) {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Beside the library's song, which it plays, not the found one.
+            ListenButton(line.songId, row.title, listening, Modifier.align(Alignment.Top))
+            Spacer(Modifier.width(4.dp))
             Column(Modifier.weight(1f)) {
                 ComparedSong(row.title, row.artist ?: stringResource(R.string.player_empty_artist), row.album, row.durationMs)
                 if (line.itemId.isNotEmpty()) {

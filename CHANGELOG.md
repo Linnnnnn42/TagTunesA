@@ -33,9 +33,9 @@ by kind.
   look up information about them later. Songs downloaded with MusicFree 1.0 or later are known from their files;
   the others are searched for with a plugin and compared by title, artist, length and version. The results come in
   three groups, certain, not sure and not found, and are only kept once you confirm them. Where it isn't sure
-  you choose from several songs or search with other words. You can match just the songs of a tag, and stop at
-  any time to go on later. Matches are only kept in TagTunes, never written into your files; they stay with the
-  song and can be in backups.
+  you choose from several songs or search with other words, and you can play your songs right there to check. You
+  can match just the songs of a tag, and stop at any time to go on later. Matches are only kept in TagTunes, never
+  written into your files; they stay with the song and can be in backups.
 - **Added** Swipe up in the player and tap Match this song to see, change or remove what the playing song is
   matched with.
 - **Added** Drag the plugins by their handles to put them in order. The first one is asked first.

@@ -1359,6 +1359,8 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="match_found_on">Found on %1$s</string>
     <string name="match_length_differs">%1$s, not the same length</string>
     <string name="match_length_unknown">length unknown</string>
+    <string name="match_play">Play %1$s</string>
+    <string name="match_pause">Pause %1$s</string>
     <string name="match_tick">Confirm the match of %1$s</string>
     <string name="match_confirm">Confirm</string>
     <string name="match_confirm_failed">Couldn\'t be saved. Check the space left on your phone.</string>

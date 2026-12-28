@@ -58,7 +58,13 @@ import io.github.linnnnnn42.tagtunesa.ui.SongToChoose
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MatchSheet(open: SongToChoose, viewModel: SongMatchViewModel, onOpenPlugins: () -> Unit) {
+internal fun MatchSheet(
+    open: SongToChoose,
+    viewModel: SongMatchViewModel,
+    /** Null where the song can't be played from here. */
+    listening: MatchListening?,
+    onOpenPlugins: () -> Unit,
+) {
     val current by viewModel.current.collectAsStateWithLifecycle()
     val finders by viewModel.finders.collectAsStateWithLifecycle()
     ModalBottomSheet(
@@ -68,16 +74,18 @@ internal fun MatchSheet(open: SongToChoose, viewModel: SongMatchViewModel, onOpe
     ) {
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), modifier = Modifier.fillMaxWidth()) {
             item(key = "song") {
-                ComparedSong(
-                    title = open.sought.title,
-                    artist = open.sought.artist ?: stringResource(R.string.player_empty_artist),
-                    album = open.sought.album,
-                    durationMs = open.sought.durationMs,
-                    titleStyle = MaterialTheme.typography.titleLarge,
-                    titleLines = 2,
-                    isHeading = true,
-                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
-                )
+                Row(Modifier.padding(start = if (listening == null) 24.dp else 8.dp, end = 24.dp, bottom = 8.dp)) {
+                    if (listening != null) ListenButton(open.sought.id, open.sought.title, listening, Modifier.padding(end = 4.dp))
+                    ComparedSong(
+                        title = open.sought.title,
+                        artist = open.sought.artist ?: stringResource(R.string.player_empty_artist),
+                        album = open.sought.album,
+                        durationMs = open.sought.durationMs,
+                        titleStyle = MaterialTheme.typography.titleLarge,
+                        titleLines = 2,
+                        isHeading = true,
+                    )
+                }
             }
             val matches = current?.matches.orEmpty()
             if (open.isDirect && matches.isNotEmpty()) {

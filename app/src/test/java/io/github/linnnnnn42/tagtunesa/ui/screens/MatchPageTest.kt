@@ -51,6 +51,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,6 +85,11 @@ class MatchPageTest {
     private val activity by lazy { Robolectric.buildActivity(ComponentActivity::class.java).setup().get() }
     private var isOnPlugins by mutableStateOf(false)
     private var fontScale by mutableFloatStateOf(1f)
+    private var playing by mutableStateOf<Pair<Long, Boolean>?>(null)
+
+    /** What was asked of the player: the queue and the song in it that plays first. */
+    private val queues = ArrayList<Pair<List<Long>, Long>>()
+    private var toggles = 0
     private lateinit var match: MatchViewModel
     private lateinit var songMatch: SongMatchViewModel
 
@@ -139,14 +145,19 @@ class MatchPageTest {
         val list = LazyListState()
         activity.setContent {
             TagTunesTheme(darkTheme = false) {
+                val listening = MatchListening(
+                    match, playing?.first, playing?.second == true,
+                    onPlay = { songs, index -> queues += songs.map { it.id } to songs[index].id },
+                    onPlayPause = { toggles++ },
+                )
                 if (isOnPlugins) {
                     PluginsPage(container.plugins, true, {}, list, {}, {}, {})
                 } else {
                     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                        MatchPage(match, songMatch::openProposal, {})
+                        MatchPage(match, listening, songMatch::openProposal, {})
                     }
                     val open by songMatch.song.collectAsStateWithLifecycle()
-                    open?.let { MatchSheet(it, songMatch) {} }
+                    open?.let { MatchSheet(it, songMatch, listening.takeIf { _ -> !it.isDirect }) {} }
                 }
             }
         }
@@ -214,11 +225,75 @@ class MatchPageTest {
     fun songsAreConfirmedAndPluginsPutInOrder() {
         fill()
         show()
+        songsArePlayed()
         whatWasFoundIsConfirmed()
         aPlatformWithoutAPluginIsAskedAbout()
         aTagThatIsDeletedIsNoLongerChosen()
         isOnPlugins = true
         pluginsAreDraggedIntoOrder()
+    }
+
+    private fun songsArePlayed() {
+        waitFor("Certain · 1")
+        // Two more in a group of three, by title: 2, 6, 7.
+        runBlocking {
+            container.database.songDao().upsert(
+                listOf(7L, 6L).map {
+                    Song(id = it, uri = "content://$it", title = "Song $it", artist = "by", durationMs = 200_000, path = "/m/$it.mp3", inMusicDir = true)
+                },
+            )
+            for (id in listOf(7L, 6L)) {
+                val sought = container.matches.sought(id)!!
+                assertTrue(container.matches.propose(sought, "P", "w", listOf(item("m$id", "More $id") to Likeness.Possible)))
+            }
+        }
+        waitFor("Not sure · 3")
+        waitUntil("the library has them") { match.state.value!!.unsure.map { it.line.songId } == listOf(2L, 6L, 7L) }
+        val density = activity.resources.displayMetrics.density
+        press("Play Song 6")
+        waitUntil("it plays") { queues.isNotEmpty() }
+        assertEquals(listOf(listOf(2L, 6L, 7L) to 6L), queues)
+        assertNull("the sheet stays closed", songMatch.song.value)
+        find("Play Song 6").size.let { assertTrue("$it", it.width >= 48 * density && it.height >= 48 * density) }
+
+        playing = 6L to true
+        press("Pause Song 6")
+        playing = 6L to false
+        press("Play Song 6")
+        assertEquals("only paused and gone on with", 1 to 2, queues.size to toggles)
+
+        // The same in the sheet of another song; the row opens it as before.
+        press("Song 7")
+        waitFor("Results from P")
+        pass(20)
+        assertEquals("on the page and in the sheet", 2, nodes().count { textOf(it) == "Play Song 7" })
+        press("Play Song 7")
+        waitUntil("it plays") { queues.size == 2 }
+        assertEquals(listOf(2L, 6L, 7L) to 7L, queues.last())
+        assertEquals(7L, songMatch.song.value?.sought?.id)
+        playing = 7L to true
+        press("Pause Song 7")
+        assertEquals(2 to 3, queues.size to toggles)
+        songMatch.close()
+        waitUntil("the sheet is closed") { dialog() == null }
+
+        songMatch.openDirect(7)
+        waitFor("Search words")
+        pass(20)
+        assertEquals("only on the page", 1, nodes().count { textOf(it) == "Pause Song 7" })
+        songMatch.close()
+        waitUntil("the sheet is closed") { dialog() == null }
+        // Without a group any more it is played alone.
+        runBlocking { container.database.songDao().deleteByIds(listOf(6L)) }
+        playing = null
+        waitFor("Not sure · 2")
+        runBlocking { container.database.matchDao().deleteProposal(7) }
+        waitFor("Not sure · 1")
+        match.playFrom(7) { songs, index -> queues += songs.map { it.id } to songs[index].id }
+        waitUntil("it plays") { queues.size == 3 }
+        assertEquals(listOf(7L) to 7L, queues.last())
+        runBlocking { container.database.songDao().deleteByIds(listOf(7L)) }
+        waitFor("1 song to match, 1 matched")
     }
 
     private fun whatWasFoundIsConfirmed() {

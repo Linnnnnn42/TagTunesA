@@ -30,6 +30,7 @@ import io.github.linnnnnn42.tagtunesa.ui.screens.AiAssistantScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiSettingsActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.BackupPage
 import io.github.linnnnnn42.tagtunesa.ui.screens.DuplicatesPage
+import io.github.linnnnnn42.tagtunesa.ui.screens.MatchListening
 import io.github.linnnnnn42.tagtunesa.ui.screens.MatchPage
 import io.github.linnnnnn42.tagtunesa.ui.screens.MatchSheet
 import io.github.linnnnnn42.tagtunesa.ui.screens.SettingsScreen
@@ -141,11 +142,14 @@ internal fun SettingsPage(container: AppContainer, vms: AppViewModels, nav: AppN
             },
             plugins = container.plugins,
             matchPage = { onOpenPlugins ->
-                MatchPage(vms.match, onOpenSong = vms.songMatch::openProposal, onOpenPlugins = onOpenPlugins)
+                val listening = remember(vms, nowPlaying) {
+                    MatchListening(vms.match, nowPlaying.songId, nowPlaying.isPlaying, vms.player::playQueue, vms.player::togglePlayPause)
+                }
+                MatchPage(vms.match, listening, onOpenSong = vms.songMatch::openProposal, onOpenPlugins = onOpenPlugins)
                 // Over this page alone: the player has its own, in its colors.
                 val open by vms.songMatch.song.collectAsStateWithLifecycle()
                 open?.takeIf { !it.isDirect }?.let {
-                    MatchSheet(it, vms.songMatch) {
+                    MatchSheet(it, vms.songMatch, listening) {
                         vms.songMatch.close()
                         onOpenPlugins()
                     }
@@ -282,7 +286,7 @@ internal fun OneSongMatch(vms: AppViewModels, nav: AppNavigation, palette: Playe
     song?.takeIf { it.isDirect }?.let {
         val colors = MaterialTheme.colorScheme
         MaterialTheme(colorScheme = if (nav.playerOpen) palette.dialogColorScheme(colors) else colors) {
-            MatchSheet(it, vms.songMatch) {
+            MatchSheet(it, vms.songMatch, listening = null) {
                 vms.songMatch.close()
                 nav.openPlugins()
             }

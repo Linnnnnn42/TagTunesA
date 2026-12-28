@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.db.MatchProposalLine
 import io.github.linnnnnn42.tagtunesa.data.db.PlatformCount
+import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.data.match.AliasTrial
 import io.github.linnnnnn42.tagtunesa.data.match.MatchGroup
@@ -67,6 +68,9 @@ data class MatchPageState(
 
     /** What the user would confirm now: song -> id of what was found. */
     val ticked: Map<Long, String> = (certain + unsure).filter { it.line.isTicked }.associate { it.line.songId to it.line.itemId }
+
+    /** The group a song is shown in; null if it has left them. */
+    fun groupOf(songId: Long): List<MatchRow>? = listOf(certain, unsure, notFound).find { group -> group.any { it.line.songId == songId } }
 }
 
 /** The user is saying which plugin knows the songs of a [platform] there is none for. */
@@ -168,6 +172,19 @@ class MatchViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setTicked(rows: List<MatchRow>, isTicked: Boolean) {
         viewModelScope.launch { matches.setTicked(rows.map { it.line.songId }, isTicked) }
+    }
+
+    /** Has [play] play the group of a song, in the order shown, from that song on; the song alone if it has no group any more. */
+    fun playFrom(songId: Long, play: (List<Song>, Int) -> Unit) {
+        val ids = state.value?.groupOf(songId)?.map { it.line.songId } ?: listOf(songId)
+        viewModelScope.launch {
+            // Only looked up now: rows that kept their songs would hold on to a library that has been read anew.
+            val wanted = ids.toHashSet()
+            val byId = container.library.songs.first().filter { it.id in wanted }.associateBy { it.id }
+            val songs = ids.mapNotNull(byId::get)
+            val index = songs.indexOfFirst { it.id == songId }
+            if (index >= 0) play(songs, index)
+        }
     }
 
     /** Stores what is ticked, as it is shown. It goes on if the page is left. */
