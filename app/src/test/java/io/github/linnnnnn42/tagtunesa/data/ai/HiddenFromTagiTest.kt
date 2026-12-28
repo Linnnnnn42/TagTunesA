@@ -142,7 +142,11 @@ class HiddenFromTagiTest {
     }
 
     private fun aiViewModel(): AiViewModel = AiViewModel(container, flowOf(songs)).also { vm ->
-        await("the library") { vm.songs.value.size == songs.size && vm.tags.value.size == 2 && vm.tagsBySong.value.isNotEmpty() }
+        // All that a request is made from, each of which is read on its own.
+        await("the library") {
+            vm.songs.value.size == songs.size && vm.tags.value.size == 2 && vm.tagsBySong.value.isNotEmpty() &&
+                calm in vm.graph.value && rock in vm.graph.value && vm.settings.value.apiKey == "test"
+        }
     }
 
     private fun AiViewModel.finishRun() = await("the run") { songRun.value.total > 0 && !songRun.value.running }
@@ -313,6 +317,8 @@ class HiddenFromTagiTest {
         val suggester = suggester()
         playback.value = PlaybackState(currentSongId = 5, isPlaying = false)
         await("the settings") { suggester.playing.value == PlayingSuggestion(5, SongSuggestion.None) }
+        // Until it has read the songs and tags too, which don't show.
+        pass(1_000)
         suggester.request(5)
         await("a suggestion") { suggester.playing.value.state is SongSuggestion.Ready }
         assertEquals(setOf(AiField.Artist), told(5))
