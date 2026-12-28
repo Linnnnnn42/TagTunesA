@@ -6,6 +6,10 @@ object PluginVersions {
 
     private val FORM = Regex("""[vV]?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?""")
 
+    /** A date such as 2024-9-1, maybe with a number after it: no pre-release of version 2024. */
+    private val DATE = Regex("""\d{4}(?:-\d{1,2}){1,3}""")
+    private val RUNS = Regex("""\d+|\D+""")
+
     /** Whether [version] is later than [than]; never if one of them can't be read as a version. */
     fun isNewer(version: String?, than: String?): Boolean {
         val a = parse(version) ?: return false
@@ -19,7 +23,9 @@ object PluginVersions {
     }
 
     private fun parse(text: String?): Version? {
-        val (numbers, preRelease) = FORM.matchEntire(text?.trim().orEmpty())?.destructured ?: return null
+        val version = text?.trim().orEmpty()
+        if (DATE.matches(version)) return Version(version.split('-'), emptyList())
+        val (numbers, preRelease) = FORM.matchEntire(version)?.destructured ?: return null
         return Version(numbers.split('.'), preRelease.split('.').filter { it.isNotEmpty() })
     }
 
@@ -36,11 +42,23 @@ object PluginVersions {
                 true to true -> compareNumbers(one, other)
                 true to false -> -1
                 false to true -> 1
-                else -> one.compareTo(other)
+                else -> compareWords(one, other)
             }
             if (difference != 0) return difference
         }
         return a.preRelease.size.compareTo(b.preRelease.size)
+    }
+
+    /** By the numbers in them too, which Semantic Versioning doesn't: beta10 comes after beta9. */
+    private fun compareWords(a: String, b: String): Int {
+        val ones = RUNS.findAll(a).map { it.value }.toList()
+        val others = RUNS.findAll(b).map { it.value }.toList()
+        for ((one, other) in ones.zip(others)) {
+            val areNumbers = one[0].isDigit() && other[0].isDigit()
+            val difference = if (areNumbers) compareNumbers(one, other) else one.compareTo(other)
+            if (difference != 0) return difference
+        }
+        return ones.size.compareTo(others.size)
     }
 
     /** Of any length, such as a date with the time. */

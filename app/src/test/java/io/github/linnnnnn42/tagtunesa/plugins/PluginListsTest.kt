@@ -22,7 +22,8 @@ class PluginListsTest {
 
     @Test
     fun versionsAreComparedByTheirNumbers() {
-        listOf("0.9" to "0.10", "1.0" to "1.0.1", "v1.2.3" to "1.2.4", "1.0.0-beta.2" to "1.0.0-beta.10", "1.0.0-rc" to "1.0.0", "20261228" to "202612281200")
+        listOf("0.9" to "0.10", "1.0" to "1.0.1", "v1.2.3" to "1.2.4", "1.0.0-beta.2" to "1.0.0-beta.10", "1.0.0-rc" to "1.0.0", "20261228" to "202612281200",
+            "2024-9-1" to "2024-10-1", "2024-09-30" to "2024-10-1", "2024-9-1" to "2024-9-1-2", "1.0-beta9" to "1.0-beta10")
             .forEach { (old, new) ->
                 assertTrue("$old < $new", PluginVersions.isNewer(new, old))
                 assertFalse("$new < $old", PluginVersions.isNewer(old, new))
