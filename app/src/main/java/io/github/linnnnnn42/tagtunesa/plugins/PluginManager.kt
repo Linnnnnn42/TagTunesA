@@ -1,0 +1,479 @@
+package io.github.linnnnnn42.tagtunesa.plugins
+
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.io.IOException
+import java.io.InputStream
+import java.util.UUID
+
+/**
+ * The user's plugins: adding, updating and deleting them, their sources, and loading one to ask it
+ * something ([open]). One per process, so that what is under way is brought to its end when the
+ * page or the app's screen is gone; only one thing is at a time ([work]). To be used on the main
+ * thread, which [scope] runs on too, but for the suspending functions.
+ *
+ * Nothing here is done by itself: the app looks for plugins or newer versions only when it's told to.
+ */
+class PluginManager(
+    private val scope: CoroutineScope,
+    private val library: PluginLibrary,
+    private val engine: PluginEngine,
+    private val network: PluginNetwork,
+    private val store: PluginStore,
+    private val httpsOnly: () -> Boolean,
+) {
+    /** Null until it has been read. */
+    val state: StateFlow<PluginsState?> = library.state
+
+    private val _work = MutableStateFlow<PluginWork>(PluginWork.Idle)
+    val work: StateFlow<PluginWork> = _work.asStateFlow()
+    private var job: Job? = null
+
+    private val _errors = MutableStateFlow<Map<String, PluginException.Kind>>(emptyMap())
+
+    /** Why plugins (by their ids) couldn't be loaded when that was last tried. */
+    val errors: StateFlow<Map<String, PluginException.Kind>> = _errors.asStateFlow()
+
+    /** A plugin whose code was run once to see what it is, but that isn't added. */
+    private class Candidate(val id: String, val code: String, val hash: String, val info: PluginInfo)
+
+    private class ProblemException(val failure: PluginFailure, val status: Int? = null, cause: Throwable? = null) :
+        Exception(failure.name, cause)
+
+    /** What [PluginWork.ConfirmPlugin] is about. */
+    private var candidate: Candidate? = null
+    private var syncs = 0
+
+    init {
+        change { library.current() }
+    }
+
+    /** The plugin [id], loaded and ready to be asked. Throws a [PluginException], which [errors] has then too. */
+    suspend fun open(id: String): MusicPlugin {
+        val plugin = library.current().plugin(id) ?: throw PluginException(PluginException.Kind.NotLoaded, "No such plugin")
+        try {
+            val code = try {
+                library.code(plugin)
+            } catch (e: IOException) {
+                throw PluginException(PluginException.Kind.NotLoaded, "Its file is gone", e)
+            }
+            return MusicPlugin.load(engine, PluginScript(id, code, plugin.variables)).also { _errors.update { it - id } }
+        } catch (e: PluginException) {
+            Log.w(TAG, "${plugin.platform} can't be loaded", e)
+            if (e.kind != PluginException.Kind.Unloaded) _errors.update { it + (id to e.kind) }
+            throw e
+        }
+    }
+
+    // --- Adding by hand
+
+    /** Gets what is at [link], a plugin or a list of some, for the user to confirm. */
+    fun addFromLink(link: String) = run(PluginTask.Adding, link.trim()) {
+        val url = PluginLists.addressOf(link) ?: throw ProblemException(PluginFailure.BadLink)
+        val file = download(url)
+        val listed = PluginLists.parse(file.text, file.url) ?: return@run confirm(inspect(file.text), url)
+        if (library.current().sources.any { it.url == url }) throw ProblemException(PluginFailure.KnownSource)
+        PluginWork.ConfirmSource(nameOf(url), url, listed.size)
+    }
+
+    /** Reads the file [name] that [open] gives, for the user to confirm. */
+    fun addFromFile(name: String, open: () -> InputStream?) = run(PluginTask.Adding, name) {
+        val bytes = withContext(Dispatchers.IO) {
+            try {
+                (open() ?: throw IOException("No stream")).use { readUpTo(it, MAX_CODE) }
+            } catch (e: IOException) {
+                throw ProblemException(PluginFailure.Unreadable, cause = e)
+            } catch (e: SecurityException) {
+                throw ProblemException(PluginFailure.Unreadable, cause = e)
+            }
+        } ?: throw ProblemException(PluginFailure.TooLarge)
+        confirm(inspect(bytes.toString(Charsets.UTF_8)), link = null)
+    }
+
+    private suspend fun confirm(new: Candidate, link: String?): PluginWork {
+        candidate = new
+        return PluginWork.ConfirmPlugin(new.info, link, library.current().ofPlatform(new.info.platform))
+    }
+
+    /** The user said yes to a [PluginWork.ConfirmPlugin] or a [PluginWork.ConfirmSource]. */
+    fun confirm() {
+        when (val asked = _work.value) {
+            is PluginWork.ConfirmPlugin -> {
+                val new = candidate ?: return
+                candidate = null
+                run(PluginTask.Adding, new.info.platform, after = asked) {
+                    var isReplaced = false
+                    library.put(new.code) { state ->
+                        val old = state.ofPlatform(new.info.platform)
+                        isReplaced = old != null
+                        // Neither where the old one came from nor what was found about its versions goes for the new one.
+                        old?.copy(info = new.info, hash = new.hash, links = listOfNotNull(asked.link), settled = emptyMap())
+                            ?: installed(new, asked.link)
+                    }?.let { restarted(it.id) }
+                    PluginWork.Done(PluginResult.Added(new.info.platform, isReplaced))
+                }
+            }
+
+            is PluginWork.ConfirmSource -> run(PluginTask.Adding, asked.name, after = asked) {
+                library.edit { it.withSource(PluginSource(asked.name, asked.url)) }
+                PluginWork.Done(PluginResult.SourceAdded(asked.name))
+            }
+
+            else -> Unit
+        }
+    }
+
+    // --- Sources
+
+    enum class SourceProblem { BadLink, Known }
+
+    /** Why the address [typed] can't be that of a source, [edited] being the one that is changed. */
+    fun sourceProblem(typed: String, edited: String? = null): SourceProblem? {
+        val url = PluginLists.addressOf(typed) ?: return SourceProblem.BadLink
+        return SourceProblem.Known.takeIf { url != edited && state.value?.sources.orEmpty().any { it.url == url } }
+    }
+
+    /** Adds a source, or changes the one at the address [edited]. Without a name it gets its host's. */
+    fun saveSource(name: String, typed: String, edited: String? = null) = change {
+        val url = PluginLists.addressOf(typed) ?: return@change
+        val source = PluginSource(name.trim().ifEmpty { nameOf(url) }, url)
+        library.edit { state ->
+            when {
+                edited == null -> state.withSource(source)
+                url != edited && state.sources.any { it.url == url } -> state
+                else -> state.copy(sources = state.sources.map { if (it.url == edited) source else it })
+            }
+        }
+    }
+
+    /** Its plugins stay. */
+    fun deleteSource(url: String) = change {
+        library.edit { state -> state.copy(sources = state.sources.filter { it.url != url }) }
+    }
+
+    private fun PluginsState.withSource(source: PluginSource): PluginsState =
+        if (sources.any { it.url == source.url }) this else copy(sources = sources + source)
+
+    /** Reads all sources, and has the user choose from what is new in them. */
+    fun sync() = run(PluginTask.Syncing) {
+        val problems = ArrayList<PluginProblem>()
+        val lists = readSources(problems) { done, total -> progress(PluginTask.Syncing, done, total) }
+        val offers = PluginLists.offers(lists, library.current())
+        if (offers.isEmpty()) {
+            PluginWork.Done(PluginResult.Summary(upToDate = library.current().plugins.size, problems = problems))
+        } else {
+            PluginWork.ChooseOffers(++syncs, offers, problems)
+        }
+    }
+
+    private suspend fun readSources(
+        problems: MutableList<PluginProblem>,
+        progress: (done: Int, total: Int) -> Unit,
+    ): List<Pair<PluginSource, List<ListedPlugin>>> {
+        val sources = library.current().sources
+        return sources.mapIndexedNotNull { index, source ->
+            progress(index, sources.size)
+            attempt(source.name, problems) {
+                val file = download(source.url)
+                source to (PluginLists.parse(file.text, file.url) ?: throw ProblemException(notA(file.text, PluginFailure.NotList)))
+            }
+        }
+    }
+
+    /**
+     * Adds and updates the [chosen] of what a sync found, by their addresses. New ones that weren't
+     * chosen won't be ticked next time.
+     */
+    fun install(chosen: Set<String>) {
+        val asked = _work.value as? PluginWork.ChooseOffers ?: return
+        run(PluginTask.Installing, after = asked) {
+            val (wanted, left) = asked.offers.partition { it.listed.url in chosen }
+            library.edit { state ->
+                val names = { offers: List<PluginOffer> -> offers.flatMap { listOf(it.listed.name, it.listed.url) } }
+                state.copy(leftOut = state.leftOut + names(left.filter { it.installed == null }) - names(wanted).toSet())
+            }
+            var summary = PluginResult.Summary(problems = asked.problems)
+            val problems = ArrayList(asked.problems)
+            wanted.forEachIndexed { index, offer ->
+                progress(PluginTask.Installing, index, wanted.size)
+                attempt(offer.listed.name, problems) { summary = install(offer, summary) }
+            }
+            PluginWork.Done(summary.copy(problems = problems))
+        }
+    }
+
+    private suspend fun install(offer: PluginOffer, summary: PluginResult.Summary): PluginResult.Summary {
+        val url = offer.listed.url
+        val new = inspect(download(url).text)
+        val platform = new.info.platform
+        val wanted = offer.installed
+        if (wanted != null && wanted.platform != platform) throw ProblemException(PluginFailure.OtherPlatform)
+        if (wanted != null) {
+            return when (update(wanted.id, new, url)) {
+                null -> summary
+                true -> summary.copy(updated = summary.updated + platform)
+                false -> {
+                    settle(wanted.id, offer.listed)
+                    summary.copy(upToDate = summary.upToDate + 1)
+                }
+            }
+        }
+        val added = library.put(new.code) { state -> if (state.ofPlatform(platform) == null) installed(new, url) else null }
+        if (added != null) return summary.copy(added = summary.added + platform)
+        // The list calls it something else. Whether to replace the other one is for the user to say.
+        library.current().ofPlatform(platform)?.let { settle(it.id, offer.listed) }
+        return summary.copy(kept = summary.kept + platform)
+    }
+
+    /** Remembers that what is [listed] is no newer version of the plugin [id]. */
+    private suspend fun settle(id: String, listed: ListedPlugin) {
+        library.edit { state -> state.changed(id) { it.copy(settled = it.settled + (listed.url to listed.version.orEmpty())) } }
+    }
+
+    // --- Updating
+
+    /** Looks for newer versions of all plugins, or of the one with [id], and puts them in their place. */
+    fun update(id: String? = null) = run(PluginTask.Updating) {
+        val ids = id?.let(::listOf) ?: library.current().plugins.map { it.id }
+        // A source that fails matters to a sync; here it is one of several places to look at.
+        val lists = readSources(ArrayList()) { _, _ -> }.flatMap { it.second }
+        var summary = PluginResult.Summary()
+        val problems = ArrayList<PluginProblem>()
+        ids.forEachIndexed { index, one ->
+            progress(PluginTask.Updating, index, ids.size)
+            val plugin = library.current().plugin(one) ?: return@forEachIndexed
+            attempt(plugin.platform, problems) {
+                val isUpdated = update(plugin, lists)
+                summary = if (isUpdated) {
+                    summary.copy(updated = summary.updated + plugin.platform)
+                } else {
+                    summary.copy(upToDate = summary.upToDate + 1)
+                }
+            }
+        }
+        PluginWork.Done(summary.copy(problems = problems))
+    }
+
+    /** Takes the newest version there is at all places the plugin may be found; false if it has that already. */
+    private suspend fun update(plugin: InstalledPlugin, lists: List<ListedPlugin>): Boolean {
+        val now = library.current()
+        val listed = lists.filter { PluginLists.installed(it, now)?.id == plugin.id && PluginLists.isUpdate(it, plugin) }
+        val urls = (plugin.updateLinks + listed.map { it.url }).distinct()
+        if (urls.isEmpty()) throw ProblemException(PluginFailure.NoLink)
+        var newest: Pair<Candidate, String>? = null
+        var isReached = false
+        var problem: ProblemException? = null
+        for (url in urls) {
+            try {
+                val code = download(url).text
+                if (PluginLibrary.hashOf(code) == plugin.hash) {
+                    isReached = true
+                    continue
+                }
+                val new = inspect(code)
+                if (new.info.platform != plugin.platform) throw ProblemException(PluginFailure.OtherPlatform)
+                isReached = true
+                val version = newest?.first?.info?.version ?: plugin.info.version
+                if (PluginVersions.isNewer(new.info.version, version)) newest = new to url
+            } catch (e: ProblemException) {
+                if (problem == null) problem = e
+            }
+        }
+        val isUpdated = newest?.let { (new, url) -> update(plugin.id, new, url) } == true
+        val version = if (isUpdated) newest.first.info.version else plugin.info.version
+        listed.filter { PluginVersions.isNewer(it.version, version) }.forEach { settle(plugin.id, it) }
+        if (!isUpdated && !isReached) throw problem ?: ProblemException(PluginFailure.NoConnection)
+        return isUpdated
+    }
+
+    /** Puts [new] in the place of the plugin [id] if it's newer; null if that is gone. */
+    private suspend fun update(id: String, new: Candidate, link: String): Boolean? {
+        var isThere = false
+        val updated = library.put(new.code) { state ->
+            val old = state.plugin(id) ?: return@put null
+            isThere = true
+            if (!PluginVersions.isNewer(new.info.version, old.info.version)) return@put null
+            old.copy(info = new.info, hash = new.hash, links = (listOf(link) + old.links).distinct().take(MAX_LINKS))
+        }
+        if (updated != null) restarted(id)
+        return if (isThere) updated != null else null
+    }
+
+    // --- One plugin
+
+    fun setEnabled(id: String, isEnabled: Boolean) = change {
+        library.edit { state -> state.changed(id) { it.copy(isEnabled = isEnabled) } }
+        restarted(id)
+        if (isEnabled) check(id)
+    }
+
+    /** Fills in [key] for the plugin; an empty [value] takes it out. */
+    fun setVariable(id: String, key: String, value: String) = change {
+        library.edit { state ->
+            state.changed(id) { it.copy(variables = if (value.isEmpty()) it.variables - key else it.variables + (key to value)) }
+        }
+        restarted(id)
+        if (library.current().plugin(id)?.isEnabled == true) check(id)
+    }
+
+    /** Deletes the plugin and all that was kept for it. */
+    fun delete(id: String) = change {
+        library.remove(id) ?: return@change
+        restarted(id)
+        withContext(Dispatchers.IO) { store.delete(id) }
+        network.forget(id)
+    }
+
+    /** The hosts the plugin contacted and when it last did, the latest first. */
+    suspend fun hosts(id: String): List<Pair<String, Long>> = withContext(Dispatchers.IO) { store.hosts(id) }
+
+    fun acceptNote() = change { library.edit { it.copy(isNoteRead = true) } }
+
+    /** Loads the plugin to see whether it still does. */
+    private suspend fun check(id: String) {
+        try {
+            open(id)
+        } catch (_: PluginException) {
+            // It's among the errors.
+        }
+    }
+
+    /** What is loaded of the plugin isn't what it is any more. */
+    private fun restarted(id: String) {
+        engine.unload(id)
+        _errors.update { it - id }
+    }
+
+    // --- What all of it is made of
+
+    private fun installed(new: Candidate, link: String?) =
+        InstalledPlugin(id = new.id, info = new.info, hash = new.hash, links = listOfNotNull(link))
+
+    /** Runs [code] once to see what it is. Nothing of that is kept. */
+    private suspend fun inspect(code: String): Candidate {
+        if (code.length > MAX_CODE) throw ProblemException(PluginFailure.TooLarge)
+        notA(code, PluginFailure.NotPlugin).let { if (it == PluginFailure.WebPage) throw ProblemException(it) }
+        val id = "p" + UUID.randomUUID().toString().replace("-", "").take(16)
+        try {
+            return Candidate(id, code, PluginLibrary.hashOf(code), MusicPlugin.load(engine, PluginScript(id, code)).info)
+        } catch (e: PluginException) {
+            throw ProblemException(
+                when (e.kind) {
+                    PluginException.Kind.TimedOut, PluginException.Kind.OutOfMemory, PluginException.Kind.Crashed,
+                    PluginException.Kind.Unloaded -> PluginFailure.EngineFailed
+                    else -> PluginFailure.NotPlugin
+                },
+                cause = e,
+            )
+        } finally {
+            engine.unload(id)
+            store.delete(id)
+            network.forget(id)
+        }
+    }
+
+    private fun notA(text: String, failure: PluginFailure): PluginFailure =
+        if (text.trimStart { it.isWhitespace() || it == '\uFEFF' }.startsWith('<')) PluginFailure.WebPage else failure
+
+    private suspend fun download(url: String): PluginNetwork.Download = try {
+        network.download(url)
+    } catch (e: PluginNetwork.DownloadException) {
+        val isHttp = url.toHttpUrlOrNull()?.isHttps == false
+        val failure = when (e.code) {
+            "HTTP" -> PluginFailure.ServerError
+            "ERR_FORBIDDEN_ADDRESS" -> PluginFailure.LocalAddress
+            "ERR_BAD_RESPONSE" -> PluginFailure.TooLarge
+            "ERR_INVALID_URL" -> PluginFailure.BadLink
+            "ENOTFOUND" -> PluginFailure.NoConnection
+            "ECONNABORTED" -> if (isHttp && httpsOnly()) PluginFailure.NeedsHttp else PluginFailure.TimedOut
+            else -> if (isHttp && httpsOnly()) PluginFailure.NeedsHttp else PluginFailure.NoConnection
+        }
+        throw ProblemException(failure, e.status, e)
+    }
+
+    private fun nameOf(url: String): String = url.toHttpUrlOrNull()?.host ?: url
+
+    /** What [block] gives; if it can't, that goes to [problems], and the others go on. */
+    private suspend fun <T> attempt(name: String, problems: MutableList<PluginProblem>, block: suspend () -> T): T? = try {
+        block()
+    } catch (e: ProblemException) {
+        Log.w(TAG, "$name: ${e.failure}", e)
+        problems += PluginProblem(name, e.failure, e.status)
+        null
+    } catch (e: IOException) {
+        Log.e(TAG, "$name can't be saved", e)
+        problems += PluginProblem(name, PluginFailure.NotSaved)
+        null
+    }
+
+    /** Begins [block] unless something is under way or asked; [after] is the question it follows from. */
+    private fun run(task: PluginTask, name: String = "", after: PluginWork = PluginWork.Idle, block: suspend () -> PluginWork) {
+        if (_work.value != after) return
+        _work.value = PluginWork.Running(task)
+        job = scope.launch {
+            val problems = ArrayList<PluginProblem>()
+            val next = withContext(Dispatchers.Default) { attempt(name, problems, block) }
+            _work.value = next ?: PluginWork.Done(PluginResult.Failed(problems.single()))
+        }
+    }
+
+    private fun progress(task: PluginTask, done: Int, total: Int) {
+        _work.update { if (it is PluginWork.Running) PluginWork.Running(task, done, total) else it }
+    }
+
+    /** Stops what is under way. What has been added or updated by then stays so. */
+    fun cancel() {
+        if (_work.value !is PluginWork.Running) return
+        job?.cancel()
+        _work.value = PluginWork.Idle
+    }
+
+    /** The user said no, or has seen how it went. */
+    fun dismiss() {
+        if (_work.value is PluginWork.Running) return
+        candidate = null
+        _work.value = PluginWork.Idle
+    }
+
+    /** A small change, which needn't wait for what is under way. */
+    private fun change(block: suspend () -> Unit) {
+        scope.launch {
+            try {
+                block()
+            } catch (e: IOException) {
+                Log.e(TAG, "The plugins can't be saved", e)
+                _work.compareAndSet(PluginWork.Idle, PluginWork.Done(PluginResult.Failed(PluginProblem("", PluginFailure.NotSaved))))
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "PluginManager"
+
+        /** In characters or bytes; plugins mostly have a few ten thousand. */
+        const val MAX_CODE = 2 shl 20
+        const val MAX_LINKS = 5
+
+        /** All of [stream], or null if that's more than [max] bytes. */
+        fun readUpTo(stream: InputStream, max: Int): ByteArray? {
+            val bytes = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) return bytes.toByteArray()
+                if (bytes.size() + count > max) return null
+                bytes.write(buffer, 0, count)
+            }
+        }
+    }
+}

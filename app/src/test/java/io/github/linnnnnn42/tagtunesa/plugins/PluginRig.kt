@@ -31,14 +31,14 @@ class PluginRig(
     limits: ScriptLimits = ScriptLimits(),
     isAllowed: (InetAddress) -> Boolean = { it.isLoopbackAddress || isPublicAddress(it) },
     lookup: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
-    allowsCleartext: (String) -> Boolean = { true },
+    httpsOnly: () -> Boolean = { false },
     idleMs: Long = 60_000,
     assets: (String) -> String? = ::asset,
 ) : AutoCloseable {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val directory: File = Files.createTempDirectory("plugins").toFile()
     val store = PluginStore(directory) { it() }
-    val network = PluginNetwork("TagTunes/test", store::contacted, allowsCleartext, isAllowed, lookup = lookup)
+    val network = PluginNetwork("TagTunes/test", store::contacted, httpsOnly, isAllowed, lookup = lookup)
     val log = CopyOnWriteArrayList<String>()
 
     /** How often the plugins' side was started. */

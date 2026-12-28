@@ -3,7 +3,6 @@ package io.github.linnnnnn42.tagtunesa
 import android.app.Application
 import android.os.Build
 import android.os.Process
-import android.security.NetworkSecurityPolicy
 import io.github.linnnnnn42.tagtunesa.data.PlayStatsRepository
 import io.github.linnnnnn42.tagtunesa.data.PresetRepository
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
@@ -22,8 +21,9 @@ import io.github.linnnnnn42.tagtunesa.data.library.LibraryRepository
 import io.github.linnnnnn42.tagtunesa.data.library.SongMoves
 import io.github.linnnnnn42.tagtunesa.playback.PlayerController
 import io.github.linnnnnn42.tagtunesa.playback.ZenHub
-import io.github.linnnnnn42.tagtunesa.plugins.PluginEngine
 import io.github.linnnnnn42.tagtunesa.plugins.PluginEnvironment
+import io.github.linnnnnn42.tagtunesa.plugins.PluginLibrary
+import io.github.linnnnnn42.tagtunesa.plugins.PluginManager
 import io.github.linnnnnn42.tagtunesa.plugins.PluginNetwork
 import io.github.linnnnnn42.tagtunesa.plugins.PluginStore
 import io.github.linnnnnn42.tagtunesa.plugins.ScriptPluginEngine
@@ -31,6 +31,9 @@ import io.github.linnnnnn42.tagtunesa.plugins.ScriptProcess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -54,6 +57,9 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
     )
     val fileJobs = FileJobs()
     val songMoves = SongMoves(appScope, fileJobs)
+
+    /** The user's plugins; nothing of it is started before the settings are opened or a plugin is needed. */
+    val plugins: PluginManager by lazy { pluginManager(app) }
     val backups = Backups(
         appScope,
         BackupRepository(database, SettingsBackup(settings, ThisPhone(app))),
@@ -62,21 +68,21 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
         app.contentResolver,
     )
 
-    /** Runs the plugins; nothing of it is started before the first one is needed. */
-    val plugins: PluginEngine by lazy {
+    private fun pluginManager(app: Application): PluginManager {
         val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
-        val store = PluginStore(File(app.filesDir, "plugins/data")) { appScope.launch(Dispatchers.IO) { it() } }
-        ScriptPluginEngine(
+        val directory = File(app.filesDir, "plugins")
+        val store = PluginStore(File(directory, "data")) { appScope.launch(Dispatchers.IO) { it() } }
+        // The safe way until the settings are read.
+        val isHttpsOnly = settings.settings.map { it.pluginsHttpsOnly }.stateIn(appScope, SharingStarted.Eagerly, true)
+        val network = PluginNetwork("TagTunes/$version", onHost = store::contacted, httpsOnly = isHttpsOnly::value)
+        val engine = ScriptPluginEngine(
             scope = appScope,
             connector = ScriptProcess(app),
-            network = PluginNetwork(
-                userAgent = "TagTunes/$version",
-                onHost = store::contacted,
-                allowsCleartext = NetworkSecurityPolicy.getInstance()::isCleartextTrafficPermitted,
-            ),
+            network = network,
             store = store,
             environment = { PluginEnvironment(version, Locale.getDefault().toLanguageTag()) },
         )
+        return PluginManager(appScope, PluginLibrary(directory), engine, network, store, isHttpsOnly::value)
     }
 
     init {

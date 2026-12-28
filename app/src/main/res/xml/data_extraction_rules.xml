@@ -3,8 +3,8 @@
     Backup and device transfer rules from Android 12: the settings, but neither
     - the library's database and the covers taken from the songs: they go by the ids this phone's
       MediaStore gave the files, which mean other files on another phone; nor
-    - secrets such as the AI API key, which has to be entered again on a new device, and what
-      plugins keep (tokens, say).
+    - secrets such as the AI API key, which has to be entered again on a new device, what
+      was filled in for plugins and what those keep (tokens, say).
     Keep in step with backup_rules.xml.
 -->
 <data-extraction-rules>
@@ -15,6 +15,7 @@
         <exclude domain="file" path="covers" />
         <exclude domain="file" path="datastore/secrets.preferences_pb" />
         <exclude domain="file" path="plugins/data" />
+        <exclude domain="file" path="plugins/variables.json" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="tagtunes.db" />
@@ -23,5 +24,6 @@
         <exclude domain="file" path="covers" />
         <exclude domain="file" path="datastore/secrets.preferences_pb" />
         <exclude domain="file" path="plugins/data" />
+        <exclude domain="file" path="plugins/variables.json" />
     </device-transfer>
 </data-extraction-rules>

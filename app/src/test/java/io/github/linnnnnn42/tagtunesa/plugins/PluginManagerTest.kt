@@ -1,0 +1,312 @@
+package io.github.linnnnnn42.tagtunesa.plugins
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.net.InetAddress
+import java.nio.file.Files
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Adding, syncing, updating and deleting, with a server in this test and real files. The engine here
+ * only takes a plugin's code for what the plugin says about itself.
+ */
+@RunWith(AndroidJUnit4::class)
+class PluginManagerTest {
+    private class InfoEngine : PluginEngine {
+        /** Loading waits for this. */
+        @Volatile
+        var gate: CompletableDeferred<Unit>? = null
+
+        override suspend fun load(script: PluginScript): String {
+            gate?.await()
+            if ("fail" in script.source) throw PluginException(PluginException.Kind.NotLoaded, "SyntaxError")
+            return script.source
+        }
+
+        override suspend fun call(script: PluginScript, method: PluginMethod, arguments: String, timeoutMs: Long) = "null"
+        override fun unload(id: String) = Unit
+        override fun close() = Unit
+    }
+
+    private val directory = Files.createTempDirectory("plugins").toFile()
+    private val server = MockWebServer()
+    private val files = ConcurrentHashMap<String, String>()
+    private val scope = CoroutineScope(Dispatchers.Unconfined)
+    private val store = PluginStore(File(directory, "data")) { it() }
+    private val engine = InfoEngine()
+    private val plugins = manager()
+
+    private fun manager(): PluginManager {
+        val network = PluginNetwork("Test", store::contacted, httpsOnly = { false }, isAllowed = { true })
+        return PluginManager(scope, PluginLibrary(directory), engine, network, store, httpsOnly = { false })
+    }
+
+    @Before
+    fun start() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                files[request.url.encodedPath]?.let { MockResponse(body = it) } ?: MockResponse(code = 404)
+        }
+        server.start(InetAddress.getByName("127.0.0.1"), 0)
+    }
+
+    @After
+    fun close() {
+        scope.cancel()
+        server.close()
+        directory.deleteRecursively()
+    }
+
+    private fun url(path: String) = server.url(path).toString()
+
+    private fun code(platform: String, version: String, more: String = "") = """{"platform":"$platform","version":"$version"$more}"""
+
+    private fun list(vararg entries: Triple<String, String, String>) = entries.joinToString(",", """{"plugins":[""", "]}") { (name, path, version) ->
+        """{"name":"$name","url":"${url(path)}","version":"$version"}"""
+    }
+
+    private suspend inline fun <reified T : PluginWork> next(): T = withTimeout(20_000) { plugins.work.first { it is T } as T }
+
+    private suspend inline fun <reified T : PluginResult> result(): T = (next<PluginWork.Done>().result as T).also { plugins.dismiss() }
+
+    private suspend fun state(condition: (PluginsState) -> Boolean): PluginsState =
+        withTimeout(20_000) { plugins.state.first { it != null && condition(it) }!! }
+
+    private suspend fun add(path: String): InstalledPlugin {
+        plugins.addFromLink(url(path))
+        val asked = next<PluginWork.ConfirmPlugin>()
+        plugins.confirm()
+        result<PluginResult.Added>()
+        return state { true }.ofPlatform(asked.info.platform)!!
+    }
+
+    private suspend fun source(path: String) {
+        plugins.saveSource("", url(path))
+        state { state -> state.sources.any { it.url == url(path) } }
+    }
+
+    private suspend fun sync(choose: (List<PluginOffer>) -> List<PluginOffer> = { all -> all.filter { it.isTicked } }): PluginResult.Summary {
+        plugins.sync()
+        val found = next<PluginWork.ChooseOffers>()
+        plugins.install(choose(found.offers).map { it.listed.url }.toSet())
+        return result()
+    }
+
+    @Test
+    fun thereIsOnePluginPerPlatformAndReplacingKeepsWhatIsItsOwn() = runBlocking {
+        files["/a.js"] = code("A", "2.0")
+        files["/other.js"] = code("A", "1.0")
+        val first = add("/a.js")
+        plugins.setVariable(first.id, "key", "secret")
+        store.store(first.id, "kept", "yes")
+        state { it.plugin(first.id)!!.variables.isNotEmpty() }
+
+        plugins.addFromLink(url("/other.js"))
+        assertEquals(first.id, next<PluginWork.ConfirmPlugin>().replaced?.id)
+        plugins.dismiss()
+        assertEquals("nothing is replaced unasked", "2.0", state { true }.plugins.single().info.version)
+
+        val second = add("/other.js")
+        assertEquals("by hand it may be an older one", "1.0", second.info.version)
+        assertEquals(first.id, second.id)
+        assertEquals(mapOf("key" to "secret"), second.variables)
+        assertEquals(mapOf("kept" to "yes"), store.stored(second.id))
+        assertEquals(listOf(url("/other.js")), second.links)
+        assertEquals(1, File(directory, "code").list()?.size)
+        assertFalse("secret" in File(directory, "plugins.json").readText())
+        assertEquals("another start reads the same", state { true }, PluginLibrary(directory).current())
+    }
+
+    @Test
+    fun aLinkToAListIsOfferedAsASource() = runBlocking {
+        files["/list.json"] = list(Triple("A", "/a.js", "1.0"), Triple("B", "/b.js", "1.0"))
+        plugins.addFromLink(url("/list.json"))
+        assertEquals(2, next<PluginWork.ConfirmSource>().count)
+        plugins.confirm()
+        result<PluginResult.SourceAdded>()
+        assertEquals(url("/list.json"), state { true }.sources.single().url)
+        assertEquals(PluginManager.SourceProblem.Known, plugins.sourceProblem(url("/list.json")))
+        assertNull("itself, while it's edited", plugins.sourceProblem(url("/list.json"), edited = url("/list.json")))
+        assertEquals(PluginManager.SourceProblem.BadLink, plugins.sourceProblem("ftp://a.example"))
+
+        plugins.addFromLink(url("/list.json"))
+        assertEquals(PluginFailure.KnownSource, result<PluginResult.Failed>().problem.failure)
+    }
+
+    @Test
+    fun whatCannotBeAddedSaysWhy() = runBlocking {
+        files["/page"] = "\n<!DOCTYPE html><html></html>"
+        files["/odd.js"] = "fail"
+        suspend fun failure(link: String): PluginProblem {
+            plugins.addFromLink(link)
+            return result<PluginResult.Failed>().problem
+        }
+        assertEquals(PluginFailure.BadLink, failure("ftp://a.example/x").failure)
+        assertEquals(PluginFailure.WebPage, failure(url("/page")).failure)
+        assertEquals(PluginFailure.NotPlugin, failure(url("/odd.js")).failure)
+        assertEquals(PluginFailure.ServerError to 404, failure(url("/none")).let { it.failure to it.status })
+        plugins.addFromFile("x.js") { null }
+        assertEquals(PluginFailure.Unreadable, result<PluginResult.Failed>().problem.failure)
+        plugins.addFromFile("x.js") { ByteArray(3 shl 20).inputStream() }
+        assertEquals(PluginFailure.TooLarge, result<PluginResult.Failed>().problem.failure)
+        assertEquals(emptyList<InstalledPlugin>(), state { true }.plugins)
+        assertEquals("nothing of a try is kept", emptyList<String>(), File(directory, "data").list().orEmpty().toList())
+    }
+
+    @Test
+    fun aSyncRemembersWhatWasLeftOutAndGoesOnPastFailures() = runBlocking {
+        files["/list.json"] = list(
+            Triple("A", "/a.js", "1.0"), Triple("B", "/b.js", "1.0"), Triple("C", "/c.js", "1.0"), Triple("Gone", "/gone.js", "1.0"),
+        )
+        listOf("A", "B", "C").forEach { files["/${it.lowercase()}.js"] = code(it, "1.0") }
+        source("/broken.json")
+        source("/list.json")
+
+        plugins.sync()
+        assertEquals(listOf("127.0.0.1"), next<PluginWork.ChooseOffers>().problems.map { it.name })
+        plugins.dismiss()
+        assertEquals("nothing is remembered of a sync that was cancelled", emptySet<String>(), state { true }.leftOut)
+
+        val first = sync { offers -> offers.filter { it.isTicked && it.listed.name != "B" } }
+        assertEquals(listOf("A", "C"), first.added)
+        assertEquals(listOf("127.0.0.1", "Gone"), first.problems.map { it.name })
+
+        plugins.delete(state { true }.ofPlatform("C")!!.id)
+        state { it.ofPlatform("C") == null }
+        plugins.sync()
+        assertEquals(
+            listOf("B" to false, "C" to false, "Gone" to true),
+            next<PluginWork.ChooseOffers>().offers.map { it.listed.name to it.isTicked },
+        )
+        plugins.install(setOf(url("/b.js")))
+        assertEquals(listOf("B"), result<PluginResult.Summary>().added)
+    }
+
+    @Test
+    fun aListedPluginForAPlatformThatIsThereIsNotPutInItsPlace() = runBlocking {
+        files["/mine.js"] = code("A", "1.0")
+        files["/list.json"] = list(Triple("Other name", "/a.js", "3.0"))
+        files["/a.js"] = code("A", "3.0")
+        val mine = add("/mine.js")
+        source("/list.json")
+        assertEquals(listOf("A"), sync().kept)
+        assertEquals("1.0", state { true }.plugin(mine.id)?.info?.version)
+        plugins.sync()
+        assertEquals("nor offered again", 1, result<PluginResult.Summary>().upToDate)
+    }
+
+    @Test
+    fun syncingAndUpdatingAgreeAndNeverGoBack() = runBlocking {
+        files["/a.js"] = code("A", "1.0", ""","srcUrl":"${url("/src.js")}"""")
+        files["/src.js"] = code("A", "0.9")
+        // The list promises more than there is.
+        files["/list.json"] = list(Triple("A", "/listed.js", "1.5"))
+        files["/listed.js"] = code("A", "1.0")
+        val id = add("/a.js").id
+        source("/list.json")
+        assertEquals(1, sync().upToDate)
+        plugins.sync()
+        assertEquals("not offered twice", emptyList<String>(), result<PluginResult.Summary>().updated)
+        plugins.update()
+        assertEquals(1, result<PluginResult.Summary>().upToDate)
+        assertEquals("1.0", state { true }.plugin(id)?.info?.version)
+
+        // Of all places the newest version is taken, and then there is nothing left to offer.
+        files["/src.js"] = code("A", "1.6")
+        files["/listed.js"] = code("A", "1.7")
+        files["/list.json"] = list(Triple("A", "/listed.js", "1.7"))
+        plugins.update(id)
+        assertEquals(listOf("A"), result<PluginResult.Summary>().updated)
+        assertEquals("1.7", state { true }.plugin(id)?.info?.version)
+        plugins.sync()
+        assertEquals(1, result<PluginResult.Summary>().upToDate)
+
+        // Another platform's plugin at the address isn't taken for an update.
+        listOf("/a.js", "/src.js", "/listed.js").forEach { files[it] = code("B", "9.0") }
+        plugins.update(id)
+        assertEquals(PluginFailure.OtherPlatform, result<PluginResult.Summary>().problems.single().failure)
+        assertEquals("A", state { true }.plugins.single().platform)
+    }
+
+    @Test
+    fun onlyOneThingIsAtATimeAndItCanBeStopped() = runBlocking {
+        files["/a.js"] = code("A", "1.0")
+        val gate = CompletableDeferred<Unit>()
+        engine.gate = gate
+        plugins.addFromLink(url("/a.js"))
+        next<PluginWork.Running>()
+        plugins.sync()
+        plugins.addFromLink("ftp://a.example")
+        assertEquals(PluginTask.Adding, next<PluginWork.Running>().task)
+        plugins.cancel()
+        assertEquals(PluginWork.Idle, plugins.work.value)
+        engine.gate = null
+        gate.complete(Unit)
+        assertEquals("A", add("/a.js").platform)
+    }
+
+    @Test
+    fun whyAPluginDoesNotLoadIsKnownUntilThatIsMended() = runBlocking {
+        files["/a.js"] = code("A", "1.0")
+        val id = add("/a.js").id
+        plugins.open(id)
+        assertEquals(emptyMap<String, Any>(), plugins.errors.value)
+        val file = File(directory, "code").listFiles()!!.single()
+        file.delete()
+        plugins.setEnabled(id, false)
+        state { !it.plugin(id)!!.isEnabled }
+        assertEquals("one that is off isn't tried", emptyMap<String, Any>(), plugins.errors.value)
+        plugins.setEnabled(id, true)
+        assertEquals(PluginException.Kind.NotLoaded, withTimeout(20_000) { plugins.errors.first { it.isNotEmpty() } }[id])
+        file.writeText(files.getValue("/a.js"))
+        plugins.open(id)
+        assertEquals(emptyMap<String, Any>(), plugins.errors.value)
+    }
+
+    @Test
+    fun deletingLeavesNothing() = runBlocking {
+        files["/a.js"] = code("A", "1.0")
+        val id = add("/a.js").id
+        plugins.setVariable(id, "key", "secret")
+        state { it.plugin(id)!!.variables.isNotEmpty() }
+        store.store(id, "kept", "yes")
+        store.contacted(id, "a.example")
+        plugins.delete(id)
+        state { it.plugins.isEmpty() }
+        withTimeout(20_000) { while (plugins.hosts(id).isNotEmpty()) kotlinx.coroutines.delay(10) }
+        assertEquals(emptyList<String>(), File(directory, "code").list().orEmpty().toList())
+        assertFalse("secret" in File(directory, "variables.json").readText())
+        assertEquals(emptyMap<String, String>(), store.stored(id))
+    }
+
+    @Test
+    fun aDamagedListIsKeptAside() = runBlocking {
+        val other = Files.createTempDirectory("plugins").toFile()
+        try {
+            File(other, "plugins.json").writeText("{\"plugins\": [")
+            assertEquals(PluginsState(), PluginLibrary(other).current())
+            assertTrue(File(other, "plugins.json.damaged").exists())
+        } finally {
+            other.deleteRecursively()
+        }
+    }
+}

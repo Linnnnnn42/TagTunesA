@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    http is allowed here only because Android can't be told at run time: the user can let plugins use it
+    (Settings, Plugins), and PluginNetwork.kt asks by https unless they did. The app itself never uses it.
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration" />
+
+    <!-- The AI helper's requests carry the user's API key. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">api.deepseek.com</domain>
+    </domain-config>
+</network-security-config>

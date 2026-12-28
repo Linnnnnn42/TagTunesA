@@ -43,8 +43,8 @@ import java.util.concurrent.TimeUnit
  * size; and a client of its own, so nothing of the app's own requests (the AI's key) is in reach.
  * Each plugin has its own cookies, for as long as the app runs.
  *
- * [onHost] is told of every host a plugin contacts. [allowsCleartext] says whether Android lets the
- * app ask a host by http; if not, the same address is asked by https, which most servers offer too.
+ * [onHost] is told of every host a plugin contacts. With [httpsOnly], which is the user's to choose,
+ * an http address is asked by https, which most servers offer too.
  *
  * All plugins share [budget], the memory for what is under way: every request takes a small part of
  * it, enough for most answers, and one with a large answer waits until it can have [largeCost] too.
@@ -52,7 +52,7 @@ import java.util.concurrent.TimeUnit
 class PluginNetwork(
     private val userAgent: String,
     private val onHost: (plugin: String, host: String) -> Unit = { _, _ -> },
-    private val allowsCleartext: (host: String) -> Boolean = { true },
+    private val httpsOnly: () -> Boolean = { true },
     private val isAllowed: (InetAddress) -> Boolean = ::isPublicAddress,
     private val maxBytes: Long = 5L shl 20,
     private val lookup: (String) -> List<InetAddress> = Dns.SYSTEM::lookup,
@@ -96,6 +96,40 @@ class PluginNetwork(
     class Reply(val head: String, val body: String = "")
 
     private class RequestException(val code: String, message: String) : IOException(message)
+
+    /** The [text] found at [url], which is where the redirects led. */
+    class Download(val url: String, val text: String)
+
+    /** [code] is as plugins know it, or `HTTP` for an answer that is an error, with its [status]. */
+    class DownloadException(val code: String, val status: Int?, message: String) : IOException(message)
+
+    /**
+     * Gets a plugin's file or a list of plugins from [url], for the app and the user: with the same
+     * rules as for the plugins' own requests, but without cookies, and noted for no plugin.
+     */
+    suspend fun download(url: String): Download = withContext(threads) {
+        var reply: Reply? = null
+        budget.take(SMALL_COST, leaving = largeCost)
+        try {
+            val request = JSONObject().put("url", url).put("method", "GET").put("cookies", false)
+                .put("timeout", DOWNLOAD_TIMEOUT_MS).put("headers", JSONObject().put("Cache-Control", "no-cache"))
+            fetch(null, request.toString(), PluginCookies()) { reply = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            reply = errorOf(e)
+        } catch (e: OutOfMemoryError) {
+            reply = errorOf(e)
+        } finally {
+            budget.give(SMALL_COST)
+        }
+        val answer = checkNotNull(reply)
+        val head = JSONObject(answer.head)
+        if (head.has("code")) throw DownloadException(head.getString("code"), null, head.getString("message"))
+        val status = head.getInt("status")
+        if (status !in 200..299) throw DownloadException("HTTP", status, "The server answered $status")
+        Download(head.getString("url"), answer.body)
+    }
 
     /**
      * Makes the request that [text] describes, as assets/plugins/http.js sends it, and gives [send]
@@ -145,7 +179,7 @@ class PluginNetwork(
         plugins.remove(plugin)
     }
 
-    private suspend fun fetch(plugin: String, text: String, cookies: PluginCookies, send: (Reply) -> Unit) {
+    private suspend fun fetch(plugin: String?, text: String, cookies: PluginCookies, send: (Reply) -> Unit) {
         jsonProblem(text, MAX_VALUES)?.let { throw RequestException("ERR_BAD_OPTION", "The request $it") }
         val wanted = JSONObject(text)
         var method = wanted.getString("method").uppercase()
@@ -203,7 +237,7 @@ class PluginNetwork(
     }
 
     private fun secured(url: HttpUrl): HttpUrl {
-        if (url.isHttps || allowsCleartext(url.host)) return url
+        if (url.isHttps || !httpsOnly()) return url
         return url.newBuilder().scheme("https").build()
     }
 
@@ -211,14 +245,14 @@ class PluginNetwork(
      * Refuses addresses in the phone's own network, and notes the host. OkHttp asks its Dns neither
      * for addresses written as numbers nor for names that a proxy looks up, so both are looked up here.
      */
-    private fun check(plugin: String, url: HttpUrl) {
+    private fun check(plugin: String?, url: HttpUrl) {
         try {
             allowedAddresses(url.host)
         } catch (e: UnknownHostException) {
             // Behind a proxy, the phone itself may know no names.
             if (proxiesFor(url.toUri()).all { it.type() == Proxy.Type.DIRECT }) throw e
         }
-        onHost(plugin, url.host)
+        if (plugin != null) onHost(plugin, url.host)
     }
 
     private fun allowedAddresses(host: String): List<InetAddress> {
@@ -337,6 +371,7 @@ class PluginNetwork(
         val UTF8_MARK = "\uFEFF".encodeUtf8()
         const val DEFAULT_TIMEOUT_MS = 15_000L
         const val MAX_TIMEOUT_MS = 60_000L
+        const val DOWNLOAD_TIMEOUT_MS = 30_000L
         const val MAX_REDIRECTS = 20
         const val MAX_HEADERS = 100
         val METHODS = setOf("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")

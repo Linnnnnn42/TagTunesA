@@ -285,6 +285,8 @@ data class AppSettings(
     val roundedNotificationIcons: Boolean = true,
     val locateFallback: LocateFallback = LocateFallback.Songs,
     val presetView: PresetView = PresetView.Cards,
+    /** Plugins only connect by https: http addresses are asked by it instead. */
+    val pluginsHttpsOnly: Boolean = true,
 )
 
 /** Last playback queue, restored (paused) on the next launch. */
@@ -319,6 +321,7 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         val roundedNotificationIcons = booleanPreferencesKey("rounded_notification_icons")
         val locateFallback = stringPreferencesKey("locate_fallback")
         val presetView = stringPreferencesKey("preset_view")
+        val pluginsHttpsOnly = booleanPreferencesKey("plugins_https_only")
         val aiModel = stringPreferencesKey("ai_model")
         // The old single "ai_speed" is no longer read: each task has its own now.
         fun aiSpeed(task: AiTask) = stringPreferencesKey("ai_speed_${task.name.lowercase()}")
@@ -366,7 +369,7 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         val resettable: List<Preferences.Key<*>> = listOf(
             onlyMusicDir, libraryScope, libraryFolders, themeMode, themeColorSource, themePreset, songThemeStyle,
             miniLyricsMode, miniLyricsWordByWord, lyricsWordByWord, lineLyricsWordByWord, lyricsPronunciation, statusBarLyrics,
-            roundedNotificationIcons, locateFallback, presetView,
+            roundedNotificationIcons, locateFallback, presetView, pluginsHttpsOnly,
             aiModel, aiSongFields, aiLibraryFields, aiHiddenFields, legacyTagiStyle, tagiShape, tagiMotion,
             aiAutoSuggest, aiAutoUntaggedOnly, aiMixCount,
         ) + AiTask.entries.map { aiSpeed(it) }
@@ -446,6 +449,7 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         presetView = this[Keys.presetView]
             ?.let { name -> PresetView.entries.firstOrNull { it.name == name } }
             ?: PresetView.Cards,
+        pluginsHttpsOnly = this[Keys.pluginsHttpsOnly] ?: true,
     )
 
     private fun Preferences.tagiStyle(): TagiStyle =
@@ -685,6 +689,10 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
 
     suspend fun setPresetView(value: PresetView) {
         context.dataStore.edit { it[Keys.presetView] = value.name }
+    }
+
+    suspend fun setPluginsHttpsOnly(value: Boolean) {
+        context.dataStore.edit { it[Keys.pluginsHttpsOnly] = value }
     }
 
     suspend fun setLocateFallback(value: LocateFallback) {

@@ -267,8 +267,8 @@ class PluginNetworkTest {
     }
 
     @Test
-    fun withoutCleartextTheSameAddressIsAskedByHttps() {
-        PluginRig(allowsCleartext = { false }).use { secure ->
+    fun withHttpsOnlyTheSameAddressIsAskedByHttps() {
+        PluginRig(httpsOnly = { true }).use { secure ->
             // The server speaks no TLS, so what matters is that nothing was asked in the clear.
             assertEquals(
                 "false",
