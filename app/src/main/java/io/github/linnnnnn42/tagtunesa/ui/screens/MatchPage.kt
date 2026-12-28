@@ -519,6 +519,8 @@ private fun FoundRow(row: MatchRow, onClick: () -> Unit, onTick: (Boolean) -> Un
                         Spacer(Modifier.width(8.dp))
                         Column {
                             Text(line.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // On its own line: it may be all that tells the song from another version.
+                            if (line.alias.isNotEmpty()) Small(line.alias)
                             Small(foundDetails(line.artist, line.album, line.durationMs))
                         }
                     }

@@ -150,6 +150,32 @@ class MatchRepositoryTest {
     }
 
     @Test
+    fun `what was found for a song that has changed since isn't confirmed, but looked for again`() = runBlocking {
+        for (id in 1L..3L) propose(id, found("a$id", "Song $id"))
+        propose(4)
+        val shown = lines().filter { it.isTicked }.associate { it.songId to it.itemId }
+        assertEquals(setOf(1L, 2L, 3L), shown.keys)
+        // Nothing of the tags changed for the third, and the fourth wasn't found by its old title.
+        db.songDao().upsert(
+            listOf(song(1, "Corrected"), song(2).copy(artists = "A\u0000B"), song(3).copy(dateModified = 8, lyrics = "la"), song(4, "Right")),
+        )
+        assertEquals(listOf(3L), lines().map { it.songId })
+        assertEquals(listOf(1L, 2L, 4L), matches.unsearched(listOf(1, 2, 3, 4)))
+        assertEquals(1, matches.confirm(shown))
+        assertEquals(setOf(3L), matches.matchedIds())
+        assertTrue(propose(1, found("b", "Corrected (Live)")))
+        assertEquals("b" to false, lines().single().let { it.itemId to it.isTicked })
+    }
+
+    @Test
+    fun `what the platform adds to the title is kept to be shown`() = runBlocking {
+        val musicBox = found("a", "Song 1").let { it.copy(alias = "八音盒版", raw = JSONObject(it.raw).put("alias", "八音盒版").toString()) }
+        propose(1, musicBox)
+        assertEquals(Triple(MatchGroup.Unsure, "八音盒版", false), lines().single().let { Triple(it.group, it.alias, it.isTicked) })
+        assertEquals("八音盒版", matches.proposal(1)!!.songs.single().alias)
+    }
+
+    @Test
     fun `what a file says is taken once, and not again when the user took it away`() = runBlocking {
         val sought = sought(1)
         assertTrue(matches.setFromFile(sought, SongOnPlatform("P", found("a", "Song 1"))))

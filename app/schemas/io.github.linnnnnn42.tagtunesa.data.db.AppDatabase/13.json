@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 13,
-    "identityHash": "9c259e50cf69239e54def091214f3299",
+    "identityHash": "0e43df83154a78966780d31fffb0b8bd",
     "entities": [
       {
         "tableName": "songs",
@@ -722,7 +722,7 @@
       },
       {
         "tableName": "match_proposal",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`songId` INTEGER NOT NULL, `platform` TEXT NOT NULL, `state` INTEGER NOT NULL, `isTicked` INTEGER NOT NULL, `words` TEXT NOT NULL, `itemId` TEXT NOT NULL, `title` TEXT NOT NULL, `artist` TEXT NOT NULL, `album` TEXT NOT NULL, `durationMs` INTEGER, `candidates` TEXT NOT NULL, PRIMARY KEY(`songId`), FOREIGN KEY(`songId`) REFERENCES `songs`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`songId` INTEGER NOT NULL, `platform` TEXT NOT NULL, `state` INTEGER NOT NULL, `isTicked` INTEGER NOT NULL, `words` TEXT NOT NULL, `itemId` TEXT NOT NULL, `title` TEXT NOT NULL, `artist` TEXT NOT NULL, `album` TEXT NOT NULL, `alias` TEXT NOT NULL, `durationMs` INTEGER, `candidates` TEXT NOT NULL, `forTitle` TEXT NOT NULL, `forArtist` TEXT, `forAlbum` TEXT, `forDurationMs` INTEGER NOT NULL, PRIMARY KEY(`songId`), FOREIGN KEY(`songId`) REFERENCES `songs`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "songId",
@@ -779,6 +779,12 @@
             "notNull": true
           },
           {
+            "fieldPath": "alias",
+            "columnName": "alias",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
             "fieldPath": "durationMs",
             "columnName": "durationMs",
             "affinity": "INTEGER"
@@ -787,6 +793,28 @@
             "fieldPath": "candidates",
             "columnName": "candidates",
             "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "forTitle",
+            "columnName": "forTitle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "forArtist",
+            "columnName": "forArtist",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "forAlbum",
+            "columnName": "forAlbum",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "forDurationMs",
+            "columnName": "forDurationMs",
+            "affinity": "INTEGER",
             "notNull": true
           }
         ],
@@ -850,7 +878,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9c259e50cf69239e54def091214f3299')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0e43df83154a78966780d31fffb0b8bd')"
     ]
   }
 }

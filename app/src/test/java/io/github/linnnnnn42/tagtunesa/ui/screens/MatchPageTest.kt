@@ -87,7 +87,7 @@ class MatchPageTest {
     }
 
     private fun item(id: String, title: String) =
-        PlatformSong(id, title, "by", "", 200_000, null, null, """{"id":"$id","title":"$title","artist":"by"}""")
+        PlatformSong(id, title, "by", "", 200_000, null, "Alias $id", """{"id":"$id","title":"$title","artist":"by","alias":"Alias $id"}""")
 
     private fun fill() = runBlocking {
         val library = PluginLibrary(File(app.filesDir, "plugins"))
@@ -192,13 +192,14 @@ class MatchPageTest {
 
     private fun whatWasFoundIsConfirmed() {
         waitFor("Certain · 1")
-        listOf("Found 1", "Not sure · 1", "Found 2", "Not found · 1", "Song 3", "1 song to match, 1 matched", "1 song ticked").forEach(::waitFor)
+        listOf("Found 1", "Alias p1", "Not sure · 1", "Found 2", "Not found · 1", "Song 3", "1 song to match, 1 matched", "1 song ticked").forEach(::waitFor)
         assertFalse("it was matched before", shows("Song 4"))
 
         // The one that isn't sure: chosen in its sheet.
         press("Song 2")
         waitFor("Results from P")
         waitFor("None of them")
+        assertEquals("in the page and in the sheet", 2, nodes().count { textOf(it) == "Alias p2" })
         press("Found 2")
         waitFor("2 songs ticked")
         press("Confirm")

@@ -150,9 +150,21 @@ interface CommentDao {
 }
 
 /**
+ * That the song of a proposal `p` is still called and as long as when it was compared. Its tags may have been
+ * corrected since, and then what was found says nothing about it any more.
+ */
+private const val IS_CURRENT = """EXISTS (
+    SELECT 1 FROM songs s WHERE s.id = p.songId AND s.title = p.forTitle AND ifnull(s.artists, s.artist) IS p.forArtist
+    AND s.album IS p.forAlbum AND s.durationMs = p.forDurationMs
+)"""
+
+/**
  * Which songs of platforms the library's songs are, and what there is until the user has confirmed it.
  * Lists of many songs come without what the plugins gave ([SongMatch.raw], [MatchProposal.candidates]),
  * which is large and only needed for one at a time.
+ *
+ * A proposal whose song has changed since is never read: it is as if there were none, so that the song is
+ * looked for again, which replaces it.
  */
 @Dao
 interface MatchDao {
@@ -201,24 +213,21 @@ interface MatchDao {
     /** What is left to confirm. A song may have got a match some other way since, such as by hand. */
     @Query(
         """
-        SELECT songId, platform, state, isTicked, itemId, title, artist, album, durationMs FROM match_proposal p
-        WHERE NOT EXISTS (SELECT 1 FROM song_match WHERE songId = p.songId AND platform = p.platform)
+        SELECT songId, platform, state, isTicked, itemId, title, artist, album, alias, durationMs FROM match_proposal p
+        WHERE NOT EXISTS (SELECT 1 FROM song_match WHERE songId = p.songId AND platform = p.platform) AND $IS_CURRENT
         """,
     )
     fun observeProposals(): Flow<List<MatchProposalLine>>
 
     @Query(
         """
-        SELECT songId, platform, state, isTicked, itemId, title, artist, album, durationMs FROM match_proposal p
-        WHERE NOT EXISTS (SELECT 1 FROM song_match WHERE songId = p.songId AND platform = p.platform)
+        SELECT songId, platform, state, isTicked, itemId, title, artist, album, alias, durationMs FROM match_proposal p
+        WHERE NOT EXISTS (SELECT 1 FROM song_match WHERE songId = p.songId AND platform = p.platform) AND $IS_CURRENT
         """,
     )
     suspend fun getProposals(): List<MatchProposalLine>
 
-    @Query("SELECT * FROM match_proposal WHERE songId = :songId")
-    fun observeProposal(songId: Long): Flow<MatchProposal?>
-
-    @Query("SELECT * FROM match_proposal WHERE songId = :songId")
+    @Query("SELECT * FROM match_proposal p WHERE songId = :songId AND $IS_CURRENT")
     suspend fun getProposal(songId: Long): MatchProposal?
 
     @Upsert

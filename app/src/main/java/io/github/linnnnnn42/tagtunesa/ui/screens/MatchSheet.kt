@@ -225,6 +225,7 @@ private fun Candidate(song: PlatformSong, isChosen: Boolean, onChoose: () -> Uni
     ) {
         Column(Modifier.weight(1f)) {
             Text(song.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            song.alias?.let { Small(it) }
             Small(foundDetails(song.artist, song.album, song.durationMs))
         }
         if (isChosen) {

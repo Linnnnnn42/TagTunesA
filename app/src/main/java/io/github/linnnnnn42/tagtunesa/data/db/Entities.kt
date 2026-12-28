@@ -253,9 +253,16 @@ data class MatchProposal(
     val title: String,
     val artist: String,
     val album: String,
+    /** What the platform adds to its title, such as "Live"; empty for nothing. */
+    val alias: String,
     val durationMs: Long?,
     /** The songs found, a JSON array of the plugin's own objects, the likeliest first. */
     val candidates: String,
+    // The song of the library as it was then, which is what the result is about, see `MatchDao`.
+    val forTitle: String,
+    val forArtist: String?,
+    val forAlbum: String?,
+    val forDurationMs: Long,
 )
 
 /** A [MatchProposal] without its candidates, for the list of all. */
@@ -268,6 +275,7 @@ data class MatchProposalLine(
     val title: String,
     val artist: String,
     val album: String,
+    val alias: String,
     val durationMs: Long?,
 )
 

@@ -222,7 +222,7 @@ class MatchRepository(
         }
         // Of those that are certain there is nothing to choose from.
         val songs = likely.take(if (group == MatchGroup.Certain) 1 else MAX_CANDIDATES).map { it.first }
-        dao.upsertProposal(proposal(sought.id, platform, words, group, songs, songs.firstOrNull(), group == MatchGroup.Certain))
+        dao.upsertProposal(proposal(sought, platform, words, group, songs, songs.firstOrNull(), group == MatchGroup.Certain))
         true
     }
 
@@ -232,19 +232,20 @@ class MatchRepository(
      */
     suspend fun choose(songId: Long, platform: String, words: String, songs: List<PlatformSong>, song: PlatformSong): Boolean =
         db.withTransaction {
-            if (!db.songDao().exists(songId)) return@withTransaction false
+            val sought = dao.getSought(songId) ?: return@withTransaction false
             val before = dao.getProposal(songId)
             val isSame = before != null && before.platform == platform && before.itemId == song.id
             val group = if (isSame && before.state == MatchGroup.Certain.code) MatchGroup.Certain else MatchGroup.Unsure
             val kept = (listOf(song) + songs.filter { it.id != song.id }).take(MAX_CANDIDATES).sortedBy { songs.indexOf(it) }
-            dao.upsertProposal(proposal(songId, platform, words, group, kept, song, isTicked = true))
+            dao.upsertProposal(proposal(sought, platform, words, group, kept, song, isTicked = true))
             true
         }
 
     /** None of what was found for a song is it. */
     suspend fun reject(songId: Long) = db.withTransaction {
+        val sought = dao.getSought(songId) ?: return@withTransaction
         val before = dao.getProposal(songId) ?: return@withTransaction
-        dao.upsertProposal(proposal(songId, before.platform, before.words, MatchGroup.NotFound, emptyList(), null, isTicked = false))
+        dao.upsertProposal(proposal(sought, before.platform, before.words, MatchGroup.NotFound, emptyList(), null, isTicked = false))
     }
 
     suspend fun setTicked(songIds: Collection<Long>, isTicked: Boolean) = db.withTransaction {
@@ -253,7 +254,8 @@ class MatchRepository(
 
     /**
      * Stores what the user confirmed: of each song (by its id) the one with the id it was [shown] with.
-     * What has changed since stays to be confirmed. Gives how many were stored.
+     * What has changed since stays to be confirmed, or is looked for again if it is the song that has. Gives how
+     * many were stored.
      */
     suspend fun confirm(shown: Map<Long, String>): Int {
         var count = 0
@@ -277,7 +279,7 @@ class MatchRepository(
     }
 
     private fun proposal(
-        songId: Long,
+        sought: SongSought,
         platform: String,
         words: String,
         group: MatchGroup,
@@ -285,7 +287,7 @@ class MatchRepository(
         shown: PlatformSong?,
         isTicked: Boolean,
     ) = MatchProposal(
-        songId = songId,
+        songId = sought.id,
         platform = platform,
         state = group.code,
         isTicked = isTicked,
@@ -294,8 +296,13 @@ class MatchRepository(
         title = shown?.title.orEmpty(),
         artist = shown?.artist.orEmpty(),
         album = shown?.album.orEmpty(),
+        alias = shown?.alias.orEmpty(),
         durationMs = shown?.durationMs,
         candidates = JSONArray(songs.map { JSONObject(PluginAnswers.shortened(it, MatchLimits.MAX_RAW).raw) }).toString(),
+        forTitle = sought.title,
+        forArtist = sought.artist,
+        forAlbum = sought.album,
+        forDurationMs = sought.durationMs,
     )
 
     companion object {
