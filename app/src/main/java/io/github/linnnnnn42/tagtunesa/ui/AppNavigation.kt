@@ -63,6 +63,9 @@ internal class AppNavigation(
     var aiTag by mutableStateOf<Long?>(null)
         private set
 
+    /** The settings are to show the plugins page, until they do. */
+    var showsPlugins by mutableStateOf(false)
+
     /** The song whose tags are being edited, in a sheet over everything. */
     var editingSong by mutableStateOf<Song?>(null)
 
@@ -87,6 +90,13 @@ internal class AppNavigation(
         aiSong = song
         aiTag = tagId
         aiOpen = true
+    }
+
+    /** Leaves the player for the plugins page of the settings. */
+    fun openPlugins() {
+        showsPlugins = true
+        settingsOpen = true
+        playerOpen = false
     }
 
     /** The full player is drawn over the Zen page, so it steps aside for the Zen notification. */

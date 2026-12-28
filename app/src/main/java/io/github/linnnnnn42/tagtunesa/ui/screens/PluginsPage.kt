@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Upgrade
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -92,6 +93,7 @@ internal fun PluginsPage(
     listState: LazyListState,
     onOpen: (String) -> Unit,
     onOpenSources: () -> Unit,
+    onOpenMatching: () -> Unit,
 ) {
     val resolver = LocalContext.current.applicationContext.contentResolver
     val state = plugins.state.collectAsStateWithLifecycle().value ?: return
@@ -172,6 +174,19 @@ internal fun PluginsPage(
             Column(Modifier.padding(top = 20.dp)) {
                 AddSection(state, isIdle, plugins, onLink = { start(AddFrom.Link) }, onFile = { start(AddFrom.File) }, onOpenSources) {
                     (work as? PluginWork.Running)?.let { WorkProgress(it, onCancel = plugins::cancel) }
+                }
+            }
+        }
+        item(key = "match") {
+            Column(Modifier.padding(top = 20.dp)) {
+                SettingsSection(stringResource(R.string.plugins_use_section)) {
+                    SettingsRow(
+                        icon = Icons.Rounded.TravelExplore,
+                        title = stringResource(R.string.match_songs),
+                        subtitle = stringResource(R.string.match_songs_desc),
+                        modifier = Modifier.clickable(onClick = onOpenMatching),
+                        trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
+                    )
                 }
             }
         }

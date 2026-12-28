@@ -27,6 +27,8 @@ internal class AppViewModels(
     val zen: ZenViewModel,
     val duplicates: DuplicatesViewModel,
     val move: MoveViewModel,
+    val match: MatchViewModel,
+    val songMatch: SongMatchViewModel,
 )
 
 /** Every one that reads the songs shares the list of [libraryVm]. */
@@ -45,6 +47,10 @@ internal fun rememberAppViewModels(container: AppContainer, libraryVm: LibraryVi
     val zenVm: ZenViewModel = viewModel { ZenViewModel(container) }
     val duplicatesVm: DuplicatesViewModel = viewModel { DuplicatesViewModel(container) }
     val moveVm: MoveViewModel = viewModel { MoveViewModel(container, libraryVm.songs) }
+    val matchVm: MatchViewModel = viewModel { MatchViewModel(container) }
+    val songMatchVm: SongMatchViewModel = viewModel {
+        SongMatchViewModel(container.matches, { container.plugins.state }, container.library.renumbered, container::songSearch)
+    }
     // They all come from the one store of the activity, so they only ever change together.
     return remember(libraryVm) {
         AppViewModels(
@@ -60,6 +66,8 @@ internal fun rememberAppViewModels(container: AppContainer, libraryVm: LibraryVi
             zen = zenVm,
             duplicates = duplicatesVm,
             move = moveVm,
+            match = matchVm,
+            songMatch = songMatchVm,
         )
     }
 }

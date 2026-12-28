@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,6 +29,8 @@ import io.github.linnnnnn42.tagtunesa.ui.screens.AiAssistantScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiSettingsActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.BackupPage
 import io.github.linnnnnn42.tagtunesa.ui.screens.DuplicatesPage
+import io.github.linnnnnn42.tagtunesa.ui.screens.MatchPage
+import io.github.linnnnnn42.tagtunesa.ui.screens.MatchSheet
 import io.github.linnnnnn42.tagtunesa.ui.screens.SettingsScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenScreen
@@ -73,6 +76,8 @@ internal fun SettingsPage(container: AppContainer, vms: AppViewModels, nav: AppN
             songCount = songs.size,
             scanState = scanState,
             onBack = { nav.settingsOpen = false },
+            showsPlugins = nav.showsPlugins,
+            onPluginsShown = { nav.showsPlugins = false },
             // Collected only while the settings are open: the tree goes through every song.
             folderTree = vms.library.folderTree.collectAsStateWithLifecycle().value,
             onLibraryScope = vms.library::setLibraryScope,
@@ -132,6 +137,17 @@ internal fun SettingsPage(container: AppContainer, vms: AppViewModels, nav: AppN
                 )
             },
             plugins = container.plugins,
+            matchPage = { onOpenPlugins ->
+                MatchPage(vms.match, onOpenSong = vms.songMatch::openProposal, onOpenPlugins = onOpenPlugins)
+                // Over this page alone: the player has its own, in its colors.
+                val open by vms.songMatch.song.collectAsStateWithLifecycle()
+                open?.takeIf { !it.isDirect }?.let {
+                    MatchSheet(it, vms.songMatch) {
+                        vms.songMatch.close()
+                        onOpenPlugins()
+                    }
+                }
+            },
             onPluginsHttpsOnly = vms.library::setPluginsHttpsOnly,
         )
     }
@@ -227,6 +243,8 @@ internal fun PlayerPage(
                 onCreateTag = { songId, name, onResult -> vms.tags.addTag(name, songId = songId, onResult = onResult) },
                 onEditInLyrico = onEditInLyrico,
                 onComments = vms.comments::open,
+                onMatch = { vms.songMatch.openDirect(it.id) },
+                matchesOf = vms.songMatch::namesOf,
                 onPlayAt = vms.player::playAt,
                 onArtist = { jumps.searchSongs(SongSearch.quoted(it), SearchField.Artist) },
                 onSearchLyrics = { jumps.searchSongs(it, SearchField.Lyrics) },
@@ -243,6 +261,20 @@ internal fun PlayerComments(vms: AppViewModels, nav: AppNavigation, palette: Pla
     }
     val song by vms.comments.song.collectAsStateWithLifecycle()
     song?.takeIf { nav.playerOpen }?.let { CommentsSheet(it, vms.comments, palette) }
+}
+
+/** What a song is on platforms, in a sheet over the player, which takes it along when it closes. */
+@Composable
+internal fun PlayerMatch(vms: AppViewModels, nav: AppNavigation, palette: PlayerPalette) {
+    val song by vms.songMatch.song.collectAsStateWithLifecycle()
+    LaunchedEffect(nav.playerOpen) {
+        if (!nav.playerOpen && vms.songMatch.song.value?.isDirect == true) vms.songMatch.close()
+    }
+    song?.takeIf { nav.playerOpen && it.isDirect }?.let {
+        MaterialTheme(colorScheme = palette.dialogColorScheme(MaterialTheme.colorScheme)) {
+            MatchSheet(it, vms.songMatch, onOpenPlugins = nav::openPlugins)
+        }
+    }
 }
 
 /** The tags of the song being edited, in a sheet over all the rest. */

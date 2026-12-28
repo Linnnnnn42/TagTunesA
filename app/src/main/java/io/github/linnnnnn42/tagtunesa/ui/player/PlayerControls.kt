@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,13 +30,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
@@ -115,8 +119,22 @@ internal fun MorePanel(song: Song, palette: PlayerPalette, actions: FullPlayerAc
             subtitle = null,
             enabled = enabled,
             palette = palette,
+            isTile = inOneRow,
             modifier = modifier,
         ) { actions.onComments(song) }
+    }
+    val matches by remember(song.id, actions) { actions.matchesOf(song.id) }.collectAsStateWithLifecycle(emptyList())
+    val match: @Composable (Modifier) -> Unit = { modifier ->
+        MoreItem(
+            icon = Icons.Rounded.TravelExplore,
+            title = stringResource(R.string.match_song),
+            subtitle = matches.takeIf { it.isNotEmpty() }?.joinToString(stringResource(R.string.list_separator)) { it.platform }
+                ?.let { stringResource(R.string.match_song_on, it) },
+            enabled = enabled,
+            palette = palette,
+            isTile = inOneRow,
+            modifier = modifier,
+        ) { actions.onMatch(song) }
     }
     val lyrico: @Composable (Modifier) -> Unit = { modifier ->
         MoreItem(
@@ -126,6 +144,7 @@ internal fun MorePanel(song: Song, palette: PlayerPalette, actions: FullPlayerAc
             subtitle = if (actions.onEditInLyrico == null) stringResource(R.string.lyrico_not_installed) else null,
             enabled = enabled && actions.onEditInLyrico != null,
             palette = palette,
+            isTile = inOneRow,
             modifier = modifier,
         ) { actions.onEditInLyrico?.invoke(song) }
     }
@@ -135,16 +154,19 @@ internal fun MorePanel(song: Song, palette: PlayerPalette, actions: FullPlayerAc
     if (inOneRow) {
         Row(panel.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             comments(Modifier.weight(1f).fillMaxHeight())
+            match(Modifier.weight(1f).fillMaxHeight())
             lyrico(Modifier.weight(1f).fillMaxHeight())
         }
     } else {
         Column(panel, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             comments(Modifier.fillMaxWidth())
+            match(Modifier.fillMaxWidth())
             lyrico(Modifier.fillMaxWidth())
         }
     }
 }
 
+/** As a tile it is narrow and just as low, with its title alone under the icon. */
 @Composable
 private fun MoreItem(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -152,6 +174,7 @@ private fun MoreItem(
     subtitle: String?,
     enabled: Boolean,
     palette: PlayerPalette,
+    isTile: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -164,13 +187,37 @@ private fun MoreItem(
         contentColor = content,
         modifier = modifier.heightIn(min = 56.dp),
     ) {
+        if (isTile) {
+            Column(
+                Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
+                Text(
+                    // Why it can't be used, if there is a reason.
+                    subtitle?.takeIf { !enabled } ?: title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            return@Surface
+        }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = content)
             Spacer(Modifier.width(16.dp))
             Column {
                 Text(title, style = MaterialTheme.typography.bodyLarge, color = content)
                 if (subtitle != null) {
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = content.copy(alpha = content.alpha * 0.8f))
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = content.copy(alpha = content.alpha * 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

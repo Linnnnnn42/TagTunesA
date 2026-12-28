@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -90,6 +91,9 @@ private enum class SettingsPage(val parent: SettingsPage?) {
     /** One of the [Plugins]. */
     Plugin(Plugins),
     PluginSources(Plugins),
+
+    /** Matching many songs with the help of the [Plugins]. */
+    Matching(Plugins),
     Backup(Main),
     Libraries(Main),
 
@@ -133,9 +137,20 @@ fun SettingsScreen(
     backupPage: @Composable () -> Unit,
     plugins: PluginManager,
     onPluginsHttpsOnly: (Boolean) -> Unit,
+    /** Given what leads to the plugins page. */
+    matchPage: @Composable (onOpenPlugins: () -> Unit) -> Unit,
+    /** The plugins page is to be shown, which [onPluginsShown] tells of. */
+    showsPlugins: Boolean,
+    onPluginsShown: () -> Unit,
 ) {
     var confirmReset by rememberSaveable { mutableStateOf(false) }
-    var page by rememberSaveable { mutableStateOf(SettingsPage.Main) }
+    var page by rememberSaveable { mutableStateOf(if (showsPlugins) SettingsPage.Plugins else SettingsPage.Main) }
+    LaunchedEffect(showsPlugins) {
+        if (showsPlugins) {
+            page = SettingsPage.Plugins
+            onPluginsShown()
+        }
+    }
     // Kept here, as the main page leaves the screen while another one is open.
     val mainScroll = rememberScrollState()
     var openPrompt by rememberSaveable { mutableStateOf(AiPromptId.SongTags) }
@@ -208,6 +223,7 @@ fun SettingsScreen(
                         SettingsPage.Plugins -> R.string.plugins
                         SettingsPage.Plugin -> R.string.plugin_details
                         SettingsPage.PluginSources -> R.string.plugins_sources
+                        SettingsPage.Matching -> R.string.match_songs
                         SettingsPage.Libraries -> R.string.about_libraries
                         SettingsPage.LibraryLicense -> R.string.about_license
                     },
@@ -242,7 +258,12 @@ fun SettingsScreen(
                     page = SettingsPage.Plugin
                 },
                 onOpenSources = { page = SettingsPage.PluginSources },
+                onOpenMatching = { page = SettingsPage.Matching },
             )
+            return@AnimatedContent
+        }
+        if (shown == SettingsPage.Matching) {
+            matchPage { page = SettingsPage.Plugins }
             return@AnimatedContent
         }
         if (shown == SettingsPage.LibraryLicense) {
