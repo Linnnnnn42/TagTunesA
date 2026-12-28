@@ -4,6 +4,8 @@ import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,6 +84,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -162,8 +165,17 @@ internal fun CommentsPage(
                         },
                     )
                     .commentsFade(pager)
-                    // Touches between the comments and the input stay off the main page, which is still there.
-                    .pointerInput(Unit) {}
+                    // Touches between the comments and the input stay off the main page too, which is still there.
+                    .pointerInput(pullBack) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            pullBack.touch {
+                                do {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                } while (event.changes.any { it.pressed })
+                            }
+                        }
+                    }
                     .nestedScroll(pullBack)
                     .onSizeChanged { isCompact = it.height < compactHeight }
                     .semantics { paneTitle = paneName },
@@ -188,10 +200,29 @@ private fun Modifier.startHalf(): Modifier = layout { measurable, constraints ->
     layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(0, 0) }
 }
 
-/** With the comments at their top, a finger that goes on down pulls the page itself back down. */
+/**
+ * With the comments at their top, a finger that goes on down pulls the page itself back down. Only a finger:
+ * a screen reader and the keyboard scroll as [NestedScrollSource.UserInput] too, but without a fling at the
+ * end, which is what settles the page.
+ */
 private class PullBack(private val pager: PlayerPager) : NestedScrollConnection {
+    private var isTouched = false
     private var isPulling = false
     private var hasScrolled = false
+
+    /** A finger is on the page for as long as [untilUp] takes. */
+    inline fun touch(untilUp: () -> Unit) {
+        // The last one's fling hasn't come yet: the page mustn't stay on the way.
+        if (isPulling) pager.release(0f, Orientation.Vertical)
+        isPulling = false
+        hasScrolled = false
+        isTouched = true
+        try {
+            untilUp()
+        } finally {
+            isTouched = false
+        }
+    }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (!isPulling || source != NestedScrollSource.UserInput) return Offset.Zero
@@ -205,7 +236,7 @@ private class PullBack(private val pager: PlayerPager) : NestedScrollConnection 
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        if (!isTouched || source != NestedScrollSource.UserInput) return Offset.Zero
         if (consumed.y != 0f) hasScrolled = true
         if (available.y <= 0f) return Offset.Zero
         isPulling = true
