@@ -67,6 +67,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.data.match.MatchEnd
 import io.github.linnnnnn42.tagtunesa.data.match.MatchPhase
 import io.github.linnnnnn42.tagtunesa.data.match.MatchRun
+import io.github.linnnnnn42.tagtunesa.data.match.MatchRunner
 import io.github.linnnnnn42.tagtunesa.data.match.MatchScope
 import io.github.linnnnnn42.tagtunesa.data.match.TrialResult
 import io.github.linnnnnn42.tagtunesa.plugins.PluginException
@@ -304,13 +305,14 @@ private fun EndedNote(ended: MatchRun.Ended, onDismiss: () -> Unit) {
             MatchEnd.Stopped -> stringResource(R.string.match_end_stopped)
             MatchEnd.NoPlugin -> stringResource(R.string.match_end_no_plugin)
             MatchEnd.PluginFailed -> stringResource(R.string.match_end_failed, searchErrorText(ended.error))
+            MatchEnd.OnlyEmpty -> stringResource(R.string.match_end_empty, MatchRunner.MAX_EMPTY)
             MatchEnd.Unforeseen -> stringResource(R.string.match_end_unforeseen)
         },
         ended.fromFiles.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.match_end_files, it, it) },
         ended.searched.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.match_end_searched, it, it) },
         ended.failed.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.match_end_errors, it, it) },
     )
-    val isBad = ended.end == MatchEnd.PluginFailed || ended.end == MatchEnd.Unforeseen
+    val isBad = ended.end == MatchEnd.PluginFailed || ended.end == MatchEnd.OnlyEmpty || ended.end == MatchEnd.Unforeseen
     Row(Modifier.padding(start = 16.dp, end = 4.dp)) {
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             lines.forEachIndexed { index, line ->

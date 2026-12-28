@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.data.match
 
 import android.util.Log
 import io.github.linnnnnn42.tagtunesa.data.db.MatchCheck
+import io.github.linnnnnn42.tagtunesa.data.db.SongSought
 import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
 import io.github.linnnnnn42.tagtunesa.plugins.PluginException
 import io.github.linnnnnn42.tagtunesa.plugins.SongOnPlatform
@@ -18,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -77,6 +80,9 @@ enum class MatchEnd {
     /** The plugin can't be used, or several searches in a row failed. */
     PluginFailed,
 
+    /** Nothing at all was found for [MatchRunner.MAX_EMPTY] songs in a row: the platform answers, but not properly. */
+    OnlyEmpty,
+
     /** A mistake in the app or no room on the phone, most likely. */
     Unforeseen,
 }
@@ -88,7 +94,9 @@ enum class MatchEnd {
  * it goes on when the page is left. To be used on the main thread, which [scope] runs on too.
  *
  * A platform is asked by two at a time and with pauses, and once per song. What fails isn't tried again
- * in the same run, and after a few failures in a row it ends.
+ * in the same run, and after a few failures in a row it ends. So it does when the answers are empty for much
+ * longer: some platforms give nothing but that once they have been asked too often. The songs of such a
+ * streak are only kept as not found when it is over, by an answer that isn't empty or the last song.
  */
 class MatchRunner(
     private val scope: CoroutineScope,
@@ -106,6 +114,17 @@ class MatchRunner(
 
     /** Ends a run, with the plugin's error if it was one. */
     private class EndException(val end: MatchEnd, val error: PluginException.Kind? = null) : Exception(end.name)
+
+    private class Unanswered(val sought: SongSought, val platform: String, val words: String)
+
+    /** What several searches at the same time have in common. */
+    private class Streaks {
+        val failed = AtomicInteger()
+        val mutex = Mutex()
+
+        /** The songs nothing was found for since the last answer that had something. */
+        val empty = ArrayList<Unanswered>()
+    }
 
     private class Counts {
         val fromFiles = AtomicInteger()
@@ -188,39 +207,58 @@ class MatchRunner(
         progress(MatchPhase.Searching, 0, left.size)
         val next = AtomicInteger()
         val done = AtomicInteger()
-        val inARow = AtomicInteger()
+        val streaks = Streaks()
         coroutineScope {
             repeat(WORKERS) { worker ->
                 launch {
                     delay(worker * pauseMs / WORKERS)
                     while (true) {
                         val id = left.getOrNull(next.getAndIncrement()) ?: break
-                        searchFor(id, search, isMatchedToo, counts, inARow)
+                        searchFor(id, search, isMatchedToo, counts, streaks)
                         progress(MatchPhase.Searching, done.incrementAndGet(), left.size)
                         delay(pauseMs)
                     }
                 }
             }
         }
+        // Too few to say that anything is wrong.
+        keepNotFound(streaks.empty, isMatchedToo, counts)
     }
 
-    private suspend fun searchFor(id: Long, search: SongSearch, isMatchedToo: Boolean, counts: Counts, inARow: AtomicInteger) {
+    private suspend fun keepNotFound(songs: List<Unanswered>, isMatchedToo: Boolean, counts: Counts) = songs.forEach {
+        matches.propose(it.sought, it.platform, it.words, emptyList(), isMatchedToo)
+        counts.searched.incrementAndGet()
+    }
+
+    private suspend fun searchFor(id: Long, search: SongSearch, isMatchedToo: Boolean, counts: Counts, streaks: Streaks) {
         // As it is now: its tags or id may have changed since the run began.
         val sought = matches.sought(id) ?: return
         val words = SongCandidates.words(sought.facts)
         if (words.isEmpty()) return
         try {
             val found = search.find(words, sought.facts)
+            streaks.failed.set(0)
+            streaks.mutex.withLock {
+                // Whatever another platform left open says nothing about this one; it is looked for next time.
+                streaks.empty.removeAll { it.platform != found.platform }
+                if (found.songs.isEmpty()) {
+                    streaks.empty += Unanswered(sought, found.platform, words)
+                    if (streaks.empty.size >= MAX_EMPTY) throw EndException(MatchEnd.OnlyEmpty)
+                } else {
+                    keepNotFound(streaks.empty, isMatchedToo, counts)
+                    streaks.empty.clear()
+                }
+            }
+            if (found.songs.isEmpty()) return
             matches.propose(sought, found.platform, words, found.songs, isMatchedToo)
             counts.searched.incrementAndGet()
-            inARow.set(0)
         } catch (_: NoFinderException) {
             throw EndException(MatchEnd.NoPlugin)
         } catch (e: PluginException) {
             Log.w(TAG, "A search failed", e)
             counts.failed.incrementAndGet()
             counts.error = e.kind
-            if (e.kind in HOPELESS || inARow.incrementAndGet() >= MAX_FAILURES) throw EndException(MatchEnd.PluginFailed, e.kind)
+            if (e.kind in HOPELESS || streaks.failed.incrementAndGet() >= MAX_FAILURES) throw EndException(MatchEnd.PluginFailed, e.kind)
         }
     }
 
@@ -232,15 +270,18 @@ class MatchRunner(
         }
     }
 
-    private companion object {
-        const val TAG = "MatchRunner"
+    companion object {
+        private const val TAG = "MatchRunner"
 
         /** The engine takes four calls at once, and others may want to ask something too. */
-        const val WORKERS = 2
-        const val MAX_FAILURES = 5
+        private const val WORKERS = 2
+        private const val MAX_FAILURES = 5
+
+        /** So many songs in a row without a single result are taken for the platform's fault. */
+        const val MAX_EMPTY = 20
 
         /** Trying the next song wouldn't help. */
-        val HOPELESS = setOf(
+        private val HOPELESS = setOf(
             PluginException.Kind.NotLoaded, PluginException.Kind.Off, PluginException.Kind.Missing, PluginException.Kind.Unsupported,
         )
     }

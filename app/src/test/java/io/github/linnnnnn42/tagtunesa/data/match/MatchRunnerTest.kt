@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -208,6 +209,32 @@ class MatchRunnerTest {
         assertEquals("some may fail", MatchEnd.Done, more.end)
         assertEquals(3 to 19, more.failed to more.searched)
         assertEquals(22, asked.size)
+    }
+
+    @Test
+    fun `a platform that only gives empty answers doesn't have the library marked as not found`() = runBlocking {
+        db.songDao().upsert((1L..60L).map { song(it) })
+        val empty = """{"data":[]}"""
+        // It works for a while, with a few songs in a row it doesn't have, and then gives nothing any more.
+        answer = { words, _ ->
+            val id = words.removePrefix("Song ").removeSuffix(" by").toInt()
+            // Two are asked for at the same time, and the last good answer is to be the earlier one.
+            while (id > 20 && groups().size < 20) delay(1)
+            if (id in 3..12 || id > 20) empty else found("Song $id")
+        }
+        val ended = runner().run()
+        assertEquals(MatchEnd.OnlyEmpty, ended.end)
+        val kept = groups()
+        assertEquals((3L..12L).toList(), kept.filter { it.second == MatchGroup.NotFound }.map { it.first })
+        assertEquals((1L..20L).toList(), kept.map { it.first })
+        assertEquals(20, ended.searched)
+        assertTrue("${asked.size}", asked.size in 40..41)
+
+        // Too few are left to tell: they aren't there.
+        db.songDao().deleteByIds((30L..60L).toList())
+        asked.clear()
+        assertEquals(MatchRun.Ended(MatchEnd.Done, searched = 9), runner().run())
+        assertEquals((21L..29L).toList(), groups().filter { it.second == MatchGroup.NotFound }.map { it.first }.drop(10))
     }
 
     @Test

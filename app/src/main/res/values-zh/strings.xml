@@ -1215,6 +1215,7 @@
     <string name="match_end_stopped">已停止，下次会从这里继续</string>
     <string name="match_end_no_plugin">没有能搜索歌曲的插件，只读取了文件</string>
     <string name="match_end_failed">已停止：%1$s。稍后可以继续。</string>
+    <string name="match_end_empty">已停止：连续 %1$d 首歌都没有任何搜索结果，平台现在可能无法正常搜索。这些歌没有算作「没找到」，稍后可以继续。</string>
     <string name="match_end_unforeseen">出现了意外的问题，已停止。已有的结果都保留着。</string>
     <string name="match_error_time">插件太久没有响应</string>
     <string name="match_error_off">插件已关闭</string>

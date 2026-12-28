@@ -1323,6 +1323,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="match_end_stopped">Stopped. The next time it goes on from here.</string>
     <string name="match_end_no_plugin">No plugin can search for songs, so only the files were read.</string>
     <string name="match_end_failed">Stopped: %1$s. You can go on later.</string>
+    <string name="match_end_empty">Stopped: the platform had no results at all for %1$d songs in a row, so it may not be answering properly right now. These songs don\'t count as not found; you can go on later.</string>
     <string name="match_end_unforeseen">Something unforeseen stopped it. What was found is kept.</string>
     <string name="match_error_time">the plugin took too long to answer</string>
     <string name="match_error_off">the plugin is switched off</string>
