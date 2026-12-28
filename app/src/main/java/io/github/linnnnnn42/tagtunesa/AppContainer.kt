@@ -20,6 +20,11 @@ import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.library.FileJobs
 import io.github.linnnnnn42.tagtunesa.data.library.LibraryRepository
 import io.github.linnnnnn42.tagtunesa.data.library.SongMoves
+import io.github.linnnnnn42.tagtunesa.data.match.MatchRepository
+import io.github.linnnnnn42.tagtunesa.data.match.MatchRunner
+import io.github.linnnnnn42.tagtunesa.data.match.MatchScope
+import io.github.linnnnnn42.tagtunesa.data.match.SongSearch
+import io.github.linnnnnn42.tagtunesa.data.match.SongToMatch
 import io.github.linnnnnn42.tagtunesa.playback.PlayerController
 import io.github.linnnnnn42.tagtunesa.playback.ZenHub
 import io.github.linnnnnn42.tagtunesa.plugins.PluginEnvironment
@@ -33,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -63,6 +69,10 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
     /** The user's plugins; nothing of it is started before the settings are opened or a plugin is needed. */
     private val lazyPlugins = lazy { pluginManager(app) }
     val plugins: PluginManager by lazyPlugins
+
+    /** Which songs of platforms the library's are, for all that is looked up with plugins. */
+    val matches = MatchRepository(database, { plugins.current() })
+    val matchRunner = MatchRunner(appScope, matches, ::songsToMatch, ::songSearch)
     val backups = Backups(
         appScope,
         BackupRepository(database, SettingsBackup(settings, ThisPhone(app)), lazyPlugins),
@@ -70,6 +80,19 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
         fileJobs,
         app.contentResolver,
     )
+
+    fun songSearch() = SongSearch({ plugins.current() }, { plugins.open(it) })
+
+    /** Only ids are kept of the library's songs, as a run may take an hour. */
+    private suspend fun songsToMatch(scope: MatchScope): List<SongToMatch> {
+        val ids = when (scope) {
+            MatchScope.All -> null
+            is MatchScope.Tagged -> tags.graph.first().songIdsOf(scope.id, tags.songIdsByAnyTag.first())
+            is MatchScope.Some -> scope.ids
+            is MatchScope.OnPlatform -> matches.idsOn(scope.platform)
+        }
+        return library.songs.first().filter { ids == null || it.id in ids }.map { SongToMatch(it.id, it.dateModified) }
+    }
 
     private fun pluginManager(app: Application): PluginManager {
         val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()

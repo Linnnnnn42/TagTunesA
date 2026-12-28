@@ -236,6 +236,9 @@ interface MatchDao {
     @Query("SELECT * FROM match_check")
     suspend fun getChecks(): List<MatchCheck>
 
+    @Query("SELECT dateModified FROM match_check WHERE songId = :songId")
+    suspend fun getCheck(songId: Long): Long?
+
     @Upsert
     suspend fun upsertCheck(check: MatchCheck)
 

@@ -105,9 +105,7 @@ class PluginManager(
     fun setOrder(ids: List<String>) = change { library.edit { it.ordered(ids) } }
 
     /** The songs of the platform [name] are looked up with the plugin of [platform] from now on. */
-    suspend fun addAlias(name: String, platform: String) {
-        library.edit { it.withAlias(name, platform) }
-    }
+    fun addAlias(name: String, platform: String) = change { library.edit { it.withAlias(name, platform) } }
 
     fun removeAlias(name: String) = change { library.edit { it.copy(aliases = it.aliases - name) } }
 

@@ -32,6 +32,12 @@ sealed interface MatchScope {
 
     /** Those with a match on a [platform] there is no plugin for, to find them on another as well. */
     data class OnPlatform(val platform: String) : MatchScope
+
+    /** Those of [ids] without a match where they are looked for, to try them once more. */
+    data class Some(val ids: Set<Long>) : MatchScope
+
+    /** Whether songs that are matched, but elsewhere, are looked for too. */
+    val hasMatched: Boolean get() = this is OnPlatform || this is Some
 }
 
 /** One of the songs to go through, as far as is needed for all of them. */
@@ -176,7 +182,7 @@ class MatchRunner(
 
     private suspend fun searchFor(songs: List<SongToMatch>, what: MatchScope, counts: Counts) {
         val search = search()
-        val isMatchedToo = what is MatchScope.OnPlatform
+        val isMatchedToo = what.hasMatched
         val left = matches.unsearched(songs.map { it.id }, isMatchedToo)
         if (left.isEmpty()) return
         progress(MatchPhase.Searching, 0, left.size)

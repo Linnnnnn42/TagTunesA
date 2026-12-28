@@ -92,7 +92,9 @@ class MatchRunnerTest {
 
     private fun runner() = MatchRunner(
         scope, matches,
-        songsOf = { db.songDao().getStamps().map { SongToMatch(it.id, it.dateModified) } },
+        songsOf = { what ->
+            db.songDao().getStamps().map { SongToMatch(it.id, it.dateModified) }.filter { what !is MatchScope.Some || it.id in what.ids }
+        },
         search = {
             SongSearch({ plugins }) { id ->
                 val plugin = plugins.plugin(id)!!
@@ -302,6 +304,23 @@ class MatchRunnerTest {
         asked.clear()
         runner().run(MatchScope.OnPlatform("Gone"))
         assertEquals(0, asked.size)
+    }
+
+    @Test
+    fun `only the songs that weren't found are tried once more`() = runBlocking {
+        db.songDao().upsert((1L..4L).map { song(it) })
+        db.backupDao().insertMatches(listOf(SongMatch(1, "Gone", "1", "x", "", "", null, 1, "{}")))
+        answer = { _, _ -> """{"data":[]}""" }
+        runner().run()
+        runner().run(MatchScope.OnPlatform("Gone"))
+        assertEquals((1L..4L).map { it to MatchGroup.NotFound }, groups())
+        db.songDao().upsert(listOf(song(5)))
+        asked.clear()
+        val ids = setOf(1L, 2L)
+        matches.forgetNotFound(ids)
+        answer = { words, _ -> found(words.substringBefore(" by")) }
+        assertEquals(2, runner().run(MatchScope.Some(ids)).searched)
+        assertEquals(listOf("Song 1 by", "Song 2 by"), asked.map { it.first }.sorted())
     }
 
     // --- Whether two names are one platform

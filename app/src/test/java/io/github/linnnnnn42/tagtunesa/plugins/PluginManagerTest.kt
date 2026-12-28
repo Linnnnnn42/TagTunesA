@@ -564,7 +564,9 @@ class PluginManagerTest {
         state { state -> state.plugins.map { it.id } == listOf(c, a, b) }
         plugins.addAlias("A音乐", "A")
         plugins.addAlias("Sea", "C")
+        state { it.aliases["Sea"] == "C" && "A音乐" in it.aliases }
         plugins.addAlias("Sea", "B")
+        state { it.aliases["Sea"] == "B" }
         files["/A.js"] = code("A", "1.1")
         plugins.update(a)
         result<PluginResult.Summary>()
@@ -575,6 +577,7 @@ class PluginManagerTest {
 
         val backup = plugins.collect()
         plugins.removeAlias("A音乐")
+        state { it.aliases.size == 1 }
         plugins.addAlias("Sea", "A")
         state { it.aliases == mapOf("Sea" to "A") }
         plugins.delete(c)

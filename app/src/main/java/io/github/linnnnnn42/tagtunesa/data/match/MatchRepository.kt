@@ -94,10 +94,18 @@ class MatchRepository(
     /** The song as it is now, null if it's gone. */
     suspend fun sought(songId: Long): SongSought? = dao.getSought(songId)
 
+    suspend fun isMatched(songId: Long): Boolean = dao.isMatched(songId)
+
     suspend fun matchedIds(): Set<Long> = dao.getMatchedIds().toHashSet()
+
+    /** The songs with a match on [platform]. */
+    suspend fun idsOn(platform: String): Set<Long> = dao.getIdsOnPlatform(platform).toHashSet()
 
     /** Which files have been read: song -> see [MatchCheck.dateModified]. */
     suspend fun checks(): Map<Long, Long> = dao.getChecks().associate { it.songId to it.dateModified }
+
+    /** The same for one song; null when its file hasn't been read. */
+    suspend fun check(songId: Long): Long? = dao.getCheck(songId)
 
     /**
      * Those of the songs [ids] to search for: without anything to confirm, and not looked for in vain
