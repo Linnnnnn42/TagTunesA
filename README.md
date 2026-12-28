@@ -41,10 +41,10 @@ Other languages: [English](README.md), [中文](README-zh.md).
   them. Words picked side by side make one phrase; the others are separate words that must all
   be found
 - With [Lyrico](https://github.com/Replica0110/Lyrico) installed, edit a song's tags, lyrics and
-  cover in it from the song sheet, or from the full player's "more" panel ([external edit](https://replica0110.github.io/Lyrico/guide/external-edit.html)). The system
+  cover in it from the song sheet, or by swiping up in the full player ([external edit](https://replica0110.github.io/Lyrico/guide/external-edit.html)). The system
   first asks to allow modifying the file; once Lyrico saved, the song is read again
-- Comments: write your own on the playing song from the full player's "more" panel, and edit or delete them
-  later. They are kept in the app only, go with the song as its tags do, and can be part of a backup
+- Comments: write your own on the playing song on the page a swipe up in the full player goes to, and edit
+  or delete them later. They are kept in the app only, go with the song as its tags do, and can be part of a backup
 
 ### Tags
 - Create tags with the **+** button (optionally as a group tag right away). Nest, rename and
@@ -131,8 +131,9 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   out towards the edges (tap a line to seek). Swipe left for the song's tags: the cover, title and
   play button glide into a compact header following your finger, and the rest of the screen holds
   the AI suggestions and every tag by group. Swipe right for the play queue, in play order (the
-  shuffled order while shuffle is on), opened at the current song; tap a song to play it. Swipe up on the main page for more actions (comments, matching, Lyrico);
-  drag down or press back to close
+  shuffled order while shuffle is on), opened at the current song; tap a song to play it. Swipe up for the
+  song's comments, with matching and Lyrico above them; sideways they take the cover's place, beside
+  the controls. Drag down or press back to close
 - Double-tap a tab's header to jump back to the top of its list
 - Synced LRC lyrics, including lines sharing a timestamp and `[offset:]`. Word-timed lyrics
   (enhanced LRC `<mm:ss.xx>` or time tags inside the line) light up word by word in the full
@@ -155,7 +156,7 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   them from a link, a file or a subscription source (a list of plugins), and sync or update them when you
   want to. Each shows what it can do and which hosts it contacted, and runs in a process of its own without
   access to your music or the app's data. They use https only, unless you allow http
-- Matching songs with platforms (in Settings → Plugins, or for the playing song in the player): songs downloaded with
+- Matching songs with platforms (in Settings → Plugins, or for one song in the player or its sheet): songs downloaded with
   MusicFree are known from their files, the others are searched for with your first plugin and compared by title,
   artist, length and version. You confirm the results; they are kept in the app, never written into your files
 - English and Chinese, with the per-app language setting on Android 13+; light and dark theme

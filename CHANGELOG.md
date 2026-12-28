@@ -13,10 +13,12 @@ by kind.
 ## [Unreleased]
 
 ### Player & lyrics
-- **Added** Comments: swipe up in the player and tap Comments to write what you think of the song, as often as you
-  like, and to edit or delete what you wrote. They stay on your phone: nothing is sent to a platform or to Tagi,
-  or written into the music file. They stay with the song as its tags do, also when its file is moved, and go to
-  the copy you keep when you delete duplicates.
+- **Added** Comments: swipe up in the player to go to the song's comments, and write what you think of it, as often
+  as you like; you can edit or delete what you wrote. Matching the song and editing it in Lyrico are there too.
+  With the phone on its side the comments take the cover's place, beside the controls. When the next song starts,
+  they stay with the song you are writing on until you tap to go to the one that plays. They are kept on your phone:
+  nothing is sent to a platform or to Tagi, or written into the music file. They belong to the song as its tags do,
+  also when its file is moved, and go to the copy you keep when you delete duplicates.
 
 ### Settings & more
 - **Added** Plugins: Settings → Plugins runs plugins made for MusicFree, to look up information about music and
@@ -36,8 +38,8 @@ by kind.
   you choose from several songs or search with other words, and you can play your songs right there to check. You
   can match just the songs of a tag, and stop at any time to go on later. Matches are only kept in TagTunes, never
   written into your files; they stay with the song and can be in backups.
-- **Added** Swipe up in the player and tap Match this song to see, change or remove what the playing song is
-  matched with.
+- **Added** Match a single song: long-press it and tap the icon next to Lyrico's, or swipe up in the player, to see,
+  change or remove what it is matched with. You can tell from the icon or button whether it is matched.
 - **Added** Drag the plugins by their handles to put them in order. The first one is asked first.
 - **Added** When songs are from a platform you have no plugin for, the page for matching says how many. If a plugin only
   writes the platform's name differently, you can have it look them up: it is tried with a few songs first, and
