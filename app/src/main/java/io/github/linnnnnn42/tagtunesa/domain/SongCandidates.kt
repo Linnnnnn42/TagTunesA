@@ -1,0 +1,128 @@
+package io.github.linnnnnn42.tagtunesa.domain
+
+import kotlin.math.abs
+
+/** A song as far as another one can be compared with it. */
+data class SongFacts(
+    val title: String,
+    /** As a tag or a platform has them, one or several. */
+    val artist: String?,
+    val album: String?,
+    /** Null when it isn't known. */
+    val durationMs: Long?,
+    /** What a platform adds to the title, such as "Live". */
+    val alias: String? = null,
+)
+
+/** How far something found elsewhere is a song of the library. */
+enum class Likeness {
+    /** Something else, as far as can be told. */
+    Other,
+
+    /** Maybe; for the user to say. */
+    Possible,
+
+    /** Title, artist, length and version all agree. */
+    Certain,
+}
+
+/** Tells which of the songs a platform found for one of the library may be that song. */
+object SongCandidates {
+    /** Two lengths of one recording are no further apart. */
+    private const val SAME_GAP_MS = Duplicates.MAX_GAP_MS
+    private const val NEAR_GAP_MS = 6_000L
+
+    // The patterns run on Android's regex engine (ICU) too, see SongVersions.
+    private const val FEATURING = """(?:feat|ft|featuring)(?:\.\s*|\s+)"""
+
+    /** The guests a title names: "Song (feat. B)", "Song ft. B". */
+    private val guests = Regex(
+        """\s*[(\[（【]\s*$FEATURING([^()\[\]（）【】]+)[)\]）】]|\s+$FEATURING(.+)$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val ampersand = Regex("""\s*[&＆]\s*""")
+
+    private class Entry(facts: SongFacts) {
+        val title: String = TitleText.key(withoutGuests(facts.title))
+        val baseTitle: String by lazy(LazyThreadSafetyMode.NONE) { SongVersions.baseTitle(withoutGuests(facts.title)) }
+        val artists: Set<String> = (ArtistNames.split(facts.artist) + guestsOf(facts.title))
+            .filterNot(Duplicates::isNoArtist).mapTo(HashSet(), TitleText::key)
+
+        /** With "A & B" taken for two, which platforms write as one, where a file has "A / B". */
+        val singleArtists: Set<String> = (ArtistNames.split(facts.artist) + guestsOf(facts.title))
+            .flatMap { it.split(ampersand) }.filterNot(Duplicates::isNoArtist).mapTo(HashSet(), TitleText::key)
+        val album: String = facts.album?.let(TitleText::key).orEmpty()
+        val versions: Set<String> = SongVersions.of(listOfNotNull(facts.title, facts.alias).joinToString(" "), facts.album)
+        val durationMs: Long? = facts.durationMs?.takeIf { it > 0 }
+    }
+
+    private class Rating(val likeness: Likeness, val score: Int)
+
+    /** What to search for to find [song]. */
+    fun words(song: SongFacts): String {
+        val artist = ArtistNames.split(song.artist).firstOrNull { !Duplicates.isNoArtist(it) }
+        return listOfNotNull(withoutGuests(song.title), artist).joinToString(" ").trim()
+    }
+
+    /** The [found] ones with how far each is [song], the likeliest first, and otherwise in their order. */
+    fun <T> rank(song: SongFacts, found: List<T>, factsOf: (T) -> SongFacts): List<Pair<T, Likeness>> {
+        val sought = Entry(song)
+        return found.map { it to rate(sought, Entry(factsOf(it))) }
+            .sortedWith(compareByDescending<Pair<T, Rating>> { it.second.likeness }.thenByDescending { it.second.score })
+            .map { (item, rating) -> item to rating.likeness }
+    }
+
+    /** Whether [a] and [b] can be titles of the same song, whatever version of it. */
+    fun haveSameTitle(a: String, b: String): Boolean = SongVersions.baseTitle(withoutGuests(a)) == SongVersions.baseTitle(withoutGuests(b))
+
+    private fun rate(song: Entry, other: Entry): Rating {
+        val title = when {
+            song.title == other.title -> 3
+            song.baseTitle == other.baseTitle -> 2
+            contains(song.title, other.title) || contains(other.title, song.title) -> 1
+            else -> 0
+        }
+        val artist = when {
+            agree(song, other) -> 3
+            song.singleArtists.any { it in other.singleArtists } -> 2
+            song.artists.any { a -> other.artists.any { contains(a, it) || contains(it, a) } } -> 1
+            // A file without tags often has the artist in its name, which is its title then.
+            song.artists.isEmpty() && other.artists.any { contains(song.title, it) } -> 1
+            else -> 0
+        }
+        val gap = if (song.durationMs != null && other.durationMs != null) abs(song.durationMs - other.durationMs) else null
+        val length = when {
+            gap == null -> 0
+            gap <= SAME_GAP_MS -> 2
+            gap <= NEAR_GAP_MS -> 1
+            else -> 0
+        }
+        val isSameVersion = song.versions == other.versions
+        val likeness = when {
+            title == 3 && artist == 3 && length == 2 && isSameVersion -> Likeness.Certain
+            title > 0 && artist > 0 -> Likeness.Possible
+            // Such as an artist written in another language
+            title >= 2 && length == 2 -> Likeness.Possible
+            else -> Likeness.Other
+        }
+        val sameAlbum = if (song.album.isNotEmpty() && song.album == other.album) 1 else 0
+        return Rating(likeness, 8 * title + 6 * artist + 5 * length + (if (isSameVersion) 6 else 0) + 2 * sameAlbum)
+    }
+
+    /**
+     * All of one's artists are among the other's: files often name only the first. Where that takes an "&"
+     * to be told, which is part of many names, they have to be the same.
+     */
+    private fun agree(a: Entry, b: Entry): Boolean {
+        if (a.artists.isEmpty() || b.artists.isEmpty()) return false
+        return a.artists.containsAll(b.artists) || b.artists.containsAll(a.artists) || a.singleArtists == b.singleArtists
+    }
+
+    /** One character is in too many titles to say anything. */
+    private fun contains(text: String, part: String): Boolean = part.length > 1 && part in text
+
+    private fun withoutGuests(title: String): String = guests.replace(title, "").ifBlank { title }
+
+    private fun guestsOf(title: String): List<String> =
+        guests.findAll(title).flatMap { ArtistNames.split(it.groupValues[1].ifEmpty { it.groupValues[2] }) }.toList()
+}
