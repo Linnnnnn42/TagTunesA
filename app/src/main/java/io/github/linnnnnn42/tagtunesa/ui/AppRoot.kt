@@ -181,7 +181,7 @@ private fun MainScaffoldContent(
     val scope = rememberCoroutineScope()
 
     val jumps = rememberAppJumps(vms, nav, snackbar, scope)
-    val onEditInLyrico = rememberEditInLyrico(libraryVm, snackbar, scope)
+    val lyrico = rememberEditInLyrico(libraryVm, snackbar, scope)
 
     // The pages under the full player handle Back through their own dispatcher, switched off while the
     // player shows over them: Back then reaches the player first, however late a page joined. The
@@ -201,10 +201,10 @@ private fun MainScaffoldContent(
                 ZenPage(vms, nav)
             }
         }
-        PlayerPage(vms, nav, jumps, palette, tagSections, onEditInLyrico)
+        PlayerPage(vms, nav, jumps, palette, tagSections, lyrico)
     }
 
     PlayerComments(vms, nav, palette)
     OneSongMatch(vms, nav, palette)
-    EditedSongTags(vms, nav, tagSections, onEditInLyrico)
+    EditedSongTags(vms, nav, tagSections, lyrico)
 }

@@ -1197,6 +1197,7 @@
     <string name="match_songs_desc">找到音乐库里的歌在平台上对应的歌曲</string>
     <string name="match_song">匹配这首歌</string>
     <string name="match_song_on">已匹配：%1$s</string>
+    <string name="match_song_none">还没有匹配</string>
     <string name="match_intro">先读取 MusicFree 写在音乐文件里的信息，其余的歌再用排在最前面的插件搜索，歌名和歌手会发送给它的平台。匹配结果只保存在 TagTunes 里，不会改动音乐文件。</string>
     <string name="match_no_plugins">还没有插件，只能识别用 MusicFree 下载的歌。要搜索其他歌曲，请先添加插件。</string>
     <string name="match_no_finder">已启用的插件都不能搜索歌曲，只能识别用 MusicFree 下载的歌。请添加或启用能搜索歌曲的插件。</string>

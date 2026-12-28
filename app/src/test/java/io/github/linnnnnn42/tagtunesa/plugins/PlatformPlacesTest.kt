@@ -52,6 +52,16 @@ class PlatformPlacesTest {
     }
 
     @Test
+    fun `where there is room for one name, it is that of the first plugin`() {
+        val state = PluginsState(listOf(plugin("B", isEnabled = false), plugin("A"))).withAlias("A音乐", "A")
+        assertEquals("B", state.firstOf(listOf("gone", "A", "B")))
+        assertEquals("A音乐", state.firstOf(listOf("gone", "A音乐")))
+        assertEquals("its own name goes first", "A", state.firstOf(listOf("A音乐", "A")))
+        assertEquals("gone", state.firstOf(listOf("gone")))
+        assertNull(state.firstOf(emptyList()))
+    }
+
+    @Test
     fun `the first that can look for songs does`() {
         val state = PluginsState(
             listOf(

@@ -27,9 +27,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FilterAlt
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.Remove
@@ -426,8 +424,14 @@ fun SongTagsSheet(
     onDismiss: () -> Unit,
     /** Opens the AI tag helper for this song; null hides the button. */
     onAiSuggest: (() -> Unit)? = null,
-    /** Opens the song in Lyrico to edit its tags, lyrics and cover; null hides the button. */
-    onEditInLyrico: (() -> Unit)? = null,
+    /** The platform the song is matched on, or null. */
+    matchedOn: String?,
+    /** Opens what the song is on platforms. */
+    onMatch: () -> Unit,
+    /** Whether Lyrico is installed; its button is greyed when it isn't. */
+    hasLyrico: Boolean,
+    /** Opens the song in Lyrico to edit its tags, lyrics and cover, or says that it isn't installed. */
+    onEditInLyrico: () -> Unit,
 ) {
     var creating by rememberSaveable { mutableStateOf(false) }
     if (creating) {
@@ -466,15 +470,8 @@ fun SongTagsSheet(
                         maxLines = 1,
                     )
                 }
-                if (onEditInLyrico != null) {
-                    IconButton(onClick = onEditInLyrico) {
-                        Icon(
-                            Icons.Rounded.EditNote,
-                            contentDescription = stringResource(R.string.lyrico_edit),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
+                MatchIconButton(matchedOn, MaterialTheme.colorScheme.primary, onMatch)
+                LyricoIconButton(hasLyrico, MaterialTheme.colorScheme.primary, onEditInLyrico)
             }
             Spacer(Modifier.padding(top = 12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 40.dp)) {

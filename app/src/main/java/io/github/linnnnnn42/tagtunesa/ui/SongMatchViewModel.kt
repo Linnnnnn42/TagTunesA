@@ -26,6 +26,7 @@ import io.github.linnnnnn42.tagtunesa.plugins.SongOnPlatform
 import io.github.linnnnnn42.tagtunesa.plugins.finder
 import io.github.linnnnnn42.tagtunesa.plugins.finders
 import io.github.linnnnnn42.tagtunesa.plugins.findsSongs
+import io.github.linnnnnn42.tagtunesa.plugins.firstOf
 import io.github.linnnnnn42.tagtunesa.plugins.pluginFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -200,8 +201,13 @@ class SongMatchViewModel(
         }
     }
 
-    /** For a button that opens the sheet with [openDirect]: where the song is matched, see [MatchRepository.platformsOf]. */
-    fun platformsOf(songId: Long): Flow<List<String>> = matches.platformsOf(songId)
+    /**
+     * For a button that opens the sheet with [openDirect]: the platform the song is matched on, or null. Of
+     * several the first in the user's order, for which the plugins are read; otherwise nothing of them is.
+     */
+    fun matchedOn(songId: Long): Flow<String?> = matches.platformsOf(songId).flatMapLatest { platforms ->
+        if (platforms.size > 1) plugins.map { it.firstOf(platforms) } else flowOf(platforms.firstOrNull())
+    }.distinctUntilChanged()
 
     fun close() {
         job?.cancel()

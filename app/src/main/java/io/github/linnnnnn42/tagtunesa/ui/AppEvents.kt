@@ -1,6 +1,7 @@
 package io.github.linnnnnn42.tagtunesa.ui
 
 import android.app.Activity
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,11 +14,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import io.github.linnnnnn42.tagtunesa.R
-import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.library.MoveOutcome
 import io.github.linnnnnn42.tagtunesa.data.library.MoveResult
+import io.github.linnnnnn42.tagtunesa.ui.components.LyricoEditor
 import io.github.linnnnnn42.tagtunesa.ui.components.LyricoError
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberLyricoEditor
 import io.github.linnnnnn42.tagtunesa.ui.screens.MoveProblemsDialog
@@ -144,17 +146,19 @@ private fun MoveEvents(moveVm: MoveViewModel, snackbar: SnackbarHostState) {
 }
 
 /**
- * Opens a song in Lyrico, and tells in the [snackbar] how that went; null when Lyrico isn't
- * installed. [scope] has to outlive the page the song is opened from.
+ * Opens songs in Lyrico. A song that was changed is told in the [snackbar]; what went wrong, in a
+ * toast, as the player and the sheets it is opened from lie over the snackbar. [scope] has to outlive
+ * the page the song is opened from.
  */
 @Composable
 internal fun rememberEditInLyrico(
     libraryVm: LibraryViewModel,
     snackbar: SnackbarHostState,
     scope: CoroutineScope,
-): ((Song) -> Unit)? {
+): LyricoEditor {
     val resources = LocalResources.current
-    val lyrico = rememberLyricoEditor(
+    val context = LocalContext.current
+    return rememberLyricoEditor(
         onEdited = { songId ->
             libraryVm.refreshSong(songId) { song ->
                 scope.launch { snackbar.showSnackbar(resources.getString(R.string.lyrico_updated, song.title)) }
@@ -166,8 +170,7 @@ internal fun rememberEditInLyrico(
                 LyricoError.WriteDenied -> R.string.lyrico_write_denied
                 LyricoError.Failed -> R.string.lyrico_failed
             }
-            scope.launch { snackbar.showSnackbar(resources.getString(message)) }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         },
     )
-    return if (lyrico.available) lyrico::edit else null
 }

@@ -129,14 +129,16 @@ data class FullPlayerActions(
     val onToggleTag: (Long) -> Unit,
     /** Creates a tag and attaches it to the song. */
     val onCreateTag: (songId: Long, name: String, onResult: (TagResult) -> Unit) -> Unit,
-    /** Opens the song in Lyrico; null when Lyrico is not installed (the entry is greyed out). */
-    val onEditInLyrico: ((Song) -> Unit)? = null,
+    /** Whether Lyrico is installed; its button is greyed when it isn't. */
+    val hasLyrico: Boolean = false,
+    /** Opens the song in Lyrico, or says that it isn't installed. */
+    val onEditInLyrico: (Song) -> Unit = {},
     /** Opens the user's comments on the song, in a sheet over the player. */
     val onComments: (Song) -> Unit = {},
     /** Opens what the song is on platforms, in a sheet over the player. */
     val onMatch: (Song) -> Unit = {},
-    /** The platforms the song with this id is matched on. */
-    val matchedOn: (Long) -> Flow<List<String>> = { flowOf(emptyList()) },
+    /** The platform the song with this id is matched on, or null. */
+    val matchedOn: (Long) -> Flow<String?> = { flowOf(null) },
     /** Plays the song at this index of the player's queue (see [QueueEntry.index]). */
     val onPlayAt: (Int) -> Unit = {},
     /** Shows the songs of this artist (a tap on the artist's name). */

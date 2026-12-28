@@ -1305,6 +1305,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="match_songs_desc">Find what the songs of your library are on a platform</string>
     <string name="match_song">Match this song</string>
     <string name="match_song_on">Matched on %1$s</string>
+    <string name="match_song_none">Not matched yet</string>
     <string name="match_intro">What MusicFree wrote into your music files is read first. The other songs are searched for with your first plugin, which sends their titles and artists to its platform. Matches are only kept in TagTunes; your files stay as they are.</string>
     <string name="match_no_plugins">There are no plugins yet, so only songs downloaded with MusicFree can be matched. Add a plugin to search for the others.</string>
     <string name="match_no_finder">None of the plugins that are on can search for songs, so only songs downloaded with MusicFree can be matched. Add or switch on one that can.</string>

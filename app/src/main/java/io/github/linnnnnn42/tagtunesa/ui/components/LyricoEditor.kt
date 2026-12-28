@@ -62,6 +62,7 @@ class LyricoEditor internal constructor(
     val available: Boolean,
     private val onEdit: (Song) -> Unit,
 ) {
+    /** Not [available], it only says so. */
     fun edit(song: Song) = onEdit(song)
 }
 
@@ -126,7 +127,12 @@ fun rememberLyricoEditor(onEdited: (songId: Long) -> Unit, onError: (LyricoError
         }
     }
 
-    return LyricoEditor(available = pkg != null) { song ->
+    return LyricoEditor(available = pkg != null) edit@{ song ->
+        if (pkg == null) {
+            // Before the system asks to allow writing to the file for nothing.
+            currentOnError(LyricoError.NotInstalled)
+            return@edit
+        }
         val uri = song.uri.toUri()
         pendingId = song.id
         pendingUri = song.uri

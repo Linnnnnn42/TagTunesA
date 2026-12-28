@@ -123,13 +123,12 @@ internal fun MorePanel(song: Song, palette: PlayerPalette, actions: FullPlayerAc
             modifier = modifier,
         ) { actions.onComments(song) }
     }
-    val platforms by remember(song.id, actions) { actions.matchedOn(song.id) }.collectAsStateWithLifecycle(emptyList())
+    val platform by remember(song.id, actions) { actions.matchedOn(song.id) }.collectAsStateWithLifecycle(null)
     val match: @Composable (Modifier) -> Unit = { modifier ->
         MoreItem(
             icon = Icons.Rounded.TravelExplore,
             title = stringResource(R.string.match_song),
-            subtitle = platforms.takeIf { it.isNotEmpty() }?.joinToString(stringResource(R.string.list_separator))
-                ?.let { stringResource(R.string.match_song_on, it) },
+            subtitle = platform?.let { stringResource(R.string.match_song_on, it) },
             enabled = enabled,
             palette = palette,
             isTile = inOneRow,
@@ -141,12 +140,12 @@ internal fun MorePanel(song: Song, palette: PlayerPalette, actions: FullPlayerAc
             icon = Icons.Rounded.EditNote,
             title = stringResource(R.string.lyrico_edit),
             // Not installed: shown greyed out, so the feature can be found.
-            subtitle = if (actions.onEditInLyrico == null) stringResource(R.string.lyrico_not_installed) else null,
-            enabled = enabled && actions.onEditInLyrico != null,
+            subtitle = if (actions.hasLyrico) null else stringResource(R.string.lyrico_not_installed),
+            enabled = enabled && actions.hasLyrico,
             palette = palette,
             isTile = inOneRow,
             modifier = modifier,
-        ) { actions.onEditInLyrico?.invoke(song) }
+        ) { actions.onEditInLyrico(song) }
     }
     val panel = Modifier
         .fillMaxWidth()

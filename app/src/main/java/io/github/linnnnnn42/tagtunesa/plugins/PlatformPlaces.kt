@@ -37,3 +37,11 @@ fun PluginsState.placesOf(matched: List<SongOnPlatform>, method: PluginMethod? =
         val first = on.find { it.platform == plugin.platform } ?: on.minByOrNull { it.platform } ?: return@mapNotNull null
         PlatformPlace(plugin, first.platform, first.song)
     }
+
+/**
+ * Of the [platforms] a song is matched on, the one to name where there is room for one: whose plugin
+ * comes first in the user's order, on or off. Those without a plugin come last.
+ */
+fun PluginsState.firstOf(platforms: List<String>): String? = platforms.minWithOrNull(
+    compareBy({ platform -> pluginFor(platform)?.let(plugins::indexOf) ?: Int.MAX_VALUE }, { pluginFor(it)?.platform != it }),
+)

@@ -14,10 +14,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.ai.SongSuggestion
-import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.library.ScanState
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
 import io.github.linnnnnn42.tagtunesa.domain.SongSearch
+import io.github.linnnnnn42.tagtunesa.ui.components.LyricoEditor
 import io.github.linnnnnn42.tagtunesa.ui.components.SongTagsSheet
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 import io.github.linnnnnn42.tagtunesa.ui.player.CommentsSheet
@@ -203,8 +203,7 @@ internal fun PlayerPage(
     jumps: AppJumps,
     palette: PlayerPalette,
     tagSections: List<TagChipSection>,
-    /** Null when Lyrico isn't installed. */
-    onEditInLyrico: ((Song) -> Unit)?,
+    lyrico: LyricoEditor,
 ) {
     val settings by vms.library.settings.collectAsStateWithLifecycle()
     val tagGraph by vms.tags.graph.collectAsStateWithLifecycle()
@@ -237,7 +236,7 @@ internal fun PlayerPage(
                 onAccept = { vms.ai.acceptSuggested(song.id, it) },
             )
         },
-        actions = remember(vms.player, onEditInLyrico != null) {
+        actions = remember(vms.player, lyrico.available) {
             FullPlayerActions(
                 onDismiss = { nav.playerOpen = false },
                 onPlayPause = vms.player::togglePlayPause,
@@ -248,10 +247,11 @@ internal fun PlayerPage(
                 onToggleShuffle = vms.player::toggleShuffle,
                 onToggleTag = vms.player::toggleTagOnCurrentSong,
                 onCreateTag = { songId, name, onResult -> vms.tags.addTag(name, songId = songId, onResult = onResult) },
-                onEditInLyrico = onEditInLyrico,
+                hasLyrico = lyrico.available,
+                onEditInLyrico = lyrico::edit,
                 onComments = vms.comments::open,
                 onMatch = { vms.songMatch.openDirect(it.id) },
-                matchedOn = vms.songMatch::platformsOf,
+                matchedOn = vms.songMatch::matchedOn,
                 onPlayAt = vms.player::playAt,
                 onArtist = { jumps.searchSongs(SongSearch.quoted(it), SearchField.Artist) },
                 onSearchLyrics = { jumps.searchSongs(it, SearchField.Lyrics) },
@@ -300,8 +300,7 @@ internal fun EditedSongTags(
     vms: AppViewModels,
     nav: AppNavigation,
     tagSections: List<TagChipSection>,
-    /** Null when Lyrico isn't installed. */
-    onEditInLyrico: ((Song) -> Unit)?,
+    lyrico: LyricoEditor,
 ) {
     val tagGraph by vms.tags.graph.collectAsStateWithLifecycle()
     nav.editingSong?.let { song ->
@@ -319,11 +318,15 @@ internal fun EditedSongTags(
                 nav.editingSong = null
                 nav.openAi(song = song)
             },
-            onEditInLyrico = onEditInLyrico?.let { edit ->
-                {
-                    nav.editingSong = null
-                    edit(song)
-                }
+            matchedOn = remember(song.id) { vms.songMatch.matchedOn(song.id) }.collectAsStateWithLifecycle(null).value,
+            onMatch = {
+                nav.editingSong = null
+                vms.songMatch.openDirect(song.id)
+            },
+            hasLyrico = lyrico.available,
+            onEditInLyrico = {
+                if (lyrico.available) nav.editingSong = null
+                lyrico.edit(song)
             },
         )
     }
