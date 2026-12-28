@@ -10,7 +10,10 @@ changes: Songs, Tags, Mix & presets, Player & lyrics, Floating player, Tagi, Zen
 Each entry starts with its kind: **Added**, **Changed** or **Fixed**. Versions before 1.4.0 are grouped
 by kind.
 
-## [Unreleased]
+## [1.6.0] - 2026-12-28
+
+Back up your tags, presets, play records and settings to a file; find and delete duplicate songs; move the
+songs of a tag into a folder; and keep songs hidden from Tagi. Large libraries take much less memory.
 
 ### Songs
 - **Changed** The song lists (the Mix and Songs tabs and a preset's page) show "artist · album" under
