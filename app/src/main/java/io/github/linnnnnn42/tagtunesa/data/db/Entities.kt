@@ -42,7 +42,10 @@ data class Song(
     val size: Long = 0,
     /** Absolute path of the extracted cover art in app storage, null when the file has none. */
     val coverPath: String? = null,
-    /** Raw lyrics (LRC or plain text), null when the song has no lyrics. */
+    /**
+     * Raw lyrics (LRC or plain text), null when the song has no lyrics. Always null in the lists of
+     * the whole library, see `SongDao.observeAll`: never write a song from there back.
+     */
     val lyrics: String? = null,
     /** Lyrics flattened for searching (see `LyricsText.searchText`). */
     val lyricsSearchText: String? = null,

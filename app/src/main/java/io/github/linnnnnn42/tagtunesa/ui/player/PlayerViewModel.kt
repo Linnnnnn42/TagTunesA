@@ -53,7 +53,9 @@ class PlayerViewModel(
         }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val lyrics: StateFlow<Lyrics> = currentSong
-        .map { it?.lyrics }
+        .map { it?.id }
+        .distinctUntilChanged()
+        .flatMapLatest { id -> id?.let { container.database.songDao().observeLyrics(it) } ?: flowOf(null) }
         .distinctUntilChanged()
         .map { LrcParser.parse(it) }
         .flowOn(Dispatchers.Default)

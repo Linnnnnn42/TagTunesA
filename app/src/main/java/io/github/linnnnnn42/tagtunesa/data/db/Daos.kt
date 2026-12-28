@@ -13,7 +13,18 @@ import kotlinx.coroutines.flow.Flow
 /** The library's songs. Those waiting for their files (negative ids, see [Song]) are left out of every list. */
 @Dao
 interface SongDao {
-    @Query("SELECT * FROM songs WHERE id > 0")
+    /**
+     * The whole library, but for the raw lyrics ([Song.lyrics] is null here): they take the most room
+     * by far, and are needed for one song at a time, see [observeLyrics]. Each collector reads and
+     * keeps a list of its own, so the app is to use the one of `LibraryRepository.songs`.
+     */
+    @Query(
+        """
+        SELECT id, uri, path, filename, inMusicDir, title, artist, artists, album, albumId, durationMs, dateModified,
+            dateAdded, size, coverPath, NULL AS lyrics, lyricsSearchText, bpm, grouping
+        FROM songs WHERE id > 0
+        """,
+    )
     fun observeAll(): Flow<List<Song>>
 
     @Query("SELECT id, dateModified, size, path, inMusicDir, coverPath FROM songs WHERE id > 0")
