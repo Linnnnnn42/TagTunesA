@@ -25,6 +25,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
+import io.github.linnnnnn42.tagtunesa.data.db.Tag
+import io.github.linnnnnn42.tagtunesa.data.match.MatchScope
 import io.github.linnnnnn42.tagtunesa.domain.Likeness
 import io.github.linnnnnn42.tagtunesa.plugins.InstalledPlugin
 import io.github.linnnnnn42.tagtunesa.plugins.MusicPlugin
@@ -186,6 +188,7 @@ class MatchPageTest {
         show()
         whatWasFoundIsConfirmed()
         aPlatformWithoutAPluginIsAskedAbout()
+        aTagThatIsDeletedIsNoLongerChosen()
         isOnPlugins = true
         pluginsAreDraggedIntoOrder()
     }
@@ -219,6 +222,17 @@ class MatchPageTest {
         waitFor("Which songs?")
         press("Cancel")
         pass(20)
+    }
+
+    private fun aTagThatIsDeletedIsNoLongerChosen() {
+        val id = runBlocking { container.database.tagDao().insertTag(Tag(name = "Calm")) }
+        match.setScope(MatchScope.Tagged(id))
+        waitFor("Songs tagged \"Calm\" not matched yet")
+        waitFor("0 songs to match, 3 matched")
+        runBlocking { container.tags.deleteTags(listOf(id)) }
+        waitFor("All songs not matched yet")
+        waitFor("1 song to match, 3 matched")
+        assertEquals(MatchScope.All, match.scope.value)
     }
 
     private fun order() = container.plugins.state.value!!.plugins.map { it.platform }

@@ -18,6 +18,7 @@ import io.github.linnnnnn42.tagtunesa.plugins.finder
 import io.github.linnnnnn42.tagtunesa.plugins.pluginFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -29,8 +30,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -72,6 +76,7 @@ data class AliasQuestion(
 )
 
 /** Matching the songs of the library with those of platforms, many at once. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class MatchViewModel(private val container: AppContainer) : ViewModel() {
     private val matches = container.matches
     private val runner = container.matchRunner
@@ -132,6 +137,15 @@ class MatchViewModel(private val container: AppContainer) : ViewModel() {
     private val _question = MutableStateFlow<AliasQuestion?>(null)
     val question: StateFlow<AliasQuestion?> = _question.asStateFlow()
     private var trying: Job? = null
+
+    init {
+        // Without its tag, a scope has no songs, and nothing to be called by.
+        viewModelScope.launch {
+            _scope.flatMapLatest { chosen ->
+                if (chosen is MatchScope.Tagged) tags.filter { all -> all.none { it.id == chosen.id } }.map { chosen } else emptyFlow()
+            }.collect { gone -> _scope.compareAndSet(gone, MatchScope.All) }
+        }
+    }
 
     fun setScope(scope: MatchScope) {
         _scope.value = scope
