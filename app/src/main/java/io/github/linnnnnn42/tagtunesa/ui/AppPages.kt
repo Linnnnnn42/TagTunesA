@@ -129,6 +129,8 @@ internal fun SettingsPage(container: AppContainer, vms: AppViewModels, nav: AppN
                     backups = container.backups,
                 )
             },
+            plugins = container.plugins,
+            onPluginsHttpsOnly = vms.library::setPluginsHttpsOnly,
         )
     }
 }

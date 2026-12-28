@@ -240,6 +240,10 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { settingsRepo.setPresetView(value) }
     }
 
+    fun setPluginsHttpsOnly(value: Boolean) {
+        viewModelScope.launch { settingsRepo.setPluginsHttpsOnly(value) }
+    }
+
     fun setLocateFallback(value: LocateFallback) {
         viewModelScope.launch { settingsRepo.setLocateFallback(value) }
     }

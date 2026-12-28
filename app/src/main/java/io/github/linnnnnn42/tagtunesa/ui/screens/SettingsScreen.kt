@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lyrics
@@ -58,6 +60,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.AppSettings
 import io.github.linnnnnn42.tagtunesa.data.LibraryScope
@@ -68,6 +71,7 @@ import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.data.ThemeMode
 import io.github.linnnnnn42.tagtunesa.data.library.ScanState
 import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptId
+import io.github.linnnnnn42.tagtunesa.plugins.PluginManager
 
 /** The pages of the settings: the main one, and those opened from their [parent], where back leads. */
 private enum class SettingsPage(val parent: SettingsPage?) {
@@ -81,6 +85,11 @@ private enum class SettingsPage(val parent: SettingsPage?) {
 
     /** One prompt's editor. */
     AiPrompt(AiPrompts),
+    Plugins(Main),
+
+    /** One of the [Plugins]. */
+    Plugin(Plugins),
+    PluginSources(Plugins),
     Backup(Main),
     Libraries(Main),
 
@@ -89,6 +98,8 @@ private enum class SettingsPage(val parent: SettingsPage?) {
 
     /** How many steps down from [Main]. */
     val depth: Int = if (parent == null) 0 else parent.depth + 1
+
+    val isAboutPlugins: Boolean get() = this == Plugins || parent == Plugins
 }
 
 @Composable
@@ -120,6 +131,8 @@ fun SettingsScreen(
     duplicatesSummary: String,
     duplicatesPage: @Composable () -> Unit,
     backupPage: @Composable () -> Unit,
+    plugins: PluginManager,
+    onPluginsHttpsOnly: (Boolean) -> Unit,
 ) {
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(SettingsPage.Main) }
@@ -130,6 +143,10 @@ fun SettingsScreen(
     var openLibrary by rememberSaveable { mutableIntStateOf(0) }
     // The list keeps its place while a license is open, and starts at the top when opened anew.
     var librariesScroll by rememberSaveable(stateSaver = ScrollState.Saver) { mutableStateOf(ScrollState(0)) }
+    /** The plugin whose page is open, by its id. */
+    var openPlugin by rememberSaveable { mutableStateOf("") }
+    // As with the libraries.
+    var pluginsScroll by rememberSaveable(stateSaver = LazyListState.Saver) { mutableStateOf(LazyListState()) }
     // The prompt editor has unsaved changes: leaving it asks first.
     var promptDirty by remember { mutableStateOf(false) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
@@ -156,6 +173,9 @@ fun SettingsScreen(
             destructive = true,
         )
     }
+
+    // Outside of the pages, two of which are there while one gives way to another.
+    if (page.isAboutPlugins) PluginDialogs(plugins)
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
     Column(
@@ -185,6 +205,9 @@ fun SettingsScreen(
                         SettingsPage.Ai -> R.string.settings_ai
                         SettingsPage.AiPrompts -> R.string.ai_prompts
                         SettingsPage.AiPrompt -> openPrompt.title
+                        SettingsPage.Plugins -> R.string.plugins
+                        SettingsPage.Plugin -> R.string.plugin_details
+                        SettingsPage.PluginSources -> R.string.plugins_sources
                         SettingsPage.Libraries -> R.string.about_libraries
                         SettingsPage.LibraryLicense -> R.string.about_license
                     },
@@ -206,6 +229,20 @@ fun SettingsScreen(
         if (shown == SettingsPage.Duplicates) {
             // A long list with a bar under it: it scrolls by itself.
             duplicatesPage()
+            return@AnimatedContent
+        }
+        if (shown == SettingsPage.Plugins) {
+            PluginsPage(
+                plugins = plugins,
+                httpsOnly = settings.pluginsHttpsOnly,
+                onHttpsOnly = onPluginsHttpsOnly,
+                listState = pluginsScroll,
+                onOpen = {
+                    openPlugin = it
+                    page = SettingsPage.Plugin
+                },
+                onOpenSources = { page = SettingsPage.PluginSources },
+            )
             return@AnimatedContent
         }
         if (shown == SettingsPage.LibraryLicense) {
@@ -245,6 +282,8 @@ fun SettingsScreen(
                         onLocateFallback = onLocateFallback,
                     )
                     SettingsPage.Backup -> backupPage()
+                    SettingsPage.Plugin -> PluginPage(plugins, openPlugin, onGone = { page = SettingsPage.Plugins })
+                    SettingsPage.PluginSources -> PluginSourcesPage(plugins)
                     SettingsPage.Libraries -> LibrariesPage(
                         onOpen = {
                             openLibrary = it
@@ -326,6 +365,19 @@ fun SettingsScreen(
             }
 
             AiSettingsEntry(settings.ai, onOpen = { page = SettingsPage.Ai })
+
+            SettingsSection(stringResource(R.string.plugins)) {
+                SettingsRow(
+                    icon = Icons.Rounded.Extension,
+                    title = stringResource(R.string.plugins),
+                    subtitle = pluginsSummary(plugins.state.collectAsStateWithLifecycle().value),
+                    modifier = Modifier.clickable {
+                        pluginsScroll = LazyListState()
+                        page = SettingsPage.Plugins
+                    },
+                    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
+                )
+            }
 
             SettingsSection(stringResource(R.string.settings_data)) {
                 SettingsRow(
