@@ -11,6 +11,7 @@ import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
 import io.github.linnnnnn42.tagtunesa.domain.LibraryPlan
 import io.github.linnnnnn42.tagtunesa.domain.MixAnswer
 import io.github.linnnnnn42.tagtunesa.domain.MixSuggestions
+import io.github.linnnnnn42.tagtunesa.domain.keepUnsentSongs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -144,16 +145,8 @@ class AiTagHelper(
         previous: List<LibraryOp>? = null,
         feedback: String? = null,
         previousPlan: LibraryPlan? = null,
-    ): List<LibraryOp> = askLibrary(settings, language) { disclosure ->
-        val fields = libraryFields(settings)
-        AiPrompts.libraryEditUser(
-            tags,
-            disclosure.outgoing(songs, fields),
-            request,
-            previous?.let { disclosure.operations(it, fields) },
-            feedback,
-            previousPlan,
-        )
+    ): List<LibraryOp> = askLibrary(settings, language, previous) { disclosure, shown ->
+        AiPrompts.libraryEditUser(tags, disclosure.outgoing(songs, libraryFields(settings)), request, shown, feedback, previousPlan)
     }
 
     /** Lets the AI fix its own proposal [ops], seeing the library after it ([plan]) and its problems. */
@@ -164,23 +157,33 @@ class AiTagHelper(
         request: String,
         ops: List<LibraryOp>,
         plan: LibraryPlan,
-    ): List<LibraryOp> = askLibrary(settings, language) { disclosure ->
-        AiPrompts.libraryCheckUser(tags, request, disclosure.operations(ops, libraryFields(settings)), plan)
+    ): List<LibraryOp> = askLibrary(settings, language, ops) { _, shown ->
+        AiPrompts.libraryCheckUser(tags, request, shown.orEmpty(), plan)
     }
 
+    /**
+     * One request about the tag library, with the message that [user] makes of what may be sent of
+     * the [previous] operations. The songs left out of those keep their places in the answer.
+     */
     private suspend fun askLibrary(
         settings: AiSettings,
         language: String,
-        user: (SongDisclosure) -> String,
+        previous: List<LibraryOp>?,
+        user: (SongDisclosure, List<LibraryOp>?) -> String,
     ): List<LibraryOp> {
+        var shown = previous
         val answer = client.chatJson(
             apiKey = settings.apiKey,
             model = settings.model.id,
             reasoningEffort = settings.speed(AiTask.Library).reasoningEffort,
             system = settings.prompts.system(AiPromptId.LibraryEdit, language),
             maxTokens = if (settings.speed(AiTask.Library).reasoningEffort != null) 32_000 else 8_000,
-        ) { user(disclosure()) }
-        return AiPrompts.parseLibraryOps(answer)
+        ) {
+            val now = disclosure()
+            shown = previous?.let { now.operations(it, libraryFields(settings)) }
+            user(now, shown)
+        }
+        return keepUnsentSongs(AiPrompts.parseLibraryOps(answer), previous.orEmpty(), shown.orEmpty())
     }
 
     /**

@@ -612,6 +612,9 @@
     <plurals name="ai_issue_unsorted">
         <item quantity="other">“%2$s”有 %1$d 首歌没分到任何拆出的标签</item>
     </plurals>
+    <plurals name="ai_issue_unsorted_hidden">
+        <item quantity="other">“%2$s”有 %1$d 首歌不给 Tagi 看，它分不了，请在“调整歌曲分配”里手动分</item>
+    </plurals>
     <plurals name="ai_tree_songs">
         <item quantity="other">%d 首</item>
     </plurals>

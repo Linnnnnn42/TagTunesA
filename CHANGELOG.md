@@ -46,8 +46,9 @@ by kind.
 - **Added** Settings → AI tag helper → Sent to the AI has a third row, for songs tagged "Hidden from Tagi". With
   nothing ticked, nothing is sent about them: whatever Tagi does, it skips them, doesn't use them as
   examples and tells you how many there were, and the player no longer suggests tags for them. Tick some
-  information, and only that is sent. The names and song counts of their other tags are still sent, and
-  what was sent before a song got the tag can't be taken back.
+  information, and only that is sent. When Tagi splits a tag, it can't sort the songs it doesn't see, and
+  leaves them to you. The names and song counts of their other tags are still sent, and what was sent
+  before a song got the tag can't be taken back.
 
 ### Settings & more
 - **Added** Back up and restore: Settings → Data → Back up and restore saves your tags, presets, play records and

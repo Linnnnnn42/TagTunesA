@@ -518,20 +518,22 @@ private fun IssuesCard(issues: List<PlanIssue>) {
                 Text(stringResource(R.string.ai_edit_issues_title), style = MaterialTheme.typography.titleSmall)
             }
             issues.forEach { issue ->
-                Text(
-                    when (issue) {
-                        is PlanIssue.Stranded -> stringResource(R.string.ai_issue_stranded, issue.tag)
-                        is PlanIssue.EmptyGroup -> stringResource(R.string.ai_issue_empty_group, issue.tag)
-                        is PlanIssue.Redundant -> stringResource(R.string.ai_issue_redundant, issue.tag, issue.parent, issue.ancestor)
-                        is PlanIssue.Unsorted -> {
-                            val count = issue.count + issue.waiting
-                            pluralStringResource(R.plurals.ai_issue_unsorted, count, count, issue.tag)
-                        }
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                describe(issue).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
             }
         }
+    }
+}
+
+/** [issue] in words; songs hidden from Tagi are told apart, as asking it again wouldn't help. */
+@Composable
+private fun describe(issue: PlanIssue): List<String> = when (issue) {
+    is PlanIssue.Stranded -> listOf(stringResource(R.string.ai_issue_stranded, issue.tag))
+    is PlanIssue.EmptyGroup -> listOf(stringResource(R.string.ai_issue_empty_group, issue.tag))
+    is PlanIssue.Redundant -> listOf(stringResource(R.string.ai_issue_redundant, issue.tag, issue.parent, issue.ancestor))
+    is PlanIssue.Unsorted -> buildList {
+        val count = issue.count + issue.waiting
+        if (count > 0) add(pluralStringResource(R.plurals.ai_issue_unsorted, count, count, issue.tag))
+        if (issue.hidden > 0) add(pluralStringResource(R.plurals.ai_issue_unsorted_hidden, issue.hidden, issue.hidden, issue.tag))
     }
 }
 

@@ -213,6 +213,40 @@ class LibraryPlannerTest {
     }
 
     @Test
+    fun `songs hidden from the AI are the user's to sort, not a problem of its plan`() {
+        fun split(vararg sorted: Long) = LibraryPlanner.simulate(
+            listOf(LibraryOp.Split("Rock", listOf(SplitPart("Soft", sorted.toList())), true, "")), tags, graph, songs,
+        ) { it == 21L }
+        val all = songs.getValue(5)
+        val hiddenLeft = split(*(all - 21L).toLongArray())
+        assertEquals(listOf(PlanIssue.Unsorted("Rock", count = 0, hidden = 1)), hiddenLeft.issues)
+        assertEquals(emptyList<PlanIssue>(), hiddenLeft.issuesForAi)
+        assertEquals(0, hiddenLeft.problemCount)
+        assertEquals("they lose the tag as before", listOf(21L), (hiddenLeft.edits.single().step as LibraryStep.Split).unsorted)
+        assertEquals(emptyList<PlanIssue>(), split(*all.toLongArray()).issues)
+        assertEquals(1, split(21L).problemCount)
+    }
+
+    @Test
+    fun `songs the AI wasn't shown keep their places in its answer`() {
+        fun split(tag: String, vararg parts: SplitPart) = LibraryOp.Split(tag, parts.toList(), true, "")
+        val previous = listOf(
+            LibraryOp.Delete("Old", ""),
+            split("Rock", SplitPart("Hard", listOf(1, 2)), SplitPart("Soft", listOf(2, 3))),
+        )
+        val sent = listOf(previous[0], split("Rock", SplitPart("Hard", listOf(1)), SplitPart("Soft", listOf(3))))
+        val answer = listOf(
+            split("rock", SplitPart("hard ", listOf(3)), SplitPart("New", listOf(1))),
+            split("Pop", SplitPart("Hard", listOf(4))),
+        )
+        assertEquals(
+            listOf(split("rock", SplitPart("hard ", listOf(3, 2)), SplitPart("New", listOf(1))), answer[1]),
+            keepUnsentSongs(answer, previous, sent),
+        )
+        assertEquals(answer, keepUnsentSongs(answer, emptyList(), emptyList()))
+    }
+
+    @Test
     fun `split without keeping deletes the tag and reports songs left over`() {
         val result = LibraryPlanner.simulate(
             listOf(

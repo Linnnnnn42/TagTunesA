@@ -686,6 +686,10 @@
         <item quantity="one">%1$d song of “%2$s” goes to none of the tags it is split into</item>
         <item quantity="other">%1$d songs of “%2$s” go to none of the tags it is split into</item>
     </plurals>
+    <plurals name="ai_issue_unsorted_hidden">
+        <item quantity="one">%1$d song of “%2$s” is hidden from Tagi, who can’t sort it. Do it yourself under “Adjust songs”</item>
+        <item quantity="other">%1$d songs of “%2$s” are hidden from Tagi, who can’t sort them. Do it yourself under “Adjust songs”</item>
+    </plurals>
     <plurals name="ai_tree_songs">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>

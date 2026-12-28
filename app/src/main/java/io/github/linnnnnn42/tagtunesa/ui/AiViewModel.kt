@@ -626,8 +626,13 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         )
     }
 
-    private fun simulate(ops: List<LibraryOp>): LibraryPlan =
-        LibraryPlanner.simulate(ops, tagInfos(), graph.value, songIdsByTag.value, waitingIdsByTag.value)
+    private fun simulate(ops: List<LibraryOp>): LibraryPlan {
+        val fields = helper.libraryFields(settings.value)
+        val disclosure = disclosure.value
+        return LibraryPlanner.simulate(ops, tagInfos(), graph.value, songIdsByTag.value, waitingIdsByTag.value) {
+            disclosure.skips(it, fields)
+        }
+    }
 
     private fun plan(ops: List<LibraryOp>): List<PlannedEdit> = simulate(ops).edits
 

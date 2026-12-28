@@ -44,6 +44,26 @@ sealed interface LibraryOp {
 data class SplitPart(val name: String, val songs: List<Long>)
 
 /**
+ * The AI's [answer] to its [previous] operations, of which it was only shown [sent]: the songs taken
+ * out of the parts of a split for that go back to where they were, wherever the answer still splits
+ * the same tag into a part of the same name. The AI doesn't know that they were there.
+ */
+fun keepUnsentSongs(answer: List<LibraryOp>, previous: List<LibraryOp>, sent: List<LibraryOp>): List<LibraryOp> {
+    fun key(split: LibraryOp.Split, part: SplitPart) = split.tag.trim().lowercase() to part.name.trim().lowercase()
+    val unsent = HashMap<Pair<String, String>, List<Long>>()
+    previous.zip(sent) { before, shown ->
+        if (before !is LibraryOp.Split || shown !is LibraryOp.Split) return@zip
+        before.parts.zip(shown.parts) { part, shownPart ->
+            unsent.merge(key(before, part), part.songs - shownPart.songs.toSet()) { a, b -> a + b }
+        }
+    }
+    return answer.map { op ->
+        if (op !is LibraryOp.Split) return@map op
+        op.copy(parts = op.parts.map { it.copy(songs = (it.songs + unsent[key(op, it)].orEmpty()).distinct()) })
+    }
+}
+
+/**
  * A checked change, ready to apply. Tags are [AiTagRef]s: existing ones by id, new ones by the
  * name they were created with. The names are those at that point of the plan, for display.
  */
@@ -143,10 +163,11 @@ sealed interface PlanIssue {
     data class Redundant(val tag: String, val parent: String, val ancestor: String) : PlanIssue
 
     /**
-     * [count] songs of [tag], which was split, went to none of its parts and lose it, and so do
-     * [waiting] songs of a backup that aren't in the library yet.
+     * [count] songs of [tag], which was split, went to none of its parts and lose it. So do
+     * [waiting] songs of a backup that aren't in the library yet, and [hidden] ones the AI wasn't
+     * told about, which only the user can sort.
      */
-    data class Unsorted(val tag: String, val count: Int, val waiting: Int = 0) : PlanIssue
+    data class Unsorted(val tag: String, val count: Int, val waiting: Int = 0, val hidden: Int = 0) : PlanIssue
 }
 
 /** A tag in [LibraryTree]: what it is after the plan and what the plan changed about it. */
@@ -180,7 +201,7 @@ data class LibraryPlan(
     val issues: List<PlanIssue>,
     val after: LibraryTree,
 ) {
-    /** The [issues] the AI can do something about: it can't sort songs that aren't in the library. */
+    /** The [issues] the AI can do something about: it can't sort songs that wait or are hidden from it. */
     val issuesForAi: List<PlanIssue> get() = issues.filterNot { it is PlanIssue.Unsorted && it.count == 0 }
 
     /** How much there is for the AI to take another look at. */
@@ -214,7 +235,14 @@ object LibraryPlanner {
         var hadChildren = false
     }
 
-    private class Model(tags: List<AiTagInfo>, graph: TagGraph, songsByTag: Map<Long, Set<Long>>, waitingByTag: Map<Long, Set<Long>>) {
+    private class Model(
+        tags: List<AiTagInfo>,
+        graph: TagGraph,
+        songsByTag: Map<Long, Set<Long>>,
+        waitingByTag: Map<Long, Set<Long>>,
+        /** Whether the AI wasn't told about a song. */
+        val isHidden: (Long) -> Boolean,
+    ) {
         val nodes = LinkedHashMap<AiTagRef, Node>()
         val edges = LinkedHashSet<Pair<Node, Node>>()
 
@@ -372,8 +400,9 @@ object LibraryPlanner {
         graph: TagGraph,
         songsByTag: Map<Long, Set<Long>>,
         waitingByTag: Map<Long, Set<Long>> = emptyMap(),
+        isHidden: (Long) -> Boolean = { false },
     ): LibraryPlan {
-        val model = Model(tags, graph, songsByTag, waitingByTag)
+        val model = Model(tags, graph, songsByTag, waitingByTag, isHidden)
         val edits = ArrayList<PlannedEdit>()
         val dropped = ArrayList<DroppedOp>()
         ops.forEachIndexed { index, op ->
@@ -550,8 +579,10 @@ object LibraryPlanner {
             LibraryStep.Split.Part(target.ref, target.name, part.existing == null, part.songs)
         }
         val step = LibraryStep.Split(node.ref, node.name, stepParts, op.keepAsGroup, songs, node.waiting.size)
-        val unsorted = step.unsorted.size
-        if (unsorted + step.waiting > 0) model.unsorted += PlanIssue.Unsorted(node.name, unsorted, step.waiting)
+        val (hidden, unsorted) = step.unsorted.partition(model.isHidden)
+        if (step.unsorted.size + step.waiting > 0) {
+            model.unsorted += PlanIssue.Unsorted(node.name, unsorted.size, step.waiting, hidden.size)
+        }
         if (op.keepAsGroup) {
             node.isGroup = true
             node.songs.clear()

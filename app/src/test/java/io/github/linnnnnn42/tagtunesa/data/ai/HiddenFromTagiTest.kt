@@ -12,6 +12,8 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.library.WaitingSongs
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
+import io.github.linnnnnn42.tagtunesa.domain.PlanIssue
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import io.github.linnnnnn42.tagtunesa.ui.AiEditState
 import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
@@ -362,6 +364,35 @@ class HiddenFromTagiTest {
     }
 
     @Test
+    fun `a split leaves hidden songs to the user, and what the user sorted stays through a revision`() = runBlocking {
+        hide(2)
+        server.answer = { JSONObject().put("operations", JSONArray().put(split(1))) }
+        val vm = aiViewModel()
+        await("being hidden") { vm.countSkippedForLibrary(songs, vm.disclosure.value, vm.settings.value) == 1 }
+        fun done() = vm.edit.value as AiEditState.Done
+        fun hard() = (done().ops[0] as LibraryOp.Split).parts[0].songs
+        vm.proposeEdits("Split Rock", "English")
+        await("a proposal") { vm.edit.value is AiEditState.Done }
+        assertEquals("no second look at what Tagi can't change", 1, server.requests.size)
+        assertEquals(listOf(PlanIssue.Unsorted("Rock", count = 0, hidden = 1)), done().issues)
+
+        vm.setSplitSong(0, 0, 2, included = true)
+        assertEquals(emptyList<PlanIssue>(), done().issues)
+        // This time with a problem, so that the revision is looked over as well.
+        server.answer = {
+            JSONObject().put("operations", JSONArray().put(split(1)).put(JSONObject("""{"op":"delete","tag":"Nope"}""")))
+        }
+        vm.reviseEdits("Harder", "English")
+        await("the revision") { (vm.edit.value as? AiEditState.Done)?.revising == false }
+        assertEquals(3, server.requests.size)
+        assertEquals(listOf(1), splitIds(server.requests[1], "previousProposal"))
+        assertEquals(listOf(1), splitIds(server.requests[2], "yourProposal"))
+        assertEquals(emptySet<AiField>(), told(2))
+        assertEquals(listOf(1L, 2L), hard())
+        assertEquals(emptyList<PlanIssue>(), done().issues)
+    }
+
+    @Test
     fun `the check of a proposal doesn't name songs hidden meanwhile`() = runBlocking {
         server.answer = {
             if (server.requests.size == 1) runBlocking { hide(2) }
@@ -379,37 +410,6 @@ class HiddenFromTagiTest {
         assertEquals(emptySet<AiField>(), told(2, check.raw))
     }
 
-    // ---- Mixes ----------------------------------------------------------------------------------
-
-    private fun askForMixes(): MixSuggestViewModel {
-        server.answer = { JSONObject("""{"mixes":[{"name":"Loud","include":["Rock"],"reason":"It rocks"}]}""") }
-        val vm = MixSuggestViewModel(container, flowOf(songs))
-        scope.launch { vm.canSuggest.collect {} }
-        scope.launch { vm.hiddenExamples.collect {} }
-        await("the library") { vm.canSuggest.value == true && vm.settings.value.apiKey == "test" }
-        vm.ask("English")
-        await("the mixes") { vm.state.value.answered }
-        return vm
-    }
-
-    @Test
-    fun `mixes leave hidden songs out of the examples, but count them`() = runBlocking {
-        hide(2)
-        val vm = askForMixes()
-        assertEquals(emptySet<AiField>(), told(2))
-        assertEquals(setOf(AiField.Title, AiField.Artist), told(1))
-        val tags = server.requests.single().user.getJSONArray("tags")
-        val sentRock = (0 until tags.length()).map(tags::getJSONObject).single { it.getString("name") == "Rock" }
-        assertEquals(3, sentRock.getInt("songs"))
-        await("the count") { vm.hiddenExamples.value == 1 }
-        assertTagUnmentioned()
-    }
-
-    @Test
-    fun `an example for mixes shows only what is ticked`() = runBlocking {
-        hide(2)
-        container.settings.setAiHiddenFields(setOf(AiField.Title, AiField.Lyrics))
-        val vm = askForMixes()
     // ---- Songs that wait, and songs that are gone -------------------------------------------------
 
     @Test
@@ -461,6 +461,37 @@ class HiddenFromTagiTest {
         assertEquals(listOf(2L), vm.songRun.value.failed.map { it.id })
     }
 
+    // ---- Mixes ----------------------------------------------------------------------------------
+
+    private fun askForMixes(): MixSuggestViewModel {
+        server.answer = { JSONObject("""{"mixes":[{"name":"Loud","include":["Rock"],"reason":"It rocks"}]}""") }
+        val vm = MixSuggestViewModel(container, flowOf(songs))
+        scope.launch { vm.canSuggest.collect {} }
+        scope.launch { vm.hiddenExamples.collect {} }
+        await("the library") { vm.canSuggest.value == true && vm.settings.value.apiKey == "test" }
+        vm.ask("English")
+        await("the mixes") { vm.state.value.answered }
+        return vm
+    }
+
+    @Test
+    fun `mixes leave hidden songs out of the examples, but count them`() = runBlocking {
+        hide(2)
+        val vm = askForMixes()
+        assertEquals(emptySet<AiField>(), told(2))
+        assertEquals(setOf(AiField.Title, AiField.Artist), told(1))
+        val tags = server.requests.single().user.getJSONArray("tags")
+        val sentRock = (0 until tags.length()).map(tags::getJSONObject).single { it.getString("name") == "Rock" }
+        assertEquals(3, sentRock.getInt("songs"))
+        await("the count") { vm.hiddenExamples.value == 1 }
+        assertTagUnmentioned()
+    }
+
+    @Test
+    fun `an example for mixes shows only what is ticked`() = runBlocking {
+        hide(2)
+        container.settings.setAiHiddenFields(setOf(AiField.Title, AiField.Lyrics))
+        val vm = askForMixes()
         assertEquals(setOf(AiField.Title), told(2))
         assertEquals(0, vm.hiddenExamples.value)
     }
