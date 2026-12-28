@@ -492,8 +492,8 @@
         <item quantity="other">Stop waiting for %d songs?</item>
     </plurals>
     <plurals name="backup_forget_text">
-        <item quantity="one">The tags and play records kept for it are deleted, and a later scan won\'t bring them back. The songs on your phone aren\'t affected, and the tags themselves stay. If you still have the backup file, you can restore it again.</item>
-        <item quantity="other">The tags and play records kept for them are deleted, and a later scan won\'t bring them back. The songs on your phone aren\'t affected, and the tags themselves stay. If you still have the backup file, you can restore it again.</item>
+        <item quantity="one">The tags, play records and preset covers kept for it are deleted, and a later scan won\'t bring them back. The songs on your phone aren\'t affected, and the tags themselves stay. If you still have the backup file, you can restore it again.</item>
+        <item quantity="other">The tags, play records and preset covers kept for them are deleted, and a later scan won\'t bring them back. The songs on your phone aren\'t affected, and the tags themselves stay. If you still have the backup file, you can restore it again.</item>
     </plurals>
     <string name="backup_forget_confirm">Stop waiting</string>
     <string name="backup_preview_title">Restore this backup?</string>

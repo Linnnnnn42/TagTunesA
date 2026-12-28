@@ -774,7 +774,7 @@ private fun MainScaffoldContent(
                         BackupPage(
                             state = container.backups.state.collectAsStateWithLifecycle().value,
                             waitingSongs = remember { container.database.backupDao().observeWaitingCount() }
-                                .collectAsStateWithLifecycle(0).value,
+                                .collectAsStateWithLifecycle(null).value,
                             scanning = scanState is ScanState.Scanning,
                             backups = container.backups,
                         )

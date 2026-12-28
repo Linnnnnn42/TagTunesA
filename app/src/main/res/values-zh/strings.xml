@@ -439,7 +439,7 @@
         <item quantity="other">不再等待这 %d 首歌？</item>
     </plurals>
     <plurals name="backup_forget_text">
-        <item quantity="other">会删掉为它们留着的标签和播放记录，以后扫描到也不会再补上。手机里的歌不受影响，标签本身也会保留。备份文件还在的话，可以再恢复一次。</item>
+        <item quantity="other">会删掉为它们留着的标签、播放记录和预设封面，以后扫描到也不会再补上。手机里的歌不受影响，标签本身也会保留。备份文件还在的话，可以再恢复一次。</item>
     </plurals>
     <string name="backup_forget_confirm">不再等待</string>
     <string name="backup_preview_title">恢复这个备份？</string>

@@ -35,7 +35,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -89,16 +88,15 @@ private fun Set<BackupSection>.with(section: BackupSection, ticked: Boolean): Se
 @Composable
 fun BackupPage(
     state: BackupState,
-    /** How many songs of a restored backup weren't found for sure yet. */
-    waitingSongs: Int,
+    /** How many songs of a restored backup weren't found for sure yet, null until that is known. */
+    waitingSongs: Int?,
     scanning: Boolean,
     backups: Backups,
 ) {
     val context = LocalContext.current
     val idle = state == BackupState.Idle
     var sections by rememberSaveable { mutableStateOf(BackupSection.entries.toSet()) }
-    // How many songs the user is asked about, 0 while the question isn't open.
-    var forgetting by rememberSaveable { mutableIntStateOf(0) }
+    var confirmForget by rememberSaveable { mutableStateOf(false) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) backups.export(uri, sections)
     }
@@ -152,24 +150,28 @@ fun BackupPage(
                 Progress(stringResource(if (scanning) R.string.backup_restoring_after_scan else R.string.backup_restoring))
             else -> Unit
         }
-        if (waitingSongs > 0) {
+        if (waitingSongs != null && waitingSongs > 0) {
             SettingsRow(
                 icon = Icons.Rounded.HourglassTop,
                 title = pluralStringResource(R.plurals.backup_still_waiting, waitingSongs, waitingSongs),
                 subtitle = pluralStringResource(R.plurals.backup_still_waiting_desc, waitingSongs),
-                modifier = Modifier.clickable(enabled = idle) { forgetting = waitingSongs },
+                modifier = Modifier.clickable(enabled = idle && !scanning) { confirmForget = true },
             )
         }
     }
 
-    if (forgetting > 0) {
+    // A scan may find the last of them while the question is open.
+    LaunchedEffect(waitingSongs) {
+        if (waitingSongs == 0) confirmForget = false
+    }
+    if (confirmForget && waitingSongs != null && waitingSongs > 0) {
         ConfirmDialog(
             icon = Icons.Rounded.HourglassDisabled,
-            title = pluralStringResource(R.plurals.backup_forget_title, forgetting, forgetting),
-            text = pluralStringResource(R.plurals.backup_forget_text, forgetting),
+            title = pluralStringResource(R.plurals.backup_forget_title, waitingSongs, waitingSongs),
+            text = pluralStringResource(R.plurals.backup_forget_text, waitingSongs),
             confirmLabel = stringResource(R.string.backup_forget_confirm),
             onConfirm = backups::forgetWaiting,
-            onDismiss = { forgetting = 0 },
+            onDismiss = { confirmForget = false },
             destructive = true,
         )
     }
