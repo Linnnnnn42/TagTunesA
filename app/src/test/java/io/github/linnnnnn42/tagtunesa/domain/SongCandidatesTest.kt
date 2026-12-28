@@ -33,6 +33,7 @@ class SongCandidatesTest {
         for (found in listOf(
             facts("晴天 (Live)"), facts("晴天", alias = "现场版"), facts("晴天", album = "2004 无与伦比演唱会"),
             facts("晴天(伴奏)"), facts("晴天 (DJ版)"), facts("晴天", alias = "(cover: 周杰伦)"),
+            facts("晴天", alias = "八音盒版"), facts("晴天", alias = "（八音盒版）"),
         )) {
             assertPossible(song, found)
         }

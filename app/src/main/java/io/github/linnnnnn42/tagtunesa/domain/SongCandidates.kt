@@ -52,7 +52,9 @@ object SongCandidates {
         val singleArtists: Set<String> = (ArtistNames.split(facts.artist) + guestsOf(facts.title))
             .flatMap { it.split(ampersand) }.filterNot(Duplicates::isNoArtist).mapTo(HashSet(), TitleText::key)
         val album: String = facts.album?.let(TitleText::key).orEmpty()
-        val versions: Set<String> = SongVersions.of(listOfNotNull(facts.title, facts.alias).joinToString(" "), facts.album)
+        val versions: Set<String> =
+            // In brackets, as only there a version that isn't known by name is told: "晴天 (八音盒版)".
+            SongVersions.of(facts.title + facts.alias?.let { " ($it)" }.orEmpty(), facts.album)
         val durationMs: Long? = facts.durationMs?.takeIf { it > 0 }
     }
 
