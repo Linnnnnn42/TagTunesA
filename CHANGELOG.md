@@ -20,6 +20,9 @@ by kind.
 - **Fixed** Songs no longer lose their tags and play counts when the system's media library doesn't answer
   or is being rebuilt, or when the memory card they are on is out. They stay in the library, and leave it
   only once their files are really deleted or hidden from music apps.
+- **Fixed** Artists separated by commas are now told apart, as in "Taylor Swift, Ed Sheeran": each can be
+  tapped in the player and is found by search. Names with a comma of their own stay whole, such as Earth,
+  Wind & Fire and Tyler, The Creator.
 
 ### Tags
 - **Added** Move to a folder, in the panel of a tag: moves the files of the tag's songs, its sub-tags' included,
