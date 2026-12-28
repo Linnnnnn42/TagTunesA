@@ -16,6 +16,7 @@
         <exclude domain="file" path="datastore/secrets.preferences_pb" />
         <exclude domain="file" path="plugins/data" />
         <exclude domain="file" path="plugins/variables.json" />
+        <exclude domain="file" path="plugins/variables.json.tmp" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="tagtunes.db" />
@@ -25,5 +26,6 @@
         <exclude domain="file" path="datastore/secrets.preferences_pb" />
         <exclude domain="file" path="plugins/data" />
         <exclude domain="file" path="plugins/variables.json" />
+        <exclude domain="file" path="plugins/variables.json.tmp" />
     </device-transfer>
 </data-extraction-rules>

@@ -12,6 +12,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 
@@ -68,6 +69,14 @@ data class PluginsState(
 
     fun changed(id: String, change: (InstalledPlugin) -> InstalledPlugin): PluginsState =
         copy(plugins = plugins.map { if (it.id == id) change(it) else it })
+
+    /** The latest [names] and addresses are kept, more than a few long lists have. */
+    fun leavingOut(names: Collection<String>): PluginsState =
+        copy(leftOut = (leftOut - names.toSet() + names).toList().takeLast(MAX_LEFT_OUT).toSet())
+
+    private companion object {
+        const val MAX_LEFT_OUT = 4_000
+    }
 }
 
 /**
@@ -108,7 +117,7 @@ class PluginLibrary(private val directory: File) {
                     leftOut = now.leftOut - names,
                 ),
             )
-            removeOldCode()
+            removeOldCode(plugin.id)
             plugin
         }
     }
@@ -118,8 +127,8 @@ class PluginLibrary(private val directory: File) {
         mutex.withLock {
             val now = read()
             val plugin = now.plugin(id) ?: return@withLock null
-            write(now.copy(plugins = now.plugins - plugin, leftOut = now.leftOut + plugin.platform + plugin.updateLinks))
-            removeOldCode()
+            write(now.copy(plugins = now.plugins - plugin).leavingOut(listOf(plugin.platform) + plugin.updateLinks))
+            removeOldCode(id)
             plugin
         }
     }
@@ -127,21 +136,50 @@ class PluginLibrary(private val directory: File) {
     /** The code of [plugin]; an [IOException] if its file is gone. */
     suspend fun code(plugin: InstalledPlugin): String = withContext(Dispatchers.IO) { codeFile(plugin).readText() }
 
+    /** Whether the file with its code is there. Not for the main thread. */
+    fun hasCode(plugin: InstalledPlugin): Boolean = codeFile(plugin).isFile
+
+    /**
+     * Whether the list of plugins was found damaged once. What is there for plugins that aren't in the
+     * new one is then no rubbish, but all that is left of them.
+     */
+    val wasDamaged: Boolean get() = File(directory, DAMAGED).exists()
+
     private fun codeFile(plugin: InstalledPlugin) = File(directory, "code/${plugin.id}-${plugin.hash}.js")
 
     private fun read(): PluginsState {
         _state.value?.let { return it }
         val file = File(directory, INDEX)
         val state = try {
-            if (file.exists()) decode(JSONObject(file.readText()), variables()) else PluginsState()
+            if (file.exists()) {
+                val variables = variables()
+                val json = JSONObject(file.readText())
+                val state = decode(json, variables)
+                // One that can't be read is left out, but not lost.
+                if (state.plugins.size < json.getJSONArray("plugins").length()) file.copyTo(File(directory, DAMAGED), overwrite = true)
+                clearVariables(variables, state)
+                state
+            } else {
+                PluginsState()
+            }
         } catch (e: JSONException) {
             // Whatever happened to it, it isn't written over.
             Log.e(TAG, "The list of plugins is damaged", e)
-            file.renameTo(File(directory, "$INDEX.damaged"))
+            if (!file.renameTo(File(directory, DAMAGED))) throw IOException("Can't put the damaged list aside", e)
             PluginsState()
         }
         _state.value = state
         return state
+    }
+
+    /** Deletes what is filled in for plugins that are gone: the app may have ended while one was deleted. */
+    private fun clearVariables(variables: JSONObject, state: PluginsState) {
+        if (wasDamaged || variables.keys().asSequence().all { state.plugin(it) != null }) return
+        try {
+            writeVariables(state)
+        } catch (e: IOException) {
+            Log.w(TAG, "The variables of deleted plugins can't be cleared", e)
+        }
     }
 
     private fun variables(): JSONObject = try {
@@ -154,10 +192,7 @@ class PluginLibrary(private val directory: File) {
     private fun write(new: PluginsState): PluginsState {
         val old = _state.value
         if (new == old) return new
-        val variables = variablesOf(new)
-        if (old == null || variables != variablesOf(old)) {
-            writeWhole(File(directory, VARIABLES), JSONObject(variables.mapValues { JSONObject(it.value) }).toString())
-        }
+        if (old == null || variablesOf(new) != variablesOf(old)) writeVariables(new)
         writeWhole(File(directory, INDEX), encode(new).toString())
         _state.value = new
         return new
@@ -166,12 +201,18 @@ class PluginLibrary(private val directory: File) {
     private fun variablesOf(state: PluginsState) =
         state.plugins.filter { it.variables.isNotEmpty() }.associate { it.id to it.variables }
 
-    /** Either all of [text] is there afterwards, or what was there before. */
+    private fun writeVariables(state: PluginsState) =
+        writeWhole(File(directory, VARIABLES), JSONObject(variablesOf(state).mapValues { JSONObject(it.value) }).toString())
+
+    /** Either all of [text] is there afterwards, or what was there before, even if the power fails. */
     private fun writeWhole(file: File, text: String) {
         file.parentFile?.mkdirs()
         val new = File(file.path + ".tmp")
         try {
-            new.writeText(text)
+            FileOutputStream(new).use {
+                it.write(text.toByteArray())
+                it.fd.sync()
+            }
             if (!new.renameTo(file)) throw IOException("Can't write ${file.name}")
         } catch (e: IOException) {
             new.delete()
@@ -179,14 +220,19 @@ class PluginLibrary(private val directory: File) {
         }
     }
 
-    private fun removeOldCode() {
+    /** Deletes the code that isn't in use any more; if that can't be told of all, only that of the plugin [id]. */
+    private fun removeOldCode(id: String) {
         val used = _state.value?.plugins.orEmpty().mapTo(HashSet()) { codeFile(it).name }
-        File(directory, "code").listFiles().orEmpty().filter { it.name !in used }.forEach { it.delete() }
+        val isAllKnown = !wasDamaged
+        File(directory, "code").listFiles().orEmpty()
+            .filter { it.name !in used && (isAllKnown || it.name.startsWith("$id-")) }
+            .forEach { it.delete() }
     }
 
     companion object {
         private const val TAG = "PluginLibrary"
         private const val INDEX = "plugins.json"
+        private const val DAMAGED = "$INDEX.damaged"
         private const val VARIABLES = "variables.json"
 
         fun hashOf(code: String): String = MessageDigest.getInstance("SHA-256").digest(code.toByteArray())
