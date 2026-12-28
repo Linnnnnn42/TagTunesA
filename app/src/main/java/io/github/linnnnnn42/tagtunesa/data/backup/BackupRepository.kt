@@ -163,6 +163,16 @@ class BackupRepository(
         return report.copy(settings = written)
     }
 
+    /** What [restorePlugins] would do. Nothing if that can't be told: the rest of the backup is fine then too. */
+    suspend fun previewPlugins(data: BackupData): List<PluginPreview> = try {
+        data.plugins?.let { plugins.value.preview(it) }.orEmpty()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(TAG, "The plugins here can't be read", e)
+        emptyList()
+    }
+
     /** Restores the plugins of [data], which concerns no songs. Null if there are none in it. */
     suspend fun restorePlugins(data: BackupData): RestoredPlugins? = data.plugins?.let { plugins.value.restore(it) }
 

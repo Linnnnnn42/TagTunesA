@@ -5,6 +5,7 @@ import io.github.linnnnnn42.tagtunesa.data.backup.BackupPlugin
 import io.github.linnnnnn42.tagtunesa.data.backup.BackupPluginSource
 import io.github.linnnnnn42.tagtunesa.data.backup.BackupPlugins
 import io.github.linnnnnn42.tagtunesa.data.backup.PluginBackup
+import io.github.linnnnnn42.tagtunesa.data.backup.PluginPreview
 import io.github.linnnnnn42.tagtunesa.data.backup.RestoredPlugins
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -412,15 +413,30 @@ class PluginManager(
         )
     }
 
+    /** The plugins of a [backup], whoever wrote it, with names fit to be shown; at most one per platform. */
+    private fun pluginsOf(backup: BackupPlugins): List<BackupPlugin> = backup.plugins.map {
+        it.copy(platform = PluginAnswers.line(it.platform, MAX_SHOWN) ?: "?", version = PluginAnswers.line(it.version, MAX_SHOWN).orEmpty())
+    }.distinctBy { it.platform }
+
+    override suspend fun preview(backup: BackupPlugins): List<PluginPreview> {
+        val state = library.current()
+        return pluginsOf(backup).take(MAX_RESTORED).map { plugin ->
+            val old = state.ofPlatform(plugin.platform)
+            PluginPreview(plugin.platform, plugin.version, old?.info?.version, isTaken = old == null || isFor(old, plugin.version))
+        }
+    }
+
     /** Adds what isn't here; a plugin that is gets the backup's version only if that's newer. */
     override suspend fun restore(backup: BackupPlugins): RestoredPlugins {
         val added = ArrayList<String>()
         val updated = ArrayList<String>()
-        val failed = ArrayList<String>()
-        for (plugin in backup.plugins) {
+        val plugins = pluginsOf(backup)
+        val failed = plugins.drop(MAX_RESTORED).mapTo(ArrayList()) { it.platform }
+        for (plugin in plugins.take(MAX_RESTORED)) {
             try {
-                // The code says itself what it is, and not the file.
                 val new = inspect(plugin.code)
+                // Otherwise the user was shown something else.
+                if (new.info.platform != plugin.platform) throw ProblemException(PluginFailure.OtherPlatform)
                 val links = plugin.links.mapNotNull(PluginLists::addressOf).distinct().take(MAX_LINKS)
                 var wasThere = false
                 val put = library.put(new.code) { state ->
@@ -428,24 +444,25 @@ class PluginManager(
                     wasThere = old != null
                     when {
                         old == null -> installed(new, null).copy(isEnabled = plugin.isEnabled, links = links)
-                        isFor(old, new.info.version) ->
+                        isFor(old, new.info.version) && isFor(old, plugin.version) ->
                             old.copy(info = new.info, hash = new.hash, links = (links + old.links).distinct().take(MAX_LINKS))
                         else -> null
                     }
                 } ?: continue
                 if (wasThere) restarted(put.id)
                 (if (wasThere) updated else added) += put.platform
-            } catch (e: ProblemException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 Log.w(TAG, "${plugin.platform} can't be restored", e)
-                failed += plugin.platform
-            } catch (e: IOException) {
-                Log.e(TAG, "${plugin.platform} can't be saved", e)
                 failed += plugin.platform
             }
         }
-        val sources = backup.sources.mapNotNull { source ->
-            PluginLists.addressOf(source.url)?.let { PluginSource(source.name.ifBlank { nameOf(it) }, it) }
-        }
+        val all = backup.sources.mapNotNull { source ->
+            PluginLists.addressOf(source.url)?.let { PluginSource(PluginAnswers.line(source.name, MAX_SHOWN) ?: nameOf(it), it) }
+        }.distinctBy { it.url }
+        val sources = all.take(MAX_RESTORED)
+        failed += all.drop(MAX_RESTORED).map { it.name }
         val before = library.current().sources.size
         val after = try {
             library.edit { state ->
@@ -453,7 +470,9 @@ class PluginManager(
                     // The preview of the backup shows the note.
                     .copy(isNoteRead = state.isNoteRead || backup.plugins.isNotEmpty() || sources.isNotEmpty())
             }.sources.size
-        } catch (e: IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             // The rest of the backup has been restored by now, so this must not look like nothing was.
             Log.e(TAG, "The sources can't be saved", e)
             failed += sources.map { it.name }
@@ -580,6 +599,12 @@ class PluginManager(
         /** Addresses asked in one update of a plugin, and how many of those only lists know. */
         const val MAX_TRIED = 6
         const val MAX_LISTED_TRIED = 3
+
+        /** Plugins taken from one backup, and sources. */
+        const val MAX_RESTORED = 100
+
+        /** Of the names in a backup, in characters: as many as a list's names may have. */
+        const val MAX_SHOWN = 200
 
         /** All of [stream], or null if that's more than [max] bytes. */
         fun readUpTo(stream: InputStream, max: Int): ByteArray? {

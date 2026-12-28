@@ -89,7 +89,7 @@ data class BackupPlay(
 data class BackupPlugins(val plugins: List<BackupPlugin>, val sources: List<BackupPluginSource>)
 
 data class BackupPlugin(
-    /** The platform's name and the version are for whoever reads the file: the [code] says both itself. */
+    /** What the user is shown before restoring. The [code] says both itself, and has to agree. */
     val platform: String,
     val version: String,
     val isEnabled: Boolean,
@@ -100,9 +100,22 @@ data class BackupPlugin(
 
 data class BackupPluginSource(val name: String, val url: String)
 
+/** What restoring does with one plugin of a backup. */
+data class PluginPreview(
+    val platform: String,
+    val version: String,
+    /** The version that is here, or null if there is none. */
+    val installed: String?,
+    /** Whether the one of the backup is taken: it's new, or newer than what is here. */
+    val isTaken: Boolean,
+)
+
 /** Whoever has the plugins. */
 interface PluginBackup {
     suspend fun collect(): BackupPlugins
+
+    /** What [restore] would do with the plugins, as far as the file says what they are. */
+    suspend fun preview(backup: BackupPlugins): List<PluginPreview>
 
     /** Adds what is missing, and takes a plugin that is there from the backup only if it's newer there. */
     suspend fun restore(backup: BackupPlugins): RestoredPlugins

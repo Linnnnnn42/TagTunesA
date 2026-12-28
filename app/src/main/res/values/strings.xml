@@ -1233,6 +1233,10 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="backup_plugins">Plugins</string>
     <string name="backup_plugins_desc">The plugins, which of them are on, and your sources</string>
     <string name="backup_content_plugins">Plugins: %1$d, sources: %2$d</string>
+    <string name="backup_plugins_new">New: %1$s</string>
+    <string name="backup_plugins_replacing">Replacing yours: %1$s</string>
+    <string name="backup_plugins_change">%1$s %2$s → %3$s</string>
+    <string name="backup_plugins_kept">Already here, yours stay: %1$s</string>
     <string name="backup_result_plugins">Plugins: %1$d added, %2$d updated; new sources: %3$d</string>
     <string name="backup_result_plugins_failed">Plugins and sources that couldn\'t be restored: %1$s</string>
     <plurals name="plugins_entry">

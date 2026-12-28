@@ -1132,6 +1132,10 @@
     <string name="backup_plugins">插件</string>
     <string name="backup_plugins_desc">插件、开关状态和订阅源</string>
     <string name="backup_content_plugins">%1$d 个插件，%2$d 个订阅源</string>
+    <string name="backup_plugins_new">新增：%1$s</string>
+    <string name="backup_plugins_replacing">替换现有的：%1$s</string>
+    <string name="backup_plugins_change">%1$s %2$s → %3$s</string>
+    <string name="backup_plugins_kept">已有，保留现在的：%1$s</string>
     <string name="backup_result_plugins">插件：新增 %1$d 个，更新 %2$d 个；订阅源：新增 %3$d 个</string>
     <string name="backup_result_plugins_failed">恢复失败的插件和订阅源：%1$s</string>
     <plurals name="plugins_entry">

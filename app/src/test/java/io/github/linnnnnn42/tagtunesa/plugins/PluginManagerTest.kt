@@ -1,6 +1,10 @@
 package io.github.linnnnnn42.tagtunesa.plugins
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.linnnnnn42.tagtunesa.data.backup.BackupPlugin
+import io.github.linnnnnn42.tagtunesa.data.backup.BackupPluginSource
+import io.github.linnnnnn42.tagtunesa.data.backup.BackupPlugins
+import io.github.linnnnnn42.tagtunesa.data.backup.PluginPreview
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -523,8 +527,66 @@ class PluginManagerTest {
         assertFalse(now.ofPlatform("B")!!.isEnabled)
         assertNotEquals("a new one, without the old one's data", b.id, now.ofPlatform("B")?.id)
 
-        val newer = backup.copy(plugins = listOf(backup.plugins.first().copy(isEnabled = false, code = code("A", "1.2"))))
+        val newer = backup.copy(plugins = listOf(backup.plugins.first().copy(isEnabled = false, version = "1.2", code = code("A", "1.2"))))
         assertEquals(listOf("A"), plugins.restore(newer).updated)
         assertTrue("the switch here stays", state { true }.ofPlatform("A")!!.isEnabled)
+    }
+
+    @Test
+    fun aBackupDoesWhatWasShownBefore() = runBlocking {
+        files["/a.js"] = code("A", "1.0")
+        files["/b.js"] = code("B", "2.0")
+        add("/a.js")
+        add("/b.js")
+        fun plugin(platform: String, version: String, code: String = code(platform, version)) =
+            BackupPlugin(platform, version, isEnabled = true, links = emptyList(), code = code)
+        val backup = BackupPlugins(
+            listOf(
+                plugin("A", "1.1"),
+                plugin("B", "1.9"),
+                plugin("C", "1.0"),
+                // These say one thing and are another.
+                plugin("Harmless", "1.0", code("B", "9.0")),
+            ),
+            emptyList(),
+        )
+        assertEquals(
+            listOf(
+                PluginPreview("A", "1.1", installed = "1.0", isTaken = true),
+                PluginPreview("B", "1.9", installed = "2.0", isTaken = false),
+                PluginPreview("C", "1.0", installed = null, isTaken = true),
+                PluginPreview("Harmless", "1.0", installed = null, isTaken = true),
+            ),
+            plugins.preview(backup),
+        )
+        val restored = plugins.restore(backup)
+        assertEquals(listOf("A"), restored.updated)
+        assertEquals(listOf("C"), restored.added)
+        assertEquals(listOf("Harmless"), restored.failed)
+
+        val hidden = BackupPlugins(listOf(plugin("B", "1.9", code("B", "9.0"))), emptyList())
+        assertFalse(plugins.preview(hidden).single().isTaken)
+        plugins.restore(hidden)
+        assertEquals("2.0", state { true }.ofPlatform("B")?.info?.version)
+    }
+
+    @Test
+    fun aBackupFromAStrangerHasItsLimits() = runBlocking {
+        val backup = BackupPlugins(
+            plugins = List(150) { BackupPlugin("P$it", "1.0", isEnabled = true, links = emptyList(), code = code("P$it", "1.0")) } +
+                BackupPlugin("Odd\u202e\n" + "x".repeat(5_000), "1\n2", isEnabled = true, links = emptyList(), code = "fail"),
+            sources = listOf(BackupPluginSource("Two\nlines\u202e" + "x".repeat(5_000), "https://a.example/long")) +
+                List(150) { BackupPluginSource("", "https://a.example/$it") } +
+                BackupPluginSource("Long", "https://a.example/" + "x".repeat(5_000)),
+        )
+        assertEquals(100, plugins.preview(backup).size)
+        val restored = plugins.restore(backup)
+        assertEquals(100, restored.added.size)
+        assertEquals(100, restored.sources)
+        assertEquals(51 + 51, restored.failed.size)
+        assertTrue(restored.failed.all { it.length <= 200 && '\n' !in it && '\u202e' !in it })
+        val sources = state { it.sources.size == 100 }.sources
+        assertTrue(sources[0].name.startsWith("Two linesx") && sources[0].name.length <= 200)
+        assertEquals("a.example", sources[1].name)
     }
 }

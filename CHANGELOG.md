@@ -23,8 +23,8 @@ by kind.
 - **Added** Plugins only connect by https; "Use https only" on the plugins page can be turned off for those that need
   http. They never reach addresses in your local network.
 - **Added** Backups can have your plugins, whether they are on, and your sources, but not what you filled in for
-  plugins or the data they keep. Restoring never replaces a plugin by an older version. Version 1.6.0 can still
-  restore everything else in such a file.
+  plugins or the data they keep. Before restoring you see which plugins are new and which replace yours, which an
+  older version never does. Version 1.6.0 can still restore everything else in such a file.
 
 ## [1.6.0] - 2026-12-28
 

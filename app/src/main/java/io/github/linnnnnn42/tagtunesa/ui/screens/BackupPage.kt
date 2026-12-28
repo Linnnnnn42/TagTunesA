@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.backup.BackupData
@@ -54,6 +55,7 @@ import io.github.linnnnnn42.tagtunesa.data.backup.BackupResult
 import io.github.linnnnnn42.tagtunesa.data.backup.BackupSection
 import io.github.linnnnnn42.tagtunesa.data.backup.BackupState
 import io.github.linnnnnn42.tagtunesa.data.backup.Backups
+import io.github.linnnnnn42.tagtunesa.data.backup.PluginPreview
 import io.github.linnnnnn42.tagtunesa.data.backup.RestoreReport
 import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
 import java.time.LocalDate
@@ -181,7 +183,7 @@ fun BackupPage(
     }
 
     when (state) {
-        is BackupState.Preview -> PreviewDialog(state.data, onRestore = backups::restore, onDismiss = backups::dismiss)
+        is BackupState.Preview -> PreviewDialog(state.data, state.plugins, onRestore = backups::restore, onDismiss = backups::dismiss)
         is BackupState.Done -> {
             if (state.result == BackupResult.Exported) {
                 LaunchedEffect(state) {
@@ -211,7 +213,12 @@ private fun Progress(text: String) {
 
 /** When the backup was made and what is in it, to choose what to restore. */
 @Composable
-private fun PreviewDialog(data: BackupData, onRestore: (Set<BackupSection>) -> Unit, onDismiss: () -> Unit) {
+private fun PreviewDialog(
+    data: BackupData,
+    plugins: List<PluginPreview>,
+    onRestore: (Set<BackupSection>) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     var ticked by rememberSaveable(data.createdAt) { mutableStateOf(data.sections) }
     AlertDialog(
@@ -239,6 +246,11 @@ private fun PreviewDialog(data: BackupData, onRestore: (Set<BackupSection>) -> U
                         Column {
                             Text(stringResource(section.title), color = MaterialTheme.colorScheme.onSurface)
                             Text(sectionContent(section, data), style = MaterialTheme.typography.bodySmall)
+                            if (section == BackupSection.Plugins) {
+                                pluginLines(plugins).forEach {
+                                    Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
                         }
                     }
                 }
@@ -264,6 +276,21 @@ private fun sectionContent(section: BackupSection, data: BackupData): String = w
     BackupSection.Settings -> stringResource(R.string.backup_content_settings)
     BackupSection.Plugins ->
         stringResource(R.string.backup_content_plugins, data.plugins?.plugins.orEmpty().size, data.plugins?.sources.orEmpty().size)
+}
+
+/** Which plugins are new, replace one that is here, or don't as that is no older. */
+@Composable
+private fun pluginLines(plugins: List<PluginPreview>): List<String> {
+    val (taken, kept) = plugins.partition { it.isTaken }
+    val (new, replacing) = taken.partition { it.installed == null }
+    return buildList {
+        if (new.isNotEmpty()) add(stringResource(R.string.backup_plugins_new, someOf(new.map { "${it.platform} ${it.version}" })))
+        if (replacing.isNotEmpty()) {
+            val changes = replacing.map { stringResource(R.string.backup_plugins_change, it.platform, it.installed.orEmpty(), it.version) }
+            add(stringResource(R.string.backup_plugins_replacing, someOf(changes)))
+        }
+        if (kept.isNotEmpty()) add(stringResource(R.string.backup_plugins_kept, someOf(kept.map { "${it.platform} ${it.installed}" })))
+    }
 }
 
 @Composable
@@ -335,8 +362,11 @@ private fun reportLines(report: RestoreReport): List<String> = buildList {
 
 /** A few of [all], as there may be dozens. */
 @Composable
-private fun names(all: List<String>): String {
-    val shown = all.take(MAX_NAMES).map { stringResource(R.string.backup_name, it) }.joinToString(stringResource(R.string.list_separator))
+private fun names(all: List<String>): String = someOf(all.map { stringResource(R.string.backup_name, it) })
+
+@Composable
+private fun someOf(all: List<String>): String {
+    val shown = all.take(MAX_NAMES).joinToString(stringResource(R.string.list_separator))
     return if (all.size > MAX_NAMES) "$shown…" else shown
 }
 

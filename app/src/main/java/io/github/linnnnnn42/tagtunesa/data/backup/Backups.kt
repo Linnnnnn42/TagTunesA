@@ -23,7 +23,7 @@ sealed interface BackupState {
     data object Reading : BackupState
 
     /** A backup was read, and the user is asked what to restore of it. */
-    data class Preview(val data: BackupData) : BackupState
+    data class Preview(val data: BackupData, val plugins: List<PluginPreview> = emptyList()) : BackupState
     data object Restoring : BackupState
 
     /** How it went, until the user has seen it. */
@@ -90,7 +90,7 @@ class Backups(
         run(BackupState.Reading, BackupResult.Unreadable) {
             val input = resolver.openInputStream(uri) ?: throw IOException("No stream for the backup")
             when (val result = input.use { BackupFile.read(it) }) {
-                is BackupReadResult.Read -> BackupState.Preview(result.data)
+                is BackupReadResult.Read -> BackupState.Preview(result.data, repository.previewPlugins(result.data))
                 else -> BackupState.Done(BackupResult.Refused(result))
             }
         }

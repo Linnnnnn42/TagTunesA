@@ -35,6 +35,9 @@ internal class FakePluginBackup : PluginBackup {
     override suspend fun collect() =
         BackupPlugins(listOf(BackupPlugin("Somewhere", "1.0", isEnabled = true, links = emptyList(), code = "x")), emptyList())
 
+    override suspend fun preview(backup: BackupPlugins) =
+        backup.plugins.map { PluginPreview(it.platform, it.version, installed = null, isTaken = true) }
+
     override suspend fun restore(backup: BackupPlugins) = RestoredPlugins(added = backup.plugins.map { it.platform })
 }
 
