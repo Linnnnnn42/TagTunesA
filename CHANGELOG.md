@@ -67,6 +67,11 @@ by kind.
   at least one song of each group always stays, and gets the tags and plays of those that go. "Not
   duplicates" hides a group, until another copy turns up or you bring it back. Deleting needs Android 11
   or later.
+- **Changed** The settings page is shorter: light and dark, theme color, how presets are shown and the app
+  language are now under Appearance, and the player's lyrics, the floating player and the notification under
+  Playback and lyrics. Reset to defaults moved to Data. No option was changed or removed.
+- **Added** Settings → About → Open source libraries shows each library's copyright notice and license in
+  full, also offline, and lists the libraries that come with others too.
 
 ## [1.5.0] - 2026-12-24
 

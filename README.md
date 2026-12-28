@@ -139,8 +139,10 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   a cover with only a faint hue gives a soft low-color theme, a black-and-white one a grey theme; songs without a cover use a fallback color), or a fixed color
   (eight to choose from), or the wallpaper on Android 12+; the player
   keeps its own cover colors
-- Settings page (gear on the Songs tab): library scope, rescan, theme (system / light / dark), theme color,
-  player lyrics (word-by-word highlight, pronunciation), mini player lyrics, notification, AI tag helper, app language, about (version, source code, license, open source libraries; reset to defaults, which keeps the library, tags and API key)
+- Settings page (gear on the Songs tab): library scope, rescan, duplicate songs; Appearance (system / light / dark,
+  theme color, how presets are shown, app language); Playback and lyrics (player lyrics, floating player, notification);
+  AI tag helper; back up and restore, reset to defaults (which keeps the library, tags and API key); about (version,
+  source code, license, open source libraries with their license texts)
 - English and Chinese, with the per-app language setting on Android 13+; light and dark theme
   (on Flyme, turn off the system's forced dark mode for third-party apps, otherwise the system
   color-inverts the app on top of its own dark theme)
@@ -277,7 +279,8 @@ move to a new one.
 
 ## Acknowledgements
 
-TagTunes is built on these libraries, under their own licenses:
+TagTunes is built on these libraries, under their own licenses. Their copyright notices and license texts are in
+[licenses](licenses), and in the app under Settings → About → Open source libraries.
 
 | Library | Used for | License |
 |---|---|---|
@@ -285,8 +288,13 @@ TagTunes is built on these libraries, under their own licenses:
 | [jaudiotagger](https://bitbucket.org/ijabz/jaudiotagger) | Reading audio tags | LGPL-2.1-or-later |
 | [Coil](https://coil-kt.github.io/coil/) | Image loading | Apache-2.0 |
 | [Jetpack Compose](https://developer.android.com/compose), [Room](https://developer.android.com/training/data-storage/room), [DataStore](https://developer.android.com/topic/libraries/architecture/datastore), [Palette](https://developer.android.com/develop/ui/views/graphics/palette-colors) and other AndroidX libraries | UI, database, settings, cover colors | Apache-2.0 |
-| [MaterialKolor's Material Color Utilities](https://github.com/jordond/materialkolor) | Theme colors from covers | MIT |
+| [MaterialKolor's Material Color Utilities](https://github.com/jordond/materialkolor) | Theme colors from covers | Apache-2.0, MIT |
 | [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) | Concurrency | Apache-2.0 |
+| [Kotlin standard library](https://kotlinlang.org/) | The language's own library | Apache-2.0, BSD-3-Clause |
+| [Guava](https://github.com/google/guava) | Used by Media3 | Apache-2.0 |
+| [Okio](https://square.github.io/okio/) | Used by Coil and DataStore | Apache-2.0 |
+| [Accompanist Drawable Painter](https://google.github.io/accompanist/) | Used by Coil | Apache-2.0 |
+| [Protocol Buffers](https://protobuf.dev/) | Part of DataStore | BSD-3-Clause |
 | [Noto Sans CJK](https://github.com/notofonts/noto-cjk) (font) | Tagi's kaomoji face | OFL-1.1 |
 | [Source Han Serif](https://github.com/adobe-fonts/source-han-serif) (font) | The characters of Zen mode's nine-nines winter chart | OFL-1.1 |
 

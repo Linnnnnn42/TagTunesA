@@ -99,7 +99,7 @@
   （罗马音、粤拼、拼音），显示在原文上方；其余为译文
 - 启动页居中显示 Logo，跟随系统深浅色；之后直接进入主界面，首次启动也不等扫描，歌曲边读边出现（歌曲页显示进度）
 - 整个 App 的主题色：默认跟随正在播放的歌曲（默认按 Material 算法取封面主色调的柔和配色，也可选与播放页一致的配色：只用播放页上出现的颜色，鲜艳的保留原色，播放页只有淡色或黑白时同样用淡色调或灰色；换歌时渐变；封面颜色很淡时用低饱和的淡色调，黑白封面用灰色配色；没有封面时用后备颜色），也可选固定颜色（8 种）或跟随系统壁纸（Android 12+）；播放页保持自己的封面取色。
-- 设置页（歌曲页右上角齿轮）：音乐库范围、重新扫描、主题（跟随系统 / 浅色 / 深色）、主题色、播放页歌词（逐字高亮、注音）、悬浮播放器（歌词、长按定位）、通知栏（圆角播放按钮、魅族状态栏歌词）、AI 标签助手、应用语言、关于（版本、源代码、许可证、开源库；恢复默认设置，曲库、标签和 API Key 保留）
+- 设置页（歌曲页右上角齿轮）：音乐库范围、重新扫描、重复的歌曲；外观（跟随系统 / 浅色 / 深色、主题色、预设显示方式、应用语言）；播放与歌词（播放页歌词、悬浮播放器、通知栏）；AI 标签助手；备份与恢复、恢复默认设置（曲库、标签和 API Key 保留）；关于（版本、源代码、许可证、开源库及其许可证原文）
 - 中英文界面，支持 Android 13+ 的应用语言设置；支持浅色 / 深色主题
   （魅族 Flyme 上请关闭系统对第三方应用的强制深色，否则系统会在应用自带的深色主题之上再做一次反色）
 
@@ -220,7 +220,8 @@ git config core.hooksPath .githooks
 
 ## 致谢
 
-本项目用到了下面这些库，它们各自遵循自己的许可证：
+本项目用到了下面这些库，它们各自遵循自己的许可证。版权声明和许可证原文在 [licenses](licenses) 里，
+应用内也可以在设置 → 关于 → 开源库里查看。
 
 | 库 | 用途 | 许可证 |
 |---|---|---|
@@ -228,8 +229,13 @@ git config core.hooksPath .githooks
 | [jaudiotagger](https://bitbucket.org/ijabz/jaudiotagger) | 读取音频标签 | LGPL-2.1-or-later |
 | [Coil](https://coil-kt.github.io/coil/) | 图片加载 | Apache-2.0 |
 | [Jetpack Compose](https://developer.android.com/compose)、[Room](https://developer.android.com/training/data-storage/room)、[DataStore](https://developer.android.com/topic/libraries/architecture/datastore)、[Palette](https://developer.android.com/develop/ui/views/graphics/palette-colors) 等 AndroidX 库 | 界面、数据库、设置、封面取色 | Apache-2.0 |
-| [MaterialKolor 的 Material Color Utilities](https://github.com/jordond/materialkolor) | 从封面生成主题色 | MIT |
+| [MaterialKolor 的 Material Color Utilities](https://github.com/jordond/materialkolor) | 从封面生成主题色 | Apache-2.0、MIT |
 | [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) | 并发 | Apache-2.0 |
+| [Kotlin 标准库](https://kotlinlang.org/) | Kotlin 语言自带的库 | Apache-2.0、BSD-3-Clause |
+| [Guava](https://github.com/google/guava) | Media3 用到 | Apache-2.0 |
+| [Okio](https://square.github.io/okio/) | Coil 和 DataStore 用到 | Apache-2.0 |
+| [Accompanist Drawable Painter](https://google.github.io/accompanist/) | Coil 用到 | Apache-2.0 |
+| [Protocol Buffers](https://protobuf.dev/) | DataStore 内含 | BSD-3-Clause |
 | [Noto Sans CJK](https://github.com/notofonts/noto-cjk)（字体） | Tagi 的颜文字表情 | OFL-1.1 |
 | [思源宋体 Source Han Serif](https://github.com/adobe-fonts/source-han-serif)（字体） | 禅模式九九消寒图的文字 | OFL-1.1 |
 
