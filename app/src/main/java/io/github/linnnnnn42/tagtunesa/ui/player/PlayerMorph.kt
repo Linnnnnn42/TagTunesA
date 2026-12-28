@@ -18,7 +18,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -91,26 +90,38 @@ internal fun Modifier.morph(
     }
 }
 
+/** How visible something of the main page still is as another page has come in by [progress]. */
+internal fun leavingAlpha(progress: Float): Float = (1f - progress * 1.6f).coerceIn(0f, 1f)
+
+/** How visible another page is once it has come in by [progress]: only when the main page's things are mostly gone. */
+internal fun comingAlpha(progress: Float): Float = ((progress - 0.3f) / 0.7f).coerceIn(0f, 1f)
+
+/** How far the main page's things move ahead of a page that comes in. */
+internal val LeavingShift = 48.dp
+
+/** How far a page that comes in glides to its place. */
+internal val ComingShift = 64.dp
+
 /**
- * Fades out as a side page comes in, sliding the other way: left as the tags page comes in from
- * the right, right as the queue comes in from the left. [position] is the page, -1 through 1.
+ * Fades out as another page comes in, sliding on ahead of it: left as the tags come in from the
+ * right, right as the queue comes in from the left, up as the comments come in from below.
  */
-internal fun Modifier.mainFade(position: () -> Float): Modifier = graphicsLayer {
-    val p = position()
-    alpha = (1f - abs(p) * 1.6f).coerceIn(0f, 1f)
-    translationX = -p * 48.dp.toPx()
+internal fun Modifier.mainFade(pager: PlayerPager): Modifier = graphicsLayer {
+    alpha = leavingAlpha(pager.progress)
+    translationX = -pager.sideways * LeavingShift.toPx()
+    translationY = -pager.up * LeavingShift.toPx()
 }
 
 /** Comes in from the right as the tags page comes in. */
-internal fun Modifier.tagsFade(position: () -> Float): Modifier = graphicsLayer {
-    val p = position().coerceAtLeast(0f)
-    alpha = ((p - 0.3f) / 0.7f).coerceIn(0f, 1f)
-    translationX = (1f - p) * 64.dp.toPx()
+internal fun Modifier.tagsFade(pager: PlayerPager): Modifier = graphicsLayer {
+    val p = pager.sideways.coerceAtLeast(0f)
+    alpha = comingAlpha(p)
+    translationX = (1f - p) * ComingShift.toPx()
 }
 
 /** Comes in from the left as the queue page comes in. */
-internal fun Modifier.queueFade(position: () -> Float): Modifier = graphicsLayer {
-    val p = (-position()).coerceAtLeast(0f)
-    alpha = ((p - 0.3f) / 0.7f).coerceIn(0f, 1f)
-    translationX = -(1f - p) * 64.dp.toPx()
+internal fun Modifier.queueFade(pager: PlayerPager): Modifier = graphicsLayer {
+    val p = (-pager.sideways).coerceAtLeast(0f)
+    alpha = comingAlpha(p)
+    translationX = -(1f - p) * ComingShift.toPx()
 }

@@ -2,11 +2,7 @@ package io.github.linnnnnn42.tagtunesa.ui.player
 
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.basicMarquee
@@ -34,12 +30,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -72,24 +66,20 @@ import io.github.linnnnnn42.tagtunesa.ui.components.rememberIdleFade
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberTouchExplorationEnabled
 import io.github.linnnnnn42.tagtunesa.ui.components.NewTagDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 internal val TopBarHeight = 32.dp
 internal const val MAIN_TITLE_SP = 22f
 internal const val HEADER_TITLE_SP = 15f
 
+private val LinedPages = listOf(PlayerPage.Queue, PlayerPage.Main, PlayerPage.Tags)
+
 /**
  * The full player's three pages: the main page (cover or lyrics, controls) in the middle, the
  * song's tags swiped in from the right and the play queue swiped in from the left. Between the
  * main page and either side page the cover, title and play button move into a compact header
- * like the floating player's, shared by both side pages. [page] runs from -1 (queue) through 0
- * (main) to 1 (tags) and follows the finger. Swiping up on the main page opens the "more" panel
- * at the bottom.
+ * like the floating player's, shared by both side pages. [pager] says where the player is, and
+ * follows the finger. Swiping up on the main page opens the "more" panel at the bottom.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -104,7 +94,7 @@ internal fun PlayerContent(
     inheritedTagIds: Set<Long>,
     queue: PlayQueue,
     ai: PlayerAi?,
-    page: Animatable<Float, AnimationVector1D>,
+    pager: PlayerPager,
     showMore: Boolean,
     onShowMoreChange: (Boolean) -> Unit,
     actions: FullPlayerActions,
@@ -147,24 +137,13 @@ internal fun PlayerContent(
         )
     }
 
-    val scope = rememberCoroutineScope()
     val anchors = remember { MorphAnchors() }
-    // The page itself (-1 through 1), and how far it is from the main page (0 through 1): the
-    // header morphs the same way towards either side page.
-    val position = remember(page) { { page.value } }
-    val progress = remember(page) { { abs(page.value) } }
+    // The header morphs the same way towards either side page.
+    val progress = remember(pager) { { pager.progress } }
     // Only thresholds recompose; the swipe itself is drawn from the progress directly.
-    val currentPage by remember(page) { derivedStateOf { page.value.roundToInt() } }
-    val onMain = currentPage == 0
-    val tagsShown by remember(page) { derivedStateOf { page.value > 0f } }
-    val queueShown by remember(page) { derivedStateOf { page.value < 0f } }
+    val onMain = pager.current == PlayerPage.Main
     val hasSong = song != null
-    fun goTo(target: Float) {
-        scope.launch { page.animateTo(target, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f)) }
-    }
-    BackHandler(enabled = !onMain) { goTo(0f) }
-    // The page a drag started on: one drag moves at most one page from it, never past the main page.
-    var dragStart by remember { mutableFloatStateOf(0f) }
+    BackHandler(enabled = !onMain) { pager.goTo(PlayerPage.Main) }
     val coverShown by animateFloatAsState(if (showLyrics) 0f else 1f, tween(250), label = "coverShown")
     // The title and play button, drawn on top, give way to the lyrics beside the cover.
     val controlsShown by animateFloatAsState(if (lyricsBeside) 0f else 1f, tween(250), label = "controlsShown")
@@ -186,6 +165,7 @@ internal fun PlayerContent(
         Modifier
             .fillMaxSize()
             .onPlaced { anchors.root = it }
+            .onSizeChanged { pager.size = it }
             .idleFadeTouches(dotsFade)
             // Swipes and taps have no buttons any more; screen reader users get them as actions.
             .semantics {
@@ -206,7 +186,6 @@ internal fun PlayerContent(
                 }
             },
     ) {
-        val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
         // The cover's largest size: the width upright, the height sideways.
         val coverPx = with(LocalDensity.current) { minOf(maxWidth, maxHeight).toPx() }
         Box(
@@ -215,24 +194,9 @@ internal fun PlayerContent(
                 .draggable(
                     orientation = Orientation.Horizontal,
                     enabled = hasSong,
-                    state = rememberDraggableState { delta ->
-                        val low = if (dragStart > 0f) 0f else -1f
-                        val high = if (dragStart < 0f) 0f else 1f
-                        // Undispatched: the move lands at once, so a move still queued when the finger lifts
-                        // can't cancel the settling animation and leave it stuck halfway.
-                        scope.launch(start = CoroutineStart.UNDISPATCHED) { page.snapTo((page.value - delta / widthPx).coerceIn(low, high)) }
-                    },
-                    onDragStarted = { dragStart = page.value.roundToInt().toFloat() },
-                    onDragStopped = { velocity ->
-                        val p = page.value
-                        goTo(
-                            when {
-                                velocity < -800f -> ceil(p)
-                                velocity > 800f -> floor(p)
-                                else -> p.roundToInt().toFloat()
-                            },
-                        )
-                    },
+                    state = rememberDraggableState { pager.drag(it, Orientation.Horizontal) },
+                    onDragStarted = { pager.start() },
+                    onDragStopped = { pager.release(it, Orientation.Horizontal) },
                 ),
         ) {
             MainPage(
@@ -242,7 +206,7 @@ internal fun PlayerContent(
                 lyricsStyle = lyricsStyle,
                 palette = palette,
                 anchors = anchors,
-                position = position,
+                pager = pager,
                 landscape = landscape,
                 onMain = onMain,
                 showLyrics = showLyrics,
@@ -262,11 +226,8 @@ internal fun PlayerContent(
                 lineWordByWord = lyricsStyle.lineWordByWord,
                 palette = palette,
                 anchors = anchors,
-                position = position,
-                progress = progress,
+                pager = pager,
                 landscape = landscape,
-                queueShown = queueShown,
-                tagsShown = tagsShown,
                 queue = queue,
                 ai = ai,
                 tagSections = tagSections,
@@ -358,15 +319,15 @@ internal fun PlayerContent(
                         .graphicsLayer { alpha = dotsFade.alpha.value },
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Three lines, for the queue, main and tags pages. A tap on the hidden lines only
-                    // brings them back.
+                    // A line for each of the pages next to each other. A tap on the hidden lines only brings
+                    // them back.
                     PageLines(
                         names = listOf(R.string.player_page_queue, R.string.player_page_main, R.string.player_page_tags)
                             .map { stringResource(it) },
                         color = palette.title,
-                        position = { position() + 1f },
-                        current = currentPage + 1,
-                        onSelect = { if (!dotsFade.pressedWhileHidden) goTo(it - 1f) },
+                        position = { pager.sideways + 1f },
+                        current = LinedPages.indexOf(pager.current),
+                        onSelect = { if (!dotsFade.pressedWhileHidden) pager.goTo(LinedPages[it]) },
                     )
                 }
             }

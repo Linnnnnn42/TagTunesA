@@ -69,8 +69,7 @@ internal fun MainPage(
     lyricsStyle: LyricsStyle,
     palette: PlayerPalette,
     anchors: MorphAnchors,
-    /** The pager's position, see [PlayerContent]. */
-    position: () -> Float,
+    pager: PlayerPager,
     /** Sideways: the cover or lyrics on the left, the rest on the right. */
     landscape: Boolean,
     onMain: Boolean,
@@ -101,7 +100,7 @@ internal fun MainPage(
                 lyricsStyle = lyricsStyle,
                 palette = palette,
                 anchors = anchors,
-                position = position,
+                pager = pager,
                 showLyrics = showLyrics,
                 onShowCover = onShowCover,
                 onPickWords = onPickWords,
@@ -134,7 +133,7 @@ internal fun MainPage(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(top = TopBarHeight)
-                            .mainFade(position),
+                            .mainFade(pager),
                     )
                     return@AnimatedContent
                 }
@@ -147,7 +146,7 @@ internal fun MainPage(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    TitleAndArtist(song, palette, anchors, position, onMain, actions, artistGap = 8.dp)
+                    TitleAndArtist(song, palette, anchors, pager, onMain, actions, artistGap = 8.dp)
                     CurrentLyricLine(
                         visible = !showLyrics && !showMore,
                         lyrics = lyrics,
@@ -155,11 +154,11 @@ internal fun MainPage(
                         wordByWord = lyricsStyle.lineWordByWord,
                         onMain = onMain,
                         palette = palette,
-                        position = position,
+                        pager = pager,
                         height = 48.dp,
                         onClick = onShowLyricsBeside.takeIf { onMain },
                     )
-                    Box(Modifier.mainFade(position)) {
+                    Box(Modifier.mainFade(pager)) {
                         SeekBar(playback, palette, enabled = hasSong && onMain, onSeek = actions.onSeek)
                     }
                     Controls(
@@ -167,13 +166,13 @@ internal fun MainPage(
                         palette = palette,
                         enabled = onMain,
                         actions = actions,
-                        position = position,
+                        pager = pager,
                         playAnchor = Modifier.anchor(anchors) { anchors.mainPlay = it },
                         verticalPadding = 4.dp,
                     )
                     // Sideways the chevron only comes with the open panel, to fold it away again;
                     // a swipe up still opens it.
-                    More(song, palette, position, onMain, showMore, onShowMoreChange, actions, foldedChevron = false)
+                    More(song, palette, pager, onMain, showMore, onShowMoreChange, actions, foldedChevron = false)
                 }
             }
         }
@@ -188,14 +187,14 @@ internal fun MainPage(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(TopBarHeight))
-        TitleAndArtist(song, palette, anchors, position, onMain, actions)
+        TitleAndArtist(song, palette, anchors, pager, onMain, actions)
         CoverOrLyrics(
             playback = playback,
             lyrics = lyrics,
             lyricsStyle = lyricsStyle,
             palette = palette,
             anchors = anchors,
-            position = position,
+            pager = pager,
             showLyrics = showLyrics,
             onShowCover = onShowCover,
             onPickWords = onPickWords,
@@ -212,10 +211,10 @@ internal fun MainPage(
             wordByWord = lyricsStyle.lineWordByWord,
             onMain = onMain,
             palette = palette,
-            position = position,
+            pager = pager,
             height = 64.dp,
         )
-        Box(Modifier.mainFade(position)) {
+        Box(Modifier.mainFade(pager)) {
             SeekBar(playback, palette, enabled = hasSong && onMain, onSeek = actions.onSeek)
         }
         Controls(
@@ -223,10 +222,10 @@ internal fun MainPage(
             palette = palette,
             enabled = onMain,
             actions = actions,
-            position = position,
+            pager = pager,
             playAnchor = Modifier.anchor(anchors) { anchors.mainPlay = it },
         )
-        More(song, palette, position, onMain, showMore, onShowMoreChange, actions, chevronFade = chevronFade)
+        More(song, palette, pager, onMain, showMore, onShowMoreChange, actions, chevronFade = chevronFade)
     }
 }
 
@@ -236,7 +235,7 @@ private fun TitleAndArtist(
     song: Song?,
     palette: PlayerPalette,
     anchors: MorphAnchors,
-    position: () -> Float,
+    pager: PlayerPager,
     onMain: Boolean,
     actions: FullPlayerActions,
     artistGap: Dp = 16.dp,
@@ -279,7 +278,7 @@ private fun TitleAndArtist(
         modifier = Modifier
             .padding(top = 2.dp, bottom = artistGap)
             .fillMaxWidth()
-            .mainFade(position),
+            .mainFade(pager),
     )
 }
 
@@ -291,7 +290,7 @@ private fun CoverOrLyrics(
     lyricsStyle: LyricsStyle,
     palette: PlayerPalette,
     anchors: MorphAnchors,
-    position: () -> Float,
+    pager: PlayerPager,
     showLyrics: Boolean,
     onShowCover: () -> Unit,
     onPickWords: (BigBangLyrics) -> Unit,
@@ -316,7 +315,7 @@ private fun CoverOrLyrics(
                     onPickWords = onPickWords,
                     modifier = Modifier
                         .fillMaxSize()
-                        .mainFade(position),
+                        .mainFade(pager),
                 )
             } else {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -344,7 +343,7 @@ private fun CurrentLyricLine(
     wordByWord: Boolean,
     onMain: Boolean,
     palette: PlayerPalette,
-    position: () -> Float,
+    pager: PlayerPager,
     height: Dp,
     /** A tap on the line, when it does something. */
     onClick: (() -> Unit)? = null,
@@ -358,7 +357,7 @@ private fun CurrentLyricLine(
             Modifier
                 .height(height)
                 .fillMaxWidth()
-                .mainFade(position)
+                .mainFade(pager)
                 .then(
                     if (onClick != null) {
                         Modifier.clickable(
@@ -415,7 +414,7 @@ private fun CurrentLyricLine(
 private fun More(
     song: Song?,
     palette: PlayerPalette,
-    position: () -> Float,
+    pager: PlayerPager,
     onMain: Boolean,
     showMore: Boolean,
     onShowMoreChange: (Boolean) -> Unit,
@@ -437,7 +436,7 @@ private fun More(
             wasOpen = showMore
         }
     }
-    Column(Modifier.mainFade(position), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.mainFade(pager), horizontalAlignment = Alignment.CenterHorizontally) {
         AnimatedVisibility(
             visible = foldedChevron || showMore,
             enter = expandVertically() + fadeIn(),

@@ -53,7 +53,7 @@ internal fun Controls(
     palette: PlayerPalette,
     enabled: Boolean,
     actions: FullPlayerActions,
-    position: () -> Float,
+    pager: PlayerPager,
     playAnchor: Modifier,
     verticalPadding: Dp = 12.dp,
 ) {
@@ -64,7 +64,7 @@ internal fun Controls(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val fade = Modifier.mainFade(position)
+        val fade = Modifier.mainFade(pager)
         IconButton(onClick = actions.onToggleShuffle, enabled = enabled, modifier = fade) {
             Icon(
                 Icons.Rounded.Shuffle,

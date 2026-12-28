@@ -85,13 +85,9 @@ internal fun SidePages(
     lineWordByWord: Boolean,
     palette: PlayerPalette,
     anchors: MorphAnchors,
-    /** The pager's position and how far it is from the main page, see [PlayerContent]. */
-    position: () -> Float,
-    progress: () -> Float,
+    pager: PlayerPager,
     /** Sideways the pages keep to a readable width in the middle, clear of the camera cutout. */
     landscape: Boolean,
-    queueShown: Boolean,
-    tagsShown: Boolean,
     queue: PlayQueue,
     ai: PlayerAi?,
     tagSections: List<TagChipSection>,
@@ -131,14 +127,14 @@ internal fun SidePages(
                         .anchor(anchors) { anchors.tagsTitle = it }
                         .graphicsLayer { alpha = 0f },
                 )
-                val lyricFade = Modifier.graphicsLayer { alpha = ((progress() - 0.5f) * 2f).coerceIn(0f, 1f) }
+                val lyricFade = Modifier.graphicsLayer { alpha = ((pager.progress - 0.5f) * 2f).coerceIn(0f, 1f) }
                 val line = currentSyncedLine(lyrics, playback.positionMs)
                 val sweep = remember(line, lineWordByWord) { headerLineSweep(line?.takeIf { lineWordByWord }) }
                 if (sweep != null) {
                     KaraokeLine(
                         line = sweep,
                         // Only while a side page is shown: the header is hidden on the main page.
-                        clock = rememberSteadyPlaybackClock(playback.positionMs, playback.isPlaying, enabled = queueShown || tagsShown),
+                        clock = rememberSteadyPlaybackClock(playback.positionMs, playback.isPlaying, enabled = pager.isQueueShown || pager.areTagsShown),
                         color = palette.sweepLit,
                         dimColor = palette.sweepDim,
                         style = LocalTextStyle.current.merge(
@@ -164,7 +160,7 @@ internal fun SidePages(
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (queueShown && hasSong) {
+            if (pager.isQueueShown && hasSong) {
                 QueueList(
                     queue = queue,
                     playing = playback.isPlaying,
@@ -172,11 +168,11 @@ internal fun SidePages(
                     onPlayAt = actions.onPlayAt,
                     modifier = Modifier
                         .fillMaxSize()
-                        .queueFade(position),
+                        .queueFade(pager),
                 )
             }
-            if (tagsShown && hasSong) {
-                TagsPage(ai, playback.isPlaying, tagSections, attachedTagIds, inheritedTagIds, palette, position, onNewTag, actions)
+            if (pager.areTagsShown && hasSong) {
+                TagsPage(ai, playback.isPlaying, tagSections, attachedTagIds, inheritedTagIds, palette, pager, onNewTag, actions)
             }
         }
     }
@@ -191,14 +187,14 @@ private fun TagsPage(
     attachedTagIds: Set<Long>,
     inheritedTagIds: Set<Long>,
     palette: PlayerPalette,
-    position: () -> Float,
+    pager: PlayerPager,
     onNewTag: () -> Unit,
     actions: FullPlayerActions,
 ) {
     Column(
         Modifier
             .fillMaxSize()
-            .tagsFade(position)
+            .tagsFade(pager)
             .headerFade()
             .verticalScroll(rememberScrollState())
             .padding(top = HeaderFadeHeight, bottom = 24.dp),

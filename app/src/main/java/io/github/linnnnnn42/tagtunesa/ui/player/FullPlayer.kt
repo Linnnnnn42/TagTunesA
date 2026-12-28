@@ -2,7 +2,6 @@ package io.github.linnnnnn42.tagtunesa.ui.player
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Path
@@ -118,7 +117,6 @@ import io.github.linnnnnn42.tagtunesa.ui.components.formatDuration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
-import kotlin.math.abs
 
 data class FullPlayerActions(
     val onDismiss: () -> Unit,
@@ -181,15 +179,17 @@ fun FullPlayer(
     }
     val canShowMore = song != null
     var showMore by rememberSaveable { mutableStateOf(false) }
-    // -1 = queue page, 0 = main page, 1 = tags page; follows the finger while swiping.
-    val page = remember { Animatable(0f) }
+    val pager = rememberPlayerPager()
 
-    // Every time the player opens it starts on the main page, with "more" folded away.
+    // Every time the player opens it starts on the main page, with "more" folded away; when only the
+    // activity was recreated under it, it stays where it is.
+    var wasOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(visible) {
-        if (visible) {
+        if (visible && !wasOpen) {
             showMore = false
-            page.snapTo(0f)
+            pager.jumpTo(PlayerPage.Main)
         }
+        wasOpen = visible
     }
     RisingSheet(
         visible = visible,
@@ -205,7 +205,7 @@ fun FullPlayer(
                 ),
             ),
         // On the main page only.
-        canShowMore = { canShowMore && abs(page.value) < 0.5f },
+        canShowMore = { canShowMore && pager.current == PlayerPage.Main },
         // Sideways the player stays until the screen has turned upright.
         dismissWaits = { upright.pending != null },
     ) {
@@ -220,7 +220,7 @@ fun FullPlayer(
             inheritedTagIds = inheritedTagIds,
             queue = queue,
             ai = ai,
-            page = page,
+            pager = pager,
             showMore = showMore && canShowMore,
             onShowMoreChange = { showMore = it },
             actions = playerActions,
