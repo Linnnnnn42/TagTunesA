@@ -554,6 +554,50 @@ class PluginManagerTest {
     }
 
     @Test
+    fun theOrderAndOtherNamesOfPlatformsAreKeptAndInTheBackup() = runBlocking {
+        for (name in listOf("A", "B", "C")) {
+            files["/$name.js"] = code(name, "1.0")
+            add("/$name.js")
+        }
+        val (a, b, c) = state { true }.plugins.map { it.id }
+        plugins.setOrder(listOf(c, a, b))
+        state { state -> state.plugins.map { it.id } == listOf(c, a, b) }
+        plugins.addAlias("A音乐", "A")
+        plugins.addAlias("Sea", "C")
+        plugins.addAlias("Sea", "B")
+        files["/A.js"] = code("A", "1.1")
+        plugins.update(a)
+        result<PluginResult.Summary>()
+
+        val read = PluginLibrary(directory).current()
+        assertEquals("an update keeps the place", listOf("C", "A", "B"), read.plugins.map { it.platform })
+        assertEquals(mapOf("A音乐" to "A", "Sea" to "B"), read.aliases)
+
+        val backup = plugins.collect()
+        plugins.removeAlias("A音乐")
+        plugins.addAlias("Sea", "A")
+        state { it.aliases == mapOf("Sea" to "A") }
+        plugins.delete(c)
+        plugins.delete(b)
+        state { it.plugins.size == 1 }
+        plugins.restore(backup.copy(aliases = backup.aliases + ("line\nbreak" to "A")))
+        val now = state { true }
+        assertEquals("what is here stays in front", listOf("A", "C", "B"), now.plugins.map { it.platform })
+        assertEquals("and so does what was said here", mapOf("Sea" to "A", "A音乐" to "A"), now.aliases)
+    }
+
+    @Test
+    fun aListFromBeforeThereWereOtherNamesIsRead() = runBlocking {
+        files["/a.js"] = code("A", "1.0")
+        add("/a.js")
+        val index = File(directory, "plugins.json")
+        index.writeText(org.json.JSONObject(index.readText()).apply { remove("aliases") }.toString())
+        val read = PluginLibrary(directory).current()
+        assertEquals(listOf("A"), read.plugins.map { it.platform })
+        assertEquals(emptyMap<String, String>(), read.aliases)
+    }
+
+    @Test
     fun aBackupAddsWhatIsMissingAndReplacesNothingByAnOlderVersion() = runBlocking {
         files["/a.js"] = code("A", "1.0")
         files["/b.js"] = code("B", "2.0")

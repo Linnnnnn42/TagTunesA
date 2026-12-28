@@ -18,6 +18,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.Preset
 import io.github.linnnnnn42.tagtunesa.data.db.PresetTag
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongComment
+import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
@@ -56,7 +57,7 @@ class BackupRepositoryTest {
     private val old = database()
     private val new = database()
 
-    private val data = setOf(BackupSection.Tags, BackupSection.Presets, BackupSection.Plays, BackupSection.Comments)
+    private val data = setOf(BackupSection.Tags, BackupSection.Presets, BackupSection.Plays, BackupSection.Comments, BackupSection.Matches)
 
     private fun database(): AppDatabase = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
         .allowMainThreadQueries()
@@ -104,6 +105,15 @@ class BackupRepositoryTest {
     private suspend fun AppDatabase.comment(song: Long, text: String, at: Long) =
         commentDao().insert(SongComment(songId = song, text = text, createdAt = at))
 
+    private suspend fun AppDatabase.match(song: Long, platform: String, id: String, at: Long = 1) =
+        matchDao().upsert(SongMatch(song, platform, id, "Title $id", "Artist", "", 1000, at, """{"id":"$id"}"""))
+
+    /** The matches by their songs' titles. */
+    private suspend fun AppDatabase.matches(): Set<String> {
+        val songs = backupDao().getTraits().associate { it.id to if (it.id < 0) "?" + it.title else it.title }
+        return backupDao().getMatches().mapTo(HashSet()) { "${songs[it.songId]}:${it.platform}:${it.itemId}" }
+    }
+
     /** Each with its song's title, the oldest first. */
     private suspend fun AppDatabase.comments(): List<String> {
         val songs = backupDao().getTraits().associate { it.id to if (it.id < 0) "?" + it.title else it.title }
@@ -125,6 +135,7 @@ class BackupRepositoryTest {
             }.toSet(),
             backupDao().getPlays().map { listOf(songs[it.songId], it.startedAt, it.listenedMs, it.durationMs, it.counted) },
             backupDao().getComments().map { Triple(songs[it.songId], it.createdAt, it.text) },
+            backupDao().getMatches().map { songs[it.songId] to it.copy(songId = 0) }.toSet(),
         )
     }
 
@@ -150,6 +161,9 @@ class BackupRepositoryTest {
         old.comment(2, "雨\n🎵", at = 1100)
         old.comment(1, "mine", at = 1200)
         old.comment(1, "mine", at = 1300)
+        old.match(1, "P", "1")
+        old.match(1, "Q", "2")
+        old.match(2, "P", "3")
     }
 
     @Test
@@ -164,6 +178,7 @@ class BackupRepositoryTest {
         assertEquals(RestoredPresets(added = 3, different = emptyList(), incomplete = emptyList()), report.presets)
         assertEquals(3, report.plays)
         assertEquals(3, report.comments)
+        assertEquals(3, report.matches)
         assertEquals(0, report.waitingSongs)
         val expected = old.content()
         assertEquals(expected, new.content())
@@ -174,6 +189,7 @@ class BackupRepositoryTest {
         assertEquals(RestoredPresets(0, emptyList(), emptyList()), again.presets)
         assertEquals(0, again.plays)
         assertEquals(0, again.comments)
+        assertEquals(0, again.matches)
         assertEquals(new.content(), expected)
         assertEquals("nor on the phone it came from", 0, restore(old, file).tags?.songs)
         assertEquals(expected, old.content())
@@ -239,6 +255,30 @@ class BackupRepositoryTest {
         assertFalse(new.backupDao().hasWaiting())
         assertEquals(0, restore(new, file, only).comments)
         assertEquals(emptyList<String>(), new.links())
+    }
+
+    @Test
+    fun `matches alone wait for their song, and one that is here stays`() = runBlocking {
+        val only = setOf(BackupSection.Matches)
+        old.songDao().upsert(listOf(song(1, "A"), song(2, "B"), song(3, "C")))
+        old.match(1, "P", "1")
+        old.match(1, "Q", "2")
+        old.match(2, "P", "3")
+        val file = export(old, only)
+        new.songDao().upsert(listOf(song(12, "B")))
+        new.match(12, "P", "own")
+        assertEquals(RestoreReport(matches = 2, waitingSongs = 1), restore(new, file, only))
+        assertEquals(setOf("?A:P:1", "?A:Q:2", "B:P:own"), new.matches())
+        assertEquals(1, new.backupDao().observeWaitingCount().first())
+        WaitingSongs(new).settle()
+        assertEquals("one that waits is none of the library's", listOf(12L), new.matchDao().getMatchedIds())
+
+        new.songDao().upsert(listOf(song(11, "A")))
+        new.match(11, "Q", "own")
+        WaitingSongs(new).settle()
+        assertEquals(setOf("A:P:1", "A:Q:own", "B:P:own"), new.matches())
+        assertFalse(new.backupDao().hasWaiting())
+        assertEquals(RestoreReport(matches = 0), restore(new, file, only))
     }
 
     @Test

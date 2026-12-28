@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -67,6 +68,7 @@ private val BackupSection.title: Int
         BackupSection.Presets -> R.string.backup_presets
         BackupSection.Plays -> R.string.backup_plays
         BackupSection.Comments -> R.string.backup_comments
+        BackupSection.Matches -> R.string.backup_matches
         BackupSection.Settings -> R.string.backup_settings
         BackupSection.Plugins -> R.string.backup_plugins
     }
@@ -77,6 +79,7 @@ private val BackupSection.description: Int
         BackupSection.Presets -> R.string.backup_presets_desc
         BackupSection.Plays -> R.string.backup_plays_desc
         BackupSection.Comments -> R.string.backup_comments_desc
+        BackupSection.Matches -> R.string.backup_matches_desc
         BackupSection.Settings -> R.string.backup_settings_desc
         BackupSection.Plugins -> R.string.backup_plugins_desc
     }
@@ -87,6 +90,7 @@ private val BackupSection.icon: ImageVector
         BackupSection.Presets -> Icons.AutoMirrored.Rounded.QueueMusic
         BackupSection.Plays -> Icons.Rounded.History
         BackupSection.Comments -> Icons.AutoMirrored.Rounded.Comment
+        BackupSection.Matches -> Icons.Rounded.TravelExplore
         BackupSection.Settings -> Icons.Rounded.Tune
         BackupSection.Plugins -> Icons.Rounded.Extension
     }
@@ -278,6 +282,7 @@ private fun sectionContent(section: BackupSection, data: BackupData): String = w
     BackupSection.Presets -> data.presets.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_presets, it, it) }
     BackupSection.Plays -> data.plays.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_plays, it, it) }
     BackupSection.Comments -> data.comments.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_comments, it, it) }
+    BackupSection.Matches -> data.matches.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_matches, it, it) }
     BackupSection.Settings -> stringResource(R.string.backup_content_settings)
     BackupSection.Plugins ->
         stringResource(R.string.backup_content_plugins, data.plugins?.plugins.orEmpty().size, data.plugins?.sources.orEmpty().size)
@@ -358,6 +363,7 @@ private fun reportLines(report: RestoreReport): List<String> = buildList {
     }
     report.plays?.let { add(stringResource(R.string.backup_result_plays, it)) }
     report.comments?.let { add(stringResource(R.string.backup_result_comments, it)) }
+    report.matches?.let { add(stringResource(R.string.backup_result_matches, it)) }
     report.settings?.let { add(stringResource(if (it) R.string.backup_result_settings else R.string.backup_result_settings_failed)) }
     report.plugins?.let { plugins ->
         add(stringResource(R.string.backup_result_plugins, plugins.added.size, plugins.updated.size, plugins.sources))

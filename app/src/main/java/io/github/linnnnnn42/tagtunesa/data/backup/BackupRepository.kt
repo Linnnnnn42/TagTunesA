@@ -8,6 +8,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.Preset
 import io.github.linnnnnn42.tagtunesa.data.db.RestoredSong
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongComment
+import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
@@ -15,6 +16,7 @@ import io.github.linnnnnn42.tagtunesa.data.library.WaitingSongs
 import io.github.linnnnnn42.tagtunesa.data.library.forgetWaitingIfEmpty
 import io.github.linnnnnn42.tagtunesa.data.library.handOver
 import io.github.linnnnnn42.tagtunesa.data.library.tagAllThatMayBeHidden
+import io.github.linnnnnn42.tagtunesa.data.match.MatchRepository
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.SongMatcher
 import io.github.linnnnnn42.tagtunesa.domain.SongTraits
@@ -32,6 +34,8 @@ data class RestoreReport(
     val plays: Int? = null,
     /** How many comments were added. */
     val comments: Int? = null,
+    /** How many matches with songs of platforms were added. */
+    val matches: Int? = null,
     /** False when the settings couldn't be written. */
     val settings: Boolean? = null,
     /**
@@ -98,6 +102,13 @@ class BackupRepository(
                 } else {
                     null
                 },
+                matches = if (BackupSection.Matches in sections) {
+                    dao.getMatches().map {
+                        BackupMatch(it.songId, it.platform, it.itemId, it.title, it.artist, it.album, it.durationMs, it.createdAt, it.raw)
+                    }
+                } else {
+                    null
+                },
             )
             if (data.sections.isEmpty()) data else data.withSongs(dao.getTraits())
         }
@@ -149,6 +160,7 @@ class BackupRepository(
             presets = presets?.map { preset -> preset.copy(cover = preset.cover?.let { numbers[it] }) },
             plays = plays?.mapNotNull { play -> numbers[play.song]?.let { play.copy(song = it) } },
             comments = comments?.mapNotNull { comment -> numbers[comment.song]?.let { comment.copy(song = it) } },
+            matches = matches?.mapNotNull { match -> numbers[match.song]?.let { match.copy(song = it) } },
         )
     }
 
@@ -199,12 +211,17 @@ class BackupRepository(
         private val presets = data.presets.takeIf { BackupSection.Presets in sections }
         private val plays = data.plays.takeIf { BackupSection.Plays in sections }
         private val comments = data.comments.takeIf { BackupSection.Comments in sections }
+        private val matches = data.matches.takeIf { BackupSection.Matches in sections }
 
         // What the backup has for each of its songs that is to be put here.
         private val newLinks = HashMap<Long, MutableSet<Long>>()
         private val newPlays = HashMap<Long, MutableList<BackupPlay>>()
         private val newComments = HashMap<Long, MutableList<BackupComment>>()
         private val newCovers = HashMap<Long, MutableList<Long>>()
+
+        /** All of them: where a song has a match on the platform here, that one stays. */
+        private val newMatches: Map<Long, List<BackupMatch>> = matches.orEmpty().groupBy { it.song }
+            .mapValues { (_, matches) -> matches.takeLast(MatchRepository.MAX_PLATFORMS) }
 
         suspend fun run(): RestoreReport {
             val restoredTags = tags?.let { restoreTags(it) }
@@ -217,6 +234,7 @@ class BackupRepository(
                 presets = restoredPresets,
                 plays = addedPlays,
                 comments = addedComments,
+                matches = matches?.let { placed.matched },
                 waitingSongs = placed.waiting,
             )
         }
@@ -346,6 +364,7 @@ class BackupRepository(
             val texts = ArrayList<SongComment>()
             val newSongs = ArrayList<Song>()
             val covers = ArrayList<Pair<Long, Long>>()
+            val placedMatches = ArrayList<Pair<Long, BackupMatch>>()
             val stillWaiting = HashSet<Long>()
             songs.forEach { song ->
                 val found = inLibrary[song.id]
@@ -354,7 +373,8 @@ class BackupRepository(
                     db.handOver(kept, found)
                     db.songDao().deleteByIds(listOf(kept))
                 }
-                val hasNew = song.id in newLinks || song.id in newPlays || song.id in newComments || song.id in newCovers
+                val hasNew = song.id in newLinks || song.id in newPlays || song.id in newComments || song.id in newMatches ||
+                    song.id in newCovers
                 val target = found ?: kept ?: if (hasNew) nextId-- else return@forEach
                 if (found == null) stillWaiting += target
                 if (found == null && kept == null) newSongs += waitingSong(target, song)
@@ -370,11 +390,20 @@ class BackupRepository(
                 }
                 newComments[song.id]?.mapTo(texts) { SongComment(songId = target, text = it.text, createdAt = it.createdAt) }
                 newCovers[song.id]?.mapTo(covers) { it to target }
+                newMatches[song.id]?.mapTo(placedMatches) { target to it }
             }
             newSongs.chunked(500).forEach { db.songDao().upsert(it) }
             val rows = links.chunked(1000).flatMap { dao.insertLinks(it) }
             records.chunked(1000).forEach { dao.insertPlays(it) }
             dao.insertComments(texts)
+            val matched = placedMatches.chunked(500).sumOf { part ->
+                val new = part.map { (songId, match) ->
+                    SongMatch(
+                        songId, match.platform, match.itemId, match.title, match.artist, match.album, match.durationMs, match.createdAt, match.raw,
+                    )
+                }
+                dao.insertMatches(new).count { it != -1L }
+            }
             covers.forEach { (preset, song) -> db.presetDao().setCover(preset, song) }
 
             if (dao.hasWaiting()) dao.markRestored(inLibrary.values.map(::RestoredSong))
@@ -385,6 +414,7 @@ class BackupRepository(
             return Placed(
                 tagged = (tagged + hidden).size,
                 waiting = stillWaiting.count { it in withSomething },
+                matched = matched,
             )
         }
 
@@ -403,8 +433,8 @@ class BackupRepository(
         )
     }
 
-    /** [tagged]: songs of the library that got tags. [waiting]: songs that aren't in it. */
-    private class Placed(val tagged: Int, val waiting: Int)
+    /** [tagged]: songs of the library that got tags. [waiting]: songs that aren't in it. [matched]: matches that are new. */
+    private class Placed(val tagged: Int, val waiting: Int, val matched: Int)
 
     private companion object {
         const val TAG = "BackupRepository"

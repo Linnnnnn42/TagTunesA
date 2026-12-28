@@ -36,6 +36,10 @@ class BackupFileTest {
         ),
         plays = listOf(BackupPlay(1, 100, 30_000, 215_000, true), BackupPlay(1, 200, 5_000, 215_000, false), BackupPlay(2, 150, 9, 0, true)),
         comments = listOf(BackupComment(2, 300, "雨 \"\\\n\u2028 🎵"), BackupComment(1, 400, "Mine")),
+        matches = listOf(
+            BackupMatch(1, "雨 Music", "a:1", "雨", "A", "Weather", 215_000, 500, """{"id":"a:1","x":{"y":"\"\u2028"}}"""),
+            BackupMatch(2, "Somewhere", "7", "Sea", "", "", null, 600, """{"id":7}"""),
+        ),
         settings = JSONObject("""{"a":true,"b":[1,"x",null],"c":{"d":2}}"""),
         plugins = BackupPlugins(
             listOf(
@@ -43,6 +47,7 @@ class BackupFileTest {
                 BackupPlugin("雨", "2", isEnabled = false, links = emptyList(), code = "x"),
             ),
             listOf(BackupPluginSource("Mine", "https://a.example/list.json")),
+            aliases = mapOf("雨 Music" to "雨"),
         ),
     )
 
@@ -61,6 +66,7 @@ class BackupFileTest {
                 presets = full.presets.takeIf { left == BackupSection.Presets },
                 plays = full.plays.takeIf { left == BackupSection.Plays },
                 comments = full.comments.takeIf { left == BackupSection.Comments },
+                matches = full.matches.takeIf { left == BackupSection.Matches },
                 settings = full.settings.takeIf { left == BackupSection.Settings },
                 plugins = full.plugins.takeIf { left == BackupSection.Plugins },
             )
@@ -74,15 +80,17 @@ class BackupFileTest {
         val text = text(full)
         assertEquals(1, JSONObject(text).getInt("version"))
         val older = text.replace("\"plugins\"", "\"unknown\"").replace("\"pluginSources\"", "\"unknown too\"")
-            .replace("\"comments\"", "\"unknown as well\"")
+            .replace("\"comments\"", "\"unknown as well\"").replace("\"matches\"", "\"and this\"").replace("\"pluginAliases\"", "\"and that\"")
         val read = (read(older) as BackupReadResult.Read).data
-        assertEquals(full.copy(settings = null, plugins = null, comments = null), read.copy(settings = null))
+        assertEquals(full.copy(settings = null, plugins = null, comments = null, matches = null), read.copy(settings = null))
+        val withoutAliases = (read(text.replace("\"pluginAliases\"", "\"unknown\"")) as BackupReadResult.Read).data
+        assertEquals("a file from before there were any", full.plugins!!.copy(aliases = emptyMap()), withoutAliases.plugins)
 
         fun version(data: BackupData) = JSONObject(text(data)).getInt("version")
         val comments = BackupData(full.createdAt, songs = full.songs, comments = full.comments)
         assertEquals("one it refuses as newer", 2, version(BackupData(full.createdAt, plugins = full.plugins)))
         assertEquals(2, version(comments))
-        assertEquals(2, version(comments.copy(plugins = full.plugins)))
+        assertEquals(2, version(comments.copy(plugins = full.plugins, matches = full.matches)))
         assertEquals("with something for it", 1, version(comments.copy(plays = full.plays)))
     }
 
@@ -147,6 +155,16 @@ class BackupFileTest {
         damaged("\"song\":2,\"createdAt\":300", "\"createdAt\":300")
         damaged("\"text\":\"Mine\"", "\"text\":\" \"")
         damaged("\"text\":\"Mine\"", "\"text\":\"${"a".repeat(100_001)}\"")
+        damaged("\"song\":2,\"platform\"", "\"song\":3,\"platform\"")
+        damaged("\"platform\":\"Somewhere\",\"id\"", "\"platform\":\" \",\"id\"")
+        damaged("\"id\":\"7\"", "\"id\":\"\"")
+        damaged("\"title\":\"雨\"", "\"title\":\"${"a".repeat(501)}\"")
+        damaged("\"duration\":215000,\"createdAt\"", "\"duration\":-1,\"createdAt\"")
+        damaged("\"createdAt\":600", "\"createdAt\":0")
+        damaged("\"{\\\"id\\\":7}\"", "\"[7]\"")
+        damaged("\"{\\\"id\\\":7}\"", "\"{\\\"id\\\":\"")
+        damaged("\"{\\\"id\\\":7}\"", "\"{\\\"id\\\":\\\"${"a".repeat(8192)}\\\"}\"")
+        damaged("\"name\":\"雨 Music\"", "\"name\":\"\"")
         val longest = full.copy(comments = listOf(BackupComment(1, 400, "a".repeat(100_000))))
         assertEquals(longest.comments, (read(text(longest)) as BackupReadResult.Read).data.comments)
     }

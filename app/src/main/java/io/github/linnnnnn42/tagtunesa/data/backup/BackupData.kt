@@ -6,7 +6,7 @@ import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import org.json.JSONObject
 
 /** The parts of a backup, each of which can be left out of the file or of what is restored. */
-enum class BackupSection { Tags, Presets, Plays, Comments, Settings, Plugins }
+enum class BackupSection { Tags, Presets, Plays, Comments, Matches, Settings, Plugins }
 
 /**
  * What a backup holds. It is about no phone in particular: songs go by numbers of the backup's own,
@@ -27,6 +27,7 @@ data class BackupData(
     val presets: List<BackupPreset>? = null,
     val plays: List<BackupPlay>? = null,
     val comments: List<BackupComment>? = null,
+    val matches: List<BackupMatch>? = null,
     /** See [SettingsBackup]. */
     val settings: JSONObject? = null,
     val plugins: BackupPlugins? = null,
@@ -37,6 +38,7 @@ data class BackupData(
             BackupSection.Presets.takeIf { presets != null },
             BackupSection.Plays.takeIf { plays != null },
             BackupSection.Comments.takeIf { comments != null },
+            BackupSection.Matches.takeIf { matches != null },
             BackupSection.Settings.takeIf { settings != null },
             BackupSection.Plugins.takeIf { plugins != null },
         )
@@ -90,8 +92,28 @@ data class BackupPlay(
 /** One of the user's comments, see `SongComment`. */
 data class BackupComment(val song: Long, val createdAt: Long, val text: String)
 
-/** The plugins and where the user gets them from, but neither what was filled in for them nor their own data. */
-data class BackupPlugins(val plugins: List<BackupPlugin>, val sources: List<BackupPluginSource>)
+/** Which song of a [platform] one is, see `SongMatch`. */
+data class BackupMatch(
+    val song: Long,
+    val platform: String,
+    val itemId: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long?,
+    val createdAt: Long,
+    val raw: String,
+)
+
+/**
+ * The plugins in the user's order and where they come from, but neither what was filled in for them nor
+ * their own data. [aliases] are other names of platforms, with the names of the plugins that know them.
+ */
+data class BackupPlugins(
+    val plugins: List<BackupPlugin>,
+    val sources: List<BackupPluginSource>,
+    val aliases: Map<String, String> = emptyMap(),
+)
 
 data class BackupPlugin(
     /** What the user is shown before restoring. The [code] says both itself, and has to agree. */

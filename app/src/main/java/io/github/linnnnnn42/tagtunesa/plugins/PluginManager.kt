@@ -96,6 +96,21 @@ class PluginManager(
         }
     }
 
+    /** What there is now, read first if it hasn't been. */
+    suspend fun current(): PluginsState = library.current()
+
+    // --- Order and names
+
+    /** Puts the plugins into the order of [ids]. */
+    fun setOrder(ids: List<String>) = change { library.edit { it.ordered(ids) } }
+
+    /** The songs of the platform [name] are looked up with the plugin of [platform] from now on. */
+    suspend fun addAlias(name: String, platform: String) {
+        library.edit { it.withAlias(name, platform) }
+    }
+
+    fun removeAlias(name: String) = change { library.edit { it.copy(aliases = it.aliases - name) } }
+
     // --- Adding by hand
 
     /** Gets what is at [link], a plugin or a list of some, for the user to confirm. */
@@ -412,6 +427,7 @@ class PluginManager(
                 BackupPlugin(plugin.platform, plugin.info.version, plugin.isEnabled, plugin.links, code)
             },
             sources = state.sources.map { BackupPluginSource(it.name, it.url) },
+            aliases = state.aliases,
         )
     }
 
@@ -428,7 +444,10 @@ class PluginManager(
         }
     }
 
-    /** Adds what isn't here; a plugin that is gets the backup's version only if that's newer. */
+    /**
+     * Adds what isn't here, behind the plugins that are, in the backup's order; a plugin that is here gets
+     * the backup's version only if that's newer.
+     */
     override suspend fun restore(backup: BackupPlugins): RestoredPlugins {
         val added = ArrayList<String>()
         val updated = ArrayList<String>()
@@ -469,10 +488,14 @@ class PluginManager(
         }.distinctBy { it.url }
         val sources = all.take(MAX_RESTORED)
         failed += all.drop(MAX_RESTORED).map { it.name }
+        // Names are compared as they are, so one that isn't fit to be shown is none.
+        val aliases = backup.aliases.filter { (name, platform) -> listOf(name, platform).all { it == PluginAnswers.line(it, MAX_SHOWN) } }
         val before = library.current().sources.size
         val after = try {
             library.edit { state ->
-                sources.fold(state) { all, source -> all.withSource(source) }
+                val named = aliases.filterKeys { it !in state.aliases }.entries.take(MAX_RESTORED)
+                    .fold(state) { all, (name, platform) -> all.withAlias(name, platform) }
+                sources.fold(named) { all, source -> all.withSource(source) }
                     // The preview of the backup shows the note.
                     .copy(isNoteRead = state.isNoteRead || backup.plugins.isNotEmpty() || sources.isNotEmpty())
             }.sources.size

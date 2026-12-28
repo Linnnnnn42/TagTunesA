@@ -4,10 +4,12 @@ import android.util.JsonReader
 import android.util.JsonToken
 import android.util.JsonWriter
 import android.util.MalformedJsonException
+import io.github.linnnnnn42.tagtunesa.data.match.MatchRepository
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import io.github.linnnnnn42.tagtunesa.domain.StoragePath
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import io.github.linnnnnn42.tagtunesa.plugins.jsonProblem
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -45,13 +47,17 @@ sealed interface BackupReadResult {
  *               "rule": [{"tag": "Calm", "state": "include"}, {"appTag": "untagged", "state": "exclude"}]}],
  *  "plays": [{"song": 1, "records": [[startedAt, listenedMs, durationMs, 1 if it counts as a play], …]}],
  *  "comments": [{"song": 1, "createdAt": 1766700000000, "text": "…"}],
+ *  "matches": [{"song": 1, "platform": "Somewhere", "id": "123", "title": "Rain", "artist": "A", "album": "B",
+ *               "duration": 215000, "createdAt": 1766700000000, "item": "{…}"}],
  *  "settings": {…},
  *  "plugins": [{"platform": "Somewhere", "version": "1.0.0", "enabled": true, "links": ["https://…"], "code": "…"}],
- *  "pluginSources": [{"name": "Mine", "url": "https://…"}]}
+ *  "pluginSources": [{"name": "Mine", "url": "https://…"}],
+ *  "pluginAliases": [{"name": "Some Where", "platform": "Somewhere"}]}
  * ```
  *
  * A section that was left out has no key; "appTags" goes with "tags", and is only there when songs
- * have such a tag, and "pluginSources" goes with "plugins". Keys that aren't known are skipped, so that
+ * have such a tag, and "pluginSources" and "pluginAliases" go with "plugins". The "item" of a match is the
+ * plugin's own object as text, since it is given back as it is. Keys that aren't known are skipped, so that
  * something can be added without a new version; that is for changes an older app would get wrong. A
  * backup of nothing but [LATER] sections is one: an app from before them ([FIRST_VERSION]) would find
  * nothing in it and call it damaged, when it only needs an update.
@@ -62,7 +68,7 @@ object BackupFile {
     private const val FIRST_VERSION = 1
 
     /** What the first version didn't have. */
-    private val LATER = setOf(BackupSection.Comments, BackupSection.Plugins)
+    private val LATER = setOf(BackupSection.Comments, BackupSection.Matches, BackupSection.Plugins)
 
     /** Deeper than anything in the settings. */
     private const val MAX_DEPTH = 32
@@ -72,6 +78,9 @@ object BackupFile {
      * couldn't read it any more.
      */
     private const val MAX_COMMENT = 100_000
+
+    /** More than a platform's name, or a song's id, title or artist there, ever has here. */
+    private const val MAX_NAME = 500
 
     fun write(data: BackupData, out: OutputStream) {
         val writer = JsonWriter(out.bufferedWriter())
@@ -138,8 +147,21 @@ object BackupFile {
                 name("text").value(comment.text)
             }
         }
+        data.matches?.let { matches ->
+            writer.lines("matches", matches) { match ->
+                name("song").value(match.song)
+                name("platform").value(match.platform)
+                name("id").value(match.itemId)
+                name("title").value(match.title)
+                name("artist").value(match.artist)
+                name("album").value(match.album)
+                match.durationMs?.let { name("duration").value(it) }
+                name("createdAt").value(match.createdAt)
+                name("item").value(match.raw)
+            }
+        }
         data.settings?.let { writer.name("settings").tree(it) }
-        data.plugins?.let { (plugins, sources) ->
+        data.plugins?.let { (plugins, sources, aliases) ->
             writer.lines("plugins", plugins) { plugin ->
                 name("platform").value(plugin.platform)
                 name("version").value(plugin.version)
@@ -150,6 +172,10 @@ object BackupFile {
             writer.lines("pluginSources", sources) { source ->
                 name("name").value(source.name)
                 name("url").value(source.url)
+            }
+            writer.lines("pluginAliases", aliases.entries) { (name, platform) ->
+                name("name").value(name)
+                name("platform").value(platform)
             }
         }
         writer.endObject()
@@ -201,6 +227,8 @@ object BackupFile {
             var settings: JSONObject? = null
             var plugins: List<BackupPlugin>? = null
             var pluginSources = emptyList<BackupPluginSource>()
+            var pluginAliases = emptyList<Pair<String, String>>()
+            var matches: List<BackupMatch>? = null
             json.beginObject()
             while (json.hasNext()) {
                 when (json.nextName()) {
@@ -222,6 +250,8 @@ object BackupFile {
                     "settings" -> settings = json.tree(0) as? JSONObject ?: return failed()
                     "plugins" -> plugins = list(::plugin)
                     "pluginSources" -> pluginSources = list(::pluginSource)
+                    "pluginAliases" -> pluginAliases = list(::pluginAlias)
+                    "matches" -> matches = list(::match)
                     else -> json.skipValue()
                 }
             }
@@ -231,7 +261,8 @@ object BackupFile {
             if (version > VERSION) return BackupReadResult.Newer
             require(version >= 1)
             val data = BackupData(
-                createdAt, songs, tags, appTags, presets, plays, comments, settings, plugins?.let { BackupPlugins(it, pluginSources) },
+                createdAt, songs, tags, appTags, presets, plays, comments, matches, settings,
+                plugins?.let { BackupPlugins(it, pluginSources, pluginAliases.toMap()) },
             )
             return BackupReadResult.Read(data.also(::check))
         }
@@ -258,6 +289,13 @@ object BackupFile {
             data.comments?.forEach { comment ->
                 require(comment.song in songs && comment.createdAt > 0)
                 require(comment.text.isNotBlank() && comment.text.length <= MAX_COMMENT)
+            }
+            data.matches?.forEach { match ->
+                require(match.song in songs && match.createdAt > 0 && (match.durationMs == null || match.durationMs > 0))
+                require(match.platform.isNotBlank() && match.itemId.isNotBlank())
+                require(listOf(match.platform, match.itemId, match.title, match.artist, match.album).all { it.length <= MAX_NAME })
+                require(match.raw.startsWith("{") && match.raw.length <= MatchRepository.MAX_RAW)
+                require(jsonProblem(match.raw, MatchRepository.MAX_RAW) == null)
             }
         }
 
@@ -393,6 +431,47 @@ object BackupFile {
                 }
             }
             return BackupComment(requireNotNull(song), createdAt, text)
+        }
+
+        private fun match(): BackupMatch {
+            var song: Long? = null
+            var platform = ""
+            var itemId = ""
+            var title = ""
+            var artist = ""
+            var album = ""
+            var duration: Long? = null
+            var createdAt = 0L
+            var raw = ""
+            fields { field ->
+                when (field) {
+                    "song" -> song = json.nextLong()
+                    "platform" -> platform = json.nextString()
+                    "id" -> itemId = json.nextString()
+                    "title" -> title = json.nextString()
+                    "artist" -> artist = json.nextString()
+                    "album" -> album = json.nextString()
+                    "duration" -> duration = json.nextLong()
+                    "createdAt" -> createdAt = json.nextLong()
+                    "item" -> raw = json.nextString()
+                    else -> json.skipValue()
+                }
+            }
+            return BackupMatch(requireNotNull(song), platform, itemId, title, artist, album, duration, createdAt, raw)
+        }
+
+        private fun pluginAlias(): Pair<String, String> {
+            var name = ""
+            var platform = ""
+            fields { field ->
+                when (field) {
+                    "name" -> name = json.nextString()
+                    "platform" -> platform = json.nextString()
+                    else -> json.skipValue()
+                }
+            }
+            require(name.isNotEmpty() && platform.isNotEmpty())
+            return name to platform
         }
 
         private fun plugin(): BackupPlugin {
