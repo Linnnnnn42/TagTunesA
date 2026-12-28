@@ -93,6 +93,7 @@ class PluginNetwork(
     suspend fun answer(plugin: String, text: String): Pair<String, String> {
         val limits = plugins.getOrPut(plugin) { Limits() }
         return try {
+            if (isTooDeep(text)) throw RequestException("ERR_BAD_OPTION", "The request is nested too deep")
             limits.slots.withPermit { "ok" to fetch(plugin, JSONObject(text), limits.cookies).toString() }
         } catch (e: CancellationException) {
             throw e
@@ -184,13 +185,13 @@ class PluginNetwork(
      * for addresses written as numbers nor for names that a proxy looks up, so both are looked up here.
      */
     private fun check(plugin: String, url: HttpUrl) {
-        onHost(plugin, url.host)
         try {
             allowedAddresses(url.host)
         } catch (e: UnknownHostException) {
             // Behind a proxy, the phone itself may know no names.
             if (proxiesFor(url.toUri()).all { it.type() == Proxy.Type.DIRECT }) throw e
         }
+        onHost(plugin, url.host)
     }
 
     private fun allowedAddresses(host: String): List<InetAddress> {

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Backup rules up to Android 11: the settings, but neither the library's database and covers, which
-    go by this phone's song ids, nor secrets such as the AI API key. See data_extraction_rules.xml,
+    go by this phone's song ids, nor secrets such as the AI API key or what plugins keep (tokens, say). See data_extraction_rules.xml,
     and keep in step with it.
 -->
 <full-backup-content>
@@ -10,4 +10,5 @@
     <exclude domain="database" path="tagtunes.db-shm" />
     <exclude domain="file" path="covers" />
     <exclude domain="file" path="datastore/secrets.preferences_pb" />
+    <exclude domain="file" path="plugins/data" />
 </full-backup-content>

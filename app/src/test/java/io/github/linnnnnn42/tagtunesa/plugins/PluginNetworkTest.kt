@@ -256,9 +256,24 @@ class PluginNetworkTest {
     fun withoutCleartextTheSameAddressIsAskedByHttps() {
         PluginRig(allowsCleartext = { false }).use { secure ->
             // The server speaks no TLS, so what matters is that nothing was asked in the clear.
-            assertEquals("ERR_NETWORK", secure.evaluate("try { await require('axios').get('$base/echo'); } catch (e) { return e.code; }"))
+            assertEquals(
+                "false",
+                secure.evaluate("try { await require('axios').get('$base/echo', { timeout: 1000 }); } catch (e) { return String('response' in e); }"),
+            )
         }
         assertEquals(0, answered.get())
+    }
+
+    @Test
+    fun anOddRequestIsAnErrorOnly() {
+        assertEquals(
+            "ERR_BAD_OPTION",
+            rig.axios("try { await axios({ url: base, method: 'NONE' }); } catch (e) { return e.code; }"),
+        )
+        // Nested deeper than the app's parser could follow
+        val (outcome, answer) = kotlinx.coroutines.runBlocking { rig.network.answer("a", "[".repeat(1_000_000)) }
+        assertEquals("error", outcome)
+        assertTrue(answer, answer.contains("too deep"))
     }
 
     @Test

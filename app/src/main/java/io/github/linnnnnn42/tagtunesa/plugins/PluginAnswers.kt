@@ -10,7 +10,6 @@ import org.json.JSONObject
  * do without is left out, and only an answer that is something else altogether is an error.
  */
 internal object PluginAnswers {
-    private const val MAX_DEPTH = 40
     private const val MAX_ITEMS = 10_000
     private const val MAX_NAME = 500
     private const val MAX_TEXT = 10_000
@@ -188,30 +187,12 @@ internal object PluginAnswers {
 
     /** The answer as an object, an array, a plain value or null. */
     private fun root(json: String): Any? {
-        // The parser calls itself for every level, and would run out of stack before it noticed.
-        if (depth(json) > MAX_DEPTH) throw PluginException(PluginException.Kind.BadAnswer, "The answer is nested too deep")
+        if (isTooDeep(json)) throw PluginException(PluginException.Kind.BadAnswer, "The answer is nested too deep")
         return try {
             JSONArray("[$json]").opt(0).takeIf { it != JSONObject.NULL }
         } catch (e: JSONException) {
             throw PluginException(PluginException.Kind.BadAnswer, "The answer isn't JSON", e)
         }
-    }
-
-    private fun depth(json: String): Int {
-        var depth = 0
-        var deepest = 0
-        var inString = false
-        var i = 0
-        while (i < json.length) {
-            when (json[i]) {
-                '\\' -> i++
-                '"' -> inString = !inString
-                '[', '{' -> if (!inString) deepest = maxOf(deepest, ++depth)
-                ']', '}' -> if (!inString) depth--
-            }
-            i++
-        }
-        return deepest
     }
 
     private fun JSONArray?.objects(): Sequence<JSONObject> =
@@ -281,4 +262,26 @@ internal object PluginAnswers {
             (it < ' ' && it != '\n' && it != '\t') || it == '\u007f' || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069'
         }
     }
+}
+
+private const val MAX_DEPTH = 40
+
+/**
+ * Whether [json] is nested deeper than anything sensible. To be asked before parsing what comes from
+ * a plugin: the parser calls itself for every level, and running out of stack would end the app.
+ */
+internal fun isTooDeep(json: String): Boolean {
+    var depth = 0
+    var inString = false
+    var i = 0
+    while (i < json.length) {
+        when (json[i]) {
+            '\\' -> i++
+            '"' -> inString = !inString
+            '[', '{' -> if (!inString && ++depth > MAX_DEPTH) return true
+            ']', '}' -> if (!inString) depth--
+        }
+        i++
+    }
+    return false
 }
