@@ -17,7 +17,8 @@ by kind.
   never to play or download it. TagTunes comes with none and recommends none. Add them from a link or a file,
   or add a subscription source, a list of plugins, and sync to choose from what is in it. There is one plugin
   for each platform; adding another asks whether to replace it, and keeps what you filled in. Syncing and
-  updating only happen when you tap them, and never put in an older version.
+  updating only happen when you tap them, and never put in an older version. Updates only come from where a
+  plugin came from; another of the same name in a source replaces it only if you tick it.
 - **Added** A plugin's page shows what it can do and which hosts it contacted, and has the environment variables it
   asks for. Switching a plugin off keeps its data; deleting it removes everything.
 - **Added** Plugins only connect by https; "Use https only" on the plugins page can be turned off for those that need

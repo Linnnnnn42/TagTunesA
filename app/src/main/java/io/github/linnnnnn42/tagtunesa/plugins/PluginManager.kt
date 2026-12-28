@@ -138,9 +138,7 @@ class PluginManager(
                     library.put(new.code) { state ->
                         val old = state.ofPlatform(new.info.platform)
                         isReplaced = old != null
-                        // Neither where the old one came from nor what was found about its versions goes for the new one.
-                        old?.copy(info = new.info, hash = new.hash, links = listOfNotNull(asked.link), settled = emptyMap())
-                            ?: installed(new, asked.link)
+                        old?.let { replaced(it, new, asked.link) } ?: installed(new, asked.link)
                     }?.let { restarted(it.id) }
                     PluginWork.Done(PluginResult.Added(new.info.platform, isReplaced))
                 }
@@ -240,7 +238,7 @@ class PluginManager(
         val platform = new.info.platform
         val wanted = offer.installed
         if (wanted != null) {
-            val isUpdated = if (wanted.platform == platform) update(wanted.id, new, url) ?: return summary else false
+            val isUpdated = wanted.platform == platform && (update(wanted.id, new, url, offer.isReplacing) ?: return summary)
             // Even if it was updated: the list may promise more than there is.
             settle(wanted.id, listOf(offer.listed))
             return when {
@@ -290,17 +288,15 @@ class PluginManager(
     }
 
     /**
-     * Takes the newest version there is at the places the plugin may be found, of which only a few
-     * are asked, those that promise the most first; false if it has that already, and null if there
-     * is no such place.
+     * Takes the newest version there is at the few addresses the plugin came from or names, those
+     * that [lists] promise the most for first; false if it has that already, and null if it has no
+     * address. What lists have elsewhere under its name is for a sync, where the user is asked.
      */
     private suspend fun update(plugin: InstalledPlugin, lists: List<ListedPlugin>): Boolean? {
-        val now = library.current()
-        val listed = lists.filter { PluginLists.installed(it, now)?.id == plugin.id && PluginLists.isUpdate(it, plugin) }
+        val listed = lists.filter { PluginLists.isUpdate(it, plugin) }
             .sortedWith { a, b -> PluginVersions.compare(b.version, a.version) }
             .distinctBy { it.url }
-            .take(MAX_LISTED_TRIED)
-        val urls = (listed.map { it.url } + plugin.updateLinks).distinct().take(MAX_TRIED)
+        val urls = (listed.map { it.url } + plugin.updateLinks).distinct()
         if (urls.isEmpty()) return null
         var newest: Pair<Candidate, String>? = null
         val read = HashSet<String>()
@@ -337,14 +333,20 @@ class PluginManager(
         PluginVersions.isNewer(version, plugin.info.version) ||
             (!library.hasCode(plugin) && !PluginVersions.isNewer(plugin.info.version, version))
 
-    /** Puts [new] in the place of the plugin [id] if that is due ([isFor]); null if that is gone. */
-    private suspend fun update(id: String, new: Candidate, link: String): Boolean? {
+    /**
+     * Puts [new] from [link] in the place of the plugin [id] if that is due ([isFor]); null if that is
+     * gone. If it's another one that [isReplacing] it, the plugin comes from there only from now on.
+     */
+    private suspend fun update(id: String, new: Candidate, link: String, isReplacing: Boolean = false): Boolean? {
         var isThere = false
         val updated = library.put(new.code) { state ->
             val old = state.plugin(id) ?: return@put null
             isThere = true
-            if (!isFor(old, new.info.version)) return@put null
-            old.copy(info = new.info, hash = new.hash, links = (listOf(link) + old.links).distinct().take(MAX_LINKS))
+            when {
+                !isFor(old, new.info.version) -> null
+                isReplacing -> replaced(old, new, link)
+                else -> old.copy(info = new.info, hash = new.hash, links = (listOf(link) + old.links).distinct().take(MAX_LINKS))
+            }
         }
         if (updated != null) restarted(id)
         return if (isThere) updated != null else null
@@ -444,8 +446,12 @@ class PluginManager(
                     wasThere = old != null
                     when {
                         old == null -> installed(new, null).copy(isEnabled = plugin.isEnabled, links = links)
-                        isFor(old, new.info.version) && isFor(old, plugin.version) ->
-                            old.copy(info = new.info, hash = new.hash, links = (links + old.links).distinct().take(MAX_LINKS))
+                        isFor(old, new.info.version) && isFor(old, plugin.version) -> {
+                            val other = replaced(old, new, null).copy(links = links)
+                            // From an address in common it's the same plugin, which keeps where else it came from.
+                            if (other.updateLinks.none { it in old.updateLinks }) other
+                            else other.copy(links = (links + old.links).distinct().take(MAX_LINKS), settled = old.settled)
+                        }
                         else -> null
                     }
                 } ?: continue
@@ -485,6 +491,13 @@ class PluginManager(
 
     private fun installed(new: Candidate, link: String?) =
         InstalledPlugin(id = newId(), info = new.info, hash = new.hash, links = listOfNotNull(link))
+
+    /**
+     * [new] in the place of [old], which may be someone else's. Neither where the old one came from
+     * nor what was found about its versions goes for the new one.
+     */
+    private fun replaced(old: InstalledPlugin, new: Candidate, link: String?) =
+        old.copy(info = new.info, hash = new.hash, links = listOfNotNull(link), settled = emptyMap())
 
     private fun newId() = "p" + UUID.randomUUID().toString().replace("-", "").take(16)
 
@@ -595,10 +608,6 @@ class PluginManager(
         /** In characters or bytes; plugins mostly have a few ten thousand. */
         const val MAX_CODE = 2 shl 20
         const val MAX_LINKS = 5
-
-        /** Addresses asked in one update of a plugin, and how many of those only lists know. */
-        const val MAX_TRIED = 6
-        const val MAX_LISTED_TRIED = 3
 
         /** Plugins taken from one backup, and sources. */
         const val MAX_RESTORED = 100

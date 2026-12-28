@@ -60,7 +60,9 @@ class PluginListsTest {
     @Test
     fun updatesComeFirstAndNewOnesTickedUnlessLeftOut() {
         val state = PluginsState(
-            plugins = listOf(plugin("Old", "1.0"), plugin("Same", "1.0"), plugin("Later", "2.0")),
+            plugins = listOf(
+                plugin("Old", "1.0", link = "https://b.example/old.js"), plugin("Same", "1.0"), plugin("Later", "2.0"), plugin("Elsewhere", "1.0"),
+            ),
             leftOut = setOf("Left", "https://b.example/deleted.js"),
         )
         val offers = offers(
@@ -68,15 +70,19 @@ class PluginListsTest {
             ListedPlugin("New", "https://b.example/new.js", "1.0"),
             ListedPlugin("Left", "https://b.example/left.js", "1.0"),
             ListedPlugin("Deleted", "https://b.example/deleted.js", null),
+            ListedPlugin("Elsewhere", "https://b.example/elsewhere.js", "1.1"),
+            ListedPlugin("Old", "https://b.example/another.js", "9.0"),
             ListedPlugin("Old", "https://b.example/old.js", "1.1"),
             ListedPlugin("Same", "https://b.example/same.js", "1.0"),
             ListedPlugin("Later", "https://b.example/later.js", "1.9"),
         )
         assertEquals(
-            listOf("Old" to true, "New" to true, "Left" to false, "Deleted" to false),
+            listOf("Old" to true, "Elsewhere" to false, "New" to true, "Left" to false, "Deleted" to false),
             offers.map { it.listed.name to it.isTicked },
         )
-        assertEquals(listOf("Old", null, null, null), offers.map { it.installed?.platform })
+        assertEquals(listOf("Old", "Elsewhere", null, null, null), offers.map { it.installed?.platform })
+        assertEquals("1.1", offers.first().listed.version)
+        assertEquals(listOf("Elsewhere"), offers.filter { it.isReplacing }.map { it.listed.name })
     }
 
     @Test

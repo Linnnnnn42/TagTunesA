@@ -1158,6 +1158,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="plugins_offer_new">New</string>
     <string name="plugins_offer_new_version">New · %1$s</string>
     <string name="plugins_offer_update">%1$s → %2$s</string>
+    <string name="plugins_offer_replace">Replaces your %1$s · %2$s → %3$s</string>
     <string name="plugins_summary_title">Done</string>
     <string name="plugins_summary_problems_title">Not everything worked</string>
     <string name="plugins_summary_nothing">No new plugins or versions</string>

@@ -200,6 +200,8 @@ private fun OfferRow(offer: PluginOffer, isTicked: Boolean, onTick: (Boolean) ->
     val installed = offer.installed
     val version = listed.version
     val what = when {
+        installed != null && offer.isReplacing ->
+            stringResource(R.string.plugins_offer_replace, installed.platform, installed.info.version, version.orEmpty())
         installed != null -> stringResource(R.string.plugins_offer_update, installed.info.version, version.orEmpty())
         version != null -> stringResource(R.string.plugins_offer_new_version, version)
         else -> stringResource(R.string.plugins_offer_new)

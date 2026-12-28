@@ -265,17 +265,75 @@ class PluginManagerTest {
     }
 
     @Test
-    fun ofManyAddressesOnlyTheMostPromisingAreAsked() = runBlocking {
-        files["/a.js"] = code("A", "1.0")
+    fun onlyAddressesOfThePluginAreAskedForAnUpdateTheMostPromisingFirst() = runBlocking {
+        files["/a.js"] = code("A", "1.0", ""","srcUrl":"${url("/src.js")}"""")
+        files["/src.js"] = code("A", "1.0")
         add("/a.js")
         val asked = java.util.concurrent.ConcurrentLinkedQueue<String>()
         onRequest = { asked += it }
-        files["/list.json"] = list(*Array(20) { Triple("A", "/$it.js", "1.${it + 1}") })
+        files["/list.json"] = list(
+            Triple("A", "/other.js", "9.0"), Triple("A", "/src.js", "1.1"), Triple("Any name", "/a.js", "1.2"),
+        )
+        files["/other.js"] = code("A", "9.0")
         source("/list.json")
-        files["/19.js"] = code("A", "1.20")
+        plugins.update()
+        assertEquals("a name alone makes no update", 1, result<PluginResult.Summary>().upToDate)
+        assertEquals(listOf("/list.json", "/a.js", "/src.js"), asked.toList())
+    }
+
+    @Test
+    fun anotherPluginOfTheSameNameOnlyReplacesWhenTicked() = runBlocking {
+        files["/mine.js"] = code("A", "1.0")
+        files["/other.js"] = code("A", "3.1")
+        files["/list.json"] = list(Triple("A", "/other.js", "3.1"))
+        val id = add("/mine.js").id
+        plugins.setVariable(id, "key", "secret")
+        state { it.plugin(id)!!.variables.isNotEmpty() }
+        store.store(id, "kept", "yes")
+        source("/list.json")
+
+        repeat(2) {
+            plugins.sync()
+            val offer = next<PluginWork.ChooseOffers>().offers.single()
+            assertEquals("A", offer.installed?.platform)
+            assertTrue(offer.isReplacing)
+            assertFalse("never by itself", offer.isTicked)
+            plugins.install(emptySet())
+            result<PluginResult.Summary>()
+        }
+        assertEquals("1.0", state { true }.plugin(id)?.info?.version)
+
+        assertEquals(listOf("A"), sync { it }.updated)
+        val replaced = state { true }.plugins.single()
+        assertEquals(id to "3.1", replaced.id to replaced.info.version)
+        assertEquals("the old one's address goes", listOf(url("/other.js")), replaced.links)
+        assertEquals(mapOf("key" to "secret"), replaced.variables)
+        assertEquals(mapOf("kept" to "yes"), store.stored(id))
+
+        // From now on it's updated from there, and no more from where the old one was.
+        files["/mine.js"] = code("A", "5.0")
+        files["/other.js"] = code("A", "3.2")
+        files["/list.json"] = list(Triple("A", "/other.js", "3.2"), Triple("A", "/mine.js", "5.0"))
+        plugins.sync()
+        val offer = next<PluginWork.ChooseOffers>().offers.single()
+        assertEquals("the update wins", Triple(url("/other.js"), false, true), Triple(offer.listed.url, offer.isReplacing, offer.isTicked))
+        plugins.dismiss()
         plugins.update()
         assertEquals(listOf("A"), result<PluginResult.Summary>().updated)
-        assertEquals(listOf("/list.json", "/19.js", "/18.js", "/17.js", "/a.js"), asked.toList())
+        assertEquals("3.2", state { true }.plugin(id)?.info?.version)
+    }
+
+    @Test
+    fun aReplacementThatIsNoNewerAfterAllIsNotPutIn() = runBlocking {
+        files["/mine.js"] = code("A", "2.0")
+        files["/other.js"] = code("A", "1.0")
+        files["/list.json"] = list(Triple("A", "/other.js", "3.0"))
+        val mine = add("/mine.js")
+        source("/list.json")
+        assertEquals(1, sync { it }.upToDate)
+        assertEquals("2.0" to mine.links, state { true }.plugin(mine.id)!!.let { it.info.version to it.links })
+        plugins.sync()
+        assertEquals("nor offered again", 1, result<PluginResult.Summary>().upToDate)
     }
 
     @Test
@@ -283,8 +341,7 @@ class PluginManagerTest {
         files["/a.js"] = code("A", "1.0", ""","srcUrl":"${url("/src.js")}"""")
         files["/src.js"] = code("A", "0.9")
         // The list promises more than there is.
-        files["/list.json"] = list(Triple("A", "/listed.js", "1.5"))
-        files["/listed.js"] = code("A", "1.0")
+        files["/list.json"] = list(Triple("A", "/src.js", "1.5"))
         val id = add("/a.js").id
         source("/list.json")
         assertEquals(1, sync().upToDate)
@@ -295,9 +352,9 @@ class PluginManagerTest {
         assertEquals("1.0", state { true }.plugin(id)?.info?.version)
 
         // Of all places the newest version is taken, and then there is nothing left to offer.
-        files["/src.js"] = code("A", "1.6")
-        files["/listed.js"] = code("A", "1.7")
-        files["/list.json"] = list(Triple("A", "/listed.js", "1.7"))
+        files["/a.js"] = code("A", "1.6")
+        files["/src.js"] = code("A", "1.7")
+        files["/list.json"] = list(Triple("A", "/a.js", "1.6"), Triple("A", "/src.js", "1.7"))
         plugins.update(id)
         assertEquals(listOf("A"), result<PluginResult.Summary>().updated)
         assertEquals("1.7", state { true }.plugin(id)?.info?.version)
@@ -305,7 +362,7 @@ class PluginManagerTest {
         assertEquals(1, result<PluginResult.Summary>().upToDate)
 
         // Another platform's plugin at the address isn't taken for an update.
-        listOf("/a.js", "/src.js", "/listed.js").forEach { files[it] = code("B", "9.0") }
+        listOf("/a.js", "/src.js").forEach { files[it] = code("B", "9.0") }
         plugins.update(id)
         assertEquals(PluginFailure.OtherPlatform, result<PluginResult.Summary>().problems.single().failure)
         assertEquals("A", state { true }.plugins.single().platform)
@@ -568,6 +625,19 @@ class PluginManagerTest {
         assertFalse(plugins.preview(hidden).single().isTaken)
         plugins.restore(hidden)
         assertEquals("2.0", state { true }.ofPlatform("B")?.info?.version)
+    }
+
+    @Test
+    fun aBackupKeepsWhereAPluginCameFromOnlyIfItIsTheSame() = runBlocking {
+        files["/mine.js"] = code("A", "1.0")
+        add("/mine.js")
+        suspend fun restored(version: String, vararg paths: String): List<String> {
+            val plugin = BackupPlugin("A", version, isEnabled = true, links = paths.map(::url), code = code("A", version))
+            assertEquals(listOf("A"), plugins.restore(BackupPlugins(listOf(plugin), emptyList())).updated)
+            return state { true }.plugins.single().links
+        }
+        assertEquals(listOf(url("/new.js"), url("/mine.js")), restored("1.1", "/new.js", "/mine.js"))
+        assertEquals(listOf(url("/other.js")), restored("1.2", "/other.js"))
     }
 
     @Test

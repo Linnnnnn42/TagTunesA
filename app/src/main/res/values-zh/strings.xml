@@ -1057,6 +1057,7 @@
     <string name="plugins_offer_new">新插件</string>
     <string name="plugins_offer_new_version">新插件 · %1$s</string>
     <string name="plugins_offer_update">%1$s → %2$s</string>
+    <string name="plugins_offer_replace">替换现有的 %1$s · %2$s → %3$s</string>
     <string name="plugins_summary_title">已完成</string>
     <string name="plugins_summary_problems_title">有些没有成功</string>
     <string name="plugins_summary_nothing">没有新的插件或版本</string>
