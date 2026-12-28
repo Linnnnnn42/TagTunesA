@@ -102,6 +102,25 @@ object SongMatcher {
     private fun gap(a: Entry, b: Entry): Long? =
         if (a.song.durationMs > 0 && b.song.durationMs > 0) abs(a.song.durationMs - b.song.durationMs) else null
 
+    /**
+     * Those of [others] that may be one of the [songs]: all that [match] could ever take for one,
+     * also where it takes none because several fit.
+     */
+    fun mayBe(songs: List<SongTraits>, others: List<SongTraits>): Set<Long> {
+        if (songs.isEmpty()) return emptySet()
+        val known = songs.map(::Entry)
+        val candidates = others.map(::Entry)
+        val result = HashSet<Long>()
+        for (way in ways) {
+            val knownByKey = known.groupBy(way.key)
+            candidates.filter { b ->
+                val key = way.key(b) ?: return@filter false
+                knownByKey[key].orEmpty().any { a -> way.fits(a, b) }
+            }.mapTo(result) { it.song.id }
+        }
+        return result
+    }
+
     /** Which of [others] the [songs] are: id -> id. */
     fun match(songs: List<SongTraits>, others: List<SongTraits>): Map<Long, Long> {
         val result = LinkedHashMap<Long, Long>()

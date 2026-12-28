@@ -37,8 +37,7 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
     val zen = ZenHub(app, settings, appScope)
     val ai = AiTagHelper(
         disclosure = {
-            val open = tags.songIdsOpenToTagi()
-            SongDisclosure(settings.current().ai.hiddenFields) { it !in open }
+            SongDisclosure(settings.current().ai.hiddenFields, tags.hiddenBySong()::get)
         },
         client = deepSeek,
     )

@@ -187,9 +187,6 @@ interface TagDao {
     @Query("SELECT songId FROM song_tag WHERE tagId = :tagId")
     suspend fun getSongIdsOfTag(tagId: Long): List<Long>
 
-    @Query("SELECT id FROM songs WHERE id NOT IN (SELECT songId FROM song_tag WHERE tagId = :tagId)")
-    suspend fun getSongIdsWithoutTag(tagId: Long): List<Long>
-
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertTag(tag: Tag): Long
 
@@ -263,6 +260,9 @@ interface TagDao {
 interface BackupDao {
     @Query("SELECT id, path, size, title, artist, durationMs, album FROM songs")
     suspend fun getTraits(): List<SongTraits>
+
+    @Query("SELECT id, path, size, title, artist, durationMs, album FROM songs")
+    fun observeTraits(): Flow<List<SongTraits>>
 
     @Query("SELECT EXISTS (SELECT 1 FROM songs WHERE id < 0)")
     suspend fun hasWaiting(): Boolean

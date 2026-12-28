@@ -14,18 +14,26 @@ data class AiOutgoingSong(val description: AiSongDescription, val fields: Set<Ai
  *
  * A song that carries the app's tag "Hidden from Tagi" ([isHidden]) is sent with those of the fields
  * a task sends that are in [hiddenFields] as well. When that leaves none, it isn't sent at all.
+ * Nor is one that isn't there any more, or not under its id ([isHidden] gives null): nobody can
+ * tell whether it is hidden.
  */
-class SongDisclosure(private val hiddenFields: Set<AiField>, private val isHidden: (Long) -> Boolean) {
-    /** What may be sent about a song by a task that sends the [usual] fields; empty: it is left out. */
-    fun fields(songId: Long, usual: Set<AiField>): Set<AiField> =
-        if (isHidden(songId)) usual intersect hiddenFields else usual
+class SongDisclosure(private val hiddenFields: Set<AiField>, private val isHidden: (Long) -> Boolean?) {
+    /** What may be sent about a song by a task that sends the [usual] fields. */
+    fun fields(songId: Long, usual: Set<AiField>): Set<AiField> = when (isHidden(songId)) {
+        null -> emptySet()
+        true -> usual intersect hiddenFields
+        false -> usual
+    }
 
     /** Whether a task that sends the [usual] fields leaves a song out because it is hidden. */
-    fun skips(songId: Long, usual: Set<AiField>): Boolean = isHidden(songId) && fields(songId, usual).isEmpty()
+    fun skips(songId: Long, usual: Set<AiField>): Boolean = isHidden(songId) == true && fields(songId, usual).isEmpty()
+
+    /** Whether a task that sends the [usual] fields leaves a song out, hidden or gone. */
+    private fun leavesOut(songId: Long, usual: Set<AiField>): Boolean = isHidden(songId) == null || skips(songId, usual)
 
     /** Those of [songs] that may be sent, each with what may be. */
     fun outgoing(songs: List<AiSongDescription>, usual: Set<AiField>): List<AiOutgoingSong> =
-        songs.filterNot { skips(it.song.id, usual) }.map { AiOutgoingSong(it, fields(it.song.id, usual)) }
+        songs.filterNot { leavesOut(it.song.id, usual) }.map { AiOutgoingSong(it, fields(it.song.id, usual)) }
 
     /**
      * [song] with no more than may be told when it is named as an example of a tag, by title and
@@ -46,7 +54,7 @@ class SongDisclosure(private val hiddenFields: Set<AiField>, private val isHidde
      */
     fun operations(ops: List<LibraryOp>, usual: Set<AiField>): List<LibraryOp> = ops.map { op ->
         if (op !is LibraryOp.Split) return@map op
-        op.copy(parts = op.parts.map { part -> part.copy(songs = part.songs.filterNot { skips(it, usual) }) })
+        op.copy(parts = op.parts.map { part -> part.copy(songs = part.songs.filterNot { leavesOut(it, usual) }) })
     }
 
     companion object {

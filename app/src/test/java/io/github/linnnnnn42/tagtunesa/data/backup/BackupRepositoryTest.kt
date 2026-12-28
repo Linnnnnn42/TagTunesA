@@ -375,10 +375,17 @@ class BackupRepositoryTest {
         restore(third, export(new))
         assertEquals("a backup made now has those waiting too", listOf("B?", "D?"), third.hidden())
 
-        new.songDao().upsert(listOf(song(13, "B")))
+        // A scan has brought B, but not handed over yet what waits for it: it is hidden all the same.
+        new.songDao().upsert(listOf(song(13, "B"), song(14, "E")))
+        val tags = TagRepository(new)
+        val hidden = mapOf(11L to true, 12L to false, 13L to true, 14L to false)
+        assertEquals(listOf("B?", "D"), new.hidden())
+        assertEquals(hidden, tags.hiddenBySong().filterKeys { it > 0 })
+        assertEquals(setOf(11L, 13L), tags.hiddenSongIds.first())
         WaitingSongs(new).settle()
         assertEquals(listOf("B", "D"), new.hidden())
-        assertEquals(listOf(12L), TagRepository(new).songIdsOpenToTagi().filter { it > 0 })
+        assertEquals(hidden, tags.hiddenBySong().filterKeys { it > 0 })
+        assertEquals(setOf(11L, 13L), tags.hiddenSongIds.first())
     }
 
     @Test

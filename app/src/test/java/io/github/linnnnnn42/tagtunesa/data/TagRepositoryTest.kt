@@ -166,7 +166,7 @@ class TagRepositoryTest {
         assertEquals(setOf(night, hidden), repo.tagIdsOfSong(1).first())
         assertEquals(setOf(2L, 3L), repo.setTagOnSongs(hidden, listOf(1L, 2L, 3L, 9L), attached = true))
         assertEquals(setOf(1L, 2L, 3L), repo.hiddenSongIds.first())
-        assertEquals(setOf(4L, 5L), repo.songIdsOpenToTagi())
+        assertEquals((1L..5L).associateWith { it <= 3 }, repo.hiddenBySong())
 
         repo.setTagOnSong(3, hidden, attached = false)
         assertEquals(setOf(1L), repo.setTagOnSongs(hidden, listOf(1L, 4L), attached = false))

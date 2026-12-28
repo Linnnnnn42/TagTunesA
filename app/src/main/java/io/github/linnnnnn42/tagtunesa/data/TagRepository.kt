@@ -11,6 +11,8 @@ import io.github.linnnnnn42.tagtunesa.domain.AiTagRef
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.LibraryStep
 import io.github.linnnnnn42.tagtunesa.domain.PresetRules
+import io.github.linnnnnn42.tagtunesa.domain.SongMatcher
+import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import io.github.linnnnnn42.tagtunesa.domain.TagDelta
 import io.github.linnnnnn42.tagtunesa.domain.TagEdge
 import io.github.linnnnnn42.tagtunesa.domain.TagFinding
@@ -18,9 +20,12 @@ import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.TagNameError
 import io.github.linnnnnn42.tagtunesa.domain.TagNameValidator
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /** Snapshot of a deleted tag, used to undo the deletion. */
@@ -55,6 +60,7 @@ data class TagTable(val tags: List<TagWithCount>, val appStates: Map<AppTag, Tag
 class TagRepository(private val db: AppDatabase) {
     private val dao = db.tagDao()
     private val presetDao = db.presetDao()
+    private val backupDao = db.backupDao()
 
     /**
      * The user's tags and the filter state of each of the app's own, from one read of the tags
@@ -89,16 +95,40 @@ class TagRepository(private val db: AppDatabase) {
     /** The same for the user's tags alone: what a song is tagged with, and what the AI gets to see. */
     val songIdsByTag: Flow<Map<Long, Set<Long>>> = songIdsByAnyTag.map { it - AppTag.HiddenFromTagi.id }
 
-    /** The songs [AppTag.HiddenFromTagi] is on. */
-    val hiddenSongIds: Flow<Set<Long>> =
-        songIdsByAnyTag.map { it[AppTag.HiddenFromTagi.id].orEmpty() }.distinctUntilChanged()
+    /** The songs of the library that are hidden from Tagi: see [hiddenBySong]. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val hiddenSongIds: Flow<Set<Long>> = combine(
+        songIdsByAnyTag.map { it[AppTag.HiddenFromTagi.id].orEmpty() },
+        dao.observeWaitingLinks()
+            .map { links -> links.filter { it.tagId == AppTag.HiddenFromTagi.id }.mapTo(HashSet()) { it.songId } }
+            .distinctUntilChanged()
+            .flatMapLatest { waiting ->
+                if (waiting.isEmpty()) flowOf(emptySet()) else backupDao.observeTraits().map { maybeHidden(waiting, it) }
+            },
+    ) { tagged, maybe -> tagged + maybe }.distinctUntilChanged()
 
     /**
-     * The songs [AppTag.HiddenFromTagi] is not on at this moment, for the check right before something
-     * is sent. Asked this way round, a song that has got another id meanwhile (its file was moved)
-     * counts as hidden under the old one instead of slipping through.
+     * Whether each song there is at this moment is hidden from Tagi, for the check right before
+     * something is sent. One is when [AppTag.HiddenFromTagi] is on it, and when it may be a song of a
+     * restored backup that waits for its file with that tag: a scan hands the tag over only at its
+     * end, and may be cut short before. A song that is gone, or has got another id, isn't in the map.
      */
-    suspend fun songIdsOpenToTagi(): Set<Long> = dao.getSongIdsWithoutTag(AppTag.HiddenFromTagi.id).toSet()
+    suspend fun hiddenBySong(): Map<Long, Boolean> = db.withTransaction {
+        val (waiting, tagged) = dao.getSongIdsOfTag(AppTag.HiddenFromTagi.id).partition { it < 0 }
+        val traits = backupDao.getTraits()
+        val hidden = tagged + maybeHidden(waiting.toSet(), traits)
+        traits.associate { it.id to (it.id in hidden) }
+    }
+
+    /**
+     * Which songs of the library may be one of the [waiting] ones, by what `WaitingSongs` goes by:
+     * those that are another song of a backup already are left out there too.
+     */
+    private suspend fun maybeHidden(waiting: Set<Long>, traits: List<SongTraits>): Set<Long> {
+        if (waiting.isEmpty()) return emptySet()
+        val restored = backupDao.getRestored().toHashSet()
+        return SongMatcher.mayBe(traits.filter { it.id in waiting }, traits.filter { it.id > 0 && it.id !in restored })
+    }
 
     /**
      * [songIdsByTag] for the songs of a restored backup that aren't in the library yet. Only for

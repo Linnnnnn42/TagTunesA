@@ -10,6 +10,7 @@ import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.AiSettings
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
+import io.github.linnnnnn42.tagtunesa.data.library.WaitingSongs
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import io.github.linnnnnn42.tagtunesa.ui.AiEditState
@@ -409,6 +410,57 @@ class HiddenFromTagiTest {
         hide(2)
         container.settings.setAiHiddenFields(setOf(AiField.Title, AiField.Lyrics))
         val vm = askForMixes()
+    // ---- Songs that wait, and songs that are gone -------------------------------------------------
+
+    @Test
+    fun `a song that may be a hidden one of a backup isn't sent before the scan has settled that`() = runBlocking {
+        val db = container.database
+        // Song 4 has come with a scan that isn't through; its tag still waits with the backup's row.
+        db.songDao().upsert(listOf(song(4).copy(durationMs = 200_000), song(4).copy(id = -1, durationMs = 200_000)))
+        hide(-1)
+        server.answer = tagAll("Calm")
+        val vm = aiViewModel()
+        vm.suggestForSongs(songs.take(6))
+        vm.finishRun()
+        assertEquals(emptySet<AiField>(), told(4))
+        assertEquals(setOf(AiField.Title, AiField.Artist, AiField.Album, AiField.Lyrics), told(5))
+        assertEquals(1, vm.songRun.value.hidden)
+        assertEquals(5, vm.songRun.value.suggestions.size)
+
+        val suggester = suggester()
+        playback.value = PlaybackState(currentSongId = 4, isPlaying = true)
+        await("being hidden") { suggester.playing.value == PlayingSuggestion(4, SongSuggestion.Hidden) }
+
+        WaitingSongs(db).settle()
+        assertEquals(listOf(4L), db.tagDao().getSongIdsOfTag(AppTag.HiddenFromTagi.id))
+        pass(1_000)
+        assertEquals(SongSuggestion.Hidden, suggester.playing.value.state)
+        val before = server.requests.size
+        vm.suggestForSongs(listOf(songs[3]))
+        vm.finishRun()
+        assertEquals(before, server.requests.size)
+
+        hide(4, hidden = false)
+        vm.suggestForSongs(listOf(songs[3]))
+        vm.finishRun()
+        assertTrue(AiField.Title in told(4))
+    }
+
+    @Test
+    fun `a song that is gone isn't sent whatever is ticked, and doesn't count as hidden`() = runBlocking {
+        hide(3)
+        container.settings.setAiHiddenFields(AiField.entries.toSet())
+        server.answer = tagAll("Calm")
+        val vm = aiViewModel()
+        container.database.songDao().deleteByIds(listOf(2L))
+        vm.suggestForSongs(songs.take(3))
+        vm.finishRun()
+        assertEquals(emptySet<AiField>(), told(2))
+        assertTrue(AiField.Title in told(3))
+        assertEquals(0, vm.songRun.value.hidden)
+        assertEquals(listOf(2L), vm.songRun.value.failed.map { it.id })
+    }
+
         assertEquals(setOf(AiField.Title), told(2))
         assertEquals(0, vm.hiddenExamples.value)
     }

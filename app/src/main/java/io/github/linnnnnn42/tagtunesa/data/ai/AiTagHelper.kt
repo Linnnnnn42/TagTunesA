@@ -20,7 +20,10 @@ import kotlin.math.roundToInt
 /** The names of the tags chosen for each song of a request, by the song's id within it. */
 data class AiSongAnswer(
     val tags: Map<Int, List<String>>,
-    /** The songs left out of the request because nothing may be sent about them. */
+    /**
+     * The songs left out of the request because nothing may be sent about them. One that is gone from
+     * the library is left out as well, but not among these: it just gets no answer.
+     */
     val hidden: Set<Int>,
 )
 
@@ -107,7 +110,7 @@ class AiTagHelper(
             ) {
                 val now = disclosure()
                 val outgoing = now.outgoing(songs, fields)
-                hidden = songs.mapTo(HashSet()) { it.id } - outgoing.mapTo(HashSet()) { it.description.id }
+                hidden = songs.filter { now.skips(it.song.id, fields) }.mapTo(HashSet()) { it.id }
                 if (outgoing.isEmpty()) throw NothingToSend()
                 user(now, outgoing)
             }
@@ -117,7 +120,7 @@ class AiTagHelper(
         return AiSongAnswer(AiPrompts.parseSongTags(answer), hidden)
     }
 
-    /** Ends a request about songs that are all hidden before anything is sent. */
+    /** Ends a request about songs that are all hidden or gone before anything is sent. */
     private class NothingToSend : Exception()
 
     private suspend fun covers(songs: List<AiSongDescription>, fields: Set<AiField>): Map<Int, String> =

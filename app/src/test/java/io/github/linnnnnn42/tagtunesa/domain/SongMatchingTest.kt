@@ -1,6 +1,7 @@
 package io.github.linnnnnn42.tagtunesa.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SongMatchingTest {
@@ -14,7 +15,29 @@ class SongMatchingTest {
         album: String? = null,
     ) = SongTraits(id, "/storage/$path", size, title, artist, durationMs, album)
 
-    private fun match(songs: List<SongTraits>, others: List<SongTraits>) = SongMatcher.match(songs, others)
+    private fun match(songs: List<SongTraits>, others: List<SongTraits>) = SongMatcher.match(songs, others).also { found ->
+        found.forEach { (id, other) ->
+            assertTrue("what is found is what may be", other in SongMatcher.mayBe(songs.filter { it.id == id }, others))
+        }
+    }
+
+    @Test
+    fun `a song may be another by all that could match them, but not by less`() {
+        val one = listOf(song(1, "emulated/0/Music/a.mp3", size = 70, title = "Rain"))
+        val others = listOf(
+            song(11, "1234-ABCD/Music/A.mp3", size = 5, title = "New"),
+            song(12, "emulated/0/X/a.mp3", size = 70, title = "New"),
+            song(13, "emulated/0/X/rain.flac", title = "RAIN", durationMs = 200_900),
+            song(14, "emulated/0/X/b.mp3", title = "Rain"),
+            // Another version, other artists, another length, another file of the same name.
+            song(15, "emulated/0/X/c.mp3", title = "Rain (Live)"),
+            song(16, "emulated/0/X/d.mp3", title = "Rain", artist = "Other"),
+            song(17, "emulated/0/X/e.mp3", title = "Rain", durationMs = 240_000),
+            song(18, "emulated/0/Y/a.mp3", size = 71, title = "Sea"),
+        )
+        assertEquals(setOf(11L, 12L, 13L, 14L), SongMatcher.mayBe(one, others))
+        assertEquals(emptySet<Long>(), SongMatcher.mayBe(emptyList(), others))
+    }
 
     @Test
     fun `places on shared storage are told apart from the phone`() {
