@@ -3,6 +3,7 @@ package io.github.linnnnnn42.tagtunesa.data.backup
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.linnnnnn42.tagtunesa.data.AiField
 import io.github.linnnnnn42.tagtunesa.data.LibraryScope
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
 import io.github.linnnnnn42.tagtunesa.data.TagRepository
@@ -348,6 +349,68 @@ class BackupRepositoryTest {
         assertEquals(setOf(BackupSection.Plays), (BackupFile.read(export(old, setOf(BackupSection.Plays)).toByteArray().inputStream()) as BackupReadResult.Read).data.sections)
     }
 
+    /** The titles of the songs hidden from Tagi; those waiting have a "?". */
+    private suspend fun AppDatabase.hidden(): List<String> {
+        val songs = backupDao().getTraits().associate { it.id to if (it.id < 0) it.title + "?" else it.title }
+        return tagDao().getSongIdsOfTag(AppTag.HiddenFromTagi.id).map(songs::getValue).sorted()
+    }
+
+    @Test
+    fun `songs hidden from Tagi are hidden again, those that wait included`() = runBlocking {
+        fillOld()
+        // B has other tags, D nothing else.
+        TagRepository(old).setTagOnSongs(AppTag.HiddenFromTagi.id, listOf(2L, 4L), attached = true)
+        val file = export(old)
+        val read = (BackupFile.read(file.toByteArray().inputStream()) as BackupReadResult.Read).data
+        assertEquals(3, read.taggedSongCount)
+        assertEquals("the tag itself isn't among the user's", 4, read.tags?.size)
+
+        new.songDao().upsert(listOf(song(11, "D"), song(12, "A")))
+        val report = restore(new, file)
+        assertEquals(RestoredTags(added = 4, songs = 2, circles = 0, groups = emptyList()), report.tags)
+        assertEquals(listOf("B?", "D"), new.hidden())
+        assertEquals("nothing more the second time", 0, restore(new, file).tags?.songs)
+
+        val third = database()
+        restore(third, export(new))
+        assertEquals("a backup made now has those waiting too", listOf("B?", "D?"), third.hidden())
+
+        new.songDao().upsert(listOf(song(13, "B")))
+        WaitingSongs(new).settle()
+        assertEquals(listOf("B", "D"), new.hidden())
+        assertEquals(listOf(12L), TagRepository(new).songIdsOpenToTagi().filter { it > 0 })
+    }
+
+    @Test
+    fun `a tag of the user's with the same name stays one of the user's`() = runBlocking {
+        old.songDao().upsert(listOf(song(1, "A"), song(2, "B")))
+        old.tag("Hidden from Tagi", 1)
+        old.tag("不给 Tagi 看", 1)
+        TagRepository(old).setTagOnSongs(AppTag.HiddenFromTagi.id, listOf(2L), attached = true)
+        new.songDao().upsert(listOf(song(11, "A"), song(12, "B")))
+        assertEquals(2, restore(new, export(old)).tags?.added)
+        assertEquals(listOf("A:Hidden from Tagi", "A:不给 Tagi 看"), new.links())
+        assertEquals(listOf("B"), new.hidden())
+    }
+
+    @Test
+    fun `a backup from before the tag changes nothing about it, and one without tags has none`() = runBlocking {
+        val before = """{"format": "tagtunes-backup", "version": 1, "createdAt": 1766800000000,
+            "songs": [{"id": 1, "path": "Music/A.mp3", "size": ${song(1, "A").size}, "title": "A", "artist": "Artist", "duration": ${song(1, "A").durationMs}}],
+            "tags": [{"name": "Calm", "createdAt": 1700000000000, "group": false, "parents": [], "songs": [1]}]}"""
+        new.songDao().upsert(listOf(song(11, "A")))
+        TagRepository(new).setTagOnSongs(AppTag.HiddenFromTagi.id, listOf(11L), attached = true)
+        assertEquals(1, restore(new, before).tags?.songs)
+        assertEquals(listOf("A:Calm"), new.links())
+        assertEquals(listOf("A"), new.hidden())
+
+        val third = database()
+        third.songDao().upsert(listOf(song(1, "A")))
+        restore(third, export(new), setOf(BackupSection.Presets, BackupSection.Plays))
+        assertEquals("not without the tags", emptyList<String>(), third.hidden())
+        assertFalse("hidden_from_tagi" in export(new, setOf(BackupSection.Plays)))
+    }
+
     // One test for the store: the settings file is one per process.
     @Test
     fun `settings come back, without the key, fitted to the phone`() = runBlocking {
@@ -432,7 +495,22 @@ class BackupRepositoryTest {
             assertEquals(true, restore(new, other, all).settings)
             assertEquals(ZenBell(), settings.zenFlow.first().blocks.filterIsInstance<ZenBellBlock>().first().bell)
         }
+
+        // What may be sent about songs hidden from Tagi can be nothing, and comes back as that.
+        settings.setAiHiddenFields(emptySet())
+        val nothing = export(old, all)
+        settings.setAiHiddenFields(setOf(AiField.Title, AiField.Tags))
+        val some = export(old, all)
+        assertEquals(true, restore(new, nothing, all).settings)
+        assertEquals(emptySet<AiField>(), settings.current().ai.hiddenFields)
+        assertEquals(true, restore(new, some, all).settings)
+        assertEquals(setOf(AiField.Title, AiField.Tags), settings.current().ai.hiddenFields)
+        listOf("""{}""", """{"ai_hidden_fields":["Nope"]}""", """{"ai_hidden_fields":"Title"}""").forEach {
+            assertEquals(true, restore(new, """{"format":"tagtunes-backup","version":1,"settings":$it}""", all).settings)
+            assertEquals(setOf(AiField.Title, AiField.Tags), settings.current().ai.hiddenFields)
+        }
         settings.resetToDefaults()
+        assertEquals(emptySet<AiField>(), settings.current().ai.hiddenFields)
         settings.setAiApiKey("")
         settings.resetAiPrompts(AiPromptId.entries)
     }

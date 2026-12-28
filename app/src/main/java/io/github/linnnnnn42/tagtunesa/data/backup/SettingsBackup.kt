@@ -61,12 +61,16 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
     private inline fun <reified E : Enum<E>> choice(key: Preferences.Key<String>, noinline get: (Current) -> E) =
         Option(key.name, { get(it).name }) { value -> enumValues<E>().firstOrNull { it.name == value }?.let { this[key] = it.name } }
 
-    private inline fun <reified E : Enum<E>> choices(key: Preferences.Key<Set<String>>, noinline get: (Current) -> Set<E>) =
-        Option(key.name, { current -> JSONArray(get(current).map { it.name }.sorted()) }) { value ->
-            val names = (value as? JSONArray)?.items().orEmpty().mapNotNullTo(HashSet()) { name -> enumValues<E>().firstOrNull { it.name == name }?.name }
-            // The settings don't let the last one be taken out either.
-            if (names.isNotEmpty()) this[key] = names
-        }
+    /** [orNone]: whether the settings let the last one be taken out; otherwise an empty list changes nothing. */
+    private inline fun <reified E : Enum<E>> choices(
+        key: Preferences.Key<Set<String>>,
+        orNone: Boolean = false,
+        noinline get: (Current) -> Set<E>,
+    ) = Option(key.name, { current -> JSONArray(get(current).map { it.name }.sorted()) }) { value ->
+        val listed = (value as? JSONArray)?.items()
+        val names = listed.orEmpty().mapNotNullTo(HashSet()) { name -> enumValues<E>().firstOrNull { it.name == name }?.name }
+        if (names.isNotEmpty() || (orNone && listed?.isEmpty() == true)) this[key] = names
+    }
 
     private fun switch(key: Preferences.Key<Boolean>, get: (Current) -> Boolean) =
         Option(key.name, get) { value -> if (value is Boolean) this[key] = value }
@@ -96,6 +100,7 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
         choice(Keys.aiModel) { it.settings.ai.model },
         choices(Keys.aiSongFields) { it.settings.ai.songFields },
         choices(Keys.aiLibraryFields) { it.settings.ai.libraryFields },
+        choices(Keys.aiHiddenFields, orNone = true) { it.settings.ai.hiddenFields },
         choice(Keys.tagiShape) { it.settings.ai.tagiStyle.shape },
         choice(Keys.tagiMotion) { it.settings.ai.tagiStyle.motion },
         switch(Keys.aiAutoSuggest) { it.settings.ai.autoSuggest },

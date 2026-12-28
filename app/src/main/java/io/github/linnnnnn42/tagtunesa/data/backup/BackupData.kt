@@ -22,6 +22,8 @@ data class BackupData(
      */
     val songs: List<SongTraits> = emptyList(),
     val tags: List<BackupTag>? = null,
+    /** The songs of the app's own tags that songs can be given; goes with [tags]. */
+    val appTags: List<BackupAppTag> = emptyList(),
     val presets: List<BackupPreset>? = null,
     val plays: List<BackupPlay>? = null,
     /** See [SettingsBackup]. */
@@ -35,7 +37,8 @@ data class BackupData(
             BackupSection.Settings.takeIf { settings != null },
         )
 
-    val taggedSongCount: Int get() = tags.orEmpty().flatMapTo(HashSet()) { it.songs }.size
+    val taggedSongCount: Int
+        get() = tags.orEmpty().flatMapTo(HashSet()) { it.songs }.apply { appTags.forEach { addAll(it.songs) } }.size
 }
 
 data class BackupTag(
@@ -47,6 +50,15 @@ data class BackupTag(
     /** The songs carrying it directly. */
     val songs: List<Long>,
 )
+
+/**
+ * The songs with one of the app's own tags. It goes by its [appKey]: its name depends on the
+ * language, and a tag of the user's may have the same.
+ */
+data class BackupAppTag(val appKey: String, val songs: List<Long>) {
+    /** Null for one this version of the app doesn't know, or that songs can't be given. */
+    val appTag: AppTag? get() = AppTag.entries.firstOrNull { it.key == appKey && it.onSongs }
+}
 
 data class BackupPreset(
     val name: String,

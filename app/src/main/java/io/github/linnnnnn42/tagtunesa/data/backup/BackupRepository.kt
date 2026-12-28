@@ -65,6 +65,7 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
             val data = BackupData(
                 createdAt = now,
                 tags = if (BackupSection.Tags in sections) collectTags() else null,
+                appTags = if (BackupSection.Tags in sections) collectAppTags() else emptyList(),
                 presets = if (BackupSection.Presets in sections) collectPresets(presets) else null,
                 plays = if (BackupSection.Plays in sections) {
                     dao.getPlays().map { BackupPlay(it.songId, it.startedAt, it.listenedMs, it.durationMs, it.counted) }
@@ -86,6 +87,11 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
             BackupTag(tag.name, tag.isGroup, tag.createdAt, parents[tag.id].orEmpty().mapNotNull { names[it] }, songs[tag.id].orEmpty())
         }
     }
+
+    /** The app's own tags that songs were given. */
+    private suspend fun collectAppTags(): List<BackupAppTag> = AppTag.entries.filter { it.onSongs }
+        .map { BackupAppTag(it.key, db.tagDao().getSongIdsOfTag(it.id)) }
+        .filter { it.songs.isNotEmpty() }
 
     private suspend fun collectPresets(presets: List<Preset>): List<BackupPreset> {
         val names = db.tagDao().getAllTags().associate { it.id to it.name }
@@ -109,6 +115,7 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
         return copy(
             songs = songs.map { it.copy(id = numbers.getValue(it.id)) },
             tags = tags?.map { tag -> tag.copy(songs = tag.songs.mapNotNull { numbers[it] }.sorted()) },
+            appTags = appTags.map { tag -> tag.copy(songs = tag.songs.mapNotNull { numbers[it] }.sorted()) },
             // The song of a cover may be gone.
             presets = presets?.map { preset -> preset.copy(cover = preset.cover?.let { numbers[it] }) },
             plays = plays?.mapNotNull { play -> numbers[play.song]?.let { play.copy(song = it) } },
@@ -139,6 +146,7 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
     private inner class Restoring(data: BackupData, sections: Set<BackupSection>) {
         private val songs = data.songs
         private val tags = data.tags.takeIf { BackupSection.Tags in sections }
+        private val appTags = data.appTags
         private val presets = data.presets.takeIf { BackupSection.Presets in sections }
         private val plays = data.plays.takeIf { BackupSection.Plays in sections }
 
@@ -195,6 +203,12 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
             tags.filter { it.songs.isNotEmpty() }.forEach { tag ->
                 val here = byName.getValue(tag.name)
                 if (here.isGroup) groups += here.name else tag.songs.forEach { newLinks.getOrPut(it, ::LinkedHashSet) += here.id }
+            }
+            // The app's own are always here, by a fixed id. A tag of the user's with the name of one is
+            // among those above, and stays apart from it.
+            appTags.forEach { tag ->
+                val id = tag.appTag?.id ?: return@forEach
+                tag.songs.forEach { newLinks.getOrPut(it, ::LinkedHashSet) += id }
             }
             return RestoredTags(added, songs = 0, circles, groups)
         }

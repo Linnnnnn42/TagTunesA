@@ -25,6 +25,8 @@ class BackupFileTest {
             BackupTag("Mood", isGroup = true, createdAt = 5, parents = emptyList(), songs = emptyList()),
             BackupTag("Calm", isGroup = false, createdAt = 6, parents = listOf("Mood"), songs = listOf(1, 2)),
         ),
+        // With one of a later version, which is kept apart from those known here.
+        appTags = listOf(BackupAppTag("hidden_from_tagi", listOf(2)), BackupAppTag("later", listOf(1))),
         presets = listOf(
             BackupPreset(
                 "Evening", createdAt = 7, pinned = true, cover = 1,
@@ -47,6 +49,7 @@ class BackupFileTest {
         BackupSection.entries.forEach { left ->
             val part = full.copy(
                 tags = full.tags.takeIf { left == BackupSection.Tags },
+                appTags = full.appTags.takeIf { left == BackupSection.Tags }.orEmpty(),
                 presets = full.presets.takeIf { left == BackupSection.Presets },
                 plays = full.plays.takeIf { left == BackupSection.Plays },
                 settings = full.settings.takeIf { left == BackupSection.Settings },
@@ -99,6 +102,8 @@ class BackupFileTest {
             assertEquals("$from -> $to", BackupReadResult.Damaged, read(text.replace(from, to)))
         }
         damaged("\"songs\":[1,2]", "\"songs\":[1,3]")
+        damaged("\"hidden_from_tagi\",\"songs\":[2]", "\"hidden_from_tagi\",\"songs\":[3]")
+        damaged("\"appTag\":\"later\",", "")
         damaged("\"parents\":[\"Mood\"]", "\"parents\":[\"Gone\"]")
         damaged("\"id\":2", "\"id\":1")
         damaged("\"cover\":1", "\"cover\":9")

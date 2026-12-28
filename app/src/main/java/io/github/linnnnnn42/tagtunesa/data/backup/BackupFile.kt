@@ -40,14 +40,16 @@ sealed interface BackupReadResult {
  *  "songs": [{"id": 1, "path": "Music/Rain.mp3", "size": 5242880, "title": "Rain", "artist": "A", "album": "B", "duration": 215000},
  *            {"id": 2, "card": "1234-ABCD", "path": "Music/Sea.flac", …}],
  *  "tags": [{"name": "Calm", "createdAt": 1700000000000, "group": false, "parents": ["Mood"], "songs": [1, 2]}],
+ *  "appTags": [{"appTag": "hidden_from_tagi", "songs": [2]}],
  *  "presets": [{"name": "Evening", "createdAt": …, "pinned": true, "cover": 1,
  *               "rule": [{"tag": "Calm", "state": "include"}, {"appTag": "untagged", "state": "exclude"}]}],
  *  "plays": [{"song": 1, "records": [[startedAt, listenedMs, durationMs, 1 if it counts as a play], …]}],
  *  "settings": {…}}
  * ```
  *
- * A section that was left out has no key. Keys that aren't known are skipped, so that something can
- * be added without a new [VERSION]; that is for changes an older app would get wrong.
+ * A section that was left out has no key; "appTags" goes with "tags", and is only there when songs
+ * have such a tag. Keys that aren't known are skipped, so that something can be added without a new
+ * [VERSION]; that is for changes an older app would get wrong.
  */
 object BackupFile {
     const val FORMAT = "tagtunes-backup"
@@ -81,6 +83,12 @@ object BackupFile {
                 name("group").value(tag.isGroup)
                 name("parents").array(tag.parents) { value(it) }
                 name("songs").array(tag.songs) { value(it) }
+            }
+            if (data.appTags.isNotEmpty()) {
+                writer.lines("appTags", data.appTags) { tag ->
+                    name("appTag").value(tag.appKey)
+                    name("songs").array(tag.songs) { value(it) }
+                }
             }
         }
         data.presets?.let { presets ->
@@ -151,6 +159,7 @@ object BackupFile {
             var createdAt = 0L
             var songs = emptyList<SongTraits>()
             var tags: List<BackupTag>? = null
+            var appTags = emptyList<BackupAppTag>()
             var presets: List<BackupPreset>? = null
             var plays: List<BackupPlay>? = null
             var settings: JSONObject? = null
@@ -168,6 +177,7 @@ object BackupFile {
                     "createdAt" -> createdAt = json.nextLong()
                     "songs" -> songs = list(::song)
                     "tags" -> tags = list(::tag)
+                    "appTags" -> appTags = list(::appTag)
                     "presets" -> presets = list(::preset)
                     "plays" -> plays = list(::plays).flatten()
                     "settings" -> settings = json.tree(0) as? JSONObject ?: return failed()
@@ -179,7 +189,7 @@ object BackupFile {
             if (!isBackup) return BackupReadResult.NotBackup
             if (version > VERSION) return BackupReadResult.Newer
             require(version >= 1)
-            return BackupReadResult.Read(BackupData(createdAt, songs, tags, presets, plays, settings).also(::check))
+            return BackupReadResult.Read(BackupData(createdAt, songs, tags, appTags, presets, plays, settings).also(::check))
         }
 
         /** Whether it holds together: nothing refers to what isn't there. */
@@ -194,6 +204,7 @@ object BackupFile {
                     require(names.containsAll(tag.parents) && songs.containsAll(tag.songs))
                 }
             }
+            data.appTags.forEach { require(songs.containsAll(it.songs)) }
             data.presets?.forEach { preset ->
                 require(preset.name.isNotEmpty() && (preset.cover == null || preset.cover in songs))
             }
@@ -246,6 +257,19 @@ object BackupFile {
                 }
             }
             return BackupTag(name, isGroup, createdAt, parents, songs)
+        }
+
+        private fun appTag(): BackupAppTag {
+            var appKey: String? = null
+            var songs = emptyList<Long>()
+            fields { field ->
+                when (field) {
+                    "appTag" -> appKey = json.nextString()
+                    "songs" -> songs = list { json.nextLong() }
+                    else -> json.skipValue()
+                }
+            }
+            return BackupAppTag(requireNotNull(appKey), songs)
         }
 
         private fun preset(): BackupPreset {
