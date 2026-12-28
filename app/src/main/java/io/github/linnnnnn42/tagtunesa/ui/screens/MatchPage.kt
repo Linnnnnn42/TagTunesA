@@ -51,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -93,12 +94,22 @@ internal fun MatchPage(viewModel: MatchViewModel, onOpenSong: (Long) -> Unit, on
     LaunchedEffect(viewModel) {
         viewModel.confirmed.collect { count ->
             snackbar.showSnackbar(
-                if (count == null) resources.getString(R.string.match_confirm_failed) else resources.getQuantityString(R.plurals.match_confirmed, count, count),
+                if (count == null) {
+                    resources.getString(R.string.match_confirm_failed)
+                } else {
+                    resources.getQuantityString(R.plurals.match_confirmed, count, count)
+                },
             )
         }
     }
     question?.let {
-        AliasDialog(it, viewModel::tryPlugin, viewModel::acceptAlias, viewModel::searchStrangers.takeIf { state?.finder != null && run !is MatchRun.Running }, viewModel::closeQuestion)
+        AliasDialog(
+            question = it,
+            onTry = viewModel::tryPlugin,
+            onAccept = viewModel::acceptAlias,
+            onSearch = viewModel::searchStrangers.takeIf { state?.finder != null && run !is MatchRun.Running },
+            onDismiss = viewModel::closeQuestion,
+        )
     }
     if (isChoosingScope) {
         ScopeDialog(
@@ -392,7 +403,7 @@ private fun AliasDialog(
                 TextButton(onClick = onAccept, enabled = trial != null) {
                     Text(
                         stringResource(if (trial == null || isSame) R.string.match_alias_accept else R.string.match_alias_accept_anyway),
-                        color = if (trial == null || isSame) androidx.compose.ui.graphics.Color.Unspecified else MaterialTheme.colorScheme.error,
+                        color = if (trial == null || isSame) Color.Unspecified else MaterialTheme.colorScheme.error,
                     )
                 }
             }

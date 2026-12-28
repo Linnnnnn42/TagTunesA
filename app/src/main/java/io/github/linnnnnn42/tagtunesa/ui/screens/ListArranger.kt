@@ -31,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * Some rows of a lazy list being put in order by hand, with the feel of [ZenArranger]: a row follows
@@ -137,7 +138,7 @@ internal class ListArranger(
             if (other.offset < row.offset) top < middle else top + row.size > middle
         }
         // The one farthest away, as a quick finger passes several at once.
-        val target = over.maxByOrNull { kotlin.math.abs(it.offset - row.offset) } ?: return
+        val target = over.maxByOrNull { abs(it.offset - row.offset) } ?: return
         val to = order.indexOf(target.key)
         if (from < 0 || to < 0) return
         // A lazy list keeps its first row where it is, and would scroll along with it.
