@@ -41,7 +41,7 @@ class BackupsTest {
     private val backups = Backups(
         scope,
         BackupRepository(db, SettingsBackup(settings, ThisPhone(context))),
-        LibraryRepository(context, db, settings),
+        LibraryRepository(context, db, settings, scope),
         jobs,
         context.contentResolver,
     )

@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import io.github.linnnnnn42.tagtunesa.domain.HIDDEN_FROM_TAGI_KEY
+import io.github.linnnnnn42.tagtunesa.domain.SongLocation
 import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import kotlinx.coroutines.flow.Flow
 
@@ -26,6 +27,10 @@ interface SongDao {
         """,
     )
     fun observeAll(): Flow<List<Song>>
+
+    /** Where the files of the library's songs lie. */
+    @Query("SELECT id, path FROM songs WHERE id > 0")
+    fun observeLocations(): Flow<List<SongLocation>>
 
     @Query("SELECT id, dateModified, size, path, inMusicDir, coverPath FROM songs WHERE id > 0")
     suspend fun getStamps(): List<SongStamp>
@@ -52,8 +57,11 @@ interface SongDao {
     @Query("DELETE FROM songs WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
-    @Query("SELECT id, lyrics, lyricsSearchText FROM songs WHERE lyrics IS NOT NULL")
-    suspend fun getLyrics(): List<SongLyrics>
+    @Query("SELECT id FROM songs WHERE lyrics IS NOT NULL")
+    suspend fun getIdsWithLyrics(): List<Long>
+
+    @Query("SELECT id, lyrics, lyricsSearchText FROM songs WHERE id IN (:ids)")
+    suspend fun getLyrics(ids: List<Long>): List<SongLyrics>
 
     @Query("SELECT lyrics FROM songs WHERE id = :id")
     fun observeLyrics(id: Long): Flow<String?>

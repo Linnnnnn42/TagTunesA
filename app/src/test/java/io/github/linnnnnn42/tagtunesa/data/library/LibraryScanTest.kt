@@ -34,6 +34,7 @@ import io.github.linnnnnn42.tagtunesa.domain.withoutPresets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -95,6 +96,7 @@ class LibraryScanTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val mediaStore = FakeMediaStore()
     private val settings = SettingsRepository(context)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var db: AppDatabase
     private lateinit var library: LibraryRepository
 
@@ -102,11 +104,14 @@ class LibraryScanTest {
     fun setUp() = runBlocking {
         ShadowContentResolver.registerProviderInternal("media", mediaStore)
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
-        library = LibraryRepository(context, db, settings)
+        library = LibraryRepository(context, db, settings, scope)
     }
 
     @After
-    fun tearDown() = db.close()
+    fun tearDown() {
+        scope.cancel()
+        db.close()
+    }
 
     @Test
     fun `without an answer nothing changes, and one-time jobs stay to be done`() = runBlocking {
@@ -201,6 +206,7 @@ class LibraryScanTest {
         assertEquals(song("T/B"), songs[42])
         assertEquals(listOf(41L, 42L, 30L), settings.loadSession()?.queue)
         assertEquals(LastMove("t", target, 2), library.lastMove.first())
+        assertEquals(setOf("$target/A.mp3", path("T/B"), path("A")), library.allPaths.first().toSet())
         listening.cancel()
         journal.delete()
         Unit

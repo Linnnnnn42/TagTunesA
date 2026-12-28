@@ -19,6 +19,7 @@ import io.github.linnnnnn42.tagtunesa.domain.LrcParser
 import io.github.linnnnnn42.tagtunesa.domain.LyricsText
 import io.github.linnnnnn42.tagtunesa.domain.SongLocation
 import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -30,14 +31,18 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.runningReduce
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -72,6 +77,8 @@ class LibraryRepository(
     private val context: Context,
     private val db: AppDatabase,
     private val settings: SettingsRepository,
+    /** Shares [songs]; as long as the app process. */
+    scope: CoroutineScope,
 ) {
     private val source = MediaStoreSource(context)
     private val reader = MetadataReader(context)
@@ -107,16 +114,37 @@ class LibraryRepository(
      */
     val trashed: SharedFlow<Set<Long>> = _trashed.asSharedFlow()
 
-    /** Songs visible with the current library scope setting, unsorted. */
-    val songs: Flow<List<Song>> = combine(db.songDao().observeAll(), settings.settings) { songs, s ->
+    /**
+     * Songs visible with the current library scope setting, unsorted and without their raw lyrics
+     * (see `SongDao.observeAll`). There is one list for all who collect it, as a large library takes
+     * a lot of memory. After a change, songs that are the same as before stay the same objects, so
+     * that whoever still holds an older list holds no second library. Once nobody has collected it
+     * for a while the list is let go of, and read anew for the next one.
+     */
+    val songs: Flow<List<Song>> = combine(
+        db.songDao().observeAll().runningReduce { before, now -> now.reusing(before) }.distinctUntilChanged(),
+        settings.settings.map { it.libraryScope to it.libraryFolders }.distinctUntilChanged(),
+    ) { songs, (scope, folders) ->
         LibraryFolders.inLibrary(
             songs,
-            all = s.libraryScope == LibraryScope.All,
-            folders = s.libraryFolders,
+            all = scope == LibraryScope.All,
+            folders = folders,
             path = { it.path },
             inMusicDir = { it.inMusicDir },
         )
+    }.distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+        // Or lists would queue up for a slow collector.
+        .conflate()
+        .shareIn(scope, SharingStarted.WhileSubscribed(STOP_READING_MS, replayExpirationMillis = 0), replay = 1)
+
+    /** These songs, with those of [before] in place of equal ones. */
+    private fun List<Song>.reusing(before: List<Song>): List<Song> {
+        val known = before.associateBy { it.id }
+        return map { song -> known[song.id]?.takeIf { it == song } ?: song }
     }
+
+    private val locations: Flow<List<SongLocation>> = db.songDao().observeLocations().distinctUntilChanged()
 
     private val _unlisted = MutableStateFlow<Set<Long>>(emptySet())
 
@@ -124,7 +152,7 @@ class LibraryRepository(
     val unlisted: StateFlow<Set<Long>> = _unlisted.asStateFlow()
 
     /** Every scanned song's file path, whatever the library scope: what the folders are picked from. */
-    val allPaths: Flow<List<String>> = db.songDao().observeAll().map { songs -> songs.map { it.path } }
+    val allPaths: Flow<List<String>> = locations.map { songs -> songs.map { it.path } }
 
     private val _moveProgress = MutableStateFlow<MoveProgress?>(null)
 
@@ -132,7 +160,7 @@ class LibraryRepository(
     val moveProgress: StateFlow<MoveProgress?> = _moveProgress.asStateFlow()
 
     /** Null when there is no move to undo, or none of its songs can be put back any more. */
-    val lastMove: Flow<LastMove?> = combine(moveJournal.changes, db.songDao().observeAll()) { log, songs ->
+    val lastMove: Flow<LastMove?> = combine(moveJournal.changes, locations) { log, songs ->
         val record = log.last ?: return@combine null
         val moved = record.songs.associateBy { it.id }
         val count = songs.count { song -> moved[song.id]?.let { record.isOpen(it, song.path) } == true }
@@ -243,9 +271,12 @@ class LibraryRepository(
     private suspend fun rebuildLyricsSearchText() {
         if (settings.lyricsSearchVersion() >= LyricsText.VERSION) return
         val dao = db.songDao()
-        dao.getLyrics().forEach { song ->
-            val text = LyricsText.searchText(LrcParser.parse(song.lyrics))
-            if (text != song.lyricsSearchText) dao.setLyricsSearchText(song.id, text)
+        // In small parts, as the lyrics of a whole library are large.
+        dao.getIdsWithLyrics().chunked(100).forEach { ids ->
+            dao.getLyrics(ids).forEach { song ->
+                val text = LyricsText.searchText(LrcParser.parse(song.lyrics))
+                if (text != song.lyricsSearchText) dao.setLyricsSearchText(song.id, text)
+            }
         }
         settings.setLyricsSearchVersion(LyricsText.VERSION)
     }
@@ -389,7 +420,10 @@ class LibraryRepository(
      */
     suspend fun moveSongs(tagName: String, target: String, ids: Set<Long>): MoveOutcome =
         moving(ids.size, undo = false) { onProgress ->
-            val songs = ids.chunked(500).flatMap { db.songDao().getAll(it) }
+            // Their lyrics aren't needed, and may be large.
+            val songs = ids.chunked(100).flatMap { part ->
+                db.songDao().getAll(part).map { it.copy(lyrics = null, lyricsSearchText = null) }
+            }
             includeInScope(target)
             mover.move(tagName, target, songs, onProgress)
         }
@@ -489,6 +523,7 @@ class LibraryRepository(
     private companion object {
         const val TAG = "LibraryRepository"
         const val MAX_COVER_SIZE = 1200
+        const val STOP_READING_MS = 2_000L
         const val LOOKS = 5
         const val LOOK_AGAIN_MS = 200L
     }
