@@ -148,7 +148,7 @@ class HiddenFromTagiTest {
         // All that a request is made from, each of which is read on its own.
         await("the library") {
             vm.songs.value.size == songs.size && vm.tags.value.size == 2 && vm.tagsBySong.value.isNotEmpty() &&
-                calm in vm.graph.value && rock in vm.graph.value && vm.settings.value.apiKey == "test"
+                vm.songIdsByTag.value.isNotEmpty() && calm in vm.graph.value && rock in vm.graph.value && vm.settings.value.apiKey == "test"
         }
     }
 

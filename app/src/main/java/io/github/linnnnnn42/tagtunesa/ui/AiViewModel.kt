@@ -174,7 +174,8 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     private val _edit = MutableStateFlow<AiEditState>(AiEditState.Idle)
     val edit: StateFlow<AiEditState> = _edit.asStateFlow()
 
-    private val songIdsByTag: StateFlow<Map<Long, Set<Long>>> =
+    /** Read apart from [tagsBySong], so either may come first; the tests wait for both. */
+    internal val songIdsByTag: StateFlow<Map<Long, Set<Long>>> =
         tagRepo.songIdsByTag.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     private val waitingIdsByTag: StateFlow<Map<Long, Set<Long>>> =
