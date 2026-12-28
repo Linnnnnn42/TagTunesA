@@ -7,8 +7,8 @@ import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
 import kotlinx.coroutines.delay
 
 /**
- * Songs the system was asked to move to the trash, and who takes over their tags, plays and comments. [asked]
- * are those of the latest request; the others are left from earlier ones, as it couldn't be told
+ * Songs the system was asked to move to the trash, and who takes over what is known of
+ * them. [asked] are those of the latest request; the others are left from earlier ones, as it couldn't be told
  * what became of them.
  */
 data class RemovalPlan(
@@ -47,18 +47,19 @@ interface RemovalJournal {
  */
 data class RemovalOutcome(val removed: Set<Long>, val trashed: Int, val failed: Int)
 
-/** Gives one song the tags, plays, comments and preset covers of another, whose row is to be deleted next. */
+/** Gives one song the tags, plays, comments, matches and preset covers of another, whose row is to be deleted next. */
 internal suspend fun AppDatabase.handOver(fromSongId: Long, toSongId: Long) {
     tagDao().copyLinks(fromSongId, toSongId)
     playDao().moveRecords(fromSongId, toSongId)
     commentDao().move(fromSongId, toSongId)
+    matchDao().move(fromSongId, toSongId)
     presetDao().moveCovers(fromSongId, toSongId)
     backupDao().moveRestored(fromSongId, toSongId)
 }
 
 /**
- * Takes songs whose files are gone out of the database. A song's row takes its tags, plays and
- * comments with it (they cascade), so those of a deleted duplicate are handed to a copy that stays,
+ * Takes songs whose files are gone out of the database. A song's row takes its tags, plays,
+ * comments and matches with it (they cascade), so those of a deleted duplicate are handed to a copy that stays,
  * in the same transaction. The same goes for a song that comes back under another id ([renumber]).
  *
  * Which copy that is gets written down ([begin]) before the system is asked to delete the files.
@@ -175,6 +176,8 @@ class SongRemover(
                     val newId = files.getValue(song.id).id
                     db.handOver(song.id, newId)
                     db.aiSuggestionDao().move(song.id, newId)
+                    db.matchDao().moveProposal(song.id, newId)
+                    db.matchDao().moveCheck(song.id, newId)
                 }
                 db.songDao().deleteByIds(ids)
             }

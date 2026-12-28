@@ -11,8 +11,8 @@ import androidx.room.PrimaryKey
  * tag links survive rescans as long as the file stays in place.
  *
  * MediaStore's ids are positive. A row with a negative id is a song of a restored backup that isn't
- * on this phone yet, with the path it had on the old one. It holds the song's tags, plays, comments and
- * preset covers until a scan finds the file and hands them over (see `WaitingSongs`), and whatever happens
+ * on this phone yet, with the path it had on the old one. It holds the song's tags, plays, comments, matches
+ * and preset covers until a scan finds the file and hands them over (see `WaitingSongs`), and whatever happens
  * to its tags in the meantime happens to it as to any song. The library itself must never show one:
  * queries about songs, or about their number, leave such rows out.
  */
@@ -184,6 +184,129 @@ data class SongComment(
      * same, so that restoring a backup can tell whether one is here, whatever its text and song are now.
      */
     val createdAt: Long,
+)
+
+/**
+ * Which song of a platform one of the library is; one per platform. Goes with the song as its tags do,
+ * and is removed with it. Nothing of it is ever written to the file.
+ */
+@Entity(
+    tableName = "song_match",
+    primaryKeys = ["songId", "platform"],
+    foreignKeys = [
+        ForeignKey(
+            entity = Song::class,
+            parentColumns = ["id"],
+            childColumns = ["songId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class SongMatch(
+    val songId: Long,
+    /**
+     * As the plugin or the file calls it, whether or not there is a plugin of that name now. Which one is
+     * asked is worked out when it is needed, see `PlatformLookup`.
+     */
+    val platform: String,
+    /** The song's id there. */
+    val itemId: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long?,
+    val createdAt: Long,
+    /** The plugin's own object (see `PlatformItem.raw`), which it needs back to tell more about the song. */
+    val raw: String,
+)
+
+/** What a [SongMatch] is called, for where the rest doesn't matter. */
+data class MatchName(val platform: String, val title: String, val artist: String)
+
+/** How many songs of the library have a match on a platform. */
+data class PlatformCount(val platform: String, val songCount: Int)
+
+/**
+ * What searching a platform for a song has found, until the user has said whether it's right. Then it
+ * becomes a [SongMatch], or goes. It belongs to this phone's library alone: a duplicate that takes over
+ * the song's tags doesn't get it, and no backup has it.
+ */
+@Entity(
+    tableName = "match_proposal",
+    foreignKeys = [
+        ForeignKey(
+            entity = Song::class,
+            parentColumns = ["id"],
+            childColumns = ["songId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class MatchProposal(
+    @PrimaryKey val songId: Long,
+    val platform: String,
+    /** See `MatchGroup.code`. */
+    val state: Int,
+    /** Whether it is stored as a match when the user confirms. */
+    val isTicked: Boolean,
+    /** What was searched for. */
+    val words: String,
+    /** The one of [candidates] that is shown, the likeliest or the user's choice; empty if none was found. */
+    val itemId: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long?,
+    /** The songs found, a JSON array of the plugin's own objects, the likeliest first. */
+    val candidates: String,
+)
+
+/** A [MatchProposal] without its candidates, for the list of all. */
+data class MatchProposalLine(
+    val songId: Long,
+    val platform: String,
+    val state: Int,
+    val isTicked: Boolean,
+    val itemId: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long?,
+)
+
+/** That a song's file was looked at for what MusicFree writes into it, so as not to read it each time. */
+@Entity(
+    tableName = "match_check",
+    foreignKeys = [
+        ForeignKey(
+            entity = Song::class,
+            parentColumns = ["id"],
+            childColumns = ["songId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class MatchCheck(
+    @PrimaryKey val songId: Long,
+    /** The file's [Song.dateModified] then, or [NEVER]. */
+    val dateModified: Long,
+) {
+    companion object {
+        /** Not to be read again: the user took away what it says. */
+        const val NEVER = -1L
+    }
+}
+
+/** A song as far as finding it on a platform goes. */
+data class SongSought(
+    val id: Long,
+    val path: String,
+    val title: String,
+    /** All of them, where there are several. */
+    val artist: String?,
+    val album: String?,
+    val durationMs: Long,
+    val dateModified: Long,
 )
 
 /** Number of counted plays of a song and when it was last played. */

@@ -1,0 +1,210 @@
+package io.github.linnnnnn42.tagtunesa.data.match
+
+import android.net.Uri
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
+import io.github.linnnnnn42.tagtunesa.data.db.MatchCheck
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.SongSought
+import io.github.linnnnnn42.tagtunesa.data.library.AudioFile
+import io.github.linnnnnn42.tagtunesa.data.library.RemovalJournal
+import io.github.linnnnnn42.tagtunesa.data.library.RemovalPlan
+import io.github.linnnnnn42.tagtunesa.data.library.SongRemover
+import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
+import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
+import io.github.linnnnnn42.tagtunesa.plugins.PlatformSong
+import io.github.linnnnnn42.tagtunesa.plugins.PluginsState
+import io.github.linnnnnn42.tagtunesa.plugins.SongOnPlatform
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The matches of songs and what is to be confirmed, against a real database. */
+@RunWith(AndroidJUnit4::class)
+class MatchRepositoryTest {
+    private lateinit var db: AppDatabase
+    private lateinit var matches: MatchRepository
+    private var time = 0L
+
+    @Before
+    fun setUp() = runBlocking {
+        db = Room.inMemoryDatabaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, AppDatabase::class.java)
+            .allowMainThreadQueries().addCallback(AppDatabase.AppTagRows).build()
+        matches = MatchRepository(db, plugins = { PluginsState() }, now = { ++time })
+        db.songDao().upsert((1L..4L).map(::song))
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    private fun song(id: Long, title: String = "Song $id") = Song(
+        id = id, uri = "content://$id", path = "/m/$id.mp3", title = title, artist = "A", durationMs = 200_000, dateModified = 7,
+    )
+
+    private fun found(id: String, title: String, artist: String = "A", seconds: Int? = 200, more: String = "") = PlatformSong(
+        id, title, artist, album = "", durationMs = seconds?.let { it * 1000L }, coverUrl = null, alias = null,
+        raw = JSONObject().put("id", id).put("title", title).put("artist", artist).putOpt("duration", seconds).put("private", more).toString(),
+    )
+
+    private suspend fun sought(id: Long): SongSought = db.matchDao().getSought(id)!!
+
+    private suspend fun propose(id: Long, vararg found: PlatformSong, platform: String = "P"): Boolean {
+        val sought = sought(id)
+        return matches.propose(sought, platform, "words", SongCandidates.rank(sought.facts, found.toList(), PlatformSong::facts))
+    }
+
+    private suspend fun lines() = matches.proposals.first().sortedBy { it.songId }
+
+    private suspend fun ids(song: Long) = db.matchDao().get(song).associate { it.platform to it.itemId }
+
+    @Test
+    fun `a song has one match per platform, and a bounded number of them`() = runBlocking {
+        assertTrue(matches.set(1, SongOnPlatform("P", found("a", "Song 1", more = "x"))))
+        assertTrue(matches.set(1, SongOnPlatform("Q", found("b", "Song 1"))))
+        assertTrue(matches.set(1, SongOnPlatform("P", found("c", "Other", more = "y"))))
+        assertEquals(mapOf("P" to "c", "Q" to "b"), ids(1))
+        val stored = db.matchDao().get(1).first { it.platform == "P" }.song()
+        assertEquals("Other", stored.title)
+        assertEquals("y", JSONObject(stored.raw).getString("private"))
+        assertFalse("a song that is gone", matches.set(99, SongOnPlatform("P", found("a", "x"))))
+
+        repeat(MatchRepository.MAX_PLATFORMS + 5) { matches.set(2, SongOnPlatform("P$it", found("$it", "Song 2"))) }
+        assertEquals(MatchRepository.MAX_PLATFORMS, ids(2).size)
+        assertTrue("P${MatchRepository.MAX_PLATFORMS + 4}" in ids(2))
+    }
+
+    @Test
+    fun `what a plugin gave is cut down to its short fields when it is long`() = runBlocking {
+        val title = "\"".repeat(500)
+        matches.set(1, SongOnPlatform("P", found("a", title, more = "x".repeat(20_000))))
+        val stored = db.matchDao().get(1).single()
+        assertTrue("${stored.raw.length}", stored.raw.length <= MatchRepository.MAX_RAW)
+        assertEquals("a", JSONObject(stored.raw).getString("id"))
+        assertEquals(title, stored.song().title)
+        propose(2, found("b", "Song 2", seconds = null, more = "x".repeat(20_000)))
+        assertEquals(listOf("b"), matches.proposal(2)!!.songs.map { it.id })
+    }
+
+    @Test
+    fun `only what is certain is ticked, and nothing is a match before it is confirmed`() = runBlocking {
+        propose(1, found("live", "Song 1 (Live)"), found("a", "Song 1"))
+        propose(2, *Array(8) { found("$it", "Song 2 (Live)") })
+        propose(3, found("x", "Something"))
+        assertEquals(
+            listOf(Triple(1L, MatchGroup.Certain, true), Triple(2L, MatchGroup.Unsure, false), Triple(3L, MatchGroup.NotFound, false)),
+            lines().map { Triple(it.songId, it.group, it.isTicked) },
+        )
+        assertEquals(MatchRepository.MAX_CANDIDATES, matches.proposal(2)!!.songs.size)
+        assertEquals(emptyList<Long>(), db.matchDao().getMatchedIds())
+
+        // Not ticked, or shown as something else.
+        assertEquals(0, matches.confirm(mapOf(2L to "0", 1L to "live")))
+        matches.setTicked(listOf(1), false)
+        assertEquals(0, matches.confirm(mapOf(1L to "a")))
+        matches.setTicked(listOf(1, 3), true)
+        assertFalse("there is nothing to tick", lines().last().isTicked)
+        assertEquals(1, matches.confirm(mapOf(1L to "a", 3L to "")))
+        assertEquals(mapOf("P" to "a"), ids(1))
+        assertEquals(listOf(2L, 3L), lines().map { it.songId })
+    }
+
+    @Test
+    fun `the user can choose another, or say that it is none`() = runBlocking {
+        propose(1, found("a", "Song 1 (Live)"), found("b", "Song 1 (Remix)"))
+        val songs = matches.proposal(1)!!.songs
+        assertTrue(matches.choose(1, "P", "words", songs, songs.last()))
+        assertEquals(songs.last().id to true, lines().single().let { it.itemId to it.isTicked })
+        assertEquals(songs.map { it.id }, matches.proposal(1)!!.songs.map { it.id })
+        assertEquals(1, matches.confirm(mapOf(1L to songs.last().id)))
+
+        propose(2, found("c", "Song 2 (Live)"))
+        matches.reject(2)
+        assertEquals(MatchGroup.NotFound, lines().single().group)
+        assertFalse("found with other words", matches.choose(99, "P", "x", songs, songs.first()))
+        assertTrue(matches.choose(2, "P", "other words", songs, songs.first()))
+        assertEquals("other words" to MatchGroup.Unsure.code, matches.proposal(2)!!.let { it.words to it.state })
+    }
+
+    @Test
+    fun `a search that ends late changes nothing`() = runBlocking {
+        val before = sought(1)
+        db.songDao().upsert(listOf(song(1, "Another")))
+        assertFalse("the id is another song's now", matches.propose(before, "P", "w", emptyList()))
+        matches.set(2, SongOnPlatform("Q", found("q", "Song 2")))
+        assertFalse("matched by hand meanwhile", propose(2, found("a", "Song 2")))
+        propose(3, found("a", "Song 3"))
+        assertFalse("there is something to confirm", propose(3, found("b", "Song 3")))
+        propose(4)
+        assertTrue("not found there, but elsewhere", propose(4, found("b", "Song 4"), platform = "Q"))
+        assertEquals("Q", lines().last().platform)
+    }
+
+    @Test
+    fun `what a file says is taken once, and not again when the user took it away`() = runBlocking {
+        val sought = sought(1)
+        assertTrue(matches.setFromFile(sought, SongOnPlatform("P", found("a", "Song 1"))))
+        assertEquals(listOf(MatchCheck(1, 7)), db.matchDao().getChecks())
+        matches.remove(1, "P")
+        assertEquals(listOf(MatchCheck(1, MatchCheck.NEVER)), db.matchDao().getChecks())
+        assertEquals(emptyMap<String, String>(), ids(1))
+
+        matches.set(2, SongOnPlatform("Q", found("q", "Song 2")))
+        assertFalse(matches.setFromFile(sought(2), SongOnPlatform("P", found("a", "Song 2"))))
+        val changed = sought(3).copy(dateModified = 6)
+        assertFalse("the file changed since", matches.setFromFile(changed, SongOnPlatform("P", found("a", "Song 3"))))
+        assertEquals(mapOf("Q" to "q"), ids(2))
+        assertEquals(emptyMap<String, String>(), ids(3))
+    }
+
+    @Test
+    fun `a copy that stays takes the matches over, but keeps its own`() = runBlocking {
+        val journal = object : RemovalJournal {
+            var plan: RemovalPlan? = null
+            override suspend fun removalPlan() = plan
+            override suspend fun setRemovalPlan(plan: RemovalPlan?) {
+                this.plan = plan
+            }
+            override suspend fun renumberSongs(newIds: Map<Long, Long>) = Unit
+        }
+        val remover = SongRemover(db, journal)
+        matches.set(1, SongOnPlatform("P", found("own", "Song 1")))
+        matches.set(2, SongOnPlatform("P", found("other", "Song 1")))
+        matches.set(2, SongOnPlatform("Q", found("q", "Song 1")))
+        propose(3, found("c", "Song 3"))
+        remover.begin(listOf(SongRemoval(2, listOf(1)), SongRemoval(3, listOf(4))))
+        remover.removeGone(setOf(2, 3))
+        assertEquals(mapOf("P" to "own", "Q" to "q"), ids(1))
+        assertNull("only what is confirmed", matches.proposal(4))
+
+        // The same song under another id takes everything along.
+        propose(4, found("d", "Song 4"))
+        matches.setFromFile(sought(4), null)
+        fun file(id: Long) = AudioFile(
+            id = id, uri = Uri.parse("content://$id"), path = "/m/new$id.mp3", filename = "new$id.mp3", inMusicDir = true, title = null,
+            artist = null, album = null, albumId = null, durationMs = 1, dateModified = 7, dateAdded = 1, size = 1,
+        )
+        remover.renumber(mapOf(1L to file(10), 4L to file(40)))
+        assertEquals(mapOf("P" to "own", "Q" to "q"), ids(10))
+        assertEquals("d", matches.proposal(40)?.itemId)
+        assertEquals(listOf(MatchCheck(40, 7)), db.matchDao().getChecks())
+        assertEquals(1, matches.confirm(mapOf(4L to "d", 40L to "d")))
+    }
+
+    @Test
+    fun `songs that weren't found can be looked for again`() = runBlocking {
+        propose(1)
+        propose(2, found("a", "Song 2"))
+        matches.forgetNotFound(listOf(1, 2, 3))
+        assertEquals(listOf(2L), lines().map { it.songId })
+    }
+}

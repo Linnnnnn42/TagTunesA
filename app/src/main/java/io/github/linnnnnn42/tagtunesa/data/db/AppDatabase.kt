@@ -14,8 +14,9 @@ import io.github.linnnnnn42.tagtunesa.domain.AppTag
     entities = [
         Song::class, Tag::class, SongTag::class, TagParent::class, PlayRecord::class, AiSuggestionCache::class,
         Preset::class, PresetTag::class, RestoredSong::class, SongComment::class,
+        SongMatch::class, MatchProposal::class, MatchCheck::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = true,
     autoMigrations = [
         // 2: tag_parent (nested tags)
@@ -40,6 +41,8 @@ import io.github.linnnnnn42.tagtunesa.domain.AppTag
         AutoMigration(from = 10, to = 11, spec = AppDatabase.AddAppTags::class),
         // 12: song_comment (the user's own comments on songs)
         AutoMigration(from = 11, to = 12),
+        // 13: song_match, match_proposal and match_check (which songs of platforms the library's are)
+        AutoMigration(from = 12, to = 13),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -50,6 +53,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun presetDao(): PresetDao
     abstract fun backupDao(): BackupDao
     abstract fun commentDao(): CommentDao
+    abstract fun matchDao(): MatchDao
 
     /** For each version that brings new tags of the app's own. */
     class AddAppTags : AutoMigrationSpec {

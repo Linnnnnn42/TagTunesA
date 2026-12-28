@@ -149,6 +149,103 @@ interface CommentDao {
     suspend fun move(fromSongId: Long, toSongId: Long)
 }
 
+/**
+ * Which songs of platforms the library's songs are, and what there is until the user has confirmed it.
+ * Lists of many songs come without what the plugins gave ([SongMatch.raw], [MatchProposal.candidates]),
+ * which is large and only needed for one at a time.
+ */
+@Dao
+interface MatchDao {
+    @Query("SELECT * FROM song_match WHERE songId = :songId ORDER BY createdAt, platform")
+    fun observe(songId: Long): Flow<List<SongMatch>>
+
+    @Query("SELECT platform, title, artist FROM song_match WHERE songId = :songId ORDER BY createdAt, platform")
+    fun observeNames(songId: Long): Flow<List<MatchName>>
+
+    @Query("SELECT * FROM song_match WHERE songId = :songId ORDER BY createdAt, platform")
+    suspend fun get(songId: Long): List<SongMatch>
+
+    @Query("SELECT EXISTS (SELECT 1 FROM song_match WHERE songId = :songId)")
+    suspend fun isMatched(songId: Long): Boolean
+
+    @Query("SELECT DISTINCT songId FROM song_match WHERE songId > 0")
+    fun observeMatchedIds(): Flow<List<Long>>
+
+    @Query("SELECT DISTINCT songId FROM song_match WHERE songId > 0")
+    suspend fun getMatchedIds(): List<Long>
+
+    /** The platform with the most songs first. */
+    @Query("SELECT platform, COUNT(*) AS songCount FROM song_match WHERE songId > 0 GROUP BY platform ORDER BY songCount DESC, platform")
+    fun observePlatforms(): Flow<List<PlatformCount>>
+
+    @Query("SELECT songId FROM song_match WHERE platform = :platform AND songId > 0")
+    suspend fun getIdsOnPlatform(platform: String): List<Long>
+
+    /** A few songs of a platform, always the same ones. */
+    @Query("SELECT * FROM song_match WHERE platform = :platform AND songId > 0 ORDER BY songId LIMIT :count")
+    suspend fun getSome(platform: String, count: Int): List<SongMatch>
+
+    @Upsert
+    suspend fun upsert(match: SongMatch)
+
+    @Query("DELETE FROM song_match WHERE songId = :songId AND platform = :platform")
+    suspend fun delete(songId: Long, platform: String)
+
+    /** Hands the matches of one song to another; on a platform where that has one, its own stays. */
+    @Query("UPDATE OR IGNORE song_match SET songId = :toSongId WHERE songId = :fromSongId")
+    suspend fun move(fromSongId: Long, toSongId: Long)
+
+    /** What is left to confirm. A song may have got a match some other way since, such as by hand. */
+    @Query(
+        """
+        SELECT songId, platform, state, isTicked, itemId, title, artist, album, durationMs FROM match_proposal p
+        WHERE NOT EXISTS (SELECT 1 FROM song_match WHERE songId = p.songId)
+        """,
+    )
+    fun observeProposals(): Flow<List<MatchProposalLine>>
+
+    @Query(
+        """
+        SELECT songId, platform, state, isTicked, itemId, title, artist, album, durationMs FROM match_proposal p
+        WHERE NOT EXISTS (SELECT 1 FROM song_match WHERE songId = p.songId)
+        """,
+    )
+    suspend fun getProposals(): List<MatchProposalLine>
+
+    @Query("SELECT * FROM match_proposal WHERE songId = :songId")
+    fun observeProposal(songId: Long): Flow<MatchProposal?>
+
+    @Query("SELECT * FROM match_proposal WHERE songId = :songId")
+    suspend fun getProposal(songId: Long): MatchProposal?
+
+    @Upsert
+    suspend fun upsertProposal(proposal: MatchProposal)
+
+    @Query("UPDATE match_proposal SET isTicked = :isTicked WHERE songId IN (:songIds) AND itemId != ''")
+    suspend fun setTicked(songIds: List<Long>, isTicked: Boolean)
+
+    @Query("DELETE FROM match_proposal WHERE songId = :songId")
+    suspend fun deleteProposal(songId: Long)
+
+    @Query("UPDATE OR IGNORE match_proposal SET songId = :toSongId WHERE songId = :fromSongId")
+    suspend fun moveProposal(fromSongId: Long, toSongId: Long)
+
+    @Query("SELECT * FROM match_check")
+    suspend fun getChecks(): List<MatchCheck>
+
+    @Upsert
+    suspend fun upsertCheck(check: MatchCheck)
+
+    @Query("UPDATE OR IGNORE match_check SET songId = :toSongId WHERE songId = :fromSongId")
+    suspend fun moveCheck(fromSongId: Long, toSongId: Long)
+
+    @Query(
+        "SELECT id, path, title, ifnull(artists, artist) AS artist, album, durationMs, dateModified FROM songs " +
+            "WHERE id = :songId AND id > 0",
+    )
+    suspend fun getSought(songId: Long): SongSought?
+}
+
 data class TagFilterRow(val id: Long, val filterState: Int)
 
 /**
@@ -296,12 +393,13 @@ interface TagDao {
     suspend fun deleteTagEdge(parentId: Long, childId: Long)
 }
 
-/** The songs that wait for their files and have a tag, a play, a comment or a preset's cover to hand over. */
+/** The songs that wait for their files and have a tag, a play, a comment, a match or a preset's cover to hand over. */
 private const val WAITING_WITH_SOMETHING = """
     FROM songs s WHERE s.id < 0 AND (
         EXISTS (SELECT 1 FROM song_tag WHERE songId = s.id)
         OR EXISTS (SELECT 1 FROM play_history WHERE songId = s.id)
         OR EXISTS (SELECT 1 FROM song_comment WHERE songId = s.id)
+        OR EXISTS (SELECT 1 FROM song_match WHERE songId = s.id)
         OR EXISTS (SELECT 1 FROM presets WHERE coverSongId = s.id)
     )
 """
@@ -329,7 +427,7 @@ interface BackupDao {
     @Query("SELECT s.id $WAITING_WITH_SOMETHING")
     suspend fun getWaitingWithSomething(): List<Long>
 
-    /** Their tags, plays and comments go with them (cascade), but not the covers presets have from them. */
+    /** Their tags, plays, comments and matches go with them (cascade), but not the covers presets have from them. */
     @Query("DELETE FROM songs WHERE id < 0")
     suspend fun deleteWaiting()
 
@@ -367,6 +465,13 @@ interface BackupDao {
 
     @Insert
     suspend fun insertComments(comments: List<SongComment>)
+
+    @Query("SELECT * FROM song_match ORDER BY createdAt, songId, platform")
+    suspend fun getMatches(): List<SongMatch>
+
+    /** Returns -1 for each song that has a match on the platform already, which stays. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMatches(matches: List<SongMatch>): List<Long>
 
     @Query("SELECT * FROM presets ORDER BY createdAt, id")
     suspend fun getPresets(): List<Preset>

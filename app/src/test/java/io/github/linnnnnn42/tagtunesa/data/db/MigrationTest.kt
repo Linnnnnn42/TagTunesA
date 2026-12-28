@@ -227,6 +227,38 @@ class MigrationTest {
     }
 
     @Test
+    fun matchesJoinWithoutTouchingAnything() {
+        val helper = helper("from-12")
+        helper.createDatabase(12).use { db ->
+            db.insertSong(1, "Song A")
+            // One of a restored backup that waits for its file.
+            db.insertSong(-1, "Song B")
+            db.execSQL("INSERT INTO tags (id, name, filterState, createdAt, isGroup) VALUES (1, 'Calm', 1, 100, 0)")
+            db.execSQL("INSERT INTO song_tag (songId, tagId) VALUES (1, 1), (-1, 1)")
+            db.execSQL("INSERT INTO play_history (id, songId, startedAt, listenedMs, durationMs, counted) VALUES (1, 1, 400, 5, 6, 1)")
+            db.execSQL("INSERT INTO song_comment (id, songId, text, createdAt) VALUES (1, 1, 'Mine', 800), (2, -1, 'Waiting', 900)")
+        }
+
+        helper.runMigrationsAndValidate(latest).use { db ->
+            assertEquals(listOf("-1:Song B", "1:Song A"), db.rows("SELECT id || ':' || title FROM songs ORDER BY id"))
+            assertEquals(listOf("-1-1", "1-1"), db.rows("SELECT songId || '-' || tagId FROM song_tag ORDER BY songId"))
+            assertEquals(listOf("1:400:1"), db.rows("SELECT songId || ':' || startedAt || ':' || counted FROM play_history"))
+            assertEquals(
+                listOf("1:1:Mine:800", "2:-1:Waiting:900"),
+                db.rows("SELECT id || ':' || songId || ':' || text || ':' || createdAt FROM song_comment ORDER BY id"),
+            )
+            for (table in listOf("song_match", "match_proposal", "match_check")) {
+                assertEquals(emptyList<String>(), db.rows("SELECT songId FROM $table"))
+            }
+            db.execSQL(
+                "INSERT INTO song_match (songId, platform, itemId, title, artist, album, createdAt, raw) " +
+                    "VALUES (1, 'P', '7', 'Song A', '', '', 1000, '{}'), (-1, 'P', '8', 'Song B', '', '', 1000, '{}')",
+            )
+        }
+        assertRoomOpens("from-12")
+    }
+
+    @Test
     fun missingAppTagRowsComeBackWhenTheDatabaseOpens() {
         // A database of the current version made from its schema alone has none of the rows.
         helper("reopen").createDatabase(latest).use { db -> db.insertSong(1, "Song A") }

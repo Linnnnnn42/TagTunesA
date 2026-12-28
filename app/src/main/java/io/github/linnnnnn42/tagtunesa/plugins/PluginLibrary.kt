@@ -56,14 +56,36 @@ data class InstalledPlugin(
 data class PluginSource(val name: String, val url: String)
 
 data class PluginsState(
+    /** In the user's order: what can be asked of several is asked of the first. */
     val plugins: List<InstalledPlugin> = emptyList(),
     val sources: List<PluginSource> = emptyList(),
     /** Names and addresses of the plugins that the user left out of a sync or deleted. */
     val leftOut: Set<String> = emptySet(),
     /** The user has read what plugins are and agreed to go on. */
     val isNoteRead: Boolean = false,
+    /**
+     * Other names of platforms, as the user said, with the name of the plugin that knows their songs:
+     * authors write the same platform differently. One only counts while there is no plugin of that very
+     * name and the other is there (see [pluginFor]), and stays when that changes.
+     */
+    val aliases: Map<String, String> = emptyMap(),
 ) {
     fun plugin(id: String): InstalledPlugin? = plugins.find { it.id == id }
+
+    /** The other names that count for the plugin of [platform]. */
+    fun aliasesOf(platform: String): List<String> =
+        aliases.filter { (name, target) -> target == platform && ofPlatform(name) == null }.keys.sorted()
+
+    /** With the plugins in the order of [ids]; those not among them stay behind the others. */
+    fun ordered(ids: List<String>): PluginsState {
+        val places = ids.withIndex().associate { (index, id) -> id to index }
+        return copy(plugins = plugins.sortedBy { places[it.id] ?: Int.MAX_VALUE })
+    }
+
+    /** The latest are kept, far more than there are platforms. */
+    fun withAlias(name: String, platform: String): PluginsState =
+        if (name == platform) this
+        else copy(aliases = ((aliases - name).toList() + (name to platform)).takeLast(MAX_ALIASES).toMap())
 
     fun ofPlatform(platform: String): InstalledPlugin? = plugins.find { it.platform == platform }
 
@@ -76,6 +98,7 @@ data class PluginsState(
 
     private companion object {
         const val MAX_LEFT_OUT = 4_000
+        const val MAX_ALIASES = 200
     }
 }
 
@@ -243,6 +266,7 @@ class PluginLibrary(private val directory: File) {
             .put("sources", JSONArray(state.sources.map { JSONObject().put("name", it.name).put("url", it.url) }))
             .put("leftOut", JSONArray(state.leftOut))
             .put("noteRead", state.isNoteRead)
+            .put("aliases", JSONArray(state.aliases.map { JSONObject().put("name", it.key).put("platform", it.value) }))
 
         private fun encode(plugin: InstalledPlugin) = JSONObject()
             .put("id", plugin.id)
@@ -275,6 +299,8 @@ class PluginLibrary(private val directory: File) {
             sources = json.getJSONArray("sources").objects().map { PluginSource(it.getString("name"), it.getString("url")) },
             leftOut = json.getJSONArray("leftOut").strings().toSet(),
             isNoteRead = json.getBoolean("noteRead"),
+            // Files from before there were any have none.
+            aliases = json.optJSONArray("aliases")?.objects().orEmpty().associate { it.getString("name") to it.getString("platform") },
         )
 
         private fun plugin(json: JSONObject, variables: JSONObject): InstalledPlugin? {

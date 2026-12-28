@@ -11,7 +11,7 @@ import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 
 /**
  * The songs of a restored backup that weren't on the phone then. Each is a row with a negative id
- * (see `Song`) that holds its tags, plays, comments and preset covers until its file turns up.
+ * (see `Song`) that holds its tags, plays, comments, matches and preset covers until its file turns up.
  */
 class WaitingSongs(private val db: AppDatabase) {
     private var settledBefore = false

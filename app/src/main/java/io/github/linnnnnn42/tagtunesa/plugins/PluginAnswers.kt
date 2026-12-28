@@ -276,15 +276,36 @@ internal object PluginAnswers {
     }
 
     /** The whole object if it's of a sensible size, or else its short fields, which have the ids. */
-    private fun JSONObject.raw(): String {
+    private fun JSONObject.raw(max: Int = MAX_RAW): String {
         val whole = toString()
-        if (whole.length <= MAX_RAW) return whole
+        if (whole.length <= max) return whole
         val short = JSONObject()
         for (key in keys()) {
             val value = opt(key)
             if (value is Number || value is Boolean || (value is String && value.length <= MAX_NAME)) short.put(key, value)
         }
-        return short.toString().takeIf { it.length <= MAX_RAW } ?: JSONObject().put("id", opt("id")).toString()
+        return short.toString().takeIf { it.length <= max } ?: JSONObject().put("id", opt("id")).toString()
+    }
+
+    /** [song] with no more than [max] characters of what the plugin gave, for keeping many. */
+    fun shortened(song: PlatformSong, max: Int): PlatformSong {
+        if (song.raw.length <= max) return song
+        // It stays a song, however long its title was.
+        return song.copy(raw = JSONObject(JSONObject(song.raw).raw(max / 2)).put("title", song.title).toString())
+    }
+
+    /** The songs in [json], an array of what [PlatformItem.raw] had. */
+    fun kept(json: String): List<PlatformSong> = try {
+        JSONArray(json).objects().mapNotNull(::song).toList()
+    } catch (_: JSONException) {
+        emptyList()
+    }
+
+    /** The song in [raw], which is called [title] if that doesn't say; null if it can't be read. */
+    fun kept(raw: String, title: String): PlatformSong? = try {
+        JSONObject(raw).let { song(it, it.name("title") ?: title) }
+    } catch (_: JSONException) {
+        null
     }
 
     /** Without control characters and marks that turn the direction of the text after them. */
