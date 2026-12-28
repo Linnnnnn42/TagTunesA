@@ -107,6 +107,10 @@ class DuplicatesTest {
             setOf(certain(1, 2)),
             find(song(1, "屋顶", 319.0, artist = "周杰伦"), song(2, "屋顶", 319.0, artist = "周杰伦/温岚", artists = "周杰伦 / 温岚")),
         )
+        assertEquals(
+            setOf(certain(1, 2)),
+            find(song(1, "屋顶", 319.0, artist = "周杰伦"), song(2, "屋顶", 319.0, artist = "周杰伦, 温岚")),
+        )
         assertEquals(emptySet<Any>(), find(song(1, "屋顶", 319.0, artist = "周杰伦"), song(2, "屋顶", 319.0, artist = "温岚")))
         assertEquals(emptySet<Any>(), find(song(1, "屋顶", 319.0, artist = null), song(2, "屋顶", 319.0, artist = null)))
         for (unknown in listOf("<unknown>", "Unknown Artist", "未知艺术家", " ")) {

@@ -181,7 +181,8 @@ object LrcParser {
         }
     }
 
-    private fun isCjk(c: Char): Boolean = when (Character.UnicodeScript.of(c.code)) {
+    /** Whether [c] is of a Chinese, Japanese or Korean script. */
+    internal fun isCjk(c: Char): Boolean = when (Character.UnicodeScript.of(c.code)) {
         Character.UnicodeScript.HAN,
         Character.UnicodeScript.HIRAGANA,
         Character.UnicodeScript.KATAKANA,
