@@ -1,0 +1,284 @@
+package io.github.linnnnnn42.tagtunesa.plugins
+
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/**
+ * Reads what plugins answer. It is a stranger's data: every field is checked for its type, cut to a
+ * length that makes sense for it and cleared of control characters; an item without what it can't
+ * do without is left out, and only an answer that is something else altogether is an error.
+ */
+internal object PluginAnswers {
+    private const val MAX_DEPTH = 40
+    private const val MAX_ITEMS = 10_000
+    private const val MAX_NAME = 500
+    private const val MAX_TEXT = 10_000
+    private const val MAX_URL = 2_000
+    private const val MAX_LYRICS = 200_000
+    private const val MAX_LINES = 3_000
+    private const val MAX_PARTS = 300
+    private const val MAX_RAW = 32_000
+    private const val MAX_REPLIES = 100
+
+    fun info(json: String): PluginInfo {
+        val facts = root(json) as? JSONObject ?: throw notThat("a plugin")
+        val hints = facts.optJSONObject("hints")
+        return PluginInfo(
+            platform = facts.name("platform", 100) ?: throw notThat("a plugin"),
+            version = facts.name("version", 50) ?: "0.0.0",
+            author = facts.name("author", 100),
+            description = facts.text("description", MAX_TEXT),
+            sourceUrl = facts.url("srcUrl"),
+            methods = facts.optJSONArray("methods").strings()
+                .mapNotNullTo(mutableSetOf()) { name -> PluginMethod.entries.find { it.jsName == name } },
+            searchTypes = facts.optJSONArray("supportedSearchType")?.strings()
+                ?.mapNotNullTo(mutableSetOf(), ::typeOf),
+            variables = facts.optJSONArray("userVariables").objects().take(50).mapNotNull {
+                val key = it.name("key", 100) ?: return@mapNotNull null
+                PluginVariable(key, it.name("name", 100) ?: key, it.text("hint", MAX_NAME))
+            }.distinctBy { it.key }.toList(),
+            songHints = hints.hints("importMusicItem"),
+            playlistHints = hints.hints("importPlaylist").ifEmpty { hints.hints("importMusicSheet") },
+        )
+    }
+
+    /** Playlists were called sheets once. */
+    fun typeOf(jsName: String): PlatformType? =
+        if (jsName == "sheet") PlatformType.Playlist else PlatformType.entries.find { it.jsName == jsName }
+
+    fun <T> page(json: String, item: (JSONObject) -> T?): PlatformPage<T> = page(root(json), "data", item)
+
+    private fun <T> page(answer: Any?, list: String, item: (JSONObject) -> T?): PlatformPage<T> = when (answer) {
+        // Nothing found, or only the list itself, which some plugins give
+        null -> PlatformPage(emptyList(), isLast = true)
+        is JSONArray -> PlatformPage(answer.objects().mapNotNull(item).toList(), isLast = true)
+        is JSONObject -> PlatformPage(
+            answer.optJSONArray(list).objects().mapNotNull(item).toList(),
+            isLast = answer.opt("isEnd") != false,
+        )
+
+        else -> throw notThat("a list")
+    }
+
+    /** The songs of an album or playlist, with what the plugin adds [about] it under one of the names. */
+    fun <T : PlatformItem> songs(json: String, vararg about: String, item: (JSONObject) -> T?): PlatformSongs<T> {
+        val answer = root(json)
+        return PlatformSongs(
+            about = (answer as? JSONObject)?.let { all -> about.firstNotNullOfOrNull { all.optJSONObject(it) } }?.let(item),
+            songs = page(answer, "musicList", ::song),
+        )
+    }
+
+    fun songs(json: String): List<PlatformSong> = page(root(json), "musicList", ::song).items
+
+    /** One item, or null if the plugin found none. */
+    fun <T> single(json: String, item: (JSONObject) -> T?): T? = when (val answer = root(json)) {
+        null -> null
+        is JSONObject -> item(answer)
+        else -> throw notThat("an item")
+    }
+
+    fun song(json: JSONObject): PlatformSong? = PlatformSong(
+        id = json.id() ?: return null,
+        title = json.name("title") ?: return null,
+        artist = json.name("artist").orEmpty(),
+        album = json.name("album").orEmpty(),
+        durationMs = json.number("duration")?.takeIf { it > 0 && it < 24 * 60 * 60 }?.let { (it * 1000).toLong() },
+        coverUrl = json.url("artwork"),
+        alias = json.name("alias"),
+        raw = json.raw(),
+    )
+
+    fun album(json: JSONObject): PlatformAlbum? = PlatformAlbum(
+        id = json.id() ?: return null,
+        title = json.name("title") ?: return null,
+        artist = json.name("artist").orEmpty(),
+        coverUrl = json.url("artwork"),
+        date = json.name("date", 50),
+        description = json.text("description", MAX_TEXT),
+        songCount = json.count("worksNum"),
+        raw = json.raw(),
+    )
+
+    fun artist(json: JSONObject): PlatformArtist? = PlatformArtist(
+        id = json.id() ?: return null,
+        name = json.name("name") ?: return null,
+        pictureUrl = json.url("avatar"),
+        description = json.text("description", MAX_TEXT),
+        songCount = json.count("worksNum"),
+        raw = json.raw(),
+    )
+
+    fun playlist(json: JSONObject): PlatformPlaylist? = PlatformPlaylist(
+        id = json.id() ?: return null,
+        title = json.name("title") ?: return null,
+        creator = json.name("artist").orEmpty(),
+        coverUrl = json.url("artwork") ?: json.url("coverImg"),
+        description = json.text("description", MAX_TEXT),
+        songCount = json.count("worksNum"),
+        raw = json.raw(),
+    )
+
+    fun item(type: PlatformType): (JSONObject) -> PlatformItem? = when (type) {
+        PlatformType.Song, PlatformType.Lyrics -> ::song
+        PlatformType.Album -> ::album
+        PlatformType.Artist -> ::artist
+        PlatformType.Playlist -> ::playlist
+    }
+
+    fun lyrics(json: String): PlatformLyrics? {
+        val answer = root(json) ?: return null
+        if (answer !is JSONObject) throw notThat("lyrics")
+        val lyrics = PlatformLyrics(
+            text = answer.text("rawLrc", MAX_LYRICS),
+            translation = answer.text("translation", MAX_LYRICS),
+            romanization = answer.text("romanization", MAX_LYRICS),
+            lines = answer.optJSONArray("lines").objects().take(MAX_LINES).mapNotNull(::lyricLine).toList()
+                .sortedBy { it.startMs },
+        )
+        return lyrics.takeIf { it.text != null || it.lines.isNotEmpty() }
+    }
+
+    private fun lyricLine(json: JSONObject): PlatformLyricLine? {
+        val start = json.time("start") ?: return null
+        return PlatformLyricLine(
+            startMs = start,
+            endMs = json.time("end")?.takeIf { it > start },
+            text = lyricText(json.opt("original")) ?: return null,
+            translation = lyricText(json.opt("translation")),
+            romanization = lyricText(json.opt("romanization")),
+            isBackground = json.opt("isBackground") == true,
+        )
+    }
+
+    private fun lyricText(value: Any?): PlatformLyricText? {
+        if (value is String) return clean(value, MAX_NAME).trim().ifEmpty { null }?.let { PlatformLyricText(it) }
+        if (value !is JSONArray) return null
+        val parts = value.objects().take(MAX_PARTS).toList().map { part ->
+            val text = (part.opt("text") as? String)?.let { clean(it, MAX_NAME) } ?: return null
+            val start = part.time("start")
+            PlatformLyricText.Part(start ?: -1, part.time("end")?.takeIf { it > (start ?: 0) }, text)
+        }
+        val text = parts.joinToString("") { it.text }.ifBlank { return null }
+        // Times that are missing or run backwards are worse than none.
+        val areInOrder = parts.all { it.startMs >= 0 } && parts.zipWithNext().all { (a, b) -> a.startMs <= b.startMs }
+        return PlatformLyricText(text, if (areInOrder) parts else emptyList())
+    }
+
+    fun comment(json: JSONObject): PlatformComment? = comment(json, withReplies = true)
+
+    private fun comment(json: JSONObject, withReplies: Boolean): PlatformComment? = PlatformComment(
+        user = json.name("nickName", 100).orEmpty(),
+        text = json.text("comment", MAX_TEXT) ?: return null,
+        pictureUrl = json.url("avatar"),
+        likes = json.number("like")?.toLong()?.takeIf { it >= 0 },
+        time = (json.number("createAt") ?: json.number("createdAt"))?.toLong()?.takeIf { it > 0 },
+        place = json.name("location", 100),
+        replies = if (withReplies) {
+            json.optJSONArray("replies").objects().take(MAX_REPLIES).mapNotNull { comment(it, withReplies = false) }.toList()
+        } else {
+            emptyList()
+        },
+    )
+
+    // --- JSON
+
+    private fun notThat(what: String) = PluginException(PluginException.Kind.BadAnswer, "The answer isn't $what")
+
+    /** The answer as an object, an array, a plain value or null. */
+    private fun root(json: String): Any? {
+        // The parser calls itself for every level, and would run out of stack before it noticed.
+        if (depth(json) > MAX_DEPTH) throw PluginException(PluginException.Kind.BadAnswer, "The answer is nested too deep")
+        return try {
+            JSONArray("[$json]").opt(0).takeIf { it != JSONObject.NULL }
+        } catch (e: JSONException) {
+            throw PluginException(PluginException.Kind.BadAnswer, "The answer isn't JSON", e)
+        }
+    }
+
+    private fun depth(json: String): Int {
+        var depth = 0
+        var deepest = 0
+        var inString = false
+        var i = 0
+        while (i < json.length) {
+            when (json[i]) {
+                '\\' -> i++
+                '"' -> inString = !inString
+                '[', '{' -> if (!inString) deepest = maxOf(deepest, ++depth)
+                ']', '}' -> if (!inString) depth--
+            }
+            i++
+        }
+        return deepest
+    }
+
+    private fun JSONArray?.objects(): Sequence<JSONObject> =
+        if (this == null) emptySequence() else (0 until minOf(length(), MAX_ITEMS)).asSequence().mapNotNull(::optJSONObject)
+
+    private fun JSONArray?.strings(): List<String> =
+        if (this == null) emptyList() else (0 until minOf(length(), 100)).mapNotNull { opt(it) as? String }
+
+    private fun JSONObject?.hints(name: String): List<String> =
+        this?.optJSONArray(name).strings().take(20).mapNotNull { clean(it, MAX_NAME).trim().ifEmpty { null } }
+
+    private fun JSONObject.id(): String? = when (val id = opt("id")) {
+        is String -> id.takeIf { it.isNotBlank() && it.length <= MAX_NAME }
+        is Int, is Long -> id.toString()
+        // A whole number too large for JSON's integers here
+        is Number -> id.toDouble().takeIf { it.isFinite() && it % 1 == 0.0 }?.let { java.math.BigDecimal(it).toPlainString() }
+        else -> null
+    }
+
+    /** Text on one line. */
+    private fun JSONObject.name(key: String, max: Int = MAX_NAME): String? = when (val value = opt(key)) {
+        is String -> clean(value, max).replace('\n', ' ').trim().ifEmpty { null }
+        is Number -> value.toString()
+        else -> null
+    }
+
+    private fun JSONObject.text(key: String, max: Int): String? =
+        (opt(key) as? String)?.let { clean(it, max).trim() }?.ifEmpty { null }
+
+    private fun JSONObject.number(key: String): Double? = when (val value = opt(key)) {
+        is Number -> value.toDouble()
+        is String -> value.trim().toDoubleOrNull()
+        else -> null
+    }?.takeIf { it.isFinite() }
+
+    private fun JSONObject.count(key: String): Int? =
+        number(key)?.takeIf { it >= 0 && it <= Int.MAX_VALUE }?.toInt()
+
+    private fun JSONObject.time(key: String): Long? =
+        (opt(key) as? Number)?.toDouble()?.takeIf { it >= 0 && it < 24 * 60 * 60 * 1000 }?.toLong()
+
+    private fun JSONObject.url(key: String): String? {
+        val text = (opt(key) as? String)?.trim() ?: return null
+        val url = if (text.startsWith("//")) "https:$text" else text
+        return url.takeIf {
+            it.length <= MAX_URL && it.none { char -> char <= ' ' } &&
+                (it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true))
+        }
+    }
+
+    /** The whole object if it's of a sensible size, or else its short fields, which have the ids. */
+    private fun JSONObject.raw(): String {
+        val whole = toString()
+        if (whole.length <= MAX_RAW) return whole
+        val short = JSONObject()
+        for (key in keys()) {
+            val value = opt(key)
+            if (value is Number || value is Boolean || (value is String && value.length <= MAX_NAME)) short.put(key, value)
+        }
+        return short.toString().takeIf { it.length <= MAX_RAW } ?: JSONObject().put("id", opt("id")).toString()
+    }
+
+    /** Without control characters and marks that turn the direction of the text after them. */
+    private fun clean(text: String, max: Int): String {
+        val cut = if (text.length <= max) text else text.take(if (text[max - 1].isHighSurrogate()) max - 1 else max)
+        return cut.replace("\r\n", "\n").replace('\r', '\n').filterNot {
+            (it < ' ' && it != '\n' && it != '\t') || it == '\u007f' || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069'
+        }
+    }
+}
