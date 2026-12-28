@@ -1,0 +1,10 @@
+Media3 has no NOTICE file, and its LICENSE names no copyright holder. The headers of its source files read:
+
+Copyright (C) <year of the file> The Android Open Source Project
+
+and of its audio speed adjustment (Sonic.java):
+
+Copyright (C) 2017 The Android Open Source Project
+Copyright (C) 2010 Bill Cox, Sonic Library
+
+Licensed under the Apache License, Version 2.0.

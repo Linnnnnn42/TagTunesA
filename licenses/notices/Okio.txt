@@ -1,0 +1,5 @@
+Okio has no NOTICE file, and its LICENSE.txt names no copyright holder. The headers of its source files read:
+
+Copyright (C) <year of the file> Square, Inc.
+
+Licensed under the Apache License, Version 2.0.

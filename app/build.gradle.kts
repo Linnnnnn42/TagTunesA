@@ -94,6 +94,8 @@ android {
     // the debug build's assets (a test source set's assets aren't merged), so they go there, and in
     // the debug APK; release builds don't have them.
     sourceSets.getByName("debug").assets.directories.add("$projectDir/schemas")
+    // The texts of the open source libraries' licenses, which the app shows (LibrariesPage.kt).
+    sourceSets.getByName("main").assets.directories.add("$rootDir/licenses")
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }

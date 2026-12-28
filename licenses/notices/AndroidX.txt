@@ -1,0 +1,13 @@
+The AndroidX libraries have no NOTICE file, and their LICENSE.txt names no copyright holder. The headers of their source files read:
+
+Copyright <year of the file> The Android Open Source Project
+
+The Compose runtime contains kotlinx.collections.immutable:
+
+Copyright 2016-2020 JetBrains s.r.o.
+
+Emoji2 contains FlatBuffers:
+
+Copyright 2014 Google Inc. All rights reserved.
+
+All licensed under the Apache License, Version 2.0. DataStore also contains Protocol Buffers, listed on its own.

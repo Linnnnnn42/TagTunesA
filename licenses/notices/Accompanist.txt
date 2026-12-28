@@ -1,0 +1,5 @@
+Accompanist has no NOTICE file, and its LICENSE names no copyright holder. The header of its Drawable Painter reads:
+
+Copyright 2021 The Android Open Source Project
+
+Licensed under the Apache License, Version 2.0.

@@ -6,3 +6,5 @@ gradlew text eol=lf
 *.jar binary
 *.png binary
 .githooks/* text eol=lf
+# The app shows these files (see app/build.gradle.kts), so they are the same on every platform.
+licenses/** text eol=lf

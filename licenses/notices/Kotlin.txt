@@ -1,0 +1,21 @@
+Copyright 2010-2025 JetBrains s.r.o. and Kotlin Programming Language contributors.
+
+Kotlin's NOTICE file:
+
+   =========================================================================
+   ==  NOTICE file corresponding to the section 4 d of                    ==
+   ==  the Apache License, Version 2.0,                                   ==
+   ==  in this case for the Kotlin Compiler distribution.                 ==
+   =========================================================================
+
+   Kotlin Compiler
+   Copyright 2010-2024 JetBrains s.r.o and respective authors and developers
+
+
+The standard library contains code derived from these projects:
+
+GWT, (C) 2007-08 Google Inc. (Apache License, Version 2.0)
+
+Guava's UnsignedLongs, (C) 2011 The Guava Authors (Apache License, Version 2.0)
+
+ThreeTenBP, Copyright (c) 2007-present, Stephen Colebourne & Michael Nascimento Santos (3-clause BSD license, below)
