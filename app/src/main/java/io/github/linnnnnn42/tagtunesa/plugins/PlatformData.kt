@@ -52,6 +52,9 @@ data class PlatformSong(
     override val raw: String,
 ) : PlatformItem
 
+/** A song with the name of the platform it is on. */
+data class SongOnPlatform(val platform: String, val song: PlatformSong)
+
 data class PlatformAlbum(
     override val id: String,
     val title: String,

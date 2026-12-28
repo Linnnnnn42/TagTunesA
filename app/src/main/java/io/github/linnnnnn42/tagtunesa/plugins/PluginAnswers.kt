@@ -16,6 +16,7 @@ internal object PluginAnswers {
     private const val MAX_ITEMS = 10_000
     private const val MAX_NAME = 500
     private const val MAX_TEXT = 10_000
+    private const val MAX_PLATFORM = 100
     private const val MAX_URL = 2_000
     private const val MAX_LYRICS = 200_000
     private const val MAX_LINES = 3_000
@@ -43,7 +44,7 @@ internal object PluginAnswers {
         val facts = root(json) as? JSONObject ?: throw notThat("a plugin")
         val hints = facts.optJSONObject("hints")
         return PluginInfo(
-            platform = facts.name("platform", 100) ?: throw notThat("a plugin"),
+            platform = facts.platform() ?: throw notThat("a plugin"),
             version = facts.name("version", 50) ?: "0.0.0",
             author = facts.name("author", 100),
             description = facts.text("description", MAX_TEXT),
@@ -97,9 +98,11 @@ internal object PluginAnswers {
         else -> throw notThat("an item")
     }
 
-    fun song(json: JSONObject): PlatformSong? = PlatformSong(
+    fun song(json: JSONObject): PlatformSong? = json.name("title")?.let { song(json, it) }
+
+    private fun song(json: JSONObject, title: String): PlatformSong? = PlatformSong(
         id = json.id() ?: return null,
-        title = json.name("title") ?: return null,
+        title = title,
         artist = json.name("artist").orEmpty(),
         album = json.name("album").orEmpty(),
         durationMs = json.number("duration")?.takeIf { it > 0 && it < 24 * 60 * 60 }?.let { (it * 1000).toLong() },
@@ -107,6 +110,10 @@ internal object PluginAnswers {
         alias = json.name("alias"),
         raw = json.raw(),
     )
+
+    /** The song that [json], from wherever it is, says it is on the platform it names. It is called [title] if it has none. */
+    fun songOnPlatform(json: JSONObject, title: String): SongOnPlatform? =
+        SongOnPlatform(json.platform() ?: return null, song(json, json.name("title") ?: title) ?: return null)
 
     fun album(json: JSONObject): PlatformAlbum? = PlatformAlbum(
         id = json.id() ?: return null,
@@ -222,6 +229,9 @@ internal object PluginAnswers {
 
     private fun JSONObject?.hints(name: String): List<String> =
         this?.optJSONArray(name).strings().take(20).mapNotNull { clean(it, MAX_NAME).trim().ifEmpty { null } }
+
+    /** What a plugin is called, or an item says it is from: the two are compared. */
+    private fun JSONObject.platform(): String? = name("platform", MAX_PLATFORM)
 
     private fun JSONObject.id(): String? = when (val id = opt("id")) {
         is String -> id.takeIf { it.isNotBlank() && it.length <= MAX_NAME }
