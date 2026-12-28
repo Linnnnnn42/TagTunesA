@@ -25,6 +25,9 @@ Other languages: [English](README.md), [中文](README-zh.md).
 - Tags are read with jaudiotagger (MP3, FLAC, OGG, M4A, WAV, ...), falling back to
   `MediaMetadataRetriever`: title, artist(s), album, cover, lyrics (ID3 USLT / SYLT, Vorbis
   `LYRICS` / `UNSYNCEDLYRICS`, MP4 `©lyr`), plus a sidecar `.lrc` file when readable
+- Duplicate songs (in Settings) lists songs you have more than once, almost certain ones apart from
+  possible other versions; listen, compare and move copies to the system's trash. The copy that
+  stays gets their tags and plays (Android 11+)
 - Search by title, artist and/or lyrics; sort by title, artist, date added or duration. The
   search box hides above the song list: pull the list down at its top (or tap the search
   button) to reveal it; the search keeps filtering while it is tucked away. Words separated by
@@ -54,6 +57,8 @@ Other languages: [English](README.md), [中文](README-zh.md).
 - **Group tags** (the *Group only* switch in the *Nest* sheet) only organize sub-tags, like
   *By language* above *Chinese* and *English*: they can't be put on songs, but can still be used
   in the Mix, where they stand for all their sub-tags
+- *Move to a folder* moves the files of a tag's songs, sub-tags included, into a folder inside
+  `Music/`; tags and play counts stay, and the last move can be undone (Android 11+)
 - Each tag row cycles through the covers of random songs under it (up to three, one per album;
   drawn anew each time the app starts)
 - Attach tags to the playing song from the full player, or to any song by long-pressing it
