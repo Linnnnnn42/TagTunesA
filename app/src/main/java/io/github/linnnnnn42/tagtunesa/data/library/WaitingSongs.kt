@@ -4,7 +4,10 @@ import android.util.Log
 import androidx.room.withTransaction
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.RestoredSong
+import io.github.linnnnnn42.tagtunesa.data.db.SongTag
+import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.SongMatcher
+import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 
 /**
  * The songs of a restored backup that weren't on the phone then. Each is a row with a negative id
@@ -14,7 +17,8 @@ class WaitingSongs(private val db: AppDatabase) {
     /**
      * For a library scan, once its songs are in the database: hands over what waits for those found
      * now. Songs that are another one of a backup already are left out, so that of two copies in the
-     * backup the one still missing doesn't land on them too.
+     * backup the one still missing doesn't land on them too. Where it can't tell which song it is,
+     * everything goes on waiting but the tag "Hidden from Tagi", see [tagAllThatMayBeHidden].
      */
     suspend fun settle() {
         val dao = db.backupDao()
@@ -23,16 +27,49 @@ class WaitingSongs(private val db: AppDatabase) {
             val (waiting, library) = dao.getTraits().partition { it.id < 0 }
             val restored = dao.getRestored().toHashSet()
             val found = SongMatcher.match(waiting, library.filter { it.id !in restored })
-            if (found.isEmpty()) return@withTransaction
-            found.forEach { (from, to) -> db.handOver(from, to) }
-            found.keys.chunked(500).forEach { db.songDao().deleteByIds(it) }
-            // The marks only matter as long as others wait.
-            if (found.size == waiting.size) dao.clearRestored() else dao.markRestored(found.values.map(::RestoredSong))
-            Log.i(TAG, "${found.size} of ${waiting.size} songs a backup was restored for are here now")
+            if (found.isNotEmpty()) {
+                found.forEach { (from, to) -> db.handOver(from, to) }
+                found.keys.chunked(500).forEach { db.songDao().deleteByIds(it) }
+                // The marks only matter as long as others wait.
+                if (found.size == waiting.size) dao.clearRestored() else dao.markRestored(found.values.map(::RestoredSong))
+                Log.i(TAG, "${found.size} of ${waiting.size} songs a backup was restored for are here now")
+            }
+            db.tagAllThatMayBeHidden()
         }
     }
 
     private companion object {
         const val TAG = "WaitingSongs"
     }
+}
+
+/**
+ * Which songs of the library, going by the [traits] of all songs, each of the [waiting] ones may be;
+ * those that none fits are left out. Songs that are another one of a backup already are none.
+ */
+internal suspend fun AppDatabase.mayBeWaiting(waiting: Set<Long>, traits: List<SongTraits>): Map<Long, Set<Long>> {
+    if (waiting.isEmpty()) return emptyMap()
+    val restored = backupDao().getRestored().toHashSet()
+    return SongMatcher.mayBe(traits.filter { it.id in waiting }, traits.filter { it.id > 0 && it.id !in restored })
+}
+
+/** [from]: waiting songs whose tag went to songs of the library. [to]: those that didn't have it yet. */
+internal class HiddenHandedOver(val from: Set<Long>, val to: Set<Long>)
+
+/**
+ * For the songs that still wait once those found have got what is theirs: where one has the tag
+ * "Hidden from Tagi" and can't be told from others like it, all of the library that may be it get the
+ * tag, and it goes from the one that waits. Too many hidden does no harm, unlike other tags on the
+ * wrong song. And as they really carry it, the user sees why they are hidden and can take it off,
+ * for good. To be called in a transaction.
+ */
+internal suspend fun AppDatabase.tagAllThatMayBeHidden(): HiddenHandedOver {
+    val tag = AppTag.HiddenFromTagi.id
+    val waiting = tagDao().getSongIdsOfTag(tag).filterTo(HashSet()) { it < 0 }
+    if (waiting.isEmpty()) return HiddenHandedOver(emptySet(), emptySet())
+    val found = mayBeWaiting(waiting, backupDao().getTraits())
+    val links = found.values.flatMapTo(HashSet()) { it }.map { SongTag(it, tag) }
+    val rows = links.chunked(1000).flatMap { backupDao().insertLinks(it) }
+    found.keys.forEach { tagDao().deleteLink(it, tag) }
+    return HiddenHandedOver(found.keys, links.zip(rows).filter { it.second != -1L }.mapTo(HashSet()) { it.first.songId })
 }

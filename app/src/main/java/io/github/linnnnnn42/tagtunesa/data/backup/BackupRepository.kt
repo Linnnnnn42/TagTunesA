@@ -11,6 +11,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
 import io.github.linnnnnn42.tagtunesa.data.library.handOver
+import io.github.linnnnnn42.tagtunesa.data.library.tagAllThatMayBeHidden
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.SongMatcher
 import io.github.linnnnnn42.tagtunesa.domain.SongTraits
@@ -30,7 +31,8 @@ data class RestoreReport(
     val settings: Boolean? = null,
     /**
      * How many songs weren't found, or can't be told from others like them. They get what the backup
-     * has for them once a scan can tell.
+     * has for them once a scan can tell. Those that only had the tag "Hidden from Tagi" don't count
+     * when it went to all that are alike.
      */
     val waitingSongs: Int = 0,
 )
@@ -275,7 +277,7 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
             val records = ArrayList<PlayRecord>()
             val newSongs = ArrayList<Song>()
             val covers = ArrayList<Pair<Long, Long>>()
-            var stillWaiting = 0
+            val stillWaiting = HashSet<Long>()
             songs.forEach { song ->
                 val found = inLibrary[song.id]
                 val kept = inWaiting[song.id]
@@ -285,7 +287,7 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
                 }
                 val hasNew = song.id in newLinks || song.id in newPlays || song.id in newCovers
                 val target = found ?: kept ?: if (hasNew) nextId-- else return@forEach
-                if (found == null) stillWaiting++
+                if (found == null) stillWaiting += target
                 if (found == null && kept == null) newSongs += waitingSong(target, song)
                 newLinks[song.id]?.mapTo(links) { SongTag(target, it) }
                 newPlays[song.id]?.mapTo(records) {
@@ -309,8 +311,13 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
             } else {
                 dao.clearRestored()
             }
+            // Which of several copies a song is can't be told, but all of them can be hidden from Tagi.
+            val hidden = db.tagAllThatMayBeHidden()
             val tagged = links.zip(rows).filter { (link, row) -> row != -1L && link.songId > 0 }.mapTo(HashSet()) { it.first.songId }
-            return Placed(tagged.size, stillWaiting)
+            return Placed(
+                tagged = (tagged + hidden.to).size,
+                waiting = stillWaiting.count { it !in hidden.from || dao.hasSomething(it) },
+            )
         }
 
         private fun waitingSong(id: Long, song: SongTraits) = Song(

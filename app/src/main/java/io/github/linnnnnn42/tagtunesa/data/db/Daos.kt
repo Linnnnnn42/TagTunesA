@@ -279,6 +279,16 @@ interface BackupDao {
     )
     fun observeWaitingCount(): Flow<Int>
 
+    /** Whether there is something to hand over with a song that waits, as [observeWaitingCount] counts it. */
+    @Query(
+        """
+        SELECT EXISTS (SELECT 1 FROM song_tag WHERE songId = :songId)
+            OR EXISTS (SELECT 1 FROM play_history WHERE songId = :songId)
+            OR EXISTS (SELECT 1 FROM presets WHERE coverSongId = :songId)
+        """,
+    )
+    suspend fun hasSomething(songId: Long): Boolean
+
     @Query("SELECT songId FROM restored_song")
     suspend fun getRestored(): List<Long>
 

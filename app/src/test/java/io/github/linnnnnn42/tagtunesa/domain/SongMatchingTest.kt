@@ -17,13 +17,16 @@ class SongMatchingTest {
 
     private fun match(songs: List<SongTraits>, others: List<SongTraits>) = SongMatcher.match(songs, others).also { found ->
         found.forEach { (id, other) ->
-            assertTrue("what is found is what may be", other in SongMatcher.mayBe(songs.filter { it.id == id }, others))
+            assertTrue("what is found is what may be", other in SongMatcher.mayBe(songs, others).getValue(id))
         }
     }
 
     @Test
     fun `a song may be another by all that could match them, but not by less`() {
-        val one = listOf(song(1, "emulated/0/Music/a.mp3", size = 70, title = "Rain"))
+        val songs = listOf(
+            song(1, "emulated/0/Music/a.mp3", size = 70, title = "Rain"),
+            song(2, "emulated/0/Music/z.mp3", title = "Sea", artist = "Other"),
+        )
         val others = listOf(
             song(11, "1234-ABCD/Music/A.mp3", size = 5, title = "New"),
             song(12, "emulated/0/X/a.mp3", size = 70, title = "New"),
@@ -35,8 +38,8 @@ class SongMatchingTest {
             song(17, "emulated/0/X/e.mp3", title = "Rain", durationMs = 240_000),
             song(18, "emulated/0/Y/a.mp3", size = 71, title = "Sea"),
         )
-        assertEquals(setOf(11L, 12L, 13L, 14L), SongMatcher.mayBe(one, others))
-        assertEquals(emptySet<Long>(), SongMatcher.mayBe(emptyList(), others))
+        assertEquals(mapOf(1L to setOf(11L, 12L, 13L, 14L)), SongMatcher.mayBe(songs, others))
+        assertEquals(emptyMap<Long, Set<Long>>(), SongMatcher.mayBe(emptyList(), others))
     }
 
     @Test

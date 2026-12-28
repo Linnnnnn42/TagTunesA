@@ -7,11 +7,12 @@ import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
+import io.github.linnnnnn42.tagtunesa.data.library.mayBeWaiting
+import io.github.linnnnnn42.tagtunesa.data.library.tagAllThatMayBeHidden
 import io.github.linnnnnn42.tagtunesa.domain.AiTagRef
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.LibraryStep
 import io.github.linnnnnn42.tagtunesa.domain.PresetRules
-import io.github.linnnnnn42.tagtunesa.domain.SongMatcher
 import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import io.github.linnnnnn42.tagtunesa.domain.TagDelta
 import io.github.linnnnnn42.tagtunesa.domain.TagEdge
@@ -111,7 +112,8 @@ class TagRepository(private val db: AppDatabase) {
      * Whether each song there is at this moment is hidden from Tagi, for the check right before
      * something is sent. One is when [AppTag.HiddenFromTagi] is on it, and when it may be a song of a
      * restored backup that waits for its file with that tag: a scan hands the tag over only at its
-     * end, and may be cut short before. A song that is gone, or has got another id, isn't in the map.
+     * end, and may be cut short before. After that no song is hidden without carrying the tag, see
+     * [tagAllThatMayBeHidden]. A song that is gone, or has got another id, isn't in the map.
      */
     suspend fun hiddenBySong(): Map<Long, Boolean> = db.withTransaction {
         val (waiting, tagged) = dao.getSongIdsOfTag(AppTag.HiddenFromTagi.id).partition { it < 0 }
@@ -120,15 +122,9 @@ class TagRepository(private val db: AppDatabase) {
         traits.associate { it.id to (it.id in hidden) }
     }
 
-    /**
-     * Which songs of the library may be one of the [waiting] ones, by what `WaitingSongs` goes by:
-     * those that are another song of a backup already are left out there too.
-     */
-    private suspend fun maybeHidden(waiting: Set<Long>, traits: List<SongTraits>): Set<Long> {
-        if (waiting.isEmpty()) return emptySet()
-        val restored = backupDao.getRestored().toHashSet()
-        return SongMatcher.mayBe(traits.filter { it.id in waiting }, traits.filter { it.id > 0 && it.id !in restored })
-    }
+    /** Which songs of the library may be one of the [waiting] ones. */
+    private suspend fun maybeHidden(waiting: Set<Long>, traits: List<SongTraits>): Set<Long> =
+        db.mayBeWaiting(waiting, traits).values.flatMapTo(HashSet()) { it }
 
     /**
      * [songIdsByTag] for the songs of a restored backup that aren't in the library yet. Only for
