@@ -124,6 +124,31 @@ interface PlayDao {
     fun observeStats(): Flow<List<SongPlayStats>>
 }
 
+/** The user's comments, always those of one song: no list of songs reads them, or reloads when one changes. */
+@Dao
+interface CommentDao {
+    /** The newest first. */
+    @Query("SELECT * FROM song_comment WHERE songId = :songId ORDER BY createdAt DESC, id DESC")
+    fun observe(songId: Long): Flow<List<SongComment>>
+
+    @Query("SELECT EXISTS (SELECT 1 FROM song_comment WHERE createdAt = :createdAt)")
+    suspend fun isTaken(createdAt: Long): Boolean
+
+    @Insert
+    suspend fun insert(comment: SongComment): Long
+
+    /** Returns how many there were to change: one, or none. */
+    @Query("UPDATE song_comment SET text = :text WHERE id = :id")
+    suspend fun setText(id: Long, text: String): Int
+
+    @Query("DELETE FROM song_comment WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    /** Hands the comments of one song to another, which adds them to its own. */
+    @Query("UPDATE song_comment SET songId = :toSongId WHERE songId = :fromSongId")
+    suspend fun move(fromSongId: Long, toSongId: Long)
+}
+
 data class TagFilterRow(val id: Long, val filterState: Int)
 
 /**
@@ -271,11 +296,12 @@ interface TagDao {
     suspend fun deleteTagEdge(parentId: Long, childId: Long)
 }
 
-/** The songs that wait for their files and have a tag, a play or a preset's cover to hand over. */
+/** The songs that wait for their files and have a tag, a play, a comment or a preset's cover to hand over. */
 private const val WAITING_WITH_SOMETHING = """
     FROM songs s WHERE s.id < 0 AND (
         EXISTS (SELECT 1 FROM song_tag WHERE songId = s.id)
         OR EXISTS (SELECT 1 FROM play_history WHERE songId = s.id)
+        OR EXISTS (SELECT 1 FROM song_comment WHERE songId = s.id)
         OR EXISTS (SELECT 1 FROM presets WHERE coverSongId = s.id)
     )
 """
@@ -303,7 +329,7 @@ interface BackupDao {
     @Query("SELECT s.id $WAITING_WITH_SOMETHING")
     suspend fun getWaitingWithSomething(): List<Long>
 
-    /** Their tags and plays go with them (cascade), but not the covers presets have from them. */
+    /** Their tags, plays and comments go with them (cascade), but not the covers presets have from them. */
     @Query("DELETE FROM songs WHERE id < 0")
     suspend fun deleteWaiting()
 

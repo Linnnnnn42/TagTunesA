@@ -11,6 +11,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.PlayRecord
 import io.github.linnnnnn42.tagtunesa.data.db.Preset
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.SongComment
 import io.github.linnnnnn42.tagtunesa.data.db.SongStamp
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
@@ -28,7 +29,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Deleted duplicates hand over their tags, plays and preset covers, against a real database. */
+/** Deleted duplicates hand over their tags, plays, comments and preset covers, against a real database. */
 @RunWith(AndroidJUnit4::class)
 class SongRemoverTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -61,18 +62,30 @@ class SongRemoverTest {
         listOf(10L to "a", 11L to "b", 12L to "c").forEach { (id, name) -> db.tagDao().insertTag(Tag(id = id, name = name)) }
         listOf(1L to 10L, 1L to 11L, 2L to 11L, 2L to 12L, 3L to 12L).forEach { (s, t) -> db.tagDao().insertLink(SongTag(s, t)) }
         listOf(1L, 1L, 2L, 2L, 2L, 3L).forEach { db.playDao().insert(PlayRecord(songId = it, startedAt = 5, counted = true)) }
+        listOf(1L to "1a", 2L to "2a", 2L to "2b", 3L to "3a").forEachIndexed { i, (song, text) ->
+            db.commentDao().insert(SongComment(songId = song, text = text, createdAt = i + 1L))
+        }
         preset = db.presetDao().insertPreset(Preset(name = "p", coverSongId = 2))
     }
 
     @After
     fun tearDown() = db.close()
 
-    private data class Library(val songs: Set<Long>, val tags: Map<Long, Set<Long>>, val plays: Map<Long, Int>, val cover: Long?)
+    private data class Library(
+        val songs: Set<Long>,
+        val tags: Map<Long, Set<Long>>,
+        val plays: Map<Long, Int>,
+        /** Each song's, the newest first. */
+        val comments: Map<Long, List<String>>,
+        val cover: Long?,
+    )
 
     private suspend fun library() = Library(
         songs = db.songDao().getStamps().mapTo(HashSet()) { it.id },
         tags = db.tagDao().getAllLinks().groupBy({ it.songId }, { it.tagId }).mapValues { it.value.toSet() },
         plays = db.playDao().observeStats().first().associate { it.songId to it.playCount },
+        comments = db.songDao().getStamps().associate { song -> song.id to db.commentDao().observe(song.id).first().map { it.text } }
+            .filterValues { it.isNotEmpty() },
         cover = db.presetDao().getPreset(preset)?.coverSongId,
     )
 
@@ -80,11 +93,12 @@ class SongRemoverTest {
         songs = setOf(1, 3, 4),
         tags = mapOf(1L to setOf(10L, 11L, 12L), 3L to setOf(12L)),
         plays = mapOf(1L to 5, 3L to 1),
+        comments = mapOf(1L to listOf("2b", "2a", "1a"), 3L to listOf("3a")),
         cover = 1,
     )
 
     @Test
-    fun `tags join, plays add up and the cover moves`() = runBlocking {
+    fun `tags and comments join, plays add up and the cover moves`() = runBlocking {
         remover.begin(listOf(SongRemoval(2, listOf(1, 3))))
         assertEquals(RemovalOutcome(setOf(2), 1, 0), remover.finish(lookFor = gone(2)))
         assertEquals(merged, library())
@@ -118,6 +132,7 @@ class SongRemoverTest {
         remover.removeGone(setOf(2))
         assertEquals(before.tags - 2L, library().tags)
         assertEquals(before.plays - 2L, library().plays)
+        assertEquals(before.comments - 2L, library().comments)
     }
 
     @Test
@@ -199,7 +214,16 @@ class SongRemoverTest {
         remover.finish { null }
         remover.begin(listOf(SongRemoval(3, listOf(2))))
         remover.removeGone(setOf(1, 2, 3))
-        assertEquals(Library(songs = setOf(4), tags = mapOf(4L to setOf(10L, 11L, 12L)), plays = mapOf(4L to 6), cover = 4), library())
+        assertEquals(
+            Library(
+                songs = setOf(4),
+                tags = mapOf(4L to setOf(10L, 11L, 12L)),
+                plays = mapOf(4L to 6),
+                comments = mapOf(4L to listOf("3a", "2b", "2a", "1a")),
+                cover = 4,
+            ),
+            library(),
+        )
     }
 
     @Test
@@ -315,6 +339,7 @@ class SongRemoverTest {
         assertEquals(setOf(1L, 3L, 4L, 20L), after.songs)
         assertEquals(before.tags - 2L + (20L to before.tags[2]), after.tags)
         assertEquals(before.plays - 2L + (20L to before.plays[2]), after.plays)
+        assertEquals(before.comments - 2L + (20L to before.comments[2]), after.comments)
         assertEquals(20L, after.cover)
         assertEquals("10", db.aiSuggestionDao().get(20)?.tagIds)
         assertEquals(
@@ -366,6 +391,7 @@ class SongRemoverTest {
                 songs = setOf(100, 3),
                 tags = mapOf(100L to setOf(10L, 11L, 12L), 3L to setOf(12L)),
                 plays = mapOf(100L to 5, 3L to 1),
+                comments = mapOf(100L to listOf("2b", "2a", "1a"), 3L to listOf("3a")),
                 cover = 100,
             ),
             library(),

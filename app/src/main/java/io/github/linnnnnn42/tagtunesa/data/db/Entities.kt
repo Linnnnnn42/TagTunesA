@@ -11,8 +11,8 @@ import androidx.room.PrimaryKey
  * tag links survive rescans as long as the file stays in place.
  *
  * MediaStore's ids are positive. A row with a negative id is a song of a restored backup that isn't
- * on this phone yet, with the path it had on the old one. It holds the song's tags, plays and preset
- * covers until a scan finds the file and hands them over (see `WaitingSongs`), and whatever happens
+ * on this phone yet, with the path it had on the old one. It holds the song's tags, plays, comments and
+ * preset covers until a scan finds the file and hands them over (see `WaitingSongs`), and whatever happens
  * to its tags in the meantime happens to it as to any song. The library itself must never show one:
  * queries about songs, or about their number, leave such rows out.
  */
@@ -157,6 +157,33 @@ data class PlayRecord(
     val durationMs: Long = 0,
     /** Whether the listen counts as a play, see `PlayCounting`. */
     val counted: Boolean = false,
+)
+
+/**
+ * A comment the user wrote on a song, for themselves: it stays in the app and its backups, and neither
+ * the AI nor any platform gets it. Goes with the song as its tags do, and is removed with it.
+ */
+@Entity(
+    tableName = "song_comment",
+    foreignKeys = [
+        ForeignKey(
+            entity = Song::class,
+            parentColumns = ["id"],
+            childColumns = ["songId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("songId")],
+)
+data class SongComment(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val songId: Long,
+    val text: String,
+    /**
+     * When it was written (epoch ms); editing it changes nothing about that. No two comments have the
+     * same, so that restoring a backup can tell whether one is here, whatever its text and song are now.
+     */
+    val createdAt: Long,
 )
 
 /** Number of counted plays of a song and when it was last played. */

@@ -19,6 +19,7 @@ import io.github.linnnnnn42.tagtunesa.data.backup.ThisPhone
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.PlayRecord
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.SongComment
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.domain.AlbumNames
@@ -141,7 +142,7 @@ class LibraryScanTest {
 
     private val covers = File(context.filesDir, "covers")
 
-    /** Songs with the tag of the same name each, and a cover. */
+    /** Songs with the tag of the same name each, a comment and a cover. */
     private suspend fun give(vararg songs: Pair<Long, String>) {
         songs.forEach { (id, name) ->
             val cover = File(covers, "${id}_1.img").apply { writeText(name) }
@@ -156,6 +157,7 @@ class LibraryScanTest {
             )
             val tag = db.tagDao().insertTag(Tag(name = name))
             db.tagDao().insertLink(SongTag(id, tag))
+            db.commentDao().insert(SongComment(songId = id, text = "on $name", createdAt = id))
         }
         settings.saveSession(SavedSession(songs.map { it.first }, index = 0, positionMs = 0, repeatMode = 0, shuffle = false))
     }
@@ -170,6 +172,8 @@ class LibraryScanTest {
         }
     }
 
+    private suspend fun comments(id: Long) = db.commentDao().observe(id).first().map { it.text }
+
     private fun song(name: String) = listOf(path(name), name, name)
 
     @Test
@@ -182,6 +186,7 @@ class LibraryScanTest {
         assertEquals(song("A"), songs[41])
         assertEquals("read anew, and this file has no cover", listOf(path("X"), "B", null), songs[20])
         assertEquals(song("C"), songs[30])
+        assertEquals(listOf("on A", "on B", "on C"), listOf(41L, 20L, 30L).flatMap { comments(it) })
         assertEquals(listOf(41L, 20L, 30L), settings.loadSession()?.queue)
     }
 
@@ -205,6 +210,7 @@ class LibraryScanTest {
         val songs = songs()
         assertEquals(listOf("$target/A.mp3", "A"), songs[41]?.take(2))
         assertEquals(song("T/B"), songs[42])
+        assertEquals(listOf("on A", "on T/B"), comments(41) + comments(42))
         assertEquals(listOf(41L, 42L, 30L), settings.loadSession()?.queue)
         assertEquals(LastMove("t", target, 2), library.lastMove.first())
         assertEquals(setOf("$target/A.mp3", path("T/B"), path("A")), library.allPaths.first().toSet())
@@ -253,6 +259,7 @@ class LibraryScanTest {
         suspend fun wait(id: Long, name: String, tag: Long) {
             db.songDao().upsert(listOf(Song(id = id, uri = "", path = path(name), title = name, size = row(0, name).size)))
             db.tagDao().insertLink(SongTag(id, tag))
+            db.commentDao().insert(SongComment(songId = id, text = "waiting $name", createdAt = 100 - id))
         }
         wait(-1, "B", tags[0])
         wait(-2, "C", tags[1])
@@ -261,10 +268,12 @@ class LibraryScanTest {
         assertEquals(ScanResult(added = 1, changed = 0, removed = 0, total = 2), library.scan())
         assertEquals(mapOf(41L to song("A"), 20L to listOf(path("New/B"), "Calm", null)), songs())
         assertEquals(listOf(SongTag(-2, tags[1])), db.tagDao().getAllLinks().filter { it.songId < 0 })
+        assertEquals(listOf("on A", "waiting B", "waiting C"), comments(41) + comments(20) + comments(-2))
 
         mediaStore.rows += row(30, "C")
         assertEquals(1, library.scan()?.added)
         assertEquals(listOf(path("C"), "Rain", null), songs()[30])
+        assertEquals(listOf("waiting C"), comments(30))
         assertEquals(false, db.backupDao().hasWaiting())
     }
 

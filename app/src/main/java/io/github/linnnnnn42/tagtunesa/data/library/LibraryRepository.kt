@@ -349,7 +349,7 @@ class LibraryRepository(
 
     /**
      * The request of [startTrashing] was answered, with a yes ([agreed]) or otherwise: takes the
-     * songs that are gone out of the library, their tags and plays handed over. Null when it can't
+     * songs that are gone out of the library, their tags, plays and comments handed over. Null when it can't
      * be told which are; the next scan sees to them.
      */
     suspend fun finishTrashing(agreed: Boolean): RemovalOutcome? = scanMutex.withLock {

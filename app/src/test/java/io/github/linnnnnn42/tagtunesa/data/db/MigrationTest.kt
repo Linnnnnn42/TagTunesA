@@ -190,6 +190,43 @@ class MigrationTest {
     }
 
     @Test
+    fun commentsJoinWithoutTouchingAnything() {
+        val helper = helper("from-11")
+        helper.createDatabase(11).use { db ->
+            db.insertSong(1, "Song A")
+            // One of a restored backup that waits for its file.
+            db.insertSong(-1, "Song B")
+            db.execSQL("INSERT INTO tags (id, name, filterState, createdAt, isGroup) VALUES (1, 'Calm', 1, 100, 0), (2, 'Mood', 0, 90, 1)")
+            db.execSQL("INSERT INTO tags (id, name, filterState, createdAt, isGroup, appKey) VALUES (-3, '\u200Dhidden_from_tagi', 2, 0, 0, 'hidden_from_tagi')")
+            db.execSQL("INSERT INTO tag_parent (parentId, childId) VALUES (2, 1)")
+            db.execSQL("INSERT INTO song_tag (songId, tagId) VALUES (1, 1), (-1, 1), (1, -3)")
+            db.execSQL("INSERT INTO presets (id, name, createdAt, coverSongId, pinned) VALUES (1, 'Evening', 300, 1, 1)")
+            db.execSQL("INSERT INTO preset_tag (presetId, tagId, state) VALUES (1, 1, 2)")
+            db.execSQL("INSERT INTO play_history (id, songId, startedAt, listenedMs, durationMs, counted) VALUES (1, 1, 400, 5, 6, 1), (2, -1, 500, 5, 6, 0)")
+            db.execSQL("INSERT INTO ai_suggestion (songId, tagIds, libraryKey, createdAt) VALUES (1, '1', 'k', 7)")
+            db.execSQL("INSERT INTO restored_song (songId) VALUES (1)")
+        }
+
+        helper.runMigrationsAndValidate(latest).use { db ->
+            assertEquals(listOf("-1:Song B", "1:Song A"), db.rows("SELECT id || ':' || title FROM songs ORDER BY id"))
+            assertEquals(
+                listOf("-3:2:0", "1:1:0", "2:0:1"),
+                db.rows("SELECT id || ':' || filterState || ':' || isGroup FROM tags ORDER BY id"),
+            )
+            assertEquals(listOf("2-1"), db.rows("SELECT parentId || '-' || childId FROM tag_parent"))
+            assertEquals(listOf("-1-1", "1--3", "1-1"), db.rows("SELECT songId || '-' || tagId FROM song_tag ORDER BY songId, tagId"))
+            assertEquals(listOf("1:Evening:1:1"), db.rows("SELECT id || ':' || name || ':' || coverSongId || ':' || pinned FROM presets"))
+            assertEquals(listOf("1-1-2"), db.rows("SELECT presetId || '-' || tagId || '-' || state FROM preset_tag"))
+            assertEquals(listOf("1:400:1", "-1:500:0"), db.rows("SELECT songId || ':' || startedAt || ':' || counted FROM play_history ORDER BY id"))
+            assertEquals(listOf("1:1:k:7"), db.rows("SELECT songId || ':' || tagIds || ':' || libraryKey || ':' || createdAt FROM ai_suggestion"))
+            assertEquals(listOf("1"), db.rows("SELECT songId FROM restored_song"))
+            assertEquals(emptyList<String>(), db.rows("SELECT id FROM song_comment"))
+            db.execSQL("INSERT INTO song_comment (songId, text, createdAt) VALUES (1, 'Mine', 800), (-1, 'Waiting', 900)")
+        }
+        assertRoomOpens("from-11")
+    }
+
+    @Test
     fun missingAppTagRowsComeBackWhenTheDatabaseOpens() {
         // A database of the current version made from its schema alone has none of the rows.
         helper("reopen").createDatabase(latest).use { db -> db.insertSong(1, "Song A") }

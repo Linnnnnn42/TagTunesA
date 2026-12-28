@@ -8,6 +8,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.PlayRecord
 import io.github.linnnnnn42.tagtunesa.data.db.Preset
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.SongComment
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.domain.FolderMoving
@@ -127,6 +128,7 @@ class SongMoverTest {
         db.tagDao().insertTags(listOf(Tag(id = 10, name = "纯音乐"), Tag(id = 11, name = "x")))
         listOf(1L to 10L, 1L to 11L, 2L to 10L, 3L to 10L).forEach { (s, t) -> db.tagDao().insertLink(SongTag(s, t)) }
         listOf(1L, 1L, 2L).forEach { db.playDao().insert(PlayRecord(songId = it, startedAt = 5, counted = true)) }
+        listOf(1L, 2L).forEach { db.commentDao().insert(SongComment(songId = it, text = "on $it", createdAt = it)) }
         preset = db.presetDao().insertPreset(Preset(name = "p", coverSongId = 1))
         restart()
     }
@@ -148,6 +150,7 @@ class SongMoverTest {
     private suspend fun move(vararg ids: Long, to: String = target) = mover.move("纯音乐", to, songs(*ids))
     private suspend fun places() = db.songDao().getStamps().associate { it.id to it.path }
     private suspend fun tags(id: Long) = db.tagDao().getTagIdsOfSong(id).toSet()
+    private suspend fun comments(id: Long) = db.commentDao().observe(id).first().map { it.text }
     private suspend fun plays() = db.playDao().observeStats().first().associate { it.songId to it.playCount }
 
     @Test
@@ -160,6 +163,7 @@ class SongMoverTest {
         assertEquals(mapOf(1L to "$target/a.mp3", 2L to "$target/b.mp3", 3L to "$target/c.mp3", 4L to "$target/there.mp3"), places())
         assertEquals(setOf(10L, 11L), tags(1))
         assertEquals(mapOf(1L to 2, 2L to 1), plays())
+        assertEquals(listOf("on 1"), comments(1))
         // Only the place has changed, so a scan finds nothing to read again.
         assertEquals(before[0].copy(path = "$target/a.mp3"), songs(1).single())
 
@@ -252,7 +256,7 @@ class SongMoverTest {
     }
 
     @Test
-    fun `a song with a new id keeps its tags, plays and preset cover`() = runBlocking {
+    fun `a song with a new id keeps its tags, plays, comments and preset cover`() = runBlocking {
         files.newIds[1] = 91
         assertEquals(2, move(1, 2).moved)
         assertHandedOver(91, "$target/a.mp3")
@@ -262,6 +266,7 @@ class SongMoverTest {
         assertEquals(2, mover.undo()?.moved)
         assertEquals("$voice/a.mp3", places()[92L])
         assertEquals(setOf(10L, 11L), tags(92))
+        assertEquals(listOf("on 1"), comments(92))
     }
 
     @Test

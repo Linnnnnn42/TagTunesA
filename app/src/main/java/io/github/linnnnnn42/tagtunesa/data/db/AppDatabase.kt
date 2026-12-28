@@ -13,9 +13,9 @@ import io.github.linnnnnn42.tagtunesa.domain.AppTag
 @Database(
     entities = [
         Song::class, Tag::class, SongTag::class, TagParent::class, PlayRecord::class, AiSuggestionCache::class,
-        Preset::class, PresetTag::class, RestoredSong::class,
+        Preset::class, PresetTag::class, RestoredSong::class, SongComment::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
     autoMigrations = [
         // 2: tag_parent (nested tags)
@@ -38,6 +38,8 @@ import io.github.linnnnnn42.tagtunesa.domain.AppTag
         AutoMigration(from = 9, to = 10),
         // 11: the row of the app's tag "Hidden from Tagi"; no change to the tables
         AutoMigration(from = 10, to = 11, spec = AppDatabase.AddAppTags::class),
+        // 12: song_comment (the user's own comments on songs)
+        AutoMigration(from = 11, to = 12),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -47,6 +49,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun aiSuggestionDao(): AiSuggestionDao
     abstract fun presetDao(): PresetDao
     abstract fun backupDao(): BackupDao
+    abstract fun commentDao(): CommentDao
 
     /** For each version that brings new tags of the app's own. */
     class AddAppTags : AutoMigrationSpec {
