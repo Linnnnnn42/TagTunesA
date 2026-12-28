@@ -166,6 +166,20 @@ class SongMatchViewModelTest {
     }
 
     @Test
+    fun `changing a match under another name of the platform replaces it`() = runBlocking {
+        plugins.value = plugins.value!!.copy(aliases = mapOf("P Music" to "P"))
+        for (platform in listOf("P Music", "Q", "Gone")) matches.set(1, SongOnPlatform(platform, item("old")))
+        viewModel.openDirect(1)
+        assertTrue(shown { it.matches.size == 3 }.matches.first { it.match.platform == "P Music" }.canChange)
+        viewModel.search("P Music")
+        val found = found()
+        assertEquals("P", found.platform)
+        viewModel.choose(found.songs.first())
+        open { it.search == MatchSearch.None }
+        assertEquals("the others stay", setOf("P b", "Q old", "Gone old"), platforms(1).toSet())
+    }
+
+    @Test
     fun `with other words, a failure and without a plugin`() = runBlocking {
         viewModel.openDirect(1)
         found()

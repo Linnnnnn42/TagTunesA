@@ -18,6 +18,7 @@ import io.github.linnnnnn42.tagtunesa.plugins.PluginsState
 import io.github.linnnnnn42.tagtunesa.plugins.SongOnPlatform
 import io.github.linnnnnn42.tagtunesa.plugins.finder
 import io.github.linnnnnn42.tagtunesa.plugins.placesOf
+import io.github.linnnnnn42.tagtunesa.plugins.pluginFor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.json.JSONArray
@@ -132,10 +133,20 @@ class MatchRepository(
 
     // --- Matches
 
-    /** Makes [found] the match of a song on its platform, in place of any other. False when the song is gone. */
-    suspend fun set(songId: Long, found: SongOnPlatform): Boolean = db.withTransaction {
-        if (!db.songDao().exists(songId)) return@withTransaction false
-        put(songId, found).also { if (it) dao.deleteProposal(songId) }
+    /**
+     * Makes [found] the match of a song on its platform, in place of any other, also one under another
+     * name of that platform (see [PluginsState.aliases]). False when the song is gone.
+     */
+    suspend fun set(songId: Long, found: SongOnPlatform): Boolean {
+        val state = plugins()
+        val plugin = state.pluginFor(found.platform)
+        return db.withTransaction {
+            if (!db.songDao().exists(songId) || !put(songId, found)) return@withTransaction false
+            dao.get(songId).filter { it.platform != found.platform && plugin != null && state.pluginFor(it.platform)?.id == plugin.id }
+                .forEach { dao.delete(songId, it.platform) }
+            dao.deleteProposal(songId)
+            true
+        }
     }
 
     /** False, and nothing changed, for what no backup could have, see [MatchLimits]. */
