@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     http is allowed here only because Android can't be told at run time: the user can let plugins use it
-    (Settings, Plugins), and PluginNetwork.kt asks by https unless they did. The app itself never uses it.
+    (Settings, Plugins), and PluginNetwork.kt asks by https unless they did. The app makes no requests by
+    http itself, but it holds for all of the app: other apps can give the player links to play
+    (PlaybackService.kt), and those by http, which Android refused before, now play too.
 -->
 <network-security-config xmlns:tools="http://schemas.android.com/tools">
     <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration" />
