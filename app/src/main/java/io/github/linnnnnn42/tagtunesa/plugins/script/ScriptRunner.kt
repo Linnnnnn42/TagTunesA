@@ -176,7 +176,7 @@ internal class ScriptRunner(
         } catch (e: ScriptException) {
             end(
                 when {
-                    e.kind == ScriptException.Kind.Interrupted -> ScriptFailure.TooLong
+                    e.kind == ScriptException.Kind.Interrupted || isTimeUp() -> ScriptFailure.TooLong
                     isOutOfMemory(e.message) -> ScriptFailure.OutOfMemory
                     else -> ScriptFailure.NotLoaded
                 },
@@ -188,6 +188,12 @@ internal class ScriptRunner(
             for ((id, left) in calls) calls.replace(id, left, (left - used).coerceAtLeast(0))
         }
     }
+
+    /**
+     * Whether the running step has used up its time. An engine that is stopped for that may call it
+     * something else: on Android, QuickJS was seen to say "stack overflow".
+     */
+    private fun isTimeUp(): Boolean = deadline.let { it != 0L && System.nanoTime() - it > -CLOCK_SLACK_NS }
 
     /**
      * Ends the call [id], maybe from within the script. Before its answer is sent: the next call may
@@ -223,10 +229,10 @@ internal class ScriptRunner(
                 if (!calls.containsKey(id)) return null
                 val outOfMemory = isOutOfMemory(argument(2))
                 if (outOfMemory) memoryRanOut = true
-                val failure = if (outOfMemory) {
-                    ScriptFailure.OutOfMemory
-                } else {
-                    ScriptFailure.entries.find { it.name == argument(1) } ?: ScriptFailure.Threw
+                val failure = when {
+                    outOfMemory -> ScriptFailure.OutOfMemory
+                    isTimeUp() -> ScriptFailure.TooLong
+                    else -> ScriptFailure.entries.find { it.name == argument(1) } ?: ScriptFailure.Threw
                 }
                 finish(id)
                 fail(id, failure, argument(2))
@@ -296,6 +302,9 @@ internal class ScriptRunner(
         private const val MAX_WORD = 100
         private const val MAX_TIMER_MS = 60_000
         private const val MAX_RANDOM = 65_536
+
+        /** The engine counts its time by itself, in whole milliseconds. */
+        private const val CLOCK_SLACK_NS = 5_000_000L
 
         // An engine's thread needs more stack than the script may use of it.
         fun engineThread(limits: ScriptLimits) = ScheduledThreadPoolExecutor(1) { run ->

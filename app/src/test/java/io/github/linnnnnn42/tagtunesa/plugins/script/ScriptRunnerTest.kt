@@ -126,6 +126,30 @@ class ScriptRunnerTest {
     }
 
     @Test
+    fun anEngineStoppedForItsTimeIsTooLongWhateverItCallsThat() {
+        val limits = ScriptLimits(loadMs = 60)
+        for (isThrown in listOf(true, false)) {
+            sent.clear()
+            val runner = ScriptRunner(
+                1,
+                { _, bridge ->
+                    FakeEngine { arguments ->
+                        Thread.sleep(80)
+                        if (isThrown) throw ScriptException(ScriptException.Kind.Failed, "InternalError: stack overflow")
+                        bridge.host("failed", listOf(arguments[1], "NotLoaded", "InternalError: stack overflow"))
+                    }
+                },
+                { "" }, limits, send = sent::add, gone = gone::add,
+            )
+            runner.load(1, "", "")
+            val end = System.nanoTime() + 5_000_000_000
+            while (sent.isEmpty() && System.nanoTime() < end) Thread.sleep(5)
+            assertEquals("thrown: $isThrown", ScriptFailure.TooLong.name, sent.single().name)
+            runner.close()
+        }
+    }
+
+    @Test
     fun anythingThatGoesWrongEndsTheEngineAndItsCalls() {
         for ((error, failure) in listOf(
             IllegalStateException("a bug") to "Threw",

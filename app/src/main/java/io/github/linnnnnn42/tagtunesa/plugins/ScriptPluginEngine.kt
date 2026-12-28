@@ -341,7 +341,7 @@ class ScriptPluginEngine(
                     if (said == null) StaleSession("The plugin wasn't loaded") else PluginException(Kind.NotLoaded, said)
 
                 ScriptFailure.NoSuchMethod -> PluginException(Kind.Unsupported, said)
-                ScriptFailure.TooLong -> PluginException(Kind.TimedOut, said)
+                ScriptFailure.TooLong -> PluginException(Kind.TimedOut, "Too much computing")
                 ScriptFailure.OutOfMemory -> PluginException(Kind.OutOfMemory, said)
                 ScriptFailure.AnswerTooLarge -> tooLarge()
                 ScriptFailure.Threw, null -> PluginException(Kind.Failed, said)
