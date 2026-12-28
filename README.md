@@ -146,8 +146,13 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   keeps its own cover colors
 - Settings page (gear on the Songs tab): library scope, rescan, duplicate songs; Appearance (system / light / dark,
   theme color, how presets are shown, app language); Playback and lyrics (player lyrics, floating player, notification);
-  AI tag helper; back up and restore, reset to defaults (which keeps the library, tags and API key); about (version,
+  AI tag helper; plugins; back up and restore, reset to defaults (which keeps the library, tags and API key); about (version,
   source code, license, open source libraries with their license texts)
+- Plugins (in Settings): run plugins made for [MusicFree](https://github.com/maotoumao/MusicFree) to look up
+  information about music, never to play or download it. TagTunes comes with none and recommends none: add
+  them from a link, a file or a subscription source (a list of plugins), and sync or update them when you
+  want to. Each shows what it can do and which hosts it contacted, and runs in a process of its own without
+  access to your music or the app's data. They use https only, unless you allow http
 - English and Chinese, with the per-app language setting on Android 13+; light and dark theme
   (on Flyme, turn off the system's forced dark mode for third-party apps, otherwise the system
   color-inverts the app on top of its own dark theme)
@@ -164,6 +169,7 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
 | Cover colors | AndroidX Palette |
 | Images | Coil 3 |
 | AI tag helper | DeepSeek chat completions (JSON mode) over `HttpURLConnection` + `org.json` |
+| Plugins | QuickJS (quickjs-kt) in an isolated process, OkHttp |
 
 ```
 app/src/main/java/io/github/linnnnnn42/tagtunesa/
@@ -172,6 +178,8 @@ app/src/main/java/io/github/linnnnnn42/tagtunesa/
 ├── domain/        Pure Kotlin logic: LRC parser, tag filter, name validation, search, cover colors,
 │                  matching AI suggestions to the tag tree
 ├── playback/      PlaybackService (MediaSessionService) and PlayerController (MediaController)
+├── plugins/       Plugins: keeping, syncing and updating them, their engine and their requests;
+│                  what runs in the isolated process is in plugins/script
 └── ui/            ViewModels, screens, mini / full player, shared components, theme
 ```
 
@@ -297,7 +305,15 @@ TagTunes is built on these libraries, under their own licenses. Their copyright 
 | [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) | Concurrency | Apache-2.0 |
 | [Kotlin standard library](https://kotlinlang.org/) | The language's own library | Apache-2.0, BSD-3-Clause |
 | [Guava](https://github.com/google/guava) | Used by Media3 | Apache-2.0 |
-| [Okio](https://square.github.io/okio/) | Used by Coil and DataStore | Apache-2.0 |
+| [quickjs-kt](https://github.com/dokar3/quickjs-kt) | Running plugins | Apache-2.0 |
+| [QuickJS](https://bellard.org/quickjs/), [c-vector](https://github.com/eteran/c-vector) | Part of quickjs-kt | MIT |
+| [OkHttp](https://square.github.io/okhttp/) | The plugins' requests | Apache-2.0 |
+| [Public Suffix List](https://publicsuffix.org/) | Part of OkHttp | MPL-2.0 |
+| [cheerio](https://cheerio.js.org/) and what it needs | For plugins to use | MIT, BSD-2-Clause, ISC |
+| [crypto-js](https://github.com/brix/crypto-js), [Day.js](https://day.js.org/), [he](https://github.com/mathiasbynens/he) | For plugins to use | MIT |
+| [qs](https://github.com/ljharb/qs) and what it needs | For plugins to use | BSD-3-Clause, MIT |
+| [big-integer](https://github.com/peterolson/BigInteger.js) | For plugins to use | Unlicense |
+| [Okio](https://square.github.io/okio/) | Used by Coil, DataStore and OkHttp | Apache-2.0 |
 | [Accompanist Drawable Painter](https://google.github.io/accompanist/) | Used by Coil | Apache-2.0 |
 | [Protocol Buffers](https://protobuf.dev/) | Part of DataStore | BSD-3-Clause |
 | [Noto Sans CJK](https://github.com/notofonts/noto-cjk) (font) | Tagi's kaomoji face | OFL-1.1 |

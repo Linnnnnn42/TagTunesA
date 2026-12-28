@@ -103,7 +103,10 @@
   （罗马音、粤拼、拼音），显示在原文上方；其余为译文
 - 启动页居中显示 Logo，跟随系统深浅色；之后直接进入主界面，首次启动也不等扫描，歌曲边读边出现（歌曲页显示进度）
 - 整个 App 的主题色：默认跟随正在播放的歌曲（默认按 Material 算法取封面主色调的柔和配色，也可选与播放页一致的配色：只用播放页上出现的颜色，鲜艳的保留原色，播放页只有淡色或黑白时同样用淡色调或灰色；换歌时渐变；封面颜色很淡时用低饱和的淡色调，黑白封面用灰色配色；没有封面时用后备颜色），也可选固定颜色（8 种）或跟随系统壁纸（Android 12+）；播放页保持自己的封面取色。
-- 设置页（歌曲页右上角齿轮）：音乐库范围、重新扫描、重复的歌曲；外观（跟随系统 / 浅色 / 深色、主题色、预设显示方式、应用语言）；播放与歌词（播放页歌词、悬浮播放器、通知栏）；AI 标签助手；备份与恢复、恢复默认设置（曲库、标签和 API Key 保留）；关于（版本、源代码、许可证、开源库及其许可证原文）
+- 设置页（歌曲页右上角齿轮）：音乐库范围、重新扫描、重复的歌曲；外观（跟随系统 / 浅色 / 深色、主题色、预设显示方式、应用语言）；播放与歌词（播放页歌词、悬浮播放器、通知栏）；AI 标签助手；插件；备份与恢复、恢复默认设置（曲库、标签和 API Key 保留）；关于（版本、源代码、许可证、开源库及其许可证原文）
+- 插件（在设置里）：运行为 [MusicFree](https://github.com/maotoumao/MusicFree) 编写的插件，用来查找音乐信息，不用来播放或下载。
+  TagTunes 不自带也不推荐任何插件：从链接、文件或订阅源（插件列表）添加，需要时再同步或更新。每个插件都会显示它能做什么、
+  访问过哪些网站，并在独立的进程里运行，接触不到你的音乐和应用数据。默认只用 https 连接，可以改为允许 http
 - 中英文界面，支持 Android 13+ 的应用语言设置；支持浅色 / 深色主题
   （魅族 Flyme 上请关闭系统对第三方应用的强制深色，否则系统会在应用自带的深色主题之上再做一次反色）
 
@@ -119,12 +122,14 @@
 | 封面取色 | AndroidX Palette |
 | 图片加载 | Coil 3 |
 | AI 标签助手 | DeepSeek Chat Completions（JSON 模式），基于 `HttpURLConnection` + `org.json` |
+| 插件 | 隔离进程里的 QuickJS（quickjs-kt）、OkHttp |
 
 ```
 app/src/main/java/io/github/linnnnnn42/tagtunesa/
 ├── data/          Room 实体与 DAO、仓库、MediaStore 扫描、元数据读取、DeepSeek 客户端与提示词（data/ai）
 ├── domain/        纯 Kotlin 逻辑：LRC 解析、标签筛选、名称校验、搜索、封面取色、把 AI 建议对应到标签树
 ├── playback/      PlaybackService（MediaSessionService）与 PlayerController（MediaController）
+├── plugins/       插件：保存、同步和更新，插件引擎和联网；在隔离进程里运行的部分在 plugins/script
 └── ui/            ViewModel、各页面、迷你 / 全屏播放器、公共组件、主题
 ```
 
@@ -237,7 +242,15 @@ git config core.hooksPath .githooks
 | [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) | 并发 | Apache-2.0 |
 | [Kotlin 标准库](https://kotlinlang.org/) | Kotlin 语言自带的库 | Apache-2.0、BSD-3-Clause |
 | [Guava](https://github.com/google/guava) | Media3 用到 | Apache-2.0 |
-| [Okio](https://square.github.io/okio/) | Coil 和 DataStore 用到 | Apache-2.0 |
+| [quickjs-kt](https://github.com/dokar3/quickjs-kt) | 运行插件 | Apache-2.0 |
+| [QuickJS](https://bellard.org/quickjs/)、[c-vector](https://github.com/eteran/c-vector) | quickjs-kt 内含 | MIT |
+| [OkHttp](https://square.github.io/okhttp/) | 插件联网 | Apache-2.0 |
+| [Public Suffix List](https://publicsuffix.org/) | OkHttp 内含 | MPL-2.0 |
+| [cheerio](https://cheerio.js.org/) 及其依赖 | 供插件使用 | MIT、BSD-2-Clause、ISC |
+| [crypto-js](https://github.com/brix/crypto-js)、[Day.js](https://day.js.org/)、[he](https://github.com/mathiasbynens/he) | 供插件使用 | MIT |
+| [qs](https://github.com/ljharb/qs) 及其依赖 | 供插件使用 | BSD-3-Clause、MIT |
+| [big-integer](https://github.com/peterolson/BigInteger.js) | 供插件使用 | Unlicense |
+| [Okio](https://square.github.io/okio/) | Coil、DataStore 和 OkHttp 用到 | Apache-2.0 |
 | [Accompanist Drawable Painter](https://google.github.io/accompanist/) | Coil 用到 | Apache-2.0 |
 | [Protocol Buffers](https://protobuf.dev/) | DataStore 内含 | BSD-3-Clause |
 | [Noto Sans CJK](https://github.com/notofonts/noto-cjk)（字体） | Tagi 的颜文字表情 | OFL-1.1 |

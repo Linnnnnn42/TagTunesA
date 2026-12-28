@@ -10,6 +10,22 @@ changes: Songs, Tags, Mix & presets, Player & lyrics, Floating player, Tagi, Zen
 Each entry starts with its kind: **Added**, **Changed** or **Fixed**. Versions before 1.4.0 are grouped
 by kind.
 
+## [Unreleased]
+
+### Settings & more
+- **Added** Plugins: Settings → Plugins runs plugins made for MusicFree, to look up information about music and
+  never to play or download it. TagTunes comes with none and recommends none. Add them from a link or a file,
+  or add a subscription source, a list of plugins, and sync to choose from what is in it. There is one plugin
+  for each platform; adding another asks whether to replace it, and keeps what you filled in. Syncing and
+  updating only happen when you tap them, and never put in an older version.
+- **Added** A plugin's page shows what it can do and which hosts it contacted, and has the environment variables it
+  asks for. Switching a plugin off keeps its data; deleting it removes everything.
+- **Added** Plugins only connect by https; "Use https only" on the plugins page can be turned off for those that need
+  http. They never reach addresses in your local network.
+- **Added** Backups can have your plugins, whether they are on, and your sources, but not what you filled in for
+  plugins or the data they keep. Restoring never replaces a plugin by an older version. Version 1.6.0 can still
+  restore everything else in such a file.
+
 ## [1.6.0] - 2026-12-28
 
 Back up your tags, presets, play records and settings to a file; find and delete duplicate songs; move the
