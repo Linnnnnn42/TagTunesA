@@ -2,11 +2,13 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -32,10 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
@@ -44,7 +43,6 @@ import io.github.linnnnnn42.tagtunesa.ui.MatchSearch
 import io.github.linnnnnn42.tagtunesa.ui.ShownMatch
 import io.github.linnnnnn42.tagtunesa.ui.SongMatchViewModel
 import io.github.linnnnnn42.tagtunesa.ui.SongToChoose
-import io.github.linnnnnn42.tagtunesa.ui.components.formatDuration
 
 /**
  * What the song is on platforms, and what else it could be: the matches it has, and the songs found
@@ -61,25 +59,22 @@ internal fun MatchSheet(open: SongToChoose, viewModel: SongMatchViewModel, onOpe
     ) {
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), modifier = Modifier.fillMaxWidth()) {
             item(key = "song") {
-                Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp)) {
-                    Text(
-                        open.sought.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Small(
-                        listOf(open.sought.artist ?: stringResource(R.string.player_empty_artist), formatDuration(open.sought.durationMs))
-                            .joinToString(" · "),
-                    )
-                }
+                ComparedSong(
+                    title = open.sought.title,
+                    artist = open.sought.artist ?: stringResource(R.string.player_empty_artist),
+                    album = open.sought.album,
+                    durationMs = open.sought.durationMs,
+                    titleStyle = MaterialTheme.typography.titleLarge,
+                    titleLines = 2,
+                    isHeading = true,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
+                )
             }
             val matches = current?.matches.orEmpty()
             if (open.isDirect && matches.isNotEmpty()) {
                 item(key = "matched") { Label(stringResource(R.string.match_song_matched)) }
                 items(matches, key = { "match ${it.match.platform}" }) { shown ->
-                    Matched(shown, viewModel, Modifier.animateItem())
+                    Matched(shown, open.sought.durationMs, viewModel, Modifier.animateItem())
                 }
             }
             if (open.search == MatchSearch.None) {
@@ -124,8 +119,15 @@ private fun LazyListScope.search(open: SongToChoose, viewModel: SongMatchViewMod
                     Label(stringResource(R.string.match_search_found, search.platform))
                 }
             }
+            val hasChosen = search.songs.any { it.id == open.chosenId }
             items(search.songs, key = { "found ${it.id}" }) { song ->
-                Candidate(song, isChosen = song.id == open.chosenId, onChoose = { viewModel.choose(song) }, Modifier.animateItem())
+                Candidate(
+                    song = song,
+                    comparedMs = open.sought.durationMs,
+                    isChosen = if (hasChosen) song.id == open.chosenId else null,
+                    onChoose = { viewModel.choose(song) },
+                    modifier = Modifier.animateItem(),
+                )
             }
             if (!open.isDirect && search.songs.isNotEmpty()) {
                 item(key = "none") {
@@ -178,12 +180,21 @@ private fun NoPlugin(onOpenPlugins: () -> Unit, modifier: Modifier) {
 
 /** A match the song has, with the ways to change it. */
 @Composable
-private fun Matched(shown: ShownMatch, viewModel: SongMatchViewModel, modifier: Modifier) {
+private fun Matched(shown: ShownMatch, comparedMs: Long, viewModel: SongMatchViewModel, modifier: Modifier) {
     val match = shown.match
     Column(modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp)) {
         Text(match.platform, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(match.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Small(foundDetails(match.artist, match.album, match.durationMs))
+        ComparedSong(
+            title = match.title,
+            artist = match.artist,
+            album = match.album,
+            durationMs = match.durationMs,
+            alias = shown.alias,
+            comparedMs = comparedMs,
+            titleLines = 2,
+            // The buttons under it have some space of their own at this side.
+            modifier = Modifier.padding(end = 12.dp),
+        )
         Row(Modifier.align(Alignment.End)) {
             TextButton(onClick = { viewModel.remove(match.platform) }) { Text(stringResource(R.string.match_remove)) }
             if (shown.canChange) TextButton(onClick = { viewModel.search(match.platform) }) { Text(stringResource(R.string.match_change)) }
@@ -213,8 +224,9 @@ private fun Words(viewModel: SongMatchViewModel, enabled: Boolean) {
     )
 }
 
+/** [isChosen] is null when none of the list is; otherwise all have room for the mark, on the side away from the lengths. */
 @Composable
-private fun Candidate(song: PlatformSong, isChosen: Boolean, onChoose: () -> Unit, modifier: Modifier) {
+private fun Candidate(song: PlatformSong, comparedMs: Long, isChosen: Boolean?, onChoose: () -> Unit, modifier: Modifier) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -223,17 +235,25 @@ private fun Candidate(song: PlatformSong, isChosen: Boolean, onChoose: () -> Uni
             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.match_choose), onClick = onChoose)
             .padding(horizontal = 24.dp, vertical = 10.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(song.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            song.alias?.let { Small(it) }
-            Small(foundDetails(song.artist, song.album, song.durationMs))
+        if (isChosen != null) {
+            Box(Modifier.size(24.dp)) {
+                if (isChosen) {
+                    Icon(
+                        Icons.Rounded.CheckCircle,
+                        contentDescription = stringResource(R.string.match_chosen),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
         }
-        if (isChosen) {
-            Icon(
-                Icons.Rounded.CheckCircle,
-                contentDescription = stringResource(R.string.match_chosen),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-        }
+        ComparedSong(
+            title = song.title,
+            artist = song.artist,
+            album = song.album,
+            durationMs = song.durationMs,
+            alias = song.alias,
+            comparedMs = comparedMs,
+            titleLines = 2,
+        )
     }
 }

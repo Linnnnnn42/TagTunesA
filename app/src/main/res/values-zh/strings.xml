@@ -1244,6 +1244,8 @@
     <string name="match_not_found_desc">不会自动再搜。点开可以换个词搜索。</string>
     <string name="match_retry_all">全部重试</string>
     <string name="match_found_on">在「%1$s」找到</string>
+    <string name="match_length_differs">%1$s，时长不一致</string>
+    <string name="match_length_unknown">时长未知</string>
     <string name="match_tick">确认 %1$s 的匹配</string>
     <string name="match_confirm">确认匹配</string>
     <string name="match_confirm_failed">无法保存，请检查手机的剩余空间</string>

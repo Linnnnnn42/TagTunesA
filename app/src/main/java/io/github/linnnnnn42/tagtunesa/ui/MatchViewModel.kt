@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** A song of the library with what was found for it. */
-data class MatchRow(val line: MatchProposalLine, val title: String, val artist: String?, val durationMs: Long)
+data class MatchRow(val line: MatchProposalLine, val title: String, val artist: String?, val album: String?, val durationMs: Long)
 
 data class MatchPageState(
     /** The platform whose plugin looks for songs; null if there is none that can. */
@@ -109,7 +109,8 @@ class MatchViewModel(private val container: AppContainer) : ViewModel() {
     val state: StateFlow<MatchPageState?> =
         combine(container.library.songs, inScope, found, matches.platforms.unhurried().distinctUntilChanged(), plugins) { songs, ids, found, platforms, plugins ->
             val byId = songs.associateBy { it.id }
-            val rows = found.lines.mapNotNull { line -> byId[line.songId]?.let { MatchRow(line, it.title, it.artist, it.durationMs) } }
+            val rows = found.lines
+                .mapNotNull { line -> byId[line.songId]?.let { MatchRow(line, it.title, it.artist, it.album, it.durationMs) } }
                 .sortedWith(compareBy({ it.title.lowercase() }, { it.line.songId })).groupBy { it.line.group }
             val finder = plugins.finder?.platform
             // As the run does: what one platform doesn't have is looked for on the next one that comes first.

@@ -1352,6 +1352,8 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="match_not_found_desc">They aren\'t searched for again by themselves. Open one to search with other words.</string>
     <string name="match_retry_all">Try all again</string>
     <string name="match_found_on">Found on %1$s</string>
+    <string name="match_length_differs">%1$s, not the same length</string>
+    <string name="match_length_unknown">length unknown</string>
     <string name="match_tick">Confirm the match of %1$s</string>
     <string name="match_confirm">Confirm</string>
     <string name="match_confirm_failed">Couldn\'t be saved. Check the space left on your phone.</string>

@@ -10,15 +10,20 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -40,6 +45,7 @@ import io.github.linnnnnn42.tagtunesa.ui.SongMatchViewModel
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,6 +55,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
@@ -56,6 +63,8 @@ import java.time.Duration
 
 /** The page for matching many songs, its dialogs, and putting plugins in order, in a real (Robolectric) window. */
 @RunWith(AndroidJUnit4::class)
+// Text is as wide as on a phone, not a pixel for each character.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 // A sandbox of its own, as ZenSetupTest has.
 @Config(
     application = Application::class,
@@ -72,6 +81,7 @@ class MatchPageTest {
     private val container = AppContainer(app)
     private val activity by lazy { Robolectric.buildActivity(ComponentActivity::class.java).setup().get() }
     private var isOnPlugins by mutableStateOf(false)
+    private var fontScale by mutableFloatStateOf(1f)
     private lateinit var match: MatchViewModel
     private lateinit var songMatch: SongMatchViewModel
 
@@ -88,8 +98,12 @@ class MatchPageTest {
         container.database.close()
     }
 
-    private fun item(id: String, title: String) =
-        PlatformSong(id, title, "by", "", 200_000, null, "Alias $id", """{"id":"$id","title":"$title","artist":"by","alias":"Alias $id"}""")
+    private val longText = "A very long name that goes on ".repeat(8).trim()
+
+    private fun item(id: String, title: String, artist: String = "by", album: String = "", seconds: Int? = 200): PlatformSong {
+        val raw = JSONObject().put("id", id).put("title", title).put("artist", artist).put("album", album).put("alias", "Alias $id")
+        return PlatformSong(id, title, artist, album, seconds?.let { it * 1000L }, null, "Alias $id", raw.putOpt("duration", seconds).toString())
+    }
 
     private fun fill() = runBlocking {
         val library = PluginLibrary(File(app.filesDir, "plugins"))
@@ -99,12 +113,18 @@ class MatchPageTest {
         }
         container.database.songDao().upsert(
             (1L..5L).map {
-                Song(id = it, uri = "content://$it", title = "Song $it", artist = "by", durationMs = 200_000, path = "/m/$it.mp3", inMusicDir = true)
+                Song(id = it, uri = "content://$it", title = "Song $it", artist = "by", durationMs = 200_000, path = "/m/$it.mp3", inMusicDir = true,
+                    album = "Album".takeIf { _ -> it == 2L })
             },
         )
         val matches = container.matches
         for ((id, likeness) in listOf(1L to Likeness.Certain, 2L to Likeness.Possible, 3L to Likeness.Other)) {
-            assertTrue(matches.propose(matches.sought(id)!!, "P", "Song $id by", listOf(item("p$id", "Found $id") to likeness)))
+            val found = if (id != 2L) {
+                listOf(item("p$id", "Found $id"))
+            } else {
+                listOf(item("p2", "Found 2", longText, longText, seconds = 205), item("long", longText, seconds = 202), item("none", "Endless", seconds = null))
+            }
+            assertTrue(matches.propose(matches.sought(id)!!, "P", "Song $id by", found.map { it to likeness }))
         }
         container.database.backupDao().insertMatches(listOf(SongMatch(4, "Gone", "4", "x", "", "", null, 1, "{}")))
     }
@@ -118,7 +138,9 @@ class MatchPageTest {
                 if (isOnPlugins) {
                     PluginsPage(container.plugins, true, {}, list, {}, {}, {})
                 } else {
-                    MatchPage(match, songMatch::openProposal, {})
+                    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                        MatchPage(match, songMatch::openProposal, {})
+                    }
                     val open by songMatch.song.collectAsStateWithLifecycle()
                     open?.let { MatchSheet(it, songMatch) {} }
                 }
@@ -155,10 +177,12 @@ class MatchPageTest {
         return listOfNotNull(find(content()), dialog()?.window?.decorView?.let(::find))
     }
 
-    private fun nodes(): List<SemanticsNode> {
+    private fun nodesIn(root: ViewRootForTest): List<SemanticsNode> {
         fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
-        return roots().flatMap { all(it.semanticsOwner.unmergedRootSemanticsNode) }
+        return all(root.semanticsOwner.unmergedRootSemanticsNode)
     }
+
+    private fun nodes(): List<SemanticsNode> = roots().flatMap(::nodesIn)
 
     private fun textOf(node: SemanticsNode): String? = node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
         ?: node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
@@ -198,17 +222,63 @@ class MatchPageTest {
         listOf("Found 1", "Alias p1", "Not sure · 1", "Found 2", "Not found · 1", "Song 3", "1 song to match, 1 matched", "1 song ticked").forEach(::waitFor)
         assertFalse("it was matched before", shows("Song 4"))
 
+        lengthsCanBeCompared(find("3:25"), "3:25, not the same length", row("Found 2"))
+        waitFor("by · Album")
+        assertTrue(shows("$longText · $longText"))
+        fontScale = 2f
+        pass(5)
+        lengthsCanBeCompared(find("3:25"), "3:25, not the same length", row("Found 2"))
+        fontScale = 1f
+        pass(5)
+
         // The one that isn't sure: chosen in its sheet.
         press("Song 2")
         waitFor("Results from P")
         waitFor("None of them")
         assertEquals("in the page and in the sheet", 2, nodes().count { textOf(it) == "Alias p2" })
+        pass(20)
+        fun inSheet(text: String) = nodesIn(roots().last()).filter { textOf(it) == text }
+        val lengths = listOf("3:20", "3:25", "3:22", "--:--").map { inSheet(it).single() }
+        lengths.forEach(::assertWhole)
+        val end = lengths.map { it.boundsInRoot.right }.distinct().single()
+        assertEquals(
+            listOf("3:20", "3:25, not the same length", "3:22", "length unknown"),
+            lengths.map { it.config[SemanticsProperties.ContentDescription].single() },
+        )
         press("Found 2")
         waitFor("2 songs ticked")
+
+        // With one that is chosen, and so has a mark.
+        press("Song 2")
+        waitFor("Chosen")
+        pass(20)
+        val again = listOf("3:20", "3:25", "3:22", "--:--").map { inSheet(it).single() }
+        assertEquals("under each other, and where they were", listOf(end), again.map { it.boundsInRoot.right }.distinct())
+        press("Found 2")
+        waitUntil("the sheet is closed") { songMatch.song.value == null }
         press("Confirm")
         waitUntil("they are stored") { runBlocking { container.matches.matchedIds() } == setOf(1L, 2L, 4L) }
         waitUntil("they are gone") { !shows("Found 1") && !shows("Found 2") }
         waitFor("1 song to match, 3 matched")
+    }
+
+    /** Of a [row] of the page: the [found] song's is all there, and right under that of the library's song. */
+    private fun lengthsCanBeCompared(found: SemanticsNode, spoken: String, row: SemanticsNode) {
+        fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
+        val own = all(row).single { textOf(it) == "3:20" }
+        listOf(own, found).forEach(::assertWhole)
+        assertEquals(own.boundsInRoot.right, found.boundsInRoot.right)
+        assertTrue(found.boundsInRoot.top > own.boundsInRoot.bottom)
+        assertEquals(spoken, found.config[SemanticsProperties.ContentDescription].single())
+    }
+
+    private fun assertWhole(text: SemanticsNode) {
+        val results = ArrayList<TextLayoutResult>()
+        text.config[SemanticsActions.GetTextLayoutResult].action!!(results)
+        val line = results.single()
+        val name = "${textOf(text)}: ${line.getLineRight(0)} in ${text.boundsInRoot}"
+        assertEquals(name, 1, line.lineCount)
+        assertTrue(name, line.getLineRight(0) > 20 && line.getLineRight(0) <= text.boundsInRoot.width + 1)
     }
 
     private fun aPlatformWithoutAPluginIsAskedAbout() {

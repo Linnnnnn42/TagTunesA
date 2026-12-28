@@ -75,7 +75,6 @@ import io.github.linnnnnn42.tagtunesa.ui.AliasQuestion
 import io.github.linnnnnn42.tagtunesa.ui.MatchPageState
 import io.github.linnnnnn42.tagtunesa.ui.MatchRow
 import io.github.linnnnnn42.tagtunesa.ui.MatchViewModel
-import io.github.linnnnnn42.tagtunesa.ui.components.formatDuration
 
 /**
  * Matching many songs with those of platforms: which ones, how far it is, and what was found, in three
@@ -508,8 +507,7 @@ private fun FoundRow(row: MatchRow, onClick: () -> Unit, onTick: (Boolean) -> Un
     ) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Small(listOf(row.artist ?: stringResource(R.string.player_empty_artist), formatDuration(row.durationMs)).joinToString(" · "))
+                ComparedSong(row.title, row.artist ?: stringResource(R.string.player_empty_artist), row.album, row.durationMs)
                 if (line.itemId.isNotEmpty()) {
                     Row(Modifier.padding(top = 6.dp)) {
                         Icon(
@@ -519,12 +517,15 @@ private fun FoundRow(row: MatchRow, onClick: () -> Unit, onTick: (Boolean) -> Un
                             modifier = Modifier.padding(top = 2.dp).size(16.dp),
                         )
                         Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text(line.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            // On its own line: it may be all that tells the song from another version.
-                            if (line.alias.isNotEmpty()) Small(line.alias)
-                            Small(foundDetails(line.artist, line.album, line.durationMs))
-                        }
+                        ComparedSong(
+                            title = line.title,
+                            artist = line.artist,
+                            album = line.album,
+                            durationMs = line.durationMs,
+                            alias = line.alias,
+                            comparedMs = row.durationMs,
+                            titleStyle = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                 }
             }
@@ -534,21 +535,6 @@ private fun FoundRow(row: MatchRow, onClick: () -> Unit, onTick: (Boolean) -> Un
             }
         }
     }
-}
-
-/** What tells a song of a platform from others of its name. */
-internal fun foundDetails(artist: String, album: String, durationMs: Long?): String =
-    listOfNotNull(artist.ifBlank { null }, album.ifBlank { null }, durationMs?.let(::formatDuration)).joinToString(" · ")
-
-@Composable
-internal fun Small(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
 }
 
 @Composable

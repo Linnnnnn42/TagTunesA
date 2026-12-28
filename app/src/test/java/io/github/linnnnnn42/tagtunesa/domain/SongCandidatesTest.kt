@@ -28,6 +28,16 @@ class SongCandidatesTest {
     }
 
     @Test
+    fun `lengths are apart exactly where that keeps a song from being certain`() {
+        for (seconds in 260..280) {
+            val isApart = SongCandidates.areLengthsApart(269_000, seconds * 1000L)
+            assertEquals("$seconds", if (isApart) Likeness.Possible else Likeness.Certain, likeness(facts("晴天", seconds = 269), facts("晴天", seconds = seconds)))
+        }
+        assertFalse(SongCandidates.areLengthsApart(269_000, null))
+        assertFalse(SongCandidates.areLengthsApart(0, 269_000))
+    }
+
+    @Test
     fun `another version is never certain, wherever it says so`() {
         val song = facts("晴天")
         for (found in listOf(

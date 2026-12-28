@@ -77,6 +77,10 @@ object SongCandidates {
     /** Whether [a] and [b] can be titles of the same song, whatever version of it. */
     fun haveSameTitle(a: String, b: String): Boolean = SongVersions.baseTitle(withoutGuests(a)) == SongVersions.baseTitle(withoutGuests(b))
 
+    /** Whether two lengths are too far apart to be those of one recording; not when one of them isn't known. */
+    fun areLengthsApart(aMs: Long?, bMs: Long?): Boolean =
+        aMs != null && bMs != null && aMs > 0 && bMs > 0 && abs(aMs - bMs) > SAME_GAP_MS
+
     private fun rate(song: Entry, other: Entry): Rating {
         val title = when {
             song.title == other.title -> 3

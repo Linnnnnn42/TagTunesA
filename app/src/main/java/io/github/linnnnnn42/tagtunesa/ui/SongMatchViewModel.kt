@@ -15,6 +15,7 @@ import io.github.linnnnnn42.tagtunesa.data.match.MusicFreeTag
 import io.github.linnnnnn42.tagtunesa.data.match.NoFinderException
 import io.github.linnnnnn42.tagtunesa.data.match.SongSearch
 import io.github.linnnnnn42.tagtunesa.data.match.facts
+import io.github.linnnnnn42.tagtunesa.data.match.song
 import io.github.linnnnnn42.tagtunesa.data.match.songs
 import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformSong
@@ -73,6 +74,8 @@ data class ShownMatch(
     val match: SongMatch,
     /** Another can be looked for on its platform. */
     val canChange: Boolean,
+    /** What the platform adds to its title. */
+    val alias: String?,
 )
 
 data class SongMatches(
@@ -120,7 +123,7 @@ class SongMatchViewModel(
     private fun shown(found: List<SongMatch>, plugins: PluginsState): SongMatches {
         val first = plugins.finder
         return SongMatches(
-            matches = found.map { ShownMatch(it, canChange = plugins.pluginFor(it.platform)?.findsSongs == true) },
+            matches = found.map { ShownMatch(it, canChange = plugins.pluginFor(it.platform)?.findsSongs == true, it.song().alias) },
             more = first?.platform?.takeIf { platform -> found.none { plugins.pluginFor(it.platform)?.platform == platform } },
         )
     }
