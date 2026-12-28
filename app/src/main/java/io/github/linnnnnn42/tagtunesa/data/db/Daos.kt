@@ -230,6 +230,10 @@ interface MatchDao {
     @Query("SELECT * FROM match_proposal p WHERE songId = :songId AND $IS_CURRENT")
     suspend fun getProposal(songId: Long): MatchProposal?
 
+    /** What something was found with on a platform, whatever has become of the song. */
+    @Query("SELECT words FROM match_proposal WHERE platform = :platform AND state != :notFound LIMIT 1")
+    suspend fun getWordsWithResults(platform: String, notFound: Int): String?
+
     @Upsert
     suspend fun upsertProposal(proposal: MatchProposal)
 

@@ -91,7 +91,7 @@ class MatchRunnerTest {
     private val tags = HashMap<String, SongOnPlatform>()
     private val reads = CopyOnWriteArrayList<String>()
 
-    private fun runner() = MatchRunner(
+    private fun runner(order: (List<Long>) -> List<Long> = { it }) = MatchRunner(
         scope, matches,
         songsOf = { what ->
             db.songDao().getStamps().map { SongToMatch(it.id, it.dateModified) }.filter { what !is MatchScope.Some || it.id in what.ids }
@@ -106,6 +106,7 @@ class MatchRunnerTest {
             reads += file.name
             tags[file.name]
         },
+        order = order,
         pauseMs = 0,
     )
 
@@ -214,13 +215,14 @@ class MatchRunnerTest {
     @Test
     fun `a platform that only gives empty answers doesn't have the library marked as not found`() = runBlocking {
         db.songDao().upsert((1L..60L).map { song(it) })
-        val empty = """{"data":[]}"""
+        val isTired = AtomicBoolean()
         // It works for a while, with a few songs in a row it doesn't have, and then gives nothing any more.
         answer = { words, _ ->
             val id = words.removePrefix("Song ").removeSuffix(" by").toInt()
             // Two are asked for at the same time, and the last good answer is to be the earlier one.
             while (id > 20 && groups().size < 20) delay(1)
-            if (id in 3..12 || id > 20) empty else found("Song $id")
+            if (id > 20) isTired.set(true)
+            if (id in 3..12 || isTired.get()) empty else found("Song $id")
         }
         val ended = runner().run()
         assertEquals(MatchEnd.OnlyEmpty, ended.end)
@@ -228,13 +230,77 @@ class MatchRunnerTest {
         assertEquals((3L..12L).toList(), kept.filter { it.second == MatchGroup.NotFound }.map { it.first })
         assertEquals((1L..20L).toList(), kept.map { it.first })
         assertEquals(20, ended.searched)
-        assertTrue("${asked.size}", asked.size in 40..41)
+        assertTrue("asked for what it had before: ${asked.map { it.first }}", asked.drop(20).any { it.first in listOf("Song 19 by", "Song 20 by") })
+        assertTrue("${asked.size}", asked.size in 41..42)
 
         // Too few are left to tell: they aren't there.
         db.songDao().deleteByIds((30L..60L).toList())
         asked.clear()
         assertEquals(MatchRun.Ended(MatchEnd.Done, searched = 9), runner().run())
         assertEquals((21L..29L).toList(), groups().filter { it.second == MatchGroup.NotFound }.map { it.first }.drop(10))
+    }
+
+    private val empty = """{"data":[]}"""
+
+    /** Only knows the songs with a number that [isThere]. */
+    private fun knowing(isThere: (Int) -> Boolean): suspend (String, String) -> String = { words, _ ->
+        val id = words.removePrefix("Song ").removeSuffix(" by").toInt()
+        if (isThere(id)) found("Song $id") else empty
+    }
+
+    @Test
+    fun `however many songs in a row a good platform doesn't have, the ones after them are searched for`() = runBlocking {
+        db.songDao().upsert((1L..60L).map { song(it) })
+        answer = knowing { it !in 5..49 }
+        assertEquals(MatchRun.Ended(MatchEnd.Done, searched = 60), runner().run())
+        assertEquals((5L..49L).toList(), groups().filter { it.second == MatchGroup.NotFound }.map { it.first })
+        assertEquals("it was checked twice", 62, asked.size)
+        assertTrue("${mostAtOnce.get()} at once", mostAtOnce.get() <= 2)
+
+        // None of a later run is there, but it is known what was.
+        db.songDao().upsert((61L..85L).map { song(it) })
+        assertEquals(MatchRun.Ended(MatchEnd.Done, searched = 25), runner().run())
+    }
+
+    @Test
+    fun `a song that is matched on the platform tells whether it answers`() = runBlocking {
+        db.songDao().upsert((1L..25L).map { song(it) } + song(100))
+        db.backupDao().insertMatches(listOf(SongMatch(100, "P", "x", "Song 100", "by", "", null, 1, "{}")))
+        answer = knowing { false }
+        assertEquals(MatchRun.Ended(MatchEnd.OnlyEmpty), runner().run())
+        assertEquals(emptyList<Any>(), groups())
+        answer = knowing { it == 100 }
+        assertEquals(MatchRun.Ended(MatchEnd.Done, searched = 25), runner().run())
+        assertEquals(25, groups().count { it.second == MatchGroup.NotFound })
+    }
+
+    @Test
+    fun `when checking the platform fails, nothing is kept as not found`() = runBlocking {
+        db.songDao().upsert((1L..22L).map { song(it) } + song(100))
+        db.backupDao().insertMatches(listOf(SongMatch(100, "P", "x", "Song 100", "by", "", null, 1, "{}")))
+        val none = knowing { false }
+        answer = { words, code -> if ("100" in words) throw PluginException(PluginException.Kind.TimedOut) else none(words, code) }
+        assertEquals("too few are left for it to give up", MatchRun.Ended(MatchEnd.Done, failed = 3, error = PluginException.Kind.TimedOut), runner().run())
+        assertEquals(emptyList<Any>(), groups())
+        db.songDao().upsert((23L..60L).map { song(it) })
+        val ended = runner().run()
+        assertEquals(MatchEnd.PluginFailed, ended.end)
+        // The other search may have been about to check it as well.
+        assertTrue("${ended.failed}", ended.failed in 5..6)
+        assertEquals(emptyList<Any>(), groups())
+    }
+
+    @Test
+    fun `with nothing known to check with, later runs still get to the other songs`() = runBlocking {
+        db.songDao().upsert((1L..60L).map { song(it) })
+        answer = knowing { it > 50 }
+        assertEquals("in their order they would be in the way each time", MatchRun.Ended(MatchEnd.OnlyEmpty), runner().run())
+        assertEquals(emptyList<Any>(), groups())
+        // By chance each time, but a run ends at its beginning in about one of ninety.
+        val runs = generateSequence { runBlocking { runner { it.shuffled() }.run().end } }.take(30).takeWhile { it != MatchEnd.Done }.toList()
+        assertTrue("$runs", runs.all { it == MatchEnd.OnlyEmpty } && runs.size < 30)
+        assertEquals(50, groups().count { it.second == MatchGroup.NotFound })
+        assertEquals((51L..60L).toList(), groups().filter { it.second == MatchGroup.Certain }.map { it.first })
     }
 
     @Test

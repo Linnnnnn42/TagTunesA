@@ -9,6 +9,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.PlatformCount
 import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
 import io.github.linnnnnn42.tagtunesa.data.db.SongSought
 import io.github.linnnnnn42.tagtunesa.domain.Likeness
+import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
 import io.github.linnnnnn42.tagtunesa.domain.SongFacts
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformPlace
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformSong
@@ -141,6 +142,10 @@ class MatchRepository(
 
     /** A few songs of a [platform], to try whether a plugin knows them. */
     suspend fun someOn(platform: String, count: Int): List<SongMatch> = dao.getSome(platform, count)
+
+    /** What to search [platform] for to get results, if it is known: what gave some before, or a song matched there. */
+    suspend fun wordsFoundOn(platform: String): String? = dao.getWordsWithResults(platform, MatchGroup.NotFound.code)
+        ?: someOn(platform, 1).firstOrNull()?.let { SongCandidates.words(it.song().facts) }
 
     // --- Matches
 

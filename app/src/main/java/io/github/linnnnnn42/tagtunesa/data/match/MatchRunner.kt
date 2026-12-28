@@ -4,6 +4,7 @@ import android.util.Log
 import io.github.linnnnnn42.tagtunesa.data.db.MatchCheck
 import io.github.linnnnnn42.tagtunesa.data.db.SongSought
 import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
+import io.github.linnnnnn42.tagtunesa.domain.SongFacts
 import io.github.linnnnnn42.tagtunesa.plugins.PluginException
 import io.github.linnnnnn42.tagtunesa.plugins.SongOnPlatform
 import kotlinx.coroutines.CancellationException
@@ -80,7 +81,7 @@ enum class MatchEnd {
     /** The plugin can't be used, or several searches in a row failed. */
     PluginFailed,
 
-    /** Nothing at all was found for [MatchRunner.MAX_EMPTY] songs in a row: the platform answers, but not properly. */
+    /** Nothing at all was found for [MatchRunner.MAX_EMPTY] songs in a row, nor for one the platform has, if any is known. */
     OnlyEmpty,
 
     /** A mistake in the app or no room on the phone, most likely. */
@@ -94,9 +95,12 @@ enum class MatchEnd {
  * it goes on when the page is left. To be used on the main thread, which [scope] runs on too.
  *
  * A platform is asked by two at a time and with pauses, and once per song. What fails isn't tried again
- * in the same run, and after a few failures in a row it ends. So it does when the answers are empty for much
- * longer: some platforms give nothing but that once they have been asked too often. The songs of such a
- * streak are only kept as not found when it is over, by an answer that isn't empty or the last song.
+ * in the same run, and after a few failures in a row it ends.
+ *
+ * Some platforms give nothing but empty answers once they have been asked too often. So after many of them in
+ * a row the platform is asked for something it is known to have. If it has that, the songs really aren't there;
+ * if not, or if nothing is known, the run ends without keeping them as not found. The songs are searched for in
+ * no particular [order], so that the next run doesn't come upon the same ones first and end there again.
  */
 class MatchRunner(
     private val scope: CoroutineScope,
@@ -105,6 +109,7 @@ class MatchRunner(
     private val songsOf: suspend (MatchScope) -> List<SongToMatch>,
     private val search: () -> SongSearch,
     private val read: (File, String) -> SongOnPlatform? = MusicFreeTag::read,
+    private val order: (List<Long>) -> List<Long> = { it.shuffled() },
     private val pauseMs: Long = 400,
 ) {
     private val _state = MutableStateFlow<MatchRun>(MatchRun.Idle)
@@ -124,6 +129,9 @@ class MatchRunner(
 
         /** The songs nothing was found for since the last answer that had something. */
         val empty = ArrayList<Unanswered>()
+
+        /** What the last answer that had something was for: the platform and the words. */
+        var answered: Pair<String, String>? = null
     }
 
     private class Counts {
@@ -202,7 +210,7 @@ class MatchRunner(
     private suspend fun searchFor(songs: List<SongToMatch>, what: MatchScope, counts: Counts) {
         val search = search()
         val isMatchedToo = what.hasMatched
-        val left = matches.unsearched(songs.map { it.id }, isMatchedToo)
+        val left = order(matches.unsearched(songs.map { it.id }, isMatchedToo))
         if (left.isEmpty()) return
         progress(MatchPhase.Searching, 0, left.size)
         val next = AtomicInteger()
@@ -221,8 +229,8 @@ class MatchRunner(
                 }
             }
         }
-        // Too few to say that anything is wrong.
-        keepNotFound(streaks.empty, isMatchedToo, counts)
+        // Too few to say that anything is wrong. There are more if the platform couldn't be checked.
+        if (streaks.empty.size < MAX_EMPTY) keepNotFound(streaks.empty, isMatchedToo, counts)
     }
 
     private suspend fun keepNotFound(songs: List<Unanswered>, isMatchedToo: Boolean, counts: Counts) = songs.forEach {
@@ -237,17 +245,20 @@ class MatchRunner(
         if (words.isEmpty()) return
         try {
             val found = search.find(words, sought.facts)
-            streaks.failed.set(0)
             streaks.mutex.withLock {
                 // Whatever another platform left open says nothing about this one; it is looked for next time.
                 streaks.empty.removeAll { it.platform != found.platform }
                 if (found.songs.isEmpty()) {
                     streaks.empty += Unanswered(sought, found.platform, words)
-                    if (streaks.empty.size >= MAX_EMPTY) throw EndException(MatchEnd.OnlyEmpty)
                 } else {
+                    streaks.answered = found.platform to words
+                }
+                if (found.songs.isNotEmpty() || (streaks.empty.size >= MAX_EMPTY && hasWhatIsKnown(found.platform, search, streaks))) {
                     keepNotFound(streaks.empty, isMatchedToo, counts)
                     streaks.empty.clear()
                 }
+                // Not before the platform has been checked, or a check that fails each time would never count.
+                streaks.failed.set(0)
             }
             if (found.songs.isEmpty()) return
             matches.propose(sought, found.platform, words, found.songs, isMatchedToo)
@@ -260,6 +271,22 @@ class MatchRunner(
             counts.error = e.kind
             if (e.kind in HOPELESS || streaks.failed.incrementAndGet() >= MAX_FAILURES) throw EndException(MatchEnd.PluginFailed, e.kind)
         }
+    }
+
+    /**
+     * Whether [platform] finds what it has found before, or a song that is matched there. Ends the run if it
+     * doesn't, or if there is nothing to ask for. Fails as any search does; the streak stays open then, and the
+     * next empty answer leads here again. The other search waits meanwhile, so there are no more at once.
+     */
+    private suspend fun hasWhatIsKnown(platform: String, search: SongSearch, streaks: Streaks): Boolean {
+        val words = streaks.answered?.takeIf { it.first == platform }?.second ?: matches.wordsFoundOn(platform)
+            ?: throw EndException(MatchEnd.OnlyEmpty)
+        delay(pauseMs)
+        val found = search.find(words, SongFacts(words, null, null, null), platform)
+        // The plugin was changed at this moment: that says nothing about the platform.
+        if (found.platform != platform) return false
+        if (found.songs.isEmpty()) throw EndException(MatchEnd.OnlyEmpty)
+        return true
     }
 
     private fun progress(phase: MatchPhase, done: Int, total: Int) {
@@ -277,7 +304,7 @@ class MatchRunner(
         private const val WORKERS = 2
         private const val MAX_FAILURES = 5
 
-        /** So many songs in a row without a single result are taken for the platform's fault. */
+        /** After so many songs in a row without a single result it is checked whether the platform still answers. */
         const val MAX_EMPTY = 20
 
         /** Trying the next song wouldn't help. */
