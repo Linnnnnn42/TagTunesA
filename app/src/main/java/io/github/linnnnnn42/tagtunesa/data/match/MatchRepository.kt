@@ -20,7 +20,11 @@ import io.github.linnnnnn42.tagtunesa.plugins.finder
 import io.github.linnnnnn42.tagtunesa.plugins.placesOf
 import io.github.linnnnnn42.tagtunesa.plugins.pluginFor
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -69,6 +73,13 @@ class MatchRepository(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val dao = db.matchDao()
+
+    private val _changes = MutableStateFlow(0)
+
+    /** Goes up when the user has changed something, unlike when a run stores what it finds. */
+    val changes: StateFlow<Int> = _changes.asStateFlow()
+
+    private inline fun <T> byHand(change: () -> T): T = change().also { _changes.update { it + 1 } }
 
     fun ofSong(songId: Long): Flow<List<SongMatch>> = dao.observe(songId)
 
@@ -140,12 +151,14 @@ class MatchRepository(
     suspend fun set(songId: Long, found: SongOnPlatform): Boolean {
         val state = plugins()
         val plugin = state.pluginFor(found.platform)
-        return db.withTransaction {
-            if (!db.songDao().exists(songId) || !put(songId, found)) return@withTransaction false
-            dao.get(songId).filter { it.platform != found.platform && plugin != null && state.pluginFor(it.platform)?.id == plugin.id }
-                .forEach { dao.delete(songId, it.platform) }
-            dao.deleteProposal(songId)
-            true
+        return byHand {
+            db.withTransaction {
+                if (!db.songDao().exists(songId) || !put(songId, found)) return@withTransaction false
+                dao.get(songId).filter { it.platform != found.platform && plugin != null && state.pluginFor(it.platform)?.id == plugin.id }
+                    .forEach { dao.delete(songId, it.platform) }
+                dao.deleteProposal(songId)
+                true
+            }
         }
     }
 
@@ -175,10 +188,12 @@ class MatchRepository(
     }
 
     /** Takes a match away for good: what the file says isn't read again either. */
-    suspend fun remove(songId: Long, platform: String) = db.withTransaction {
-        if (!db.songDao().exists(songId)) return@withTransaction
-        dao.delete(songId, platform)
-        dao.upsertCheck(MatchCheck(songId, MatchCheck.NEVER))
+    suspend fun remove(songId: Long, platform: String) = byHand {
+        db.withTransaction {
+            if (!db.songDao().exists(songId)) return@withTransaction
+            dao.delete(songId, platform)
+            dao.upsertCheck(MatchCheck(songId, MatchCheck.NEVER))
+        }
     }
 
     // --- What files say
@@ -230,7 +245,7 @@ class MatchRepository(
      * The user chose [song] among [songs], found with [words]. It is ticked then, and becomes a match
      * with the others that are. False when the song is gone.
      */
-    suspend fun choose(songId: Long, platform: String, words: String, songs: List<PlatformSong>, song: PlatformSong): Boolean =
+    suspend fun choose(songId: Long, platform: String, words: String, songs: List<PlatformSong>, song: PlatformSong): Boolean = byHand {
         db.withTransaction {
             val sought = dao.getSought(songId) ?: return@withTransaction false
             val before = dao.getProposal(songId)
@@ -240,16 +255,19 @@ class MatchRepository(
             dao.upsertProposal(proposal(sought, platform, words, group, kept, song, isTicked = true))
             true
         }
-
-    /** None of what was found for a song is it. */
-    suspend fun reject(songId: Long) = db.withTransaction {
-        val sought = dao.getSought(songId) ?: return@withTransaction
-        val before = dao.getProposal(songId) ?: return@withTransaction
-        dao.upsertProposal(proposal(sought, before.platform, before.words, MatchGroup.NotFound, emptyList(), null, isTicked = false))
     }
 
-    suspend fun setTicked(songIds: Collection<Long>, isTicked: Boolean) = db.withTransaction {
-        songIds.chunked(500).forEach { dao.setTicked(it, isTicked) }
+    /** None of what was found for a song is it. */
+    suspend fun reject(songId: Long) = byHand {
+        db.withTransaction {
+            val sought = dao.getSought(songId) ?: return@withTransaction
+            val before = dao.getProposal(songId) ?: return@withTransaction
+            dao.upsertProposal(proposal(sought, before.platform, before.words, MatchGroup.NotFound, emptyList(), null, isTicked = false))
+        }
+    }
+
+    suspend fun setTicked(songIds: Collection<Long>, isTicked: Boolean) = byHand {
+        db.withTransaction { songIds.chunked(500).forEach { dao.setTicked(it, isTicked) } }
     }
 
     /**
@@ -270,6 +288,7 @@ class MatchRepository(
                 }
             }
         }
+        byHand {}
         return count
     }
 

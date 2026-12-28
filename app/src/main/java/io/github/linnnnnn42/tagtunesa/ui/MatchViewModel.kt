@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -37,6 +38,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A song of the library with what was found for it. */
 data class MatchRow(val line: MatchProposalLine, val title: String, val artist: String?, val durationMs: Long)
@@ -90,11 +92,17 @@ class MatchViewModel(private val container: AppContainer) : ViewModel() {
 
     private class Found(val lines: List<MatchProposalLine>, val matched: Set<Long>)
 
-    private val found = combine(matches.proposals, matches.matchedIds.map { it.toHashSet() }.distinctUntilChanged(), ::Found).conflate()
+    private fun <T> Flow<T>.unhurried(): Flow<T> = unhurried(run.map { it is MatchRun.Running }, matches.changes)
+
+    private val found = combine(
+        matches.proposals.unhurried(),
+        matches.matchedIds.unhurried().map { it.toHashSet() }.distinctUntilChanged(),
+        ::Found,
+    ).conflate()
 
     /** Null until it has been read. Nothing is while the page isn't open. */
     val state: StateFlow<MatchPageState?> =
-        combine(container.library.songs, inScope, found, matches.platforms, plugins) { songs, ids, found, platforms, plugins ->
+        combine(container.library.songs, inScope, found, matches.platforms.unhurried().distinctUntilChanged(), plugins) { songs, ids, found, platforms, plugins ->
             val byId = songs.associateBy { it.id }
             val rows = found.lines.mapNotNull { line -> byId[line.songId]?.let { MatchRow(line, it.title, it.artist, it.durationMs) } }
                 .sortedWith(compareBy({ it.title.lowercase() }, { it.line.songId })).groupBy { it.line.group }
@@ -218,5 +226,19 @@ class MatchViewModel(private val container: AppContainer) : ViewModel() {
 
     private companion object {
         const val TAG = "MatchViewModel"
+    }
+}
+
+/**
+ * No more than about one a second while songs are matched ([isRunning]): a run stores several results in that
+ * time, and each has all of them read and sorted anew. What Room reads for this flow isn't read again before the
+ * next is asked for. What the user does ([changes]) is shown at once all the same, and so is the end of the run.
+ */
+internal fun <T> Flow<T>.unhurried(isRunning: Flow<Boolean>, changes: StateFlow<Int>, gapMs: Long = 1_000): Flow<T> = flow {
+    var seen = changes.value
+    collect { value ->
+        emit(value)
+        withTimeoutOrNull(gapMs) { combine(isRunning, changes) { runs, count -> !runs || count != seen }.first { it } }
+        seen = changes.value
     }
 }

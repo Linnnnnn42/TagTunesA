@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.MatchCheck
+import io.github.linnnnnn42.tagtunesa.data.db.MatchProposalLine
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongSought
 import io.github.linnnnnn42.tagtunesa.data.library.AudioFile
@@ -17,8 +18,15 @@ import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformSong
 import io.github.linnnnnn42.tagtunesa.plugins.PluginsState
 import io.github.linnnnnn42.tagtunesa.plugins.SongOnPlatform
+import io.github.linnnnnn42.tagtunesa.ui.unhurried
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,6 +36,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.atomic.AtomicInteger
 
 /** The matches of songs and what is to be confirmed, against a real database. */
 @RunWith(AndroidJUnit4::class)
@@ -224,6 +233,34 @@ class MatchRepositoryTest {
         assertEquals("d", matches.proposal(40)?.itemId)
         assertEquals(listOf(MatchCheck(40, 7)), db.matchDao().getChecks())
         assertEquals(1, matches.confirm(mapOf(4L to "d", 40L to "d")))
+    }
+
+    @Test
+    fun `while a run stores one result after another they are read now and then, but what the user does at once`() = runBlocking {
+        db.songDao().upsert((1L..40L).map(::song))
+        val isRunning = MutableStateFlow(true)
+        val read = MutableStateFlow<List<MatchProposalLine>>(emptyList())
+        val reads = AtomicInteger()
+        val gap = 1_500L
+        val reading = launch(Dispatchers.Default) {
+            matches.proposals.onEach { reads.incrementAndGet() }.unhurried(isRunning, matches.changes, gap).collect { read.value = it }
+        }
+        suspend fun until(condition: (List<MatchProposalLine>) -> Boolean) = withTimeout(20_000) { read.first(condition) }
+        val start = System.nanoTime()
+        for (id in 1L..40L) propose(id, found("a$id", "Song $id"))
+        until { it.size == 40 }
+        val spans = (System.nanoTime() - start) / 1_000_000 / gap
+        assertTrue("${reads.get()} times in $spans gaps", reads.get() <= spans + 3)
+
+        delay(gap / 5)
+        val before = System.nanoTime()
+        matches.setTicked(listOf(1), false)
+        until { lines -> lines.any { !it.isTicked } }
+        assertTrue("shown at once", (System.nanoTime() - before) / 1_000_000 < gap / 2)
+        db.matchDao().deleteProposal(40)
+        isRunning.value = false
+        until { it.size == 39 }
+        reading.cancel()
     }
 
     @Test
