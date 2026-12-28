@@ -106,7 +106,14 @@ class Backups(
         }
         run(BackupState.Restoring, BackupResult.RestoreFailed) {
             try {
-                BackupState.Done(BackupResult.Restored(library.withSongsAtRest { repository.restore(data, sections) }))
+                // The plugins have nothing to do with the songs, so they neither wait for a scan nor hold one up.
+                val report = if (sections == setOf(BackupSection.Plugins)) {
+                    RestoreReport()
+                } else {
+                    library.withSongsAtRest { repository.restore(data, sections) }
+                }
+                val plugins = if (BackupSection.Plugins in sections) repository.restorePlugins(data) else null
+                BackupState.Done(BackupResult.Restored(report.copy(plugins = plugins)))
             } finally {
                 jobs.end(FileJob.Restore)
             }

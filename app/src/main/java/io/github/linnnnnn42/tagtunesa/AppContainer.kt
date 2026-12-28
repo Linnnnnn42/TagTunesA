@@ -59,10 +59,11 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
     val songMoves = SongMoves(appScope, fileJobs)
 
     /** The user's plugins; nothing of it is started before the settings are opened or a plugin is needed. */
-    val plugins: PluginManager by lazy { pluginManager(app) }
+    private val lazyPlugins = lazy { pluginManager(app) }
+    val plugins: PluginManager by lazyPlugins
     val backups = Backups(
         appScope,
-        BackupRepository(database, SettingsBackup(settings, ThisPhone(app))),
+        BackupRepository(database, SettingsBackup(settings, ThisPhone(app)), lazyPlugins),
         library,
         fileJobs,
         app.contentResolver,

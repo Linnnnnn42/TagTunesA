@@ -37,6 +37,16 @@ data class RestoreReport(
      * when it went to all that are alike.
      */
     val waitingSongs: Int = 0,
+    val plugins: RestoredPlugins? = null,
+)
+
+data class RestoredPlugins(
+    /** The names of their platforms. */
+    val added: List<String> = emptyList(),
+    val updated: List<String> = emptyList(),
+    /** Those that couldn't be loaded or saved. */
+    val failed: List<String> = emptyList(),
+    val sources: Int = 0,
 )
 
 data class RestoredTags(
@@ -58,7 +68,11 @@ data class RestoredPresets(
 )
 
 /** Makes backups of the app's own data, and puts them back by adding what is missing. */
-class BackupRepository(private val db: AppDatabase, private val settings: SettingsBackup) {
+class BackupRepository(
+    private val db: AppDatabase,
+    private val settings: SettingsBackup,
+    private val plugins: Lazy<PluginBackup>,
+) {
     private val dao = db.backupDao()
 
     suspend fun collect(sections: Set<BackupSection>, now: Long = System.currentTimeMillis()): BackupData {
@@ -79,7 +93,10 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
             )
             if (data.sections.isEmpty()) data else data.withSongs(dao.getTraits())
         }
-        return if (BackupSection.Settings in sections) data.copy(settings = settings.collect(presetNames)) else data
+        return data.copy(
+            settings = if (BackupSection.Settings in sections) settings.collect(presetNames) else null,
+            plugins = if (BackupSection.Plugins in sections) plugins.value.collect() else null,
+        )
     }
 
     private suspend fun collectTags(): List<BackupTag> {
@@ -128,7 +145,7 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
 
     /**
      * Adds what [data] has in [sections] and isn't here. The songs' ids mustn't change meanwhile, see
-     * `LibraryRepository.withSongsAtRest`. The settings come last and on their own, as they are kept
+     * `LibraryRepository.withSongsAtRest`. The plugins have [restorePlugins]. The settings come last and on their own, as they are kept
      * elsewhere: tags, presets and plays are there even if that fails.
      */
     suspend fun restore(data: BackupData, sections: Set<BackupSection>): RestoreReport {
@@ -145,6 +162,9 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
         }
         return report.copy(settings = written)
     }
+
+    /** Restores the plugins of [data], which concerns no songs. Null if there are none in it. */
+    suspend fun restorePlugins(data: BackupData): RestoredPlugins? = data.plugins?.let { plugins.value.restore(it) }
 
     /**
      * Deletes what is kept for songs of restored backups that weren't found, see [WaitingSongs.forget].

@@ -36,6 +36,13 @@ class BackupFileTest {
         ),
         plays = listOf(BackupPlay(1, 100, 30_000, 215_000, true), BackupPlay(1, 200, 5_000, 215_000, false), BackupPlay(2, 150, 9, 0, true)),
         settings = JSONObject("""{"a":true,"b":[1,"x",null],"c":{"d":2}}"""),
+        plugins = BackupPlugins(
+            listOf(
+                BackupPlugin("Somewhere", "1.0.0", isEnabled = true, links = listOf("https://a.example/x.js"), code = "'use strict';\n\"\\\u2028\""),
+                BackupPlugin("雨", "2", isEnabled = false, links = emptyList(), code = "x"),
+            ),
+            listOf(BackupPluginSource("Mine", "https://a.example/list.json")),
+        ),
     )
 
     private fun text(data: BackupData) = ByteArrayOutputStream().also { BackupFile.write(data, it) }.toString("UTF-8")
@@ -53,9 +60,23 @@ class BackupFileTest {
                 presets = full.presets.takeIf { left == BackupSection.Presets },
                 plays = full.plays.takeIf { left == BackupSection.Plays },
                 settings = full.settings.takeIf { left == BackupSection.Settings },
+                plugins = full.plugins.takeIf { left == BackupSection.Plugins },
             )
             assertEquals(setOf(left), (read(text(part)) as BackupReadResult.Read).data.sections)
         }
+    }
+
+    /** An app from before the plugins skips what it doesn't know; here that is done by other names. */
+    @Test
+    fun `an app that knows no plugins reads the rest, or says that it is too old`() {
+        val text = text(full)
+        assertEquals(1, JSONObject(text).getInt("version"))
+        val older = text.replace("\"plugins\"", "\"unknown\"").replace("\"pluginSources\"", "\"unknown too\"")
+        val read = (read(older) as BackupReadResult.Read).data
+        assertEquals(full.copy(settings = null, plugins = null), read.copy(settings = null))
+
+        val alone = BackupData(full.createdAt, plugins = full.plugins)
+        assertEquals("one it refuses as newer", 2, JSONObject(text(alone)).getInt("version"))
     }
 
     @Test
@@ -82,8 +103,8 @@ class BackupFileTest {
             assertEquals(it, BackupReadResult.NotBackup, read(it))
         }
         assertEquals(BackupReadResult.NotBackup, BackupFile.read(byteArrayOf(-1, -40, -1, -32).inputStream()))
-        assertEquals(BackupReadResult.Newer, read("""{"format":"tagtunes-backup","version":2,"tags":"something else"}"""))
-        assertEquals(BackupReadResult.Newer, read("""{"version":2,"format":"tagtunes-backup"}"""))
+        assertEquals(BackupReadResult.Newer, read("""{"format":"tagtunes-backup","version":3,"tags":"something else"}"""))
+        assertEquals(BackupReadResult.Newer, read("""{"version":3,"format":"tagtunes-backup"}"""))
         assertEquals("nothing in it", BackupReadResult.Damaged, read("""{"format":"tagtunes-backup","version":1}"""))
     }
 

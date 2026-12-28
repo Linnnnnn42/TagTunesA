@@ -400,7 +400,7 @@
 
     <string name="settings_data">数据</string>
     <string name="backup_entry">备份与恢复…</string>
-    <string name="backup_entry_desc">把标签、预设、播放记录和设置存成一个文件</string>
+    <string name="backup_entry_desc">把标签、预设、播放记录、设置和插件存成一个文件</string>
     <string name="backup">备份与恢复</string>
     <string name="backup_intro">系统自带的备份和换机功能不会带上标签、预设和播放记录。换手机或卸载应用前，请先导出备份。</string>
     <string name="backup_export_section">导出</string>
@@ -416,7 +416,7 @@
     <string name="backup_export">导出到文件…</string>
     <string name="backup_export_desc">选择保存的位置</string>
     <string name="backup_export_none">还没有勾选内容</string>
-    <string name="backup_left_out">不包含 AI 的 API Key，也不包含音乐、封面和歌词。</string>
+    <string name="backup_left_out">不包含 AI 的 API Key、插件的环境变量和插件保存的数据，也不包含音乐、封面和歌词。</string>
     <string name="backup_exporting">正在保存备份…</string>
     <string name="backup_exported">备份已保存</string>
     <string name="backup_export_failed">无法保存备份</string>
@@ -452,7 +452,7 @@
         <item quantity="other">%d 条记录</item>
     </plurals>
     <string name="backup_content_settings">会替换现在的设置</string>
-    <string name="backup_preview_note">标签、预设和播放记录只会添加，现有的都会保留。</string>
+    <string name="backup_preview_note">标签、预设和播放记录只会添加，现有的都会保留。已有的插件只会换成更新的版本。</string>
     <string name="backup_restore_confirm">恢复</string>
     <string name="backup_refused">无法恢复这个文件</string>
     <string name="backup_refused_unreadable">无法读取这个文件。</string>
@@ -1126,6 +1126,11 @@
     <string name="plugin_sources_copied">已复制链接</string>
     <string name="plugin_sources_delete_title">删除订阅源「%1$s」？</string>
     <string name="plugin_sources_delete_text">从它安装的插件会保留。</string>
+    <string name="backup_plugins">插件</string>
+    <string name="backup_plugins_desc">插件、开关状态和订阅源</string>
+    <string name="backup_content_plugins">%1$d 个插件，%2$d 个订阅源</string>
+    <string name="backup_result_plugins">插件：新增 %1$d 个，更新 %2$d 个；订阅源：新增 %3$d 个</string>
+    <string name="backup_result_plugins_failed">恢复失败的插件和订阅源：%1$s</string>
     <plurals name="plugins_entry">
         <item quantity="other">%1$d 个插件，已启用 %2$d 个</item>
     </plurals>

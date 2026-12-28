@@ -30,6 +30,14 @@ import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
 import java.io.FileNotFoundException
 
+/** One plugin in every backup; what is restored of it is counted as added. */
+internal class FakePluginBackup : PluginBackup {
+    override suspend fun collect() =
+        BackupPlugins(listOf(BackupPlugin("Somewhere", "1.0", isEnabled = true, links = emptyList(), code = "x")), emptyList())
+
+    override suspend fun restore(backup: BackupPlugins) = RestoredPlugins(added = backup.plugins.map { it.platform })
+}
+
 /** The steps from a file to its result, with real files. */
 @RunWith(AndroidJUnit4::class)
 class BackupsTest {
@@ -40,7 +48,7 @@ class BackupsTest {
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val backups = Backups(
         scope,
-        BackupRepository(db, SettingsBackup(settings, ThisPhone(context))),
+        BackupRepository(db, SettingsBackup(settings, ThisPhone(context)), lazyOf(FakePluginBackup())),
         LibraryRepository(context, db, settings, scope),
         jobs,
         context.contentResolver,
@@ -56,6 +64,25 @@ class BackupsTest {
     }
 
     private suspend fun result(): BackupResult = (backups.state.first { it is BackupState.Done } as BackupState.Done).result.also { backups.dismiss() }
+
+    @Test
+    fun `plugins are restored when they are asked for, alone or with the rest`() = runBlocking {
+        db.tagDao().insertTag(Tag(name = "Calm"))
+        suspend fun restored(kept: Set<BackupSection>, wanted: Set<BackupSection>): RestoreReport {
+            backups.export(uri, kept)
+            assertEquals(BackupResult.Exported, result())
+            backups.open(uri)
+            backups.state.first { it is BackupState.Preview }
+            backups.restore(wanted)
+            return (result() as BackupResult.Restored).report
+        }
+        val both = setOf(BackupSection.Tags, BackupSection.Plugins)
+        assertEquals(listOf("Somewhere"), restored(both, both).plugins?.added)
+        assertNull(restored(both, setOf(BackupSection.Tags)).plugins)
+        val alone = restored(setOf(BackupSection.Plugins), setOf(BackupSection.Plugins))
+        assertEquals(listOf("Somewhere"), alone.plugins?.added)
+        assertNull(alone.tags)
+    }
 
     @Test
     fun `out to a file and back`() = runBlocking {

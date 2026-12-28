@@ -449,7 +449,7 @@
     <!-- Backing up and restoring the app\'s own data -->
     <string name="settings_data">Data</string>
     <string name="backup_entry">Back up and restore…</string>
-    <string name="backup_entry_desc">Tags, presets, plays and settings, in one file</string>
+    <string name="backup_entry_desc">Tags, presets, plays, settings and plugins, in one file</string>
     <string name="backup">Back up and restore</string>
     <string name="backup_intro">Android\'s own backup and device transfer don\'t carry your tags, presets and plays. Export a backup before you change phones or uninstall the app.</string>
     <string name="backup_export_section">Export</string>
@@ -465,7 +465,7 @@
     <string name="backup_export">Export to a file…</string>
     <string name="backup_export_desc">Choose where to save it</string>
     <string name="backup_export_none">Nothing ticked</string>
-    <string name="backup_left_out">Not included: the AI API key, music, covers and lyrics.</string>
+    <string name="backup_left_out">Not included: the AI API key, what you filled in for plugins and the data they keep, music, covers and lyrics.</string>
     <string name="backup_exporting">Saving the backup…</string>
     <string name="backup_exported">Backup saved</string>
     <string name="backup_export_failed">Couldn\'t save the backup</string>
@@ -508,7 +508,7 @@
         <item quantity="other">%d records</item>
     </plurals>
     <string name="backup_content_settings">Replace your current ones</string>
-    <string name="backup_preview_note">Tags, presets and play records are only added. What you have stays.</string>
+    <string name="backup_preview_note">Tags, presets and play records are only added. What you have stays. A plugin you have is only replaced by a newer version.</string>
     <string name="backup_restore_confirm">Restore</string>
     <string name="backup_refused">Can\'t restore this file</string>
     <string name="backup_refused_unreadable">The file couldn\'t be read.</string>
@@ -1227,6 +1227,11 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="plugin_sources_copied">Link copied</string>
     <string name="plugin_sources_delete_title">Delete the source %1$s?</string>
     <string name="plugin_sources_delete_text">The plugins installed from it stay.</string>
+    <string name="backup_plugins">Plugins</string>
+    <string name="backup_plugins_desc">The plugins, which of them are on, and your sources</string>
+    <string name="backup_content_plugins">Plugins: %1$d, sources: %2$d</string>
+    <string name="backup_result_plugins">Plugins: %1$d added, %2$d updated; new sources: %3$d</string>
+    <string name="backup_result_plugins_failed">Plugins and sources that couldn\'t be restored: %1$s</string>
     <plurals name="plugins_entry">
         <item quantity="one">%1$d plugin, %2$d on</item>
         <item quantity="other">%1$d plugins, %2$d on</item>

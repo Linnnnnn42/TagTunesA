@@ -44,16 +44,21 @@ sealed interface BackupReadResult {
  *  "presets": [{"name": "Evening", "createdAt": …, "pinned": true, "cover": 1,
  *               "rule": [{"tag": "Calm", "state": "include"}, {"appTag": "untagged", "state": "exclude"}]}],
  *  "plays": [{"song": 1, "records": [[startedAt, listenedMs, durationMs, 1 if it counts as a play], …]}],
- *  "settings": {…}}
+ *  "settings": {…},
+ *  "plugins": [{"platform": "Somewhere", "version": "1.0.0", "enabled": true, "links": ["https://…"], "code": "…"}],
+ *  "pluginSources": [{"name": "Mine", "url": "https://…"}]}
  * ```
  *
  * A section that was left out has no key; "appTags" goes with "tags", and is only there when songs
- * have such a tag. Keys that aren't known are skipped, so that something can be added without a new
- * [VERSION]; that is for changes an older app would get wrong.
+ * have such a tag, and "pluginSources" goes with "plugins". Keys that aren't known are skipped, so that
+ * something can be added without a new version; that is for changes an older app would get wrong. A
+ * backup of nothing but plugins is one: an app from before them ([FIRST_VERSION]) would find nothing in
+ * it and call it damaged, when it only needs an update.
  */
 object BackupFile {
     const val FORMAT = "tagtunes-backup"
-    const val VERSION = 1
+    const val VERSION = 2
+    private const val FIRST_VERSION = 1
 
     /** Deeper than anything in the settings. */
     private const val MAX_DEPTH = 32
@@ -63,7 +68,7 @@ object BackupFile {
         writer.setIndent(INDENT)
         writer.beginObject()
         writer.name("format").value(FORMAT)
-        writer.name("version").value(VERSION)
+        writer.name("version").value(if (data.sections == setOf(BackupSection.Plugins)) VERSION else FIRST_VERSION)
         writer.name("createdAt").value(data.createdAt)
         writer.lines("songs", data.songs) { song ->
             val place = StoragePath.of(song.path)
@@ -117,6 +122,19 @@ object BackupFile {
             }
         }
         data.settings?.let { writer.name("settings").tree(it) }
+        data.plugins?.let { (plugins, sources) ->
+            writer.lines("plugins", plugins) { plugin ->
+                name("platform").value(plugin.platform)
+                name("version").value(plugin.version)
+                name("enabled").value(plugin.isEnabled)
+                name("links").array(plugin.links) { value(it) }
+                name("code").value(plugin.code)
+            }
+            writer.lines("pluginSources", sources) { source ->
+                name("name").value(source.name)
+                name("url").value(source.url)
+            }
+        }
         writer.endObject()
         writer.flush()
     }
@@ -163,6 +181,8 @@ object BackupFile {
             var presets: List<BackupPreset>? = null
             var plays: List<BackupPlay>? = null
             var settings: JSONObject? = null
+            var plugins: List<BackupPlugin>? = null
+            var pluginSources = emptyList<BackupPluginSource>()
             json.beginObject()
             while (json.hasNext()) {
                 when (json.nextName()) {
@@ -181,6 +201,8 @@ object BackupFile {
                     "presets" -> presets = list(::preset)
                     "plays" -> plays = list(::plays).flatten()
                     "settings" -> settings = json.tree(0) as? JSONObject ?: return failed()
+                    "plugins" -> plugins = list(::plugin)
+                    "pluginSources" -> pluginSources = list(::pluginSource)
                     else -> json.skipValue()
                 }
             }
@@ -189,7 +211,10 @@ object BackupFile {
             if (!isBackup) return BackupReadResult.NotBackup
             if (version > VERSION) return BackupReadResult.Newer
             require(version >= 1)
-            return BackupReadResult.Read(BackupData(createdAt, songs, tags, appTags, presets, plays, settings).also(::check))
+            val data = BackupData(
+                createdAt, songs, tags, appTags, presets, plays, settings, plugins?.let { BackupPlugins(it, pluginSources) },
+            )
+            return BackupReadResult.Read(data.also(::check))
         }
 
         /** Whether it holds together: nothing refers to what isn't there. */
@@ -330,6 +355,40 @@ object BackupFile {
             return records.map { (startedAt, listenedMs, durationMs, counted) ->
                 BackupPlay(id, startedAt, listenedMs, durationMs, counted != 0L)
             }
+        }
+
+        private fun plugin(): BackupPlugin {
+            var platform = ""
+            var version = ""
+            var isEnabled = true
+            var links = emptyList<String>()
+            var code = ""
+            fields { field ->
+                when (field) {
+                    "platform" -> platform = json.nextString()
+                    "version" -> version = json.nextString()
+                    "enabled" -> isEnabled = json.nextBoolean()
+                    "links" -> links = list { json.nextString() }
+                    "code" -> code = json.nextString()
+                    else -> json.skipValue()
+                }
+            }
+            require(platform.isNotEmpty() && code.isNotEmpty())
+            return BackupPlugin(platform, version, isEnabled, links, code)
+        }
+
+        private fun pluginSource(): BackupPluginSource {
+            var name = ""
+            var url = ""
+            fields { field ->
+                when (field) {
+                    "name" -> name = json.nextString()
+                    "url" -> url = json.nextString()
+                    else -> json.skipValue()
+                }
+            }
+            require(url.isNotEmpty())
+            return BackupPluginSource(name, url)
         }
 
         private inline fun fields(read: (String) -> Unit) {

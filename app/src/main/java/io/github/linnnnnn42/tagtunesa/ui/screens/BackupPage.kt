@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HourglassDisabled
@@ -63,6 +64,7 @@ private val BackupSection.title: Int
         BackupSection.Presets -> R.string.backup_presets
         BackupSection.Plays -> R.string.backup_plays
         BackupSection.Settings -> R.string.backup_settings
+        BackupSection.Plugins -> R.string.backup_plugins
     }
 
 private val BackupSection.description: Int
@@ -71,6 +73,7 @@ private val BackupSection.description: Int
         BackupSection.Presets -> R.string.backup_presets_desc
         BackupSection.Plays -> R.string.backup_plays_desc
         BackupSection.Settings -> R.string.backup_settings_desc
+        BackupSection.Plugins -> R.string.backup_plugins_desc
     }
 
 private val BackupSection.icon: ImageVector
@@ -79,6 +82,7 @@ private val BackupSection.icon: ImageVector
         BackupSection.Presets -> Icons.AutoMirrored.Rounded.QueueMusic
         BackupSection.Plays -> Icons.Rounded.History
         BackupSection.Settings -> Icons.Rounded.Tune
+        BackupSection.Plugins -> Icons.Rounded.Extension
     }
 
 private fun Set<BackupSection>.with(section: BackupSection, ticked: Boolean): Set<BackupSection> =
@@ -239,6 +243,10 @@ private fun PreviewDialog(data: BackupData, onRestore: (Set<BackupSection>) -> U
                     }
                 }
                 Text(stringResource(R.string.backup_preview_note), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
+                // These may be the first plugins here.
+                if (BackupSection.Plugins in ticked) {
+                    Text(stringResource(R.string.plugins_note), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
         confirmButton = {
@@ -254,6 +262,8 @@ private fun sectionContent(section: BackupSection, data: BackupData): String = w
     BackupSection.Presets -> data.presets.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_presets, it, it) }
     BackupSection.Plays -> data.plays.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_plays, it, it) }
     BackupSection.Settings -> stringResource(R.string.backup_content_settings)
+    BackupSection.Plugins ->
+        stringResource(R.string.backup_content_plugins, data.plugins?.plugins.orEmpty().size, data.plugins?.sources.orEmpty().size)
 }
 
 @Composable
@@ -316,6 +326,10 @@ private fun reportLines(report: RestoreReport): List<String> = buildList {
     }
     report.plays?.let { add(stringResource(R.string.backup_result_plays, it)) }
     report.settings?.let { add(stringResource(if (it) R.string.backup_result_settings else R.string.backup_result_settings_failed)) }
+    report.plugins?.let { plugins ->
+        add(stringResource(R.string.backup_result_plugins, plugins.added.size, plugins.updated.size, plugins.sources))
+        if (plugins.failed.isNotEmpty()) add(stringResource(R.string.backup_result_plugins_failed, names(plugins.failed)))
+    }
     if (report.waitingSongs > 0) add(pluralStringResource(R.plurals.backup_waiting, report.waitingSongs, report.waitingSongs))
 }
 

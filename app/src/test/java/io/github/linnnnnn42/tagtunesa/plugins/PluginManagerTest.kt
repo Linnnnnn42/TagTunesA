@@ -15,6 +15,7 @@ import mockwebserver3.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -308,5 +309,41 @@ class PluginManagerTest {
         } finally {
             other.deleteRecursively()
         }
+    }
+
+    @Test
+    fun aBackupAddsWhatIsMissingAndReplacesNothingByAnOlderVersion() = runBlocking {
+        files["/a.js"] = code("A", "1.0")
+        files["/b.js"] = code("B", "2.0")
+        add("/a.js")
+        val b = add("/b.js")
+        plugins.setVariable(b.id, "key", "secret")
+        plugins.setEnabled(b.id, false)
+        state { state -> state.plugin(b.id)!!.let { !it.isEnabled && it.variables.isNotEmpty() } }
+        source("/list.json")
+        val backup = plugins.collect()
+        assertFalse("secret" in backup.toString())
+
+        plugins.delete(b.id)
+        state { it.plugins.size == 1 }
+        files["/a.js"] = code("A", "1.1")
+        plugins.update()
+        result<PluginResult.Summary>()
+        plugins.deleteSource(url("/list.json"))
+        state { it.sources.isEmpty() }
+
+        val restored = plugins.restore(backup.copy(plugins = backup.plugins + backup.plugins.first().copy(platform = "Broken", code = "fail")))
+        assertEquals(listOf("B"), restored.added)
+        assertEquals(emptyList<String>(), restored.updated)
+        assertEquals(listOf("Broken"), restored.failed)
+        assertEquals(1, restored.sources)
+        val now = state { true }
+        assertEquals("1.1", now.ofPlatform("A")?.info?.version)
+        assertFalse(now.ofPlatform("B")!!.isEnabled)
+        assertNotEquals("a new one, without the old one's data", b.id, now.ofPlatform("B")?.id)
+
+        val newer = backup.copy(plugins = listOf(backup.plugins.first().copy(isEnabled = false, code = code("A", "1.2"))))
+        assertEquals(listOf("A"), plugins.restore(newer).updated)
+        assertTrue("the switch here stays", state { true }.ofPlatform("A")!!.isEnabled)
     }
 }

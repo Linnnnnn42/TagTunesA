@@ -6,7 +6,7 @@ import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import org.json.JSONObject
 
 /** The parts of a backup, each of which can be left out of the file or of what is restored. */
-enum class BackupSection { Tags, Presets, Plays, Settings }
+enum class BackupSection { Tags, Presets, Plays, Settings, Plugins }
 
 /**
  * What a backup holds. It is about no phone in particular: songs go by numbers of the backup's own,
@@ -28,6 +28,7 @@ data class BackupData(
     val plays: List<BackupPlay>? = null,
     /** See [SettingsBackup]. */
     val settings: JSONObject? = null,
+    val plugins: BackupPlugins? = null,
 ) {
     val sections: Set<BackupSection>
         get() = setOfNotNull(
@@ -35,6 +36,7 @@ data class BackupData(
             BackupSection.Presets.takeIf { presets != null },
             BackupSection.Plays.takeIf { plays != null },
             BackupSection.Settings.takeIf { settings != null },
+            BackupSection.Plugins.takeIf { plugins != null },
         )
 
     val taggedSongCount: Int
@@ -82,3 +84,26 @@ data class BackupPlay(
     val durationMs: Long,
     val counted: Boolean,
 )
+
+/** The plugins and where the user gets them from, but neither what was filled in for them nor their own data. */
+data class BackupPlugins(val plugins: List<BackupPlugin>, val sources: List<BackupPluginSource>)
+
+data class BackupPlugin(
+    /** The platform's name and the version are for whoever reads the file: the [code] says both itself. */
+    val platform: String,
+    val version: String,
+    val isEnabled: Boolean,
+    /** Where it came from; none for a file. */
+    val links: List<String>,
+    val code: String,
+)
+
+data class BackupPluginSource(val name: String, val url: String)
+
+/** Whoever has the plugins. */
+interface PluginBackup {
+    suspend fun collect(): BackupPlugins
+
+    /** Adds what is missing, and takes a plugin that is there from the backup only if it's newer there. */
+    suspend fun restore(backup: BackupPlugins): RestoredPlugins
+}

@@ -13,6 +13,7 @@ import io.github.linnnnnn42.tagtunesa.data.SavedSession
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
 import io.github.linnnnnn42.tagtunesa.data.backup.BackupRepository
 import io.github.linnnnnn42.tagtunesa.data.backup.Backups
+import io.github.linnnnnn42.tagtunesa.data.backup.FakePluginBackup
 import io.github.linnnnnn42.tagtunesa.data.backup.SettingsBackup
 import io.github.linnnnnn42.tagtunesa.data.backup.ThisPhone
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
@@ -271,7 +272,7 @@ class LibraryScanTest {
     fun `what waits is forgotten only after the scan that runs has handed over`() = runBlocking {
         val scope = CoroutineScope(Dispatchers.Unconfined)
         val backups = Backups(
-            scope, BackupRepository(db, SettingsBackup(settings, ThisPhone(context))), library, FileJobs(), context.contentResolver,
+            scope, BackupRepository(db, SettingsBackup(settings, ThisPhone(context)), lazyOf(FakePluginBackup())), library, FileJobs(), context.contentResolver,
         )
         val hidden = AppTag.HiddenFromTagi
         db.tagDao().insertTag(Tag(id = hidden.id, name = hidden.key, appKey = hidden.key))

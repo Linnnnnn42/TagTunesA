@@ -65,7 +65,7 @@ class BackupRepositoryTest {
     @After
     fun tearDown() = databases.forEach { it.close() }
 
-    private fun repository(db: AppDatabase) = BackupRepository(db, SettingsBackup(settings, phone))
+    private fun repository(db: AppDatabase) = BackupRepository(db, SettingsBackup(settings, phone), lazyOf(FakePluginBackup()))
 
     private suspend fun export(db: AppDatabase, sections: Set<BackupSection> = data): String {
         val out = ByteArrayOutputStream()

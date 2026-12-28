@@ -1,6 +1,11 @@
 package io.github.linnnnnn42.tagtunesa.plugins
 
 import android.util.Log
+import io.github.linnnnnn42.tagtunesa.data.backup.BackupPlugin
+import io.github.linnnnnn42.tagtunesa.data.backup.BackupPluginSource
+import io.github.linnnnnn42.tagtunesa.data.backup.BackupPlugins
+import io.github.linnnnnn42.tagtunesa.data.backup.PluginBackup
+import io.github.linnnnnn42.tagtunesa.data.backup.RestoredPlugins
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +36,7 @@ class PluginManager(
     private val network: PluginNetwork,
     private val store: PluginStore,
     private val httpsOnly: () -> Boolean,
-) {
+) : PluginBackup {
     /** Null until it has been read. */
     val state: StateFlow<PluginsState?> = library.state
 
@@ -352,6 +357,74 @@ class PluginManager(
     private fun restarted(id: String) {
         engine.unload(id)
         _errors.update { it - id }
+    }
+
+    // --- Backup
+
+    override suspend fun collect(): BackupPlugins {
+        val state = library.current()
+        return BackupPlugins(
+            plugins = state.plugins.mapNotNull { plugin ->
+                val code = try {
+                    library.code(plugin)
+                } catch (e: IOException) {
+                    Log.w(TAG, "The file of ${plugin.platform} is gone", e)
+                    return@mapNotNull null
+                }
+                BackupPlugin(plugin.platform, plugin.info.version, plugin.isEnabled, plugin.links, code)
+            },
+            sources = state.sources.map { BackupPluginSource(it.name, it.url) },
+        )
+    }
+
+    /** Adds what isn't here; a plugin that is gets the backup's version only if that's newer. */
+    override suspend fun restore(backup: BackupPlugins): RestoredPlugins {
+        val added = ArrayList<String>()
+        val updated = ArrayList<String>()
+        val failed = ArrayList<String>()
+        for (plugin in backup.plugins) {
+            try {
+                // The code says itself what it is, and not the file.
+                val new = inspect(plugin.code)
+                val links = plugin.links.mapNotNull(PluginLists::addressOf).distinct().take(MAX_LINKS)
+                var wasThere = false
+                val put = library.put(new.code) { state ->
+                    val old = state.ofPlatform(new.info.platform)
+                    wasThere = old != null
+                    when {
+                        old == null -> installed(new, null).copy(isEnabled = plugin.isEnabled, links = links)
+                        PluginVersions.isNewer(new.info.version, old.info.version) ->
+                            old.copy(info = new.info, hash = new.hash, links = (links + old.links).distinct().take(MAX_LINKS))
+                        else -> null
+                    }
+                } ?: continue
+                if (wasThere) restarted(put.id)
+                (if (wasThere) updated else added) += put.platform
+            } catch (e: ProblemException) {
+                Log.w(TAG, "${plugin.platform} can't be restored", e)
+                failed += plugin.platform
+            } catch (e: IOException) {
+                Log.e(TAG, "${plugin.platform} can't be saved", e)
+                failed += plugin.platform
+            }
+        }
+        val sources = backup.sources.mapNotNull { source ->
+            PluginLists.addressOf(source.url)?.let { PluginSource(source.name.ifBlank { nameOf(it) }, it) }
+        }
+        val before = library.current().sources.size
+        val after = try {
+            library.edit { state ->
+                sources.fold(state) { all, source -> all.withSource(source) }
+                    // The preview of the backup shows the note.
+                    .copy(isNoteRead = state.isNoteRead || backup.plugins.isNotEmpty() || sources.isNotEmpty())
+            }.sources.size
+        } catch (e: IOException) {
+            // The rest of the backup has been restored by now, so this must not look like nothing was.
+            Log.e(TAG, "The sources can't be saved", e)
+            failed += sources.map { it.name }
+            before
+        }
+        return RestoredPlugins(added, updated, failed, after - before)
     }
 
     // --- What all of it is made of
