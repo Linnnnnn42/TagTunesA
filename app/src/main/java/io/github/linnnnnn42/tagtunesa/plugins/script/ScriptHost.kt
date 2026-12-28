@@ -9,7 +9,8 @@ import java.util.concurrent.TimeUnit
  * The plugins' process's side: runs the plugins the app sends, each in an engine and a thread of its
  * own, so that one can't hold up or look into another through the script. [assets] gives the files
  * the environment is made of (assets/plugins). [stuck] is called when an engine doesn't stop at its
- * time limit, which only the end of the process helps against.
+ * time limit, which only the end of the process helps against. [send] may throw a
+ * [MessageTooLongException], which is an error of what the message was about and no more.
  */
 class ScriptHost(
     private val engines: ScriptEngine.Factory,
@@ -18,7 +19,8 @@ class ScriptHost(
     private val stuck: () -> Unit = {},
     private val send: (ScriptMessage) -> Unit,
 ) : AutoCloseable {
-    private val runners = ConcurrentHashMap<String, ScriptRunner>()
+    /** By the number of their load. */
+    private val runners = ConcurrentHashMap<Int, ScriptRunner>()
     private val watchdog = Executors.newSingleThreadScheduledExecutor { run ->
         Thread(run, "plugin-watchdog").apply { isDaemon = true }
     }
@@ -32,24 +34,37 @@ class ScriptHost(
 
     /** Takes a message from the app; returns at once. Called in the order they were sent. */
     fun receive(message: ScriptMessage) {
-        val plugin = message.plugin
+        val load = message.load
         when (message.kind) {
             Kind.Load -> {
-                runners.remove(plugin)?.close()
-                val runner = ScriptRunner(plugin, engines, assets, limits, send) { gone ->
-                    if (runners.remove(plugin, gone)) send(ScriptMessage(Kind.Gone, plugin))
-                }
-                runners[plugin] = runner
+                val runner = ScriptRunner(
+                    load, engines, assets, limits, ::say,
+                    gone = { if (runners.remove(load, it)) say(ScriptMessage(Kind.Gone, load)) },
+                )
+                runners.put(load, runner)?.close()
                 runner.load(message.id, environment = message.name, source = message.text)
             }
 
-            Kind.Call -> runners[plugin]?.call(message.id, message.name, message.text)
-                ?: send(ScriptMessage(Kind.Failed, plugin, message.id, ScriptFailure.NotLoaded.name))
+            Kind.Call -> runners[load]?.call(message.id, message.name, message.text)
+                ?: say(ScriptMessage(Kind.Failed, load, message.id, ScriptFailure.NotLoaded.name))
 
-            Kind.Cancel -> runners[plugin]?.cancel(message.id)
-            Kind.Reply -> runners[plugin]?.reply(message.id, message.name, message.text)
-            Kind.Unload -> runners.remove(plugin)?.close()
+            Kind.Cancel -> runners[load]?.cancel(message.id)
+            Kind.Reply -> runners[load]?.reply(message.id, message.name, message.text)
+            Kind.Unload -> runners.remove(load)?.close()
             else -> Unit
+        }
+    }
+
+    private fun say(message: ScriptMessage) {
+        try {
+            send(message)
+        } catch (_: MessageTooLongException) {
+            // The limits are such that it doesn't come to this, but it mustn't end all plugins if it does.
+            when (message.kind) {
+                Kind.Done -> send(ScriptMessage(Kind.Failed, message.load, message.id, ScriptFailure.AnswerTooLarge.name))
+                Kind.Request -> runners[message.load]?.reply(message.id, REFUSED, "")
+                else -> Unit
+            }
         }
     }
 
@@ -62,5 +77,8 @@ class ScriptHost(
     private companion object {
         /** How long after its limit an engine may still take to stop. */
         const val GRACE_MS = 3_000L
+
+        /** As PluginNetwork says it. */
+        const val REFUSED = """{"code":"ERR_BAD_OPTION","message":"The request is too large"}"""
     }
 }

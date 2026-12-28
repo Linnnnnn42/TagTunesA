@@ -21,6 +21,7 @@ import kotlinx.coroutines.async
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -29,6 +30,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -39,23 +41,50 @@ class ScriptServiceTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private val message = ScriptMessage(ScriptMessage.Kind.Call, "plugin", -7, "search", "[\"你好 😀\\u0000\"]")
+    private val message = ScriptMessage(ScriptMessage.Kind.Call, 12, -7, "search", "[\"你好 😀\\u0000\"]")
+
+    private fun ScriptMessage.encoded(partBytes: Int = 1000): ByteArray {
+        val all = ByteArrayOutputStream()
+        var ended = false
+        encode(partBytes) { part, last ->
+            assertTrue(!ended && part.size <= partBytes)
+            all.write(part)
+            ended = last
+        }
+        assertTrue(ended)
+        return all.toByteArray()
+    }
 
     @Test
     fun messagesComeOutAsTheyWentIn() {
-        assertEquals(message, ScriptMessage.decode(message.encode()))
-        val empty = ScriptMessage(ScriptMessage.Kind.Log, "")
-        assertEquals(empty, ScriptMessage.decode(empty.encode()))
+        for (text in listOf("", "a", "é", "长", "😀", "a\u0000\u007f\u0080\u07ff\u0800\uffff😀".repeat(9))) {
+            // Parts of all sizes, so that they end anywhere, within characters and lengths too
+            for (partBytes in 13..40) {
+                val message = message.copy(name = text, text = "$text!")
+                val bytes = message.encoded(partBytes)
+                assertEquals(message, ScriptMessage.decode(bytes))
+                assertEquals(message.size(), bytes.size.toLong())
+            }
+        }
+    }
+
+    @Test
+    fun halfACharacterDoesNotPutTheRestOutOfPlace() {
+        for (broken in listOf("\ud83d", "\ude00", "\ud83d\ud83d\ude00", "\ud83dx")) {
+            val read = ScriptMessage.decode(message.copy(name = broken, text = "after").encoded(20))
+            assertEquals(String(broken.toByteArray()), read.name)
+            assertEquals("after", read.text)
+        }
     }
 
     @Test
     fun whatIsNoMessageIsRefused() {
-        val bytes = message.encode()
+        val bytes = message.encoded()
         for (broken in listOf(ByteArray(0), byteArrayOf(99, 0, 0, 0, 0), bytes.copyOf(bytes.size - 3), bytes.copyOf(7))) {
             assertThrows(IOException::class.java) { ScriptMessage.decode(broken) }
         }
         // A length that isn't there must not be believed.
-        val long = bytes.copyOf().also { it[5] = 0x7f }
+        val long = bytes.copyOf().also { it[9] = 0x7f }
         assertThrows(IOException::class.java) { ScriptMessage.decode(long) }
     }
 
@@ -74,25 +103,28 @@ class ScriptServiceTest {
     @Test
     fun longMessagesGoInParts() {
         val received = mutableListOf<ScriptMessage>()
-        val link = LocalLink(MessageParts { received += it })
+        val link = LocalLink(MessageParts(MAX) { received += it })
         val long = message.copy(text = "长".repeat(500_000))
-        MessageSender(link).run {
+        MessageSender(link, MAX).run {
             send(long)
             send(message)
         }
         assertEquals(listOf(long, message), received)
         // Well below what binder takes
         assertEquals(128 * 1024, link.sizes.max())
-        assertThrows(IOException::class.java) {
-            MessageSender(link).send(message.copy(text = "x".repeat(ScriptMessage.MAX_BYTES)))
+        // Nothing of one that's too long is sent, so that the line goes on.
+        link.sizes.clear()
+        assertThrows(MessageTooLongException::class.java) {
+            MessageSender(link, MAX).send(message.copy(text = "x".repeat(MAX)))
         }
+        assertTrue(link.sizes.isEmpty())
     }
 
     @Test
     fun aSenderWhoseMessageNeverEndsIsStopped() {
-        val parts = MessageParts { }
+        val parts = MessageParts(MAX) { }
         val part = ByteArray(1 shl 20)
-        repeat(ScriptMessage.MAX_BYTES / part.size) { parts.add(part, last = false) }
+        repeat(MAX / part.size) { parts.add(part, last = false) }
         assertThrows(IllegalStateException::class.java) { parts.add(part, last = false) }
     }
 
@@ -125,5 +157,9 @@ class ScriptServiceTest {
         assertEquals("Service" to "ab".repeat(250), found.getCompleted())
         assertArrayEquals(arrayOf(name), shadowOf(app).boundServiceConnections.map { name }.toTypedArray())
         engine.close()
+    }
+
+    private companion object {
+        const val MAX = 4 shl 20
     }
 }

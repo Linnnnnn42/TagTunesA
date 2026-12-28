@@ -282,25 +282,3 @@ internal object PluginAnswers {
         }
     }
 }
-
-private const val MAX_DEPTH = 40
-
-/**
- * Whether [json] is nested deeper than anything sensible. To be asked before parsing what comes from
- * a plugin: the parser calls itself for every level, and running out of stack would end the app.
- */
-internal fun isTooDeep(json: String): Boolean {
-    var depth = 0
-    var inString = false
-    var i = 0
-    while (i < json.length) {
-        when (json[i]) {
-            '\\' -> i++
-            '"' -> inString = !inString
-            '[', '{' -> if (!inString && ++depth > MAX_DEPTH) return true
-            ']', '}' -> if (!inString) depth--
-        }
-        i++
-    }
-    return false
-}

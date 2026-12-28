@@ -51,7 +51,13 @@ data class ScriptLimits(
     val computeMs: Long = 10_000,
 
     /** The length of an answer, as JSON. */
-    val answerChars: Int = 4 shl 20,
+    val answerChars: Int = 2 shl 20,
+
+    /** The length of a request with its body, as JSON. */
+    val requestChars: Int = 1 shl 20,
+
+    /** The length of a value the plugin has the app keep. */
+    val storedChars: Int = 1 shl 20,
 
     /** Requests under way or waiting, and timers set. */
     val requests: Int = 64,

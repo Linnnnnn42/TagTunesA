@@ -89,7 +89,7 @@ android {
     }
     buildFeatures {
         compose = true
-        // The interface between the app and the process the plugins run in (IScriptProcess.aidl).
+        // The interface between the app and the process the plugins run in (IScriptLink.aidl).
         aidl = true
     }
     // The exported database schemas, for the migration tests (MigrationTest). Robolectric only sees

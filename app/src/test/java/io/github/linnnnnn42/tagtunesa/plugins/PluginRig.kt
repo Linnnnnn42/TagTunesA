@@ -1,5 +1,9 @@
 package io.github.linnnnnn42.tagtunesa.plugins
 
+import android.os.IBinder
+import io.github.linnnnnn42.tagtunesa.plugins.script.IScriptLink
+import io.github.linnnnnn42.tagtunesa.plugins.script.MessageParts
+import io.github.linnnnnn42.tagtunesa.plugins.script.MessageSender
 import io.github.linnnnnn42.tagtunesa.plugins.script.QuickJsEngine
 import io.github.linnnnnn42.tagtunesa.plugins.script.ScriptHost
 import io.github.linnnnnn42.tagtunesa.plugins.script.ScriptLimits
@@ -9,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.fail
 import java.io.File
 import java.io.IOException
 import java.net.InetAddress
@@ -18,7 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The plugins' engine as the app has it, with the real QuickJS (its build for the computer), but
- * with both sides in this process. Messages are encoded and read again, as between processes.
+ * with both sides in this process. Messages go in parts and have their limits, as between processes.
  *
  * Tests go through [engine] and [MusicPlugin] only, so that they hold for another engine too.
  */
@@ -49,19 +54,35 @@ class PluginRig(
     var kill: () -> Unit = {}
         private set
 
+    /** Gives the app a message as if it came from the plugins' side. */
+    @Volatile
+    var receive: (ScriptMessage) -> Unit = {}
+        private set
+
     @Volatile
     var isRunning = false
         private set
 
+    private class LocalLink(private val parts: MessageParts) : IScriptLink {
+        override fun connect(app: IScriptLink) = Unit
+        override fun send(part: ByteArray, last: Boolean) = parts.add(part, last)
+        override fun asBinder(): IBinder? = null
+    }
+
+    private fun line(maxBytes: Int, receive: (ScriptMessage) -> Unit) =
+        MessageSender(LocalLink(MessageParts(maxBytes, receive)), maxBytes)
+
     private val connector = ScriptConnector { receive, lost ->
         starts++
+        this.receive = receive
         val host = ScriptHost(
             engines = ::QuickJsEngine,
             assets = assets,
             limits = limits,
             stuck = { stuck.set(true) },
-            send = { receive(ScriptMessage.decode(it.encode())) },
+            send = line(ScriptMessage.MAX_FROM_PLUGINS, receive)::send,
         )
+        val toPlugins = line(ScriptMessage.MAX_TO_PLUGINS, host::receive)
         isRunning = true
         fun stop() {
             isRunning = false
@@ -74,7 +95,7 @@ class PluginRig(
         object : ScriptLink {
             override fun send(message: ScriptMessage) {
                 if (!isRunning) throw IOException("Dead")
-                host.receive(ScriptMessage.decode(message.encode()))
+                toPlugins.send(message)
             }
 
             override fun close() = stop()
@@ -119,4 +140,15 @@ class PluginRig(
         fun asset(name: String): String? =
             File("src/main/assets/plugins/$name").takeIf { it.isFile }?.readText()
     }
+}
+
+/** The error that [block] has to end with. */
+internal fun failure(block: suspend () -> Any?): PluginException {
+    try {
+        val answer = runBlocking { block() }
+        fail("It answered $answer")
+    } catch (e: PluginException) {
+        return e
+    }
+    throw AssertionError()
 }

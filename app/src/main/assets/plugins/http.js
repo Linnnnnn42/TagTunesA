@@ -6,7 +6,7 @@
 (function (internal) {
     'use strict';
 
-    const { host, define, toBase64, fromBase64, encodeUtf8, bytesOf } = internal;
+    const { host, parse, stringify, define, toBase64, fromBase64, encodeUtf8, bytesOf } = internal;
 
     // --- To the app and back
 
@@ -17,7 +17,7 @@
     function send(request, aborted) {
         return new Promise((resolve, reject) => {
             const id = ++lastRequest;
-            const refused = host('request', String(id), 'http', JSON.stringify(request));
+            const refused = host('request', String(id), 'http', stringify(request));
             if (refused) {
                 reject(Object.assign(new Error(refused), { code: 'ERR_NETWORK' }));
                 return;
@@ -32,13 +32,14 @@
             }
         });
     }
-    internal.reply = function (id, outcome, text) {
+    // `head` is JSON: an error's code and message, or all of the answer but its body.
+    internal.reply = function (id, head, body) {
         const request = waiting.get(id);
         if (!request) return;
         waiting.delete(id);
-        const answer = JSON.parse(text);
-        if (outcome === 'ok') request.resolve(answer);
-        else request.reject(Object.assign(new Error(answer.message), { code: answer.code }));
+        const answer = parse(head);
+        if (answer.code) request.reject(Object.assign(new Error(answer.message), { code: answer.code }));
+        else request.resolve(Object.assign(answer, { body }));
     };
 
     // --- AbortController

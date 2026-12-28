@@ -47,7 +47,12 @@ class PluginNetworkTest {
                             .toString(),
                     )
 
-                    "/cookie" -> MockResponse(headers = headersOf("Set-Cookie", "a=1; Path=/", "Set-Cookie", "b=2; Path=/echo"))
+                    "/cookie" -> MockResponse(
+                        headers = headersOf(
+                            "Set-Cookie", "a=1; Path=/", "Set-Cookie", "b=2; Path=/echo",
+                            "Set-Cookie", "large=${"x".repeat(5000)}; Path=/",
+                        ),
+                    )
                     "/error" -> MockResponse(code = 503, body = "{\"why\":\"busy\"}")
                     "/to" -> MockResponse(code = 302, headers = headersOf("Location", url.queryParameter("url")!!))
                     "/round" -> MockResponse(code = 302, headers = headersOf("Location", "/round"))
@@ -221,10 +226,18 @@ class PluginNetworkTest {
 
     @Test
     fun theLocalNetworkIsOutOfReach() {
-        val names = mapOf("sneaky.example" to "192.168.1.1", "rebound.example" to "127.0.0.1")
+        // One changes its address between the check and the connection.
+        val lookups = AtomicInteger()
         PluginRig(
             isAllowed = ::isPublicAddress,
-            lookup = { listOf(InetAddress.getByName(names[it] ?: it)) },
+            lookup = {
+                val address = when (it) {
+                    "sneaky.example" -> "192.168.1.1"
+                    "rebound.example" -> if (lookups.incrementAndGet() == 1) "1.1.1.1" else "127.0.0.1"
+                    else -> it
+                }
+                listOf(InetAddress.getByName(address))
+            },
         ).use { guarded ->
             val port = server.port
             for (host in listOf("127.0.0.1", "localhost", "[::1]", "10.0.0.1", "192.168.0.1", "169.254.1.1", "0.0.0.0", "[::ffff:127.0.0.1]", "sneaky.example", "rebound.example")) {
@@ -237,6 +250,7 @@ class PluginNetworkTest {
                 assertEquals(url, "ERR_INVALID_URL", guarded.evaluate("try { await require('axios').get('$url'); } catch (e) { return e.code; }"))
             }
         }
+        assertEquals(2, lookups.get())
         assertEquals(0, answered.get())
     }
 
@@ -270,10 +284,12 @@ class PluginNetworkTest {
             "ERR_BAD_OPTION",
             rig.axios("try { await axios({ url: base, method: 'NONE' }); } catch (e) { return e.code; }"),
         )
-        // Nested deeper than the app's parser could follow
-        val (outcome, answer) = kotlinx.coroutines.runBlocking { rig.network.answer("a", "[".repeat(1_000_000)) }
-        assertEquals("error", outcome)
-        assertTrue(answer, answer.contains("too deep"))
+        // Nested deeper than the app's parser could follow, and what only that would take for JSON
+        for (text in listOf("[".repeat(1_000_000), "{'url':" + "[".repeat(100_000), "", "null", "{}", "[]")) {
+            var reply: PluginNetwork.Reply? = null
+            kotlinx.coroutines.runBlocking { rig.network.answer("a", text) { reply = it } }
+            assertEquals("ERR_BAD_OPTION", JSONObject(reply!!.head).getString("code"))
+        }
     }
 
     @Test

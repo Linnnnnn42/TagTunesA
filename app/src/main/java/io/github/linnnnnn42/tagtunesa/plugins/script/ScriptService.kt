@@ -21,10 +21,10 @@ class ScriptService : Service() {
     private var host: ScriptHost? = null
 
     private val link = object : IScriptLink.Stub() {
-        private val parts = MessageParts { host?.receive(it) }
+        private val parts = MessageParts(ScriptMessage.MAX_TO_PLUGINS) { host?.receive(it) }
 
         override fun connect(app: IScriptLink) {
-            val out = MessageSender(app)
+            val out = MessageSender(app, ScriptMessage.MAX_FROM_PLUGINS)
             host?.close()
             host = ScriptHost(
                 engines = ::QuickJsEngine,
@@ -33,6 +33,8 @@ class ScriptService : Service() {
                 send = {
                     try {
                         out.send(it)
+                    } catch (e: MessageTooLongException) {
+                        throw e
                     } catch (_: IOException) {
                         // Without the app there is nobody to work for.
                         endProcess()
@@ -62,22 +64,19 @@ class ScriptService : Service() {
     private fun endProcess() = Process.killProcess(Process.myPid())
 }
 
+/** The other side wouldn't take a message this long. Nothing of it was sent, and the line is fine. */
+class MessageTooLongException : IOException("The message is too long")
+
 /**
  * Sends messages to the other side in parts, as binder takes about 1 MB at a time for a whole
  * process. One message at a time, from any thread.
  */
-class MessageSender(private val to: IScriptLink) {
+class MessageSender(private val to: IScriptLink, private val maxBytes: Int) {
     @Synchronized
     fun send(message: ScriptMessage) {
-        val bytes = message.encode()
-        if (bytes.size > ScriptMessage.MAX_BYTES) throw IOException("The message is too long")
+        if (message.size() > maxBytes) throw MessageTooLongException()
         try {
-            var start = 0
-            do {
-                val end = minOf(start + PART_BYTES, bytes.size)
-                to.send(bytes.copyOfRange(start, end), end == bytes.size)
-                start = end
-            } while (start < bytes.size)
+            message.encode(PART_BYTES, to::send)
         } catch (e: RemoteException) {
             throw IOException(e)
         } catch (e: RuntimeException) {
@@ -92,22 +91,31 @@ class MessageSender(private val to: IScriptLink) {
 }
 
 /** Puts the parts of messages together again. What isn't a message is an error for the sender. */
-class MessageParts(private val receive: (ScriptMessage) -> Unit) {
-    private var bytes = ByteArrayOutputStream()
+class MessageParts(private val maxBytes: Int, private val receive: (ScriptMessage) -> Unit) {
+    private class Bytes : ByteArrayOutputStream() {
+        // Without a copy of all of it
+        fun message() = ScriptMessage.decode(buf, count)
+    }
+
+    private var bytes = Bytes()
 
     @Synchronized
     fun add(part: ByteArray, last: Boolean) {
-        check(bytes.size() + part.size <= ScriptMessage.MAX_BYTES) { "The message is too long" }
+        if (bytes.size() + part.size > maxBytes) {
+            bytes = Bytes()
+            throw IllegalStateException("The message is too long")
+        }
         bytes.write(part)
-        if (!last) return
-        val message = bytes.toByteArray()
-        bytes = ByteArrayOutputStream()
-        receive(
-            try {
-                ScriptMessage.decode(message)
-            } catch (e: IOException) {
-                throw IllegalStateException(e)
-            },
-        )
+        if (last) receive(message())
+    }
+
+    private fun message(): ScriptMessage {
+        val all = bytes
+        bytes = Bytes()
+        return try {
+            all.message()
+        } catch (e: IOException) {
+            throw IllegalStateException(e)
+        }
     }
 }

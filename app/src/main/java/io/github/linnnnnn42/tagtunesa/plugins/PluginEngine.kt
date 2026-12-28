@@ -24,7 +24,7 @@ interface PluginEngine : AutoCloseable {
         timeoutMs: Long = CALL_TIMEOUT_MS,
     ): String
 
-    /** Forgets a plugin that was changed or removed. */
+    /** Forgets a plugin that was changed or removed. Its calls end with [PluginException.Kind.Unloaded]. */
     fun unload(id: String)
 
     companion object {
@@ -67,6 +67,9 @@ class PluginException(val kind: Kind, message: String? = null, cause: Throwable?
 
         /** The answer is too large, or isn't what the method is to give. */
         BadAnswer,
+
+        /** The plugin was changed or removed during the call. */
+        Unloaded,
 
         /** The plugins' process ended during the call, or can't be started. */
         Crashed,

@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * One plugin in its engine, on its own thread. The plugin only runs while a call of it is under way:
@@ -15,26 +16,27 @@ import java.util.concurrent.TimeUnit
  *
  * Every step (a call, an answer, a timer) counts against the computing time of all calls under way,
  * since a script doesn't tell which of them it works for. A step that goes over the time left, or an
- * engine out of memory, ends the engine: all its calls fail, and [gone] is told.
+ * engine out of memory, ends the engine: all its calls fail, and then [gone] is told.
+ *
+ * Whether tasks still waiting in an executor run after its shutdown differs between Android and the
+ * JDK, so nothing here relies on it: the executor is shut down by the last task there is to be, and
+ * the calls that waited behind it are in [queued].
  */
 internal class ScriptRunner(
-    private val plugin: String,
+    private val load: Int,
     private val engines: ScriptEngine.Factory,
     private val assets: (String) -> String?,
     private val limits: ScriptLimits,
     private val send: (ScriptMessage) -> Unit,
     private val gone: (ScriptRunner) -> Unit,
+    // For tests of what an executor may do
+    private val thread: ScheduledThreadPoolExecutor = engineThread(limits),
 ) : ScriptBridge {
-    // The engine's thread needs more stack than the script may use of it.
-    private val thread = ScheduledThreadPoolExecutor(1) { run ->
-        Thread(null, run, "plugin", limits.stackBytes + EXTRA_STACK_BYTES).apply { isDaemon = true }
-    }.apply {
-        executeExistingDelayedTasksAfterShutdownPolicy = false
-        removeOnCancelPolicy = true
-    }
-
     /** The calls under way, with the computing time each has left. Changed on the thread only. */
     private val calls = ConcurrentHashMap<Int, Long>()
+
+    /** The calls the thread hasn't come to yet. */
+    private val queued = ConcurrentHashMap.newKeySet<Int>()
 
     /** What came while no call was under way. */
     private val waiting = ArrayDeque<() -> Unit>()
@@ -45,8 +47,8 @@ internal class ScriptRunner(
     @Volatile
     private var engine: ScriptEngine? = null
 
-    @Volatile
-    private var closed = false
+    /** Set once, by whoever ends this; the thread then has one task left to run. */
+    private val closed = AtomicBoolean()
 
     /** When the running step has to be over, by [System.nanoTime]; 0 while none is running. */
     @Volatile
@@ -57,27 +59,21 @@ internal class ScriptRunner(
         return end != 0L && System.nanoTime() - end > graceMs * 1_000_000
     }
 
-    fun load(id: Int, environment: String, source: String) = post {
+    fun load(id: Int, environment: String, source: String) = start(id) {
         calls[id] = limits.loadMs
-        val engine = try {
-            engines.create(limits, this).also { this.engine = it }
-        } catch (e: Exception) {
-            return@post end(ScriptFailure.NotLoaded, e.toString())
+        try {
+            engine = engines.create(limits, this)
         } catch (e: LinkageError) {
             // No native library for this phone
-            return@post end(ScriptFailure.NotLoaded, e.toString())
+            return@start end(ScriptFailure.NotLoaded, e.toString())
         }
-        step {
-            for (file in ENVIRONMENT) {
-                engine.run(file, checkNotNull(assets(file)) { "No $file" }, limits.loadMs)
-            }
+        for (file in ENVIRONMENT) {
+            step { it.run(file, checkNotNull(assets(file)) { "No $file" }, limits.loadMs) }
         }
         script("load", id.toString(), environment, source)
     }
 
-    fun call(id: Int, method: String, arguments: String) = post(
-        orElse = { fail(id, ScriptFailure.NotLoaded, "") },
-    ) {
+    fun call(id: Int, method: String, arguments: String) = start(id) {
         calls[id] = limits.computeMs
         while (calls.isNotEmpty()) waiting.removeFirstOrNull()?.invoke() ?: break
         script("call", id.toString(), method, arguments)
@@ -89,34 +85,73 @@ internal class ScriptRunner(
         post { finish(id) }
     }
 
-    /** [outcome] is `ok` or `error`. */
-    fun reply(id: Int, outcome: String, text: String) = post {
-        if (requests.remove(id)) whenCalled { script("reply", id.toString(), outcome, text) }
+    /** What became of a request, as JSON, and the body of its answer. */
+    fun reply(id: Int, head: String, body: String) = post {
+        if (requests.remove(id)) whenCalled { script("reply", id.toString(), head, body) }
     }
 
-    /** Stops the plugin without a word. */
+    /** Stops the plugin. Calls it still has are told that it isn't loaded. */
     fun close() {
-        if (closed) return
-        closed = true
+        if (!closed.compareAndSet(false, true)) return
         engine?.interrupt()
         try {
-            thread.execute { closeEngine() }
+            thread.execute { shutDown(ScriptFailure.NotLoaded, "") }
         } catch (_: RejectedExecutionException) {
         }
-        thread.shutdown()
     }
 
-    private fun closeEngine() {
-        val old = engine ?: return
-        engine = null
-        old.close()
+    /** Gives up the engine and with it all calls under way. On the thread. */
+    private fun end(failure: ScriptFailure, message: String) {
+        if (!closed.compareAndSet(false, true)) return
+        shutDown(failure, message)
+        gone(this)
     }
 
-    private fun post(orElse: () -> Unit = {}, block: () -> Unit) {
+    /** The last thing the thread does, with [closed] set. */
+    private fun shutDown(failure: ScriptFailure, message: String) {
         try {
-            thread.execute { if (closed) orElse() else block() }
+            for (id in calls.keys) fail(id, failure, message)
+            calls.clear()
+            val old = engine
+            engine = null
+            old?.close()
+        } finally {
+            thread.shutdownNow()
+            // That interrupts this thread too, which still has something to say.
+            Thread.interrupted()
+            // They never got to the engine, so they can go to a new one.
+            for (id in queued) failQueued(id)
+        }
+    }
+
+    private fun failQueued(id: Int) {
+        if (queued.remove(id)) fail(id, ScriptFailure.NotLoaded, "")
+    }
+
+    /** Has the thread begin the call [id], which gets an answer even if the thread never comes to it. */
+    private fun start(id: Int, block: () -> Unit) {
+        queued += id
+        post { if (queued.remove(id)) block() }
+        // Ended before it was in the list.
+        if (closed.get()) failQueued(id)
+    }
+
+    private fun post(block: () -> Unit) {
+        try {
+            thread.execute { guarded(block) }
         } catch (_: RejectedExecutionException) {
-            orElse()
+        }
+    }
+
+    /** Runs a task of the thread; whatever goes wrong in it ends the engine, and not just the task. */
+    private fun guarded(block: () -> Unit) {
+        if (closed.get()) return
+        try {
+            block()
+        } catch (e: OutOfMemoryError) {
+            end(ScriptFailure.OutOfMemory, e.toString())
+        } catch (e: Throwable) {
+            end(ScriptFailure.Threw, e.toString())
         }
     }
 
@@ -125,17 +160,18 @@ internal class ScriptRunner(
     }
 
     private fun script(vararg arguments: String) = step {
-        engine?.call("__plugin", arguments.asList(), calls.values.maxOrNull() ?: 0)
+        it.call("__plugin", arguments.asList(), calls.values.maxOrNull() ?: 0)
     }
 
-    private fun step(run: () -> Unit) {
+    private fun step(run: (ScriptEngine) -> Unit) {
+        if (closed.get()) return
+        val engine = engine ?: return
         val time = calls.values.maxOrNull() ?: return
         val start = System.nanoTime()
         deadline = (start + time * 1_000_000).let { if (it == 0L) 1 else it }
         try {
-            run()
+            run(engine)
         } catch (e: ScriptException) {
-            if (closed) return
             end(
                 when {
                     e.kind == ScriptException.Kind.Interrupted -> ScriptFailure.TooLong
@@ -151,17 +187,6 @@ internal class ScriptRunner(
         }
     }
 
-    /** Gives up the engine and with it all calls under way. */
-    private fun end(failure: ScriptFailure, message: String) {
-        if (closed) return
-        closed = true
-        gone(this)
-        for (id in calls.keys) fail(id, failure, message)
-        calls.clear()
-        closeEngine()
-        thread.shutdown()
-    }
-
     /** Ends the call [id], maybe from within the script. */
     private fun finish(id: Int) {
         calls.remove(id)
@@ -170,10 +195,11 @@ internal class ScriptRunner(
     }
 
     private fun fail(id: Int, failure: ScriptFailure, message: String) =
-        send(ScriptMessage(Kind.Failed, plugin, id, failure.name, message.take(MAX_ERROR)))
+        send(ScriptMessage(Kind.Failed, load, id, failure.name, message.take(MAX_ERROR)))
 
     /** The script's `__host(name, ...)`, on the thread. */
     override fun host(name: String, arguments: List<String>): String? {
+        if (closed.get()) return null
         fun argument(index: Int) = arguments.getOrElse(index) { "" }
         fun number(index: Int) = argument(index).toDoubleOrNull()?.toInt() ?: 0
         when (name) {
@@ -183,7 +209,7 @@ internal class ScriptRunner(
                 if (answer.length > limits.answerChars) {
                     fail(id, ScriptFailure.AnswerTooLarge, "")
                 } else {
-                    send(ScriptMessage(Kind.Done, plugin, id, text = answer))
+                    send(ScriptMessage(Kind.Done, load, id, text = answer))
                 }
                 finish(id)
             }
@@ -207,8 +233,10 @@ internal class ScriptRunner(
                 val id = argument(0)
                 thread.schedule(
                     {
-                        timers--
-                        if (!closed) whenCalled { script("timer", id) }
+                        guarded {
+                            timers--
+                            whenCalled { script("timer", id) }
+                        }
                     },
                     number(1).coerceIn(0, MAX_TIMER_MS).toLong(),
                     TimeUnit.MILLISECONDS,
@@ -217,21 +245,23 @@ internal class ScriptRunner(
 
             "request" -> {
                 if (requests.size >= limits.requests) return "Too many requests at once"
+                if (argument(2).length > limits.requestChars) return "The request is too large"
                 val id = number(0)
                 requests += id
-                send(ScriptMessage(Kind.Request, plugin, id, argument(1), argument(2)))
+                send(ScriptMessage(Kind.Request, load, id, argument(1).take(MAX_WORD), argument(2)))
             }
 
             "abort" -> if (requests.remove(number(0))) {
-                send(ScriptMessage(Kind.Abort, plugin, number(0)))
+                send(ScriptMessage(Kind.Abort, load, number(0)))
             }
 
             "store" -> {
                 val kept = if (arguments.size > 1) 1 else 0
-                send(ScriptMessage(Kind.Store, plugin, kept, name = argument(0), text = argument(1)))
+                if (argument(0).length + argument(1).length > limits.storedChars) return null
+                send(ScriptMessage(Kind.Store, load, kept, name = argument(0), text = argument(1)))
             }
 
-            "log" -> send(ScriptMessage(Kind.Log, plugin, name = argument(0), text = argument(1).take(MAX_LOG)))
+            "log" -> send(ScriptMessage(Kind.Log, load, name = argument(0).take(MAX_WORD), text = argument(1).take(MAX_LOG)))
             "asset" -> return assets(argument(0))
             "random" -> return ByteArray(number(0).coerceIn(0, MAX_RANDOM))
                 .also(SecureRandom()::nextBytes)
@@ -248,17 +278,23 @@ internal class ScriptRunner(
 
     override fun stray(message: String) {
         if (isOutOfMemory(message)) memoryRanOut = true
-        send(ScriptMessage(Kind.Log, plugin, name = "error", text = message.take(MAX_LOG)))
+        send(ScriptMessage(Kind.Log, load, name = "error", text = message.take(MAX_LOG)))
     }
 
     private fun isOutOfMemory(message: String?) = message?.contains("out of memory") == true
 
-    private companion object {
-        val ENVIRONMENT = listOf("globals.js", "url.js", "http.js", "plugin.js")
-        const val EXTRA_STACK_BYTES = 2L shl 20
-        const val MAX_ERROR = 1_000
-        const val MAX_LOG = 2_000
-        const val MAX_TIMER_MS = 60_000
-        const val MAX_RANDOM = 65_536
+    companion object {
+        private val ENVIRONMENT = listOf("globals.js", "url.js", "http.js", "plugin.js")
+        private const val EXTRA_STACK_BYTES = 2L shl 20
+        private const val MAX_ERROR = 1_000
+        private const val MAX_LOG = 2_000
+        private const val MAX_WORD = 100
+        private const val MAX_TIMER_MS = 60_000
+        private const val MAX_RANDOM = 65_536
+
+        // An engine's thread needs more stack than the script may use of it.
+        fun engineThread(limits: ScriptLimits) = ScheduledThreadPoolExecutor(1) { run ->
+            Thread(null, run, "plugin", limits.stackBytes + EXTRA_STACK_BYTES).apply { isDaemon = true }
+        }.apply { removeOnCancelPolicy = true }
     }
 }

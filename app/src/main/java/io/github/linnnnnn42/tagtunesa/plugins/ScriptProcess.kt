@@ -12,9 +12,9 @@ import io.github.linnnnnn42.tagtunesa.plugins.script.MessageSender
 import io.github.linnnnnn42.tagtunesa.plugins.script.ScriptMessage
 import io.github.linnnnnn42.tagtunesa.plugins.script.ScriptService
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+import java.io.InterruptedIOException
 
 /** Starts the plugins' process by binding to its service, [ScriptService]. */
 class ScriptProcess(private val context: Context) : ScriptConnector {
@@ -47,23 +47,27 @@ class ScriptProcess(private val context: Context) : ScriptConnector {
             if (!context.bindService(Intent(context, ScriptService::class.java), connection, Context.BIND_AUTO_CREATE)) {
                 throw IOException("The plugins' process can't be started")
             }
-            val binder = withTimeout(START_TIMEOUT_MS) { service.await() }
+            val binder = withTimeoutOrNull(START_TIMEOUT_MS) { service.await() }
+                ?: throw InterruptedIOException("The plugins' process didn't start in time")
             // Told at once, where onServiceDisconnected waits for the main thread.
             binder.linkToDeath(lost, 0)
             val process = IScriptLink.Stub.asInterface(binder)
-            val parts = MessageParts(receive)
+            val parts = MessageParts(ScriptMessage.MAX_FROM_PLUGINS, receive)
             process.connect(object : IScriptLink.Stub() {
                 override fun connect(app: IScriptLink) = Unit
-                override fun send(part: ByteArray, last: Boolean) = parts.add(part, last)
+                override fun send(part: ByteArray, last: Boolean) = try {
+                    parts.add(part, last)
+                } catch (e: OutOfMemoryError) {
+                    // On a thread of binder's, where it would end the app.
+                    lost()
+                    throw IllegalStateException(e)
+                }
             })
-            val sender = MessageSender(process)
+            val sender = MessageSender(process, ScriptMessage.MAX_TO_PLUGINS)
             return object : ScriptLink {
                 override fun send(message: ScriptMessage) = sender.send(message)
                 override fun close() = unbind()
             }
-        } catch (e: TimeoutCancellationException) {
-            unbind()
-            throw IOException("The plugins' process didn't start in time", e)
         } catch (e: RemoteException) {
             unbind()
             throw IOException(e)

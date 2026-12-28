@@ -7,7 +7,9 @@ globalThis.internal = (function (global) {
 
     // host(name, ...strings): the only way out of the engine, see ScriptRunner.kt.
     const host = global.__host;
-    const internal = { global: global, host: host };
+    // Taken now, as a plugin can replace them. The app checks what it's sent all the same.
+    const { parse, stringify } = JSON;
+    const internal = { global: global, host: host, parse: parse, stringify: stringify };
 
     function define(name, value) {
         Object.defineProperty(global, name, { value: value, writable: true, configurable: true, enumerable: false });

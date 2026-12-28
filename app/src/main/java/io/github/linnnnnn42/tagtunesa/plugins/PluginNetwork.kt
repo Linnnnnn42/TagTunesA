@@ -1,11 +1,13 @@
 package io.github.linnnnnn42.tagtunesa.plugins
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.Dns
@@ -18,6 +20,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okio.Buffer
+import okio.ByteString.Companion.encodeUtf8
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -33,7 +36,6 @@ import java.net.UnknownHostException
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resumeWithException
 
 /**
  * Makes the plugins' requests, which they can't make themselves. Only http and https, and only
@@ -43,6 +45,9 @@ import kotlin.coroutines.resumeWithException
  *
  * [onHost] is told of every host a plugin contacts. [allowsCleartext] says whether Android lets the
  * app ask a host by http; if not, the same address is asked by https, which most servers offer too.
+ *
+ * All plugins share [budget], the memory for what is under way: every request takes a small part of
+ * it, enough for most answers, and one with a large answer waits until it can have [largeCost] too.
  */
 class PluginNetwork(
     private val userAgent: String,
@@ -52,6 +57,12 @@ class PluginNetwork(
     private val maxBytes: Long = 5L shl 20,
     private val lookup: (String) -> List<InetAddress> = Dns.SYSTEM::lookup,
 ) {
+    private val largeCost = COPIES * maxBytes
+    internal val budget = ByteBudget(2 * largeCost)
+
+    /** For waiting for servers, which blocks: not the threads that the app's other work needs. */
+    private val threads = Dispatchers.IO.limitedParallelism(MAX_THREADS)
+
     private val plugins = ConcurrentHashMap<String, Limits>()
 
     private class Limits {
@@ -81,33 +92,52 @@ class PluginNetwork(
         .readTimeout(MAX_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .build()
 
-    /** Where a redirect leads, or else the answer. */
-    private class Answer(val code: Int, val target: String?, val json: JSONObject?)
+    /** What became of a request: [head] is JSON, of an error with its `code`, or else of all but the [body]. */
+    class Reply(val head: String, val body: String = "")
 
     private class RequestException(val code: String, message: String) : IOException(message)
 
     /**
-     * Makes the request that [text] describes, as assets/plugins/http.js sends it, and gives what to
-     * reply: `ok` or `error`, and JSON.
+     * Makes the request that [text] describes, as assets/plugins/http.js sends it, and gives [send]
+     * what to reply. Until that returns, the reply counts as being in memory.
      */
-    suspend fun answer(plugin: String, text: String): Pair<String, String> {
+    suspend fun answer(plugin: String, text: String, send: (Reply) -> Unit) = withContext(threads) {
+        if (text.length > MAX_REQUEST) return@withContext send(refusal("The request is too large"))
         val limits = plugins.getOrPut(plugin) { Limits() }
-        return try {
-            if (isTooDeep(text)) throw RequestException("ERR_BAD_OPTION", "The request is nested too deep")
-            limits.slots.withPermit { "ok" to fetch(plugin, JSONObject(text), limits.cookies).toString() }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val code = when (e) {
-                is RequestException -> e.code
-                is InterruptedIOException -> "ECONNABORTED"
-                is UnknownHostException -> "ENOTFOUND"
-                is JSONException, is IllegalArgumentException -> "ERR_BAD_OPTION"
-                // A bug here mustn't take the app down for a plugin's odd request.
-                else -> "ERR_NETWORK"
+        limits.slots.withPermit {
+            // The text as it is, taken apart, and the body as bytes
+            val cost = maxOf(SMALL_COST, 8L * text.length)
+            budget.take(cost, leaving = largeCost)
+            try {
+                fetch(plugin, text, limits.cookies, send)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                send(errorOf(e))
+            } catch (e: OutOfMemoryError) {
+                send(errorOf(e))
+            } catch (e: StackOverflowError) {
+                send(errorOf(e))
+            } finally {
+                budget.give(cost)
             }
-            "error" to JSONObject().put("code", code).put("message", e.message ?: e.javaClass.simpleName).toString()
         }
+    }
+
+    /** The answer to a request that isn't even looked at. */
+    fun refusal(message: String): Reply = errorOf(RequestException("ERR_BAD_OPTION", message))
+
+    private fun errorOf(e: Throwable): Reply {
+        val code = when (e) {
+            is RequestException -> e.code
+            is InterruptedIOException -> "ECONNABORTED"
+            is UnknownHostException -> "ENOTFOUND"
+            is JSONException, is IllegalArgumentException -> "ERR_BAD_OPTION"
+            // A bug here mustn't take the app down for a plugin's odd request.
+            else -> "ERR_NETWORK"
+        }
+        val message = (e.message ?: e.javaClass.simpleName).take(MAX_MESSAGE)
+        return Reply(JSONObject().put("code", code).put("message", message).toString())
     }
 
     /** Forgets a removed plugin's cookies. */
@@ -115,7 +145,9 @@ class PluginNetwork(
         plugins.remove(plugin)
     }
 
-    private suspend fun fetch(plugin: String, wanted: JSONObject, cookies: PluginCookies): JSONObject {
+    private suspend fun fetch(plugin: String, text: String, cookies: PluginCookies, send: (Reply) -> Unit) {
+        jsonProblem(text, MAX_VALUES)?.let { throw RequestException("ERR_BAD_OPTION", "The request $it") }
+        val wanted = JSONObject(text)
         var method = wanted.getString("method").uppercase()
         if (method !in METHODS) throw RequestException("ERR_BAD_OPTION", "Unsupported method: ${method.take(20)}")
         var body: ByteArray? = when {
@@ -140,27 +172,22 @@ class PluginNetwork(
                 method(method, (body ?: ByteArray(0).takeIf { method in NEEDS_BODY })?.toRequestBody(type))
             }.build()
             val call = client.newCall(request).apply { timeout().timeout(left, TimeUnit.MILLISECONDS) }
-            val asked = url
-            val answer = call.await { response ->
-                if (useCookies) cookies.keep(asked, response.headers)
+            val (code, target) = call.blocking({ it.close() }) { execute() }.use { response ->
+                if (useCookies) cookies.keep(url, response.headers)
                 val target = response.header("Location")?.takeIf { response.code in REDIRECTS && maxRedirects > 0 }
-                if (target != null) {
-                    Answer(response.code, target, null)
-                } else {
-                    Answer(response.code, null, read(response, asked, binary = wanted.optBoolean("binary")))
-                }
+                if (target == null) return reply(call, response, url, wanted.optBoolean("binary"), end, send)
+                response.code to target
             }
-            if (answer.json != null) return answer.json
             if (++redirects > maxRedirects) {
                 throw RequestException("ERR_FR_TOO_MANY_REDIRECTS", "Maximum number of redirects exceeded")
             }
-            val next = url.resolve(answer.target.orEmpty())?.let(::secured)
+            val next = url.resolve(target)?.let(::secured)
                 ?: throw RequestException("ERR_NETWORK", "A redirect to an address that is no http or https")
             if (next.host != url.host || (url.isHttps && !next.isHttps)) {
                 headers.removeAll("Authorization").removeAll("Cookie")
             }
             // As browsers do: a form isn't sent twice.
-            if (answer.code == 303 || (answer.code in 301..302 && method == "POST")) {
+            if (code == 303 || (code in 301..302 && method == "POST")) {
                 if (method != "HEAD") method = "GET"
                 body = null
                 headers.removeAll("Content-Type")
@@ -217,47 +244,97 @@ class PluginNetwork(
         return headers
     }
 
-    private fun read(response: Response, url: HttpUrl, binary: Boolean): JSONObject {
+    /** Reads the answer and gives it to [send]; a large one waits for its turn in between. */
+    private suspend fun reply(
+        call: Call,
+        response: Response,
+        url: HttpUrl,
+        binary: Boolean,
+        end: Long,
+        send: (Reply) -> Unit,
+    ) {
+        val length = response.body.contentLength()
+        if (length > maxBytes) throw tooLarge()
         val source = response.body.source()
         val bytes = Buffer()
-        while (bytes.size <= maxBytes) {
-            if (source.read(bytes, 64L * 1024) < 0) break
+
+        /** Whether that's all of it. */
+        fun readUpTo(size: Long): Boolean {
+            while (bytes.size <= size) if (source.read(bytes, minOf(size + 1 - bytes.size, 64L * 1024)) < 0) return true
+            return false
         }
-        if (bytes.size > maxBytes) {
-            throw RequestException("ERR_BAD_RESPONSE", "The answer is larger than ${maxBytes / 1024} KB")
+        if (call.blocking { readUpTo(SMALL_BYTES) }) return send(replyOf(response, url, bytes, binary))
+
+        val cost = if (length >= 0) COPIES * length else largeCost
+        // The time may be up just when it's taken, so what the waiting gives doesn't tell.
+        var isTaken = false
+        try {
+            withTimeoutOrNull((end - System.nanoTime()) / 1_000_000) {
+                budget.take(cost)
+                isTaken = true
+            }
+            if (!isTaken) throw RequestException("ECONNABORTED", "Waited too long for other large answers")
+            if (!call.blocking { readUpTo(maxBytes) }) throw tooLarge()
+            send(replyOf(response, url, bytes, binary))
+        } finally {
+            if (isTaken) budget.give(cost)
         }
+    }
+
+    private fun tooLarge() = RequestException("ERR_BAD_RESPONSE", "The answer is larger than ${maxBytes / 1024} KB")
+
+    /** Empties [bytes] as it goes, so that there are never more than [COPIES] times the answer. */
+    private fun replyOf(response: Response, url: HttpUrl, bytes: Buffer, binary: Boolean): Reply {
         val headers = JSONObject()
         for ((name, values) in response.headers.toMultimap()) headers.put(name, JSONArray(values))
-        val content = bytes.readByteArray()
-        return JSONObject()
+        val head = JSONObject()
             .put("status", response.code)
             .put("statusText", response.message)
             .put("url", url.toString())
             .put("headers", headers)
-            .put(
-                "body",
-                if (binary) {
-                    Base64.getEncoder().encodeToString(content)
-                } else {
-                    String(content, response.body.contentType()?.charset() ?: Charsets.UTF_8).removePrefix("\uFEFF")
-                },
+            .toString()
+        if (!binary && bytes.rangeEquals(0, UTF8_MARK)) bytes.skip(UTF8_MARK.size.toLong())
+        val content = bytes.readByteArray()
+        val body = if (binary) {
+            Base64.getEncoder().encodeToString(content)
+        } else {
+            String(content, response.body.contentType()?.charset() ?: Charsets.UTF_8).removePrefix("\uFEFF")
+        }
+        return Reply(head, body)
+    }
+
+    /**
+     * Does [block], which waits for the network, on this thread. Cancelling ends the call, and so the
+     * block; what it gives all the same goes to [lost].
+     */
+    private suspend fun <T> Call.blocking(lost: (T) -> Unit = {}, block: Call.() -> T): T =
+        suspendCancellableCoroutine { continuation ->
+            continuation.invokeOnCancellation { cancel() }
+            val result = runCatching { block() }
+            result.fold(
+                { value -> continuation.resume(value) { _, late, _ -> lost(late) } },
+                { continuation.resumeWith(Result.failure(it)) },
             )
-    }
-
-    /** Makes the call and reads its answer with [read]; cancelling ends either. */
-    private suspend fun <T> Call.await(read: (Response) -> T): T = suspendCancellableCoroutine { continuation ->
-        continuation.invokeOnCancellation { cancel() }
-        enqueue(object : Callback {
-            override fun onResponse(call: Call, response: Response) =
-                continuation.resumeWith(runCatching { response.use(read) })
-
-            override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(e)
-        })
-    }
+        }
 
     private companion object {
         /** Of one plugin; more wait for their turn. */
         const val MAX_AT_ONCE = 6
+        const val MAX_THREADS = 24
+
+        /** Of a request, as ScriptLimits has it; but the plugins' process may not keep to that. */
+        const val MAX_REQUEST = 1 shl 20
+        const val MAX_VALUES = 10_000
+        const val MAX_MESSAGE = 1_000
+
+        /**
+         * How many times its size an answer takes at most: as bytes, and as text with two bytes for a
+         * character, which is there twice while it's made.
+         */
+        const val COPIES = 5L
+        const val SMALL_BYTES = 256L * 1024
+        const val SMALL_COST = COPIES * SMALL_BYTES
+        val UTF8_MARK = "\uFEFF".encodeUtf8()
         const val DEFAULT_TIMEOUT_MS = 15_000L
         const val MAX_TIMEOUT_MS = 60_000L
         const val MAX_REDIRECTS = 20
@@ -279,6 +356,7 @@ internal class PluginCookies {
     @Synchronized
     fun keep(url: HttpUrl, headers: Headers) {
         for (cookie in Cookie.parseAll(url, headers)) {
+            if (cookie.name.length + cookie.value.length + cookie.path.length > MAX_COOKIE) continue
             val key = "${cookie.name}\n${cookie.domain}\n${cookie.path}"
             cookies.remove(key)
             if (cookie.expiresAt > System.currentTimeMillis()) cookies[key] = cookie
@@ -296,5 +374,8 @@ internal class PluginCookies {
 
     private companion object {
         const val MAX_COOKIES = 200
+
+        /** In characters, about as browsers have it. */
+        const val MAX_COOKIE = 4096
     }
 }

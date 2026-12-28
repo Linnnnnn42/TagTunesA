@@ -13,7 +13,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 
 /** Plugins written for these tests, run by the real engine; see [PluginRig]. */
@@ -26,16 +25,6 @@ class PluginEngineTest {
     private fun rig(limits: ScriptLimits, idleMs: Long = 60_000): PluginRig {
         rig.close()
         return PluginRig(limits, idleMs = idleMs).also { rig = it }
-    }
-
-    private fun failure(block: suspend () -> Any?): PluginException {
-        try {
-            val answer = runBlocking { block() }
-            fail("It answered $answer")
-        } catch (e: PluginException) {
-            return e
-        }
-        throw AssertionError()
     }
 
     @Test

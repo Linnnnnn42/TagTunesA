@@ -1,0 +1,115 @@
+package io.github.linnnnnn42.tagtunesa.plugins.script
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+
+/**
+ * How a plugin's engine ends, with an engine made for this test. Android's executors drop at their
+ * shutdown what the JDK's still run, so everything is tried with one that does.
+ */
+class ScriptRunnerTest {
+    private class DroppingExecutor : ScheduledThreadPoolExecutor(1) {
+        override fun shutdown() {
+            queue.clear()
+            super.shutdown()
+        }
+    }
+
+    /** Runs [onCall] for each call but the environment's files. */
+    private class FakeEngine(private val onCall: FakeEngine.(List<String>) -> Unit) : ScriptEngine {
+        val interrupted = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+        override fun run(name: String, source: String, timeoutMs: Long) = Unit
+        override fun call(function: String, arguments: List<String>, timeoutMs: Long) = onCall(arguments)
+        override fun interrupt() = interrupted.countDown()
+        override fun close() = closed.countDown()
+    }
+
+    private val threads = listOf(ScheduledThreadPoolExecutor(1), DroppingExecutor())
+    private val sent = CopyOnWriteArrayList<ScriptMessage>()
+    private val gone = CopyOnWriteArrayList<ScriptRunner>()
+
+    @After
+    fun close() = threads.forEach { it.shutdownNow() }
+
+    private fun runner(thread: ScheduledThreadPoolExecutor, engine: ScriptEngine): ScriptRunner {
+        sent.clear()
+        gone.clear()
+        return ScriptRunner(1, { _, _ -> engine }, { "" }, ScriptLimits(), sent::add, gone::add, thread)
+    }
+
+    private fun CountDownLatch.comes() = assertTrue(await(5, TimeUnit.SECONDS))
+
+    /** What each call was told, once the thread has ended. */
+    private fun failures(thread: ScheduledThreadPoolExecutor): Map<Int, String> {
+        assertTrue(thread.awaitTermination(5, TimeUnit.SECONDS))
+        assertEquals(sent.size, sent.map { it.id }.distinct().size)
+        return sent.filter { it.kind == ScriptMessage.Kind.Failed }.associate { it.id to it.name }
+    }
+
+    @Test
+    fun closingClosesTheEngineAndAnswersEveryCall() {
+        for (thread in threads) {
+            val busy = CountDownLatch(1)
+            val engine = FakeEngine {
+                busy.countDown()
+                interrupted.comes()
+                throw ScriptException(ScriptException.Kind.Interrupted, null)
+            }
+            val runner = runner(thread, engine)
+            runner.load(1, "", "")
+            for (id in 2..5) runner.call(id, "", "")
+            busy.comes()
+            runner.close()
+            runner.call(6, "", "")
+            runner.close()
+            assertEquals((1..6).associateWith { "NotLoaded" }, failures(thread))
+            runner.call(7, "", "")
+            assertEquals("NotLoaded", sent.last { it.id == 7 }.name)
+            engine.closed.comes()
+            assertTrue(gone.isEmpty())
+        }
+    }
+
+    @Test
+    fun anEngineThatEndsAnswersTheCallsBehindIt() {
+        for (thread in threads) {
+            val queued = CountDownLatch(1)
+            val engine = FakeEngine {
+                queued.comes()
+                throw ScriptException(ScriptException.Kind.Interrupted, null)
+            }
+            val runner = runner(thread, engine)
+            runner.load(1, "", "")
+            for (id in 2..5) runner.call(id, "", "")
+            queued.countDown()
+            // The others never began, so they can be tried again.
+            assertEquals(mapOf(1 to "TooLong") + (2..5).associateWith { "NotLoaded" }, failures(thread))
+            engine.closed.comes()
+            assertEquals(listOf(runner), gone)
+        }
+    }
+
+    @Test
+    fun anythingThatGoesWrongEndsTheEngineAndItsCalls() {
+        for ((error, failure) in listOf(
+            IllegalStateException("a bug") to "Threw",
+            OutOfMemoryError() to "OutOfMemory",
+            StackOverflowError() to "Threw",
+        )) {
+            val thread = DroppingExecutor()
+            val engine = FakeEngine { throw error }
+            val runner = runner(thread, engine)
+            runner.load(1, "", "")
+            assertEquals(mapOf(1 to failure), failures(thread))
+            engine.closed.comes()
+            assertEquals(listOf(runner), gone)
+        }
+    }
+}

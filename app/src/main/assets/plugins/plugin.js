@@ -6,7 +6,7 @@
 (function (internal, global) {
     'use strict';
 
-    const { host, axios, show } = internal;
+    const { host, parse, stringify, axios, show } = internal;
 
     // --- require
 
@@ -33,7 +33,7 @@
     const LIBRARIES = ['cheerio', 'crypto-js', 'dayjs', 'he', 'qs', 'big-integer'];
     let index = null; // lib/index.json: { entries: { name: { files, main } } }
     function requireLibrary(name) {
-        if (!index) index = JSON.parse(host('asset', 'lib/index.json') || '{"entries":{}}').entries;
+        if (!index) index = parse(host('asset', 'lib/index.json') || '{"entries":{}}').entries;
         const entry = index[name];
         if (!entry) return undefined;
         for (const file of entry.files) {
@@ -128,7 +128,7 @@
     const commands = {
         load(id, environment, source) {
             try {
-                const given = JSON.parse(environment);
+                const given = parse(environment);
                 for (const key of Object.keys(given.storage)) {
                     kept.set(key, given.storage[key]);
                     stored += key.length + given.storage[key].length;
@@ -150,7 +150,7 @@
                 }
                 const facts = { methods: Object.keys(METHODS).filter(nameOf) };
                 for (const key of FACTS) facts[key] = plugin[key];
-                host('done', id, JSON.stringify(facts));
+                host('done', id, stringify(facts));
             } catch (e) {
                 fail(id, 'NotLoaded', e);
             }
@@ -159,16 +159,16 @@
         call(id, method, args) {
             const name = nameOf(method);
             if (!name) { host('failed', id, 'NoSuchMethod', method); return; }
-            new Promise((resolve) => resolve(plugin[name].apply(plugin, JSON.parse(args))))
+            new Promise((resolve) => resolve(plugin[name].apply(plugin, parse(args))))
                 .then((value) => (method === 'getLyric' ? withLyricsFile(value) : value))
                 .then((value) => {
-                    const text = JSON.stringify(value);
+                    const text = stringify(value);
                     host('done', id, text === undefined ? 'null' : text);
                 })
                 .catch((e) => fail(id, 'Threw', e));
         },
 
-        reply(id, outcome, text) { internal.reply(Number(id), outcome, text); },
+        reply(id, head, body) { internal.reply(Number(id), head, body); },
         timer(id) { internal.fireTimer(Number(id)); },
     };
 
