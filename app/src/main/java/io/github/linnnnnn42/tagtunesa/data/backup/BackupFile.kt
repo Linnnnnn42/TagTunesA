@@ -4,12 +4,11 @@ import android.util.JsonReader
 import android.util.JsonToken
 import android.util.JsonWriter
 import android.util.MalformedJsonException
-import io.github.linnnnnn42.tagtunesa.data.match.MatchRepository
+import io.github.linnnnnn42.tagtunesa.data.match.MatchLimits
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import io.github.linnnnnn42.tagtunesa.domain.StoragePath
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
-import io.github.linnnnnn42.tagtunesa.plugins.jsonProblem
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -78,9 +77,6 @@ object BackupFile {
      * couldn't read it any more.
      */
     private const val MAX_COMMENT = 100_000
-
-    /** More than a platform's name, or a song's id, title or artist there, ever has here. */
-    private const val MAX_NAME = 500
 
     fun write(data: BackupData, out: OutputStream) {
         val writer = JsonWriter(out.bufferedWriter())
@@ -291,11 +287,8 @@ object BackupFile {
                 require(comment.text.isNotBlank() && comment.text.length <= MAX_COMMENT)
             }
             data.matches?.forEach { match ->
-                require(match.song in songs && match.createdAt > 0 && (match.durationMs == null || match.durationMs > 0))
-                require(match.platform.isNotBlank() && match.itemId.isNotBlank())
-                require(listOf(match.platform, match.itemId, match.title, match.artist, match.album).all { it.length <= MAX_NAME })
-                require(match.raw.startsWith("{") && match.raw.length <= MatchRepository.MAX_RAW)
-                require(jsonProblem(match.raw, MatchRepository.MAX_RAW) == null)
+                require(match.song in songs && match.createdAt > 0)
+                require(with(match) { MatchLimits.areKept(platform, itemId, title, artist, album, durationMs, raw) })
             }
         }
 

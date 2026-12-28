@@ -105,7 +105,7 @@ internal object PluginAnswers {
         title = title,
         artist = json.name("artist").orEmpty(),
         album = json.name("album").orEmpty(),
-        durationMs = json.number("duration")?.takeIf { it > 0 && it < 24 * 60 * 60 }?.let { (it * 1000).toLong() },
+        durationMs = json.number("duration")?.takeIf { it > 0 && it < 24 * 60 * 60 }?.let { (it * 1000).toLong() }?.takeIf { it > 0 },
         coverUrl = json.url("artwork"),
         alias = json.name("alias"),
         raw = json.raw(),
@@ -113,7 +113,7 @@ internal object PluginAnswers {
 
     /** The song that [json], from wherever it is, says it is on the platform it names. It is called [title] if it has none. */
     fun songOnPlatform(json: JSONObject, title: String): SongOnPlatform? =
-        SongOnPlatform(json.platform() ?: return null, song(json, json.name("title") ?: title) ?: return null)
+        SongOnPlatform(json.platform() ?: return null, song(json, json.name("title") ?: line(title).orEmpty()) ?: return null)
 
     fun album(json: JSONObject): PlatformAlbum? = PlatformAlbum(
         id = json.id() ?: return null,

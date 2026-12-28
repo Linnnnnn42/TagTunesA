@@ -135,16 +135,18 @@ class MatchRepository(
     /** Makes [found] the match of a song on its platform, in place of any other. False when the song is gone. */
     suspend fun set(songId: Long, found: SongOnPlatform): Boolean = db.withTransaction {
         if (!db.songDao().exists(songId)) return@withTransaction false
-        put(songId, found)
-        dao.deleteProposal(songId)
-        true
+        put(songId, found).also { if (it) dao.deleteProposal(songId) }
     }
 
-    private suspend fun put(songId: Long, found: SongOnPlatform) {
+    /** False, and nothing changed, for what no backup could have, see [MatchLimits]. */
+    private suspend fun put(songId: Long, found: SongOnPlatform): Boolean {
+        fun name(text: String) = PluginAnswers.line(text, MatchLimits.MAX_NAME).orEmpty()
+        val named = with(found.song) { copy(title = name(title), artist = name(artist), album = name(album), durationMs = durationMs?.takeIf { it > 0 }) }
+        val song = PluginAnswers.shortened(named, MatchLimits.MAX_RAW)
+        if (!with(song) { MatchLimits.areKept(found.platform, id, title, artist, album, durationMs, raw) }) return false
         val others = dao.get(songId).filter { it.platform != found.platform }
         // More than anyone has plugins; nothing would keep files and backups from bringing any number.
         others.take((others.size - MAX_PLATFORMS + 1).coerceAtLeast(0)).forEach { dao.delete(songId, it.platform) }
-        val song = PluginAnswers.shortened(found.song, MAX_RAW)
         dao.upsert(
             SongMatch(
                 songId = songId,
@@ -158,6 +160,7 @@ class MatchRepository(
                 raw = song.raw,
             ),
         )
+        return true
     }
 
     /** Takes a match away for good: what the file says isn't read again either. */
@@ -177,9 +180,7 @@ class MatchRepository(
         if (dao.getSought(read.id) != read) return@withTransaction false
         dao.upsertCheck(MatchCheck(read.id, read.dateModified))
         if (found == null || dao.isMatched(read.id)) return@withTransaction false
-        put(read.id, found)
-        dao.deleteProposal(read.id)
-        true
+        put(read.id, found).also { if (it) dao.deleteProposal(read.id) }
     }
 
     // --- What is to be confirmed
@@ -251,10 +252,7 @@ class MatchRepository(
                 part.forEach { (songId, itemId) ->
                     val proposal = dao.getProposal(songId)?.takeIf { it.itemId == itemId && it.isTicked } ?: return@forEach
                     val song = proposal.songs.find { it.id == itemId } ?: return@forEach
-                    if (!dao.isMatchedOn(songId, proposal.platform)) {
-                        put(songId, SongOnPlatform(proposal.platform, song))
-                        count++
-                    }
+                    if (!dao.isMatchedOn(songId, proposal.platform) && put(songId, SongOnPlatform(proposal.platform, song))) count++
                     dao.deleteProposal(songId)
                 }
             }
@@ -286,15 +284,12 @@ class MatchRepository(
         artist = shown?.artist.orEmpty(),
         album = shown?.album.orEmpty(),
         durationMs = shown?.durationMs,
-        candidates = JSONArray(songs.map { JSONObject(PluginAnswers.shortened(it, MAX_RAW).raw) }).toString(),
+        candidates = JSONArray(songs.map { JSONObject(PluginAnswers.shortened(it, MatchLimits.MAX_RAW).raw) }).toString(),
     )
 
     companion object {
         /** Kept for one song. */
         const val MAX_PLATFORMS = 20
-
-        /** What is kept of a plugin's own object, in characters; as much as MusicFree writes into a file. */
-        const val MAX_RAW = 8192
         const val MAX_CANDIDATES = 5
     }
 }

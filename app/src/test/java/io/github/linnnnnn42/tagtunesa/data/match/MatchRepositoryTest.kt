@@ -88,7 +88,7 @@ class MatchRepositoryTest {
         val title = "\"".repeat(500)
         matches.set(1, SongOnPlatform("P", found("a", title, more = "x".repeat(20_000))))
         val stored = db.matchDao().get(1).single()
-        assertTrue("${stored.raw.length}", stored.raw.length <= MatchRepository.MAX_RAW)
+        assertTrue("${stored.raw.length}", stored.raw.length <= MatchLimits.MAX_RAW)
         assertEquals("a", JSONObject(stored.raw).getString("id"))
         assertEquals(title, stored.song().title)
         propose(2, found("b", "Song 2", seconds = null, more = "x".repeat(20_000)))

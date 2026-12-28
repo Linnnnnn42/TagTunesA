@@ -23,21 +23,27 @@ import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
 import io.github.linnnnnn42.tagtunesa.data.library.WaitingSongs
+import io.github.linnnnnn42.tagtunesa.data.match.MatchRepository
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
 import io.github.linnnnnn42.tagtunesa.domain.ZenBellBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
 import io.github.linnnnnn42.tagtunesa.domain.ZenStage
+import io.github.linnnnnn42.tagtunesa.plugins.PluginAnswers
+import io.github.linnnnnn42.tagtunesa.plugins.PluginsState
+import io.github.linnnnnn42.tagtunesa.plugins.SongOnPlatform
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.ByteArrayOutputStream
 
 /** Backups go through the file each time: from one database ("the old phone") into another. */
 @RunWith(AndroidJUnit4::class)
@@ -255,6 +261,24 @@ class BackupRepositoryTest {
         assertFalse(new.backupDao().hasWaiting())
         assertEquals(0, restore(new, file, only).comments)
         assertEquals(emptyList<String>(), new.links())
+    }
+
+    @Test
+    fun `however odd a song of a platform is, a backup with its match can be read`() = runBlocking {
+        val long = "\"长\\".repeat(4000)
+        val old = database().apply { songDao().upsert(listOf(song(1, "A"), song(2, "B"), song(3, "C"))) }
+        val matches = MatchRepository(old, plugins = { PluginsState() })
+        val short = PluginAnswers.song(JSONObject("""{"id":1,"title":"A","duration":0.0004}"""))!!
+        assertNull(short.durationMs)
+        assertTrue(matches.set(1, SongOnPlatform("P", short.copy(durationMs = 0))))
+        // Without a title in the file, it is called what the library calls it.
+        val untitled = PluginAnswers.songOnPlatform(JSONObject().put("platform", "P").put("id", 2).put("x", "y".repeat(9000)), long)!!
+        assertTrue(matches.set(2, untitled))
+        assertTrue(matches.set(3, SongOnPlatform("P", untitled.song.copy(title = long, artist = long, album = long))))
+        assertFalse("an id can't be cut", matches.set(3, SongOnPlatform("Q", untitled.song.copy(id = "x".repeat(501)))))
+        val new = database().apply { songDao().upsert(listOf(song(1, "A"), song(2, "B"), song(3, "C"))) }
+        assertEquals(3, restore(new, export(old)).matches)
+        assertEquals(old.backupDao().getMatches(), new.backupDao().getMatches())
     }
 
     @Test

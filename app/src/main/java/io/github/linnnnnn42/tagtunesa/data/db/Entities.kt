@@ -206,7 +206,7 @@ data class SongMatch(
     val songId: Long,
     /**
      * As the plugin or the file calls it, whether or not there is a plugin of that name now. Which one is
-     * asked is worked out when it is needed, see `PlatformLookup`.
+     * asked is worked out when it is needed, see `PluginsState.pluginFor`.
      */
     val platform: String,
     /** The song's id there. */
