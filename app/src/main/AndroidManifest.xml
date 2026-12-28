@@ -68,5 +68,13 @@
             android:name=".playback.ZenService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Runs the user's plugins, other people's code, in a process without any permission:
+             no network, none of the app's files. See ScriptService.kt. -->
+        <service
+            android:name=".plugins.script.ScriptService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":plugins" />
     </application>
 </manifest>

@@ -8,3 +8,5 @@ gradlew text eol=lf
 .githooks/* text eol=lf
 # The app shows these files (see app/build.gradle.kts), so they are the same on every platform.
 licenses/** text eol=lf
+# So are the scripts plugins run with, some of which tools/plugin_libs.py writes.
+app/src/main/assets/plugins/** text eol=lf
