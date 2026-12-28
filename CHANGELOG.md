@@ -30,12 +30,24 @@ by kind.
   shows first which folders they come from and how many, and leaves out those you untick. Tags, play counts
   and preset covers stay, and a file never takes the place of another one of the same name. The last move can
   be undone as a whole, right away or later in the same place. Needs Android 11 or later.
+- **Added** A tag that comes with the app, "Hidden from Tagi": what the AI is sent about songs with it is up to
+  you, and is nothing by default. It is at the top of the Tags tab, and works like your own: put it on single
+  songs or whole folders, and use it in mixes and presets. It can't be renamed, deleted or nested, and a
+  song with no other tag still counts as untagged.
 - **Changed** When you nest a tag, the groups among its parent tags and sub-tags stand out as they do in
   the Mix tab, with a colored border and a group icon after the name.
 
 ### Player & lyrics
+- **Fixed** The tags page of the player shows the "New tag" button also when there are no tags yet.
 - **Fixed** With repeat all on and no song in the queue playable, playback stops after trying each once,
   instead of skipping from one to the next forever.
+
+### Tagi
+- **Added** Settings → AI tag helper → Sent to the AI has a third row, for songs tagged "Hidden from Tagi". With
+  nothing ticked, nothing is sent about them: whatever Tagi does, it skips them, doesn't use them as
+  examples and tells you how many there were, and the player no longer suggests tags for them. Tick some
+  information, and only that is sent. The names and song counts of their other tags are still sent, and
+  what was sent before a song got the tag can't be taken back.
 
 ### Settings & more
 - **Added** Back up and restore: Settings → Data → Back up and restore saves your tags, presets, play records and

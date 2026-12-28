@@ -99,7 +99,8 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   default) or pixel art, moving smoothly (the default) or frame by frame like an old game
 - Settings choose the model (DeepSeek Flash can look at covers, V4 Pro is stronger but can't),
   the thinking effort per task (see above) and which song information is sent
-  for each task (title, artist, album, lyrics, cover, current tags). Requests use DeepSeek's JSON
+  for each task (title, artist, album, lyrics, cover, current tags). Songs tagged "Hidden from Tagi"
+  have a setting of their own, by default nothing is sent about them. Requests use DeepSeek's JSON
   output mode
 
 ### Listening statistics
