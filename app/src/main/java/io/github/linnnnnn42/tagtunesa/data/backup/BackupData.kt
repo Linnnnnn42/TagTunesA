@@ -102,7 +102,8 @@ data class BackupMatch(
     val album: String,
     val durationMs: Long?,
     val createdAt: Long,
-    val raw: String,
+    /** Up to 8192 characters each, and there may be one for every song and platform. */
+    val raw: PackedText,
 )
 
 /**

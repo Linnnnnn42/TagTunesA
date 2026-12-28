@@ -114,10 +114,12 @@ class BackupRepositoryTest {
     private suspend fun AppDatabase.match(song: Long, platform: String, id: String, at: Long = 1) =
         matchDao().upsert(SongMatch(song, platform, id, "Title $id", "Artist", "", 1000, at, """{"id":"$id"}"""))
 
+    private suspend fun AppDatabase.allMatches() = backupDao().getMatches(backupDao().getMatchedSongIds())
+
     /** The matches by their songs' titles. */
     private suspend fun AppDatabase.matches(): Set<String> {
         val songs = backupDao().getTraits().associate { it.id to if (it.id < 0) "?" + it.title else it.title }
-        return backupDao().getMatches().mapTo(HashSet()) { "${songs[it.songId]}:${it.platform}:${it.itemId}" }
+        return allMatches().mapTo(HashSet()) { "${songs[it.songId]}:${it.platform}:${it.itemId}" }
     }
 
     /** Each with its song's title, the oldest first. */
@@ -141,7 +143,7 @@ class BackupRepositoryTest {
             }.toSet(),
             backupDao().getPlays().map { listOf(songs[it.songId], it.startedAt, it.listenedMs, it.durationMs, it.counted) },
             backupDao().getComments().map { Triple(songs[it.songId], it.createdAt, it.text) },
-            backupDao().getMatches().map { songs[it.songId] to it.copy(songId = 0) }.toSet(),
+            allMatches().map { songs[it.songId] to it.copy(songId = 0) }.toSet(),
         )
     }
 
@@ -278,7 +280,7 @@ class BackupRepositoryTest {
         assertFalse("an id can't be cut", matches.set(3, SongOnPlatform("Q", untitled.song.copy(id = "x".repeat(501)))))
         val new = database().apply { songDao().upsert(listOf(song(1, "A"), song(2, "B"), song(3, "C"))) }
         assertEquals(3, restore(new, export(old)).matches)
-        assertEquals(old.backupDao().getMatches(), new.backupDao().getMatches())
+        assertEquals(old.allMatches(), new.allMatches())
     }
 
     @Test

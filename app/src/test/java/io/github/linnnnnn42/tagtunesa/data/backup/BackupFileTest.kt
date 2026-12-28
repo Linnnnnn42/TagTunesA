@@ -37,8 +37,8 @@ class BackupFileTest {
         plays = listOf(BackupPlay(1, 100, 30_000, 215_000, true), BackupPlay(1, 200, 5_000, 215_000, false), BackupPlay(2, 150, 9, 0, true)),
         comments = listOf(BackupComment(2, 300, "雨 \"\\\n\u2028 🎵"), BackupComment(1, 400, "Mine")),
         matches = listOf(
-            BackupMatch(1, "雨 Music", "a:1", "雨", "A", "Weather", 215_000, 500, """{"id":"a:1","x":{"y":"\"\u2028"}}"""),
-            BackupMatch(2, "Somewhere", "7", "Sea", "", "", null, 600, """{"id":7}"""),
+            BackupMatch(1, "雨 Music", "a:1", "雨", "A", "Weather", 215_000, 500, PackedText.of("""{"id":"a:1","x":{"y":"\"\u2028 雨🎵"}}""")),
+            BackupMatch(2, "Somewhere", "7", "Sea", "", "", null, 600, PackedText.of("""{"id":7}""")),
         ),
         settings = JSONObject("""{"a":true,"b":[1,"x",null],"c":{"d":2}}"""),
         plugins = BackupPlugins(

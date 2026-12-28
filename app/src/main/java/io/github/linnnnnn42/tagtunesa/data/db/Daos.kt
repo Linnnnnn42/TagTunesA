@@ -481,8 +481,13 @@ interface BackupDao {
     @Insert
     suspend fun insertComments(comments: List<SongComment>)
 
-    @Query("SELECT * FROM song_match ORDER BY createdAt, songId, platform")
-    suspend fun getMatches(): List<SongMatch>
+    /** Also those of songs that wait for their files. */
+    @Query("SELECT DISTINCT songId FROM song_match")
+    suspend fun getMatchedSongIds(): List<Long>
+
+    /** The matches of a few songs, as each may be large. */
+    @Query("SELECT * FROM song_match WHERE songId IN (:songIds)")
+    suspend fun getMatches(songIds: List<Long>): List<SongMatch>
 
     /** Returns -1 for each song that has a match on the platform already, which stays. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)

@@ -103,9 +103,7 @@ class BackupRepository(
                     null
                 },
                 matches = if (BackupSection.Matches in sections) {
-                    dao.getMatches().map {
-                        BackupMatch(it.songId, it.platform, it.itemId, it.title, it.artist, it.album, it.durationMs, it.createdAt, it.raw)
-                    }
+                    collectMatches()
                 } else {
                     null
                 },
@@ -117,6 +115,17 @@ class BackupRepository(
             plugins = if (BackupSection.Plugins in sections) plugins.value.collect() else null,
         )
     }
+
+    /** In parts: what the plugins gave can come to a hundred megabytes, so it is packed as it is read. */
+    private suspend fun collectMatches(): List<BackupMatch> = dao.getMatchedSongIds().chunked(MATCHED_SONGS_AT_ONCE)
+        .flatMap { part ->
+            dao.getMatches(part).map {
+                BackupMatch(
+                    it.songId, it.platform, it.itemId, it.title, it.artist, it.album, it.durationMs, it.createdAt, PackedText.of(it.raw),
+                )
+            }
+        }
+        .sortedWith(compareBy({ it.createdAt }, { it.song }, { it.platform }))
 
     private suspend fun collectTags(): List<BackupTag> {
         val tags = db.tagDao().getAllTags().sortedWith(compareBy({ it.createdAt }, { it.id }))
@@ -396,10 +405,11 @@ class BackupRepository(
             val rows = links.chunked(1000).flatMap { dao.insertLinks(it) }
             records.chunked(1000).forEach { dao.insertPlays(it) }
             dao.insertComments(texts)
-            val matched = placedMatches.chunked(500).sumOf { part ->
+            val matched = placedMatches.chunked(MATCHED_SONGS_AT_ONCE).sumOf { part ->
                 val new = part.map { (songId, match) ->
                     SongMatch(
-                        songId, match.platform, match.itemId, match.title, match.artist, match.album, match.durationMs, match.createdAt, match.raw,
+                        songId, match.platform, match.itemId, match.title, match.artist, match.album, match.durationMs, match.createdAt,
+                        match.raw.text,
                     )
                 }
                 dao.insertMatches(new).count { it != -1L }
@@ -438,5 +448,6 @@ class BackupRepository(
 
     private companion object {
         const val TAG = "BackupRepository"
+        const val MATCHED_SONGS_AT_ONCE = 100
     }
 }

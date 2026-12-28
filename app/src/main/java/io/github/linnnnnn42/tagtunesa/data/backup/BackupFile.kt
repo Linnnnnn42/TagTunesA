@@ -153,7 +153,7 @@ object BackupFile {
                 name("album").value(match.album)
                 match.durationMs?.let { name("duration").value(it) }
                 name("createdAt").value(match.createdAt)
-                name("item").value(match.raw)
+                name("item").value(match.raw.text)
             }
         }
         data.settings?.let { writer.name("settings").tree(it) }
@@ -288,7 +288,6 @@ object BackupFile {
             }
             data.matches?.forEach { match ->
                 require(match.song in songs && match.createdAt > 0)
-                require(with(match) { MatchLimits.areKept(platform, itemId, title, artist, album, durationMs, raw) })
             }
         }
 
@@ -450,7 +449,8 @@ object BackupFile {
                     else -> json.skipValue()
                 }
             }
-            return BackupMatch(requireNotNull(song), platform, itemId, title, artist, album, duration, createdAt, raw)
+            require(MatchLimits.areKept(platform, itemId, title, artist, album, duration, raw))
+            return BackupMatch(requireNotNull(song), platform, itemId, title, artist, album, duration, createdAt, PackedText.of(raw))
         }
 
         private fun pluginAlias(): Pair<String, String> {
