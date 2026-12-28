@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.linnnnnn42.tagtunesa.data.AiField
+import io.github.linnnnnn42.tagtunesa.data.CommentRepository
 import io.github.linnnnnn42.tagtunesa.data.LibraryScope
 import io.github.linnnnnn42.tagtunesa.data.PresetRepository
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
@@ -16,6 +17,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.PlayRecord
 import io.github.linnnnnn42.tagtunesa.data.db.Preset
 import io.github.linnnnnn42.tagtunesa.data.db.PresetTag
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.SongComment
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
@@ -54,7 +56,7 @@ class BackupRepositoryTest {
     private val old = database()
     private val new = database()
 
-    private val data = setOf(BackupSection.Tags, BackupSection.Presets, BackupSection.Plays)
+    private val data = setOf(BackupSection.Tags, BackupSection.Presets, BackupSection.Plays, BackupSection.Comments)
 
     private fun database(): AppDatabase = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
         .allowMainThreadQueries()
@@ -99,6 +101,15 @@ class BackupRepositoryTest {
     private suspend fun AppDatabase.play(song: Long, at: Long, counted: Boolean = true) =
         playDao().insert(PlayRecord(songId = song, startedAt = at, listenedMs = 60_000, durationMs = 100_000, counted = counted))
 
+    private suspend fun AppDatabase.comment(song: Long, text: String, at: Long) =
+        commentDao().insert(SongComment(songId = song, text = text, createdAt = at))
+
+    /** Each with its song's title, the oldest first. */
+    private suspend fun AppDatabase.comments(): List<String> {
+        val songs = backupDao().getTraits().associate { it.id to if (it.id < 0) "?" + it.title else it.title }
+        return backupDao().getComments().map { songs[it.songId] + ":" + it.text }
+    }
+
     /** Everything but the ids, with the songs by their titles; those waiting have a "?". */
     private suspend fun AppDatabase.content(): List<Any> {
         val songs = backupDao().getTraits().associate { it.id to if (it.id < 0) it.title + "?" else it.title }
@@ -113,6 +124,7 @@ class BackupRepositoryTest {
                 Triple(presetDao().getPreset(row.presetId)?.name, names[row.tagId], TagFilterState.fromCode(row.state))
             }.toSet(),
             backupDao().getPlays().map { listOf(songs[it.songId], it.startedAt, it.listenedMs, it.durationMs, it.counted) },
+            backupDao().getComments().map { Triple(songs[it.songId], it.createdAt, it.text) },
         )
     }
 
@@ -135,6 +147,9 @@ class BackupRepositoryTest {
         old.play(1, at = 1000)
         old.play(1, at = 2000, counted = false)
         old.play(3, at = 1500)
+        old.comment(2, "雨\n🎵", at = 1100)
+        old.comment(1, "mine", at = 1200)
+        old.comment(1, "mine", at = 1300)
     }
 
     @Test
@@ -148,6 +163,7 @@ class BackupRepositoryTest {
         assertEquals(RestoredTags(added = 4, songs = 2, circles = 0, groups = emptyList()), report.tags)
         assertEquals(RestoredPresets(added = 3, different = emptyList(), incomplete = emptyList()), report.presets)
         assertEquals(3, report.plays)
+        assertEquals(3, report.comments)
         assertEquals(0, report.waitingSongs)
         val expected = old.content()
         assertEquals(expected, new.content())
@@ -157,6 +173,7 @@ class BackupRepositoryTest {
         assertEquals(RestoredTags(0, 0, 0, emptyList()), again.tags)
         assertEquals(RestoredPresets(0, emptyList(), emptyList()), again.presets)
         assertEquals(0, again.plays)
+        assertEquals(0, again.comments)
         assertEquals(new.content(), expected)
         assertEquals("nor on the phone it came from", 0, restore(old, file).tags?.songs)
         assertEquals(expected, old.content())
@@ -194,8 +211,59 @@ class BackupRepositoryTest {
         assertEquals(0, restore(new, file).waitingSongs)
         assertEquals(old.links(), new.links())
         assertEquals(3, new.backupDao().getPlays().size)
+        assertEquals(old.comments(), new.comments())
         assertFalse(new.backupDao().hasWaiting())
         assertEquals(emptyList<Long>(), new.backupDao().getRestored())
+    }
+
+    @Test
+    fun `comments alone wait for their song and go to it, once`() = runBlocking {
+        val only = setOf(BackupSection.Comments)
+        old.songDao().upsert(listOf(song(1, "A"), song(2, "B"), song(3, "C")))
+        old.tag("Calm", 2)
+        old.comment(1, "first", at = 100)
+        old.comment(1, "second", at = 200)
+        val file = export(old, only)
+        new.songDao().upsert(listOf(song(12, "B")))
+        assertEquals(RestoreReport(comments = 2, waitingSongs = 1), restore(new, file, only))
+        assertEquals(1, new.backupDao().observeWaitingCount().first())
+        assertEquals(RestoreReport(comments = 0, waitingSongs = 1), restore(new, file, only))
+        // Not taken for one with nothing left by the first scan after a start.
+        WaitingSongs(new).settle()
+        assertEquals(listOf("?A:first", "?A:second"), new.comments())
+
+        new.songDao().upsert(listOf(song(11, "A")))
+        CommentRepository(new, now = { 300 }).add(11, "new")
+        WaitingSongs(new).settle()
+        assertEquals(listOf("A:first", "A:second", "A:new"), new.comments())
+        assertFalse(new.backupDao().hasWaiting())
+        assertEquals(0, restore(new, file, only).comments)
+        assertEquals(emptyList<String>(), new.links())
+    }
+
+    @Test
+    fun `a comment edited since the backup stays as it is, one that was deleted comes back`() = runBlocking {
+        old.songDao().upsert(listOf(song(1, "A"), song(2, "A", folder = "Copies")))
+        old.comment(1, "first", at = 100)
+        old.comment(1, "second", at = 200)
+        val file = export(old)
+        val (first, second) = old.backupDao().getComments()
+        old.commentDao().setText(first.id, "better")
+        old.commentDao().delete(second.id)
+        // The song was a duplicate, and its comments are with the copy now.
+        old.commentDao().move(1, 2)
+        assertEquals(1, restore(old, file).comments)
+        assertEquals(listOf(2L to "better", 1L to "second"), old.backupDao().getComments().map { it.songId to it.text })
+    }
+
+    @Test
+    fun `comments that wait are forgotten with the rest`() = runBlocking {
+        fillOld()
+        restore(new, export(old))
+        assertEquals(old.comments().map { "?$it" }, new.comments())
+        repository(new).forgetWaiting()
+        assertEquals(emptyList<String>(), new.comments())
+        assertEquals("they are still in the file", 3, restore(new, export(old)).comments)
     }
 
     @Test

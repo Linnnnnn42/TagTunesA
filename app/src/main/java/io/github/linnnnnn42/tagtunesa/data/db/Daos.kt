@@ -359,6 +359,15 @@ interface BackupDao {
     @Insert
     suspend fun insertPlays(plays: List<PlayRecord>)
 
+    @Query("SELECT * FROM song_comment ORDER BY createdAt, id")
+    suspend fun getComments(): List<SongComment>
+
+    @Query("SELECT createdAt FROM song_comment")
+    suspend fun getCommentTimes(): List<Long>
+
+    @Insert
+    suspend fun insertComments(comments: List<SongComment>)
+
     @Query("SELECT * FROM presets ORDER BY createdAt, id")
     suspend fun getPresets(): List<Preset>
 }

@@ -7,6 +7,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.PlayRecord
 import io.github.linnnnnn42.tagtunesa.data.db.Preset
 import io.github.linnnnnn42.tagtunesa.data.db.RestoredSong
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.db.SongComment
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
@@ -29,6 +30,8 @@ data class RestoreReport(
     val presets: RestoredPresets? = null,
     /** How many listens were added. */
     val plays: Int? = null,
+    /** How many comments were added. */
+    val comments: Int? = null,
     /** False when the settings couldn't be written. */
     val settings: Boolean? = null,
     /**
@@ -90,6 +93,11 @@ class BackupRepository(
                 } else {
                     null
                 },
+                comments = if (BackupSection.Comments in sections) {
+                    dao.getComments().map { BackupComment(it.songId, it.createdAt, it.text) }
+                } else {
+                    null
+                },
             )
             if (data.sections.isEmpty()) data else data.withSongs(dao.getTraits())
         }
@@ -140,13 +148,14 @@ class BackupRepository(
             // The song of a cover may be gone.
             presets = presets?.map { preset -> preset.copy(cover = preset.cover?.let { numbers[it] }) },
             plays = plays?.mapNotNull { play -> numbers[play.song]?.let { play.copy(song = it) } },
+            comments = comments?.mapNotNull { comment -> numbers[comment.song]?.let { comment.copy(song = it) } },
         )
     }
 
     /**
      * Adds what [data] has in [sections] and isn't here. The songs' ids mustn't change meanwhile, see
-     * `LibraryRepository.withSongsAtRest`. The plugins have [restorePlugins]. The settings come last and on their own, as they are kept
-     * elsewhere: tags, presets and plays are there even if that fails.
+     * `LibraryRepository.withSongsAtRest`. The plugins have [restorePlugins]. The settings come last and
+     * on their own, as they are kept elsewhere: all the rest is there even if that fails.
      */
     suspend fun restore(data: BackupData, sections: Set<BackupSection>): RestoreReport {
         val report = db.withTransaction { Restoring(data, sections).run() }
@@ -189,21 +198,25 @@ class BackupRepository(
         private val appTags = data.appTags
         private val presets = data.presets.takeIf { BackupSection.Presets in sections }
         private val plays = data.plays.takeIf { BackupSection.Plays in sections }
+        private val comments = data.comments.takeIf { BackupSection.Comments in sections }
 
         // What the backup has for each of its songs that is to be put here.
         private val newLinks = HashMap<Long, MutableSet<Long>>()
         private val newPlays = HashMap<Long, MutableList<BackupPlay>>()
+        private val newComments = HashMap<Long, MutableList<BackupComment>>()
         private val newCovers = HashMap<Long, MutableList<Long>>()
 
         suspend fun run(): RestoreReport {
             val restoredTags = tags?.let { restoreTags(it) }
             val restoredPresets = presets?.let { restorePresets(it) }
             val addedPlays = plays?.let { selectPlays(it) }
+            val addedComments = comments?.let { selectComments(it) }
             val placed = placeSongs()
             return RestoreReport(
                 tags = restoredTags?.copy(songs = placed.tagged),
                 presets = restoredPresets,
                 plays = addedPlays,
+                comments = addedComments,
                 waitingSongs = placed.waiting,
             )
         }
@@ -307,6 +320,17 @@ class BackupRepository(
             return added
         }
 
+        /**
+         * Leaves out the comments there are already, told by when they were written as the plays are: one
+         * that was edited here since the backup stays as it is.
+         */
+        private suspend fun selectComments(comments: List<BackupComment>): Int {
+            val times = dao.getCommentTimes().toHashSet()
+            val new = comments.filter { times.add(it.createdAt) }
+            new.groupByTo(newComments) { it.song }
+            return new.size
+        }
+
         private suspend fun tagsByName(): TreeMap<String, Tag> =
             db.tagDao().getAllTags().associateByTo(TreeMap(String.CASE_INSENSITIVE_ORDER)) { it.name }
 
@@ -319,6 +343,7 @@ class BackupRepository(
             var nextId = minOf(0L, waiting.minOfOrNull { it.id } ?: 0L) - 1
             val links = ArrayList<SongTag>()
             val records = ArrayList<PlayRecord>()
+            val texts = ArrayList<SongComment>()
             val newSongs = ArrayList<Song>()
             val covers = ArrayList<Pair<Long, Long>>()
             val stillWaiting = HashSet<Long>()
@@ -329,7 +354,7 @@ class BackupRepository(
                     db.handOver(kept, found)
                     db.songDao().deleteByIds(listOf(kept))
                 }
-                val hasNew = song.id in newLinks || song.id in newPlays || song.id in newCovers
+                val hasNew = song.id in newLinks || song.id in newPlays || song.id in newComments || song.id in newCovers
                 val target = found ?: kept ?: if (hasNew) nextId-- else return@forEach
                 if (found == null) stillWaiting += target
                 if (found == null && kept == null) newSongs += waitingSong(target, song)
@@ -343,11 +368,13 @@ class BackupRepository(
                         counted = it.counted,
                     )
                 }
+                newComments[song.id]?.mapTo(texts) { SongComment(songId = target, text = it.text, createdAt = it.createdAt) }
                 newCovers[song.id]?.mapTo(covers) { it to target }
             }
             newSongs.chunked(500).forEach { db.songDao().upsert(it) }
             val rows = links.chunked(1000).flatMap { dao.insertLinks(it) }
             records.chunked(1000).forEach { dao.insertPlays(it) }
+            dao.insertComments(texts)
             covers.forEach { (preset, song) -> db.presetDao().setCover(preset, song) }
 
             if (dao.hasWaiting()) dao.markRestored(inLibrary.values.map(::RestoredSong))

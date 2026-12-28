@@ -35,6 +35,7 @@ class BackupFileTest {
             BackupPreset("Empty", createdAt = 8, pinned = false, cover = null, rule = emptyList()),
         ),
         plays = listOf(BackupPlay(1, 100, 30_000, 215_000, true), BackupPlay(1, 200, 5_000, 215_000, false), BackupPlay(2, 150, 9, 0, true)),
+        comments = listOf(BackupComment(2, 300, "雨 \"\\\n\u2028 🎵"), BackupComment(1, 400, "Mine")),
         settings = JSONObject("""{"a":true,"b":[1,"x",null],"c":{"d":2}}"""),
         plugins = BackupPlugins(
             listOf(
@@ -59,6 +60,7 @@ class BackupFileTest {
                 appTags = full.appTags.takeIf { left == BackupSection.Tags }.orEmpty(),
                 presets = full.presets.takeIf { left == BackupSection.Presets },
                 plays = full.plays.takeIf { left == BackupSection.Plays },
+                comments = full.comments.takeIf { left == BackupSection.Comments },
                 settings = full.settings.takeIf { left == BackupSection.Settings },
                 plugins = full.plugins.takeIf { left == BackupSection.Plugins },
             )
@@ -66,17 +68,22 @@ class BackupFileTest {
         }
     }
 
-    /** An app from before the plugins skips what it doesn't know; here that is done by other names. */
+    /** An app from before the plugins and comments skips what it doesn't know; here that is done by other names. */
     @Test
-    fun `an app that knows no plugins reads the rest, or says that it is too old`() {
+    fun `an app that knows no plugins or comments reads the rest, or says that it is too old`() {
         val text = text(full)
         assertEquals(1, JSONObject(text).getInt("version"))
         val older = text.replace("\"plugins\"", "\"unknown\"").replace("\"pluginSources\"", "\"unknown too\"")
+            .replace("\"comments\"", "\"unknown as well\"")
         val read = (read(older) as BackupReadResult.Read).data
-        assertEquals(full.copy(settings = null, plugins = null), read.copy(settings = null))
+        assertEquals(full.copy(settings = null, plugins = null, comments = null), read.copy(settings = null))
 
-        val alone = BackupData(full.createdAt, plugins = full.plugins)
-        assertEquals("one it refuses as newer", 2, JSONObject(text(alone)).getInt("version"))
+        fun version(data: BackupData) = JSONObject(text(data)).getInt("version")
+        val comments = BackupData(full.createdAt, songs = full.songs, comments = full.comments)
+        assertEquals("one it refuses as newer", 2, version(BackupData(full.createdAt, plugins = full.plugins)))
+        assertEquals(2, version(comments))
+        assertEquals(2, version(comments.copy(plugins = full.plugins)))
+        assertEquals("with something for it", 1, version(comments.copy(plays = full.plays)))
     }
 
     @Test
@@ -135,6 +142,10 @@ class BackupFileTest {
         damaged("[150,9,0,1]", "[150,-9,0,1]")
         damaged("[150,9,0,1]", "[150,\"x\",0,1]")
         damaged("\"size\":7", "\"size\":{}")
+        damaged("\"song\":2,\"createdAt\":300", "\"song\":3,\"createdAt\":300")
+        damaged("\"song\":2,\"createdAt\":300", "\"song\":2,\"createdAt\":0")
+        damaged("\"song\":2,\"createdAt\":300", "\"createdAt\":300")
+        damaged("\"text\":\"Mine\"", "\"text\":\" \"")
     }
 
     @Test

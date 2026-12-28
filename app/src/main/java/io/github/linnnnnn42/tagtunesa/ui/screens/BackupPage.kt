@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Error
@@ -65,6 +66,7 @@ private val BackupSection.title: Int
         BackupSection.Tags -> R.string.backup_tags
         BackupSection.Presets -> R.string.backup_presets
         BackupSection.Plays -> R.string.backup_plays
+        BackupSection.Comments -> R.string.backup_comments
         BackupSection.Settings -> R.string.backup_settings
         BackupSection.Plugins -> R.string.backup_plugins
     }
@@ -74,6 +76,7 @@ private val BackupSection.description: Int
         BackupSection.Tags -> R.string.backup_tags_desc
         BackupSection.Presets -> R.string.backup_presets_desc
         BackupSection.Plays -> R.string.backup_plays_desc
+        BackupSection.Comments -> R.string.backup_comments_desc
         BackupSection.Settings -> R.string.backup_settings_desc
         BackupSection.Plugins -> R.string.backup_plugins_desc
     }
@@ -83,6 +86,7 @@ private val BackupSection.icon: ImageVector
         BackupSection.Tags -> Icons.Rounded.Sell
         BackupSection.Presets -> Icons.AutoMirrored.Rounded.QueueMusic
         BackupSection.Plays -> Icons.Rounded.History
+        BackupSection.Comments -> Icons.AutoMirrored.Rounded.Comment
         BackupSection.Settings -> Icons.Rounded.Tune
         BackupSection.Plugins -> Icons.Rounded.Extension
     }
@@ -273,6 +277,7 @@ private fun sectionContent(section: BackupSection, data: BackupData): String = w
     BackupSection.Tags -> stringResource(R.string.backup_content_tags, data.tags.orEmpty().size, data.taggedSongCount)
     BackupSection.Presets -> data.presets.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_presets, it, it) }
     BackupSection.Plays -> data.plays.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_plays, it, it) }
+    BackupSection.Comments -> data.comments.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_comments, it, it) }
     BackupSection.Settings -> stringResource(R.string.backup_content_settings)
     BackupSection.Plugins ->
         stringResource(R.string.backup_content_plugins, data.plugins?.plugins.orEmpty().size, data.plugins?.sources.orEmpty().size)
@@ -352,6 +357,7 @@ private fun reportLines(report: RestoreReport): List<String> = buildList {
         if (presets.incomplete.isNotEmpty()) add(stringResource(R.string.backup_result_incomplete, names(presets.incomplete)))
     }
     report.plays?.let { add(stringResource(R.string.backup_result_plays, it)) }
+    report.comments?.let { add(stringResource(R.string.backup_result_comments, it)) }
     report.settings?.let { add(stringResource(if (it) R.string.backup_result_settings else R.string.backup_result_settings_failed)) }
     report.plugins?.let { plugins ->
         add(stringResource(R.string.backup_result_plugins, plugins.added.size, plugins.updated.size, plugins.sources))

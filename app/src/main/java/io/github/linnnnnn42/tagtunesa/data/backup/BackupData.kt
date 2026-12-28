@@ -6,7 +6,7 @@ import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import org.json.JSONObject
 
 /** The parts of a backup, each of which can be left out of the file or of what is restored. */
-enum class BackupSection { Tags, Presets, Plays, Settings, Plugins }
+enum class BackupSection { Tags, Presets, Plays, Comments, Settings, Plugins }
 
 /**
  * What a backup holds. It is about no phone in particular: songs go by numbers of the backup's own,
@@ -26,6 +26,7 @@ data class BackupData(
     val appTags: List<BackupAppTag> = emptyList(),
     val presets: List<BackupPreset>? = null,
     val plays: List<BackupPlay>? = null,
+    val comments: List<BackupComment>? = null,
     /** See [SettingsBackup]. */
     val settings: JSONObject? = null,
     val plugins: BackupPlugins? = null,
@@ -35,6 +36,7 @@ data class BackupData(
             BackupSection.Tags.takeIf { tags != null },
             BackupSection.Presets.takeIf { presets != null },
             BackupSection.Plays.takeIf { plays != null },
+            BackupSection.Comments.takeIf { comments != null },
             BackupSection.Settings.takeIf { settings != null },
             BackupSection.Plugins.takeIf { plugins != null },
         )
@@ -84,6 +86,9 @@ data class BackupPlay(
     val durationMs: Long,
     val counted: Boolean,
 )
+
+/** One of the user's comments, see `SongComment`. */
+data class BackupComment(val song: Long, val createdAt: Long, val text: String)
 
 /** The plugins and where the user gets them from, but neither what was filled in for them nor their own data. */
 data class BackupPlugins(val plugins: List<BackupPlugin>, val sources: List<BackupPluginSource>)
