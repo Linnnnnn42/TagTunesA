@@ -89,6 +89,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // The interface between the app and the process the plugins run in (IScriptProcess.aidl).
+        aidl = true
     }
     // The exported database schemas, for the migration tests (MigrationTest). Robolectric only sees
     // the debug build's assets (a test source set's assets aren't merged), so they go there, and in
@@ -116,6 +118,17 @@ android {
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+// Unit tests run on the computer, which can't load the Android build of QuickJS's native library, and
+// where OkHttp is to be the one for the JVM as well.
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("io.github.dokar3:quickjs-kt-android"))
+            .using(module("io.github.dokar3:quickjs-kt-jvm:${libs.versions.quickjs.get()}"))
+        substitute(module("com.squareup.okhttp3:okhttp-android"))
+            .using(module("com.squareup.okhttp3:okhttp-jvm:${libs.versions.okhttp.get()}"))
+    }
 }
 
 dependencies {
@@ -147,10 +160,14 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.guava)
     implementation(libs.jaudiotagger)
+    // The plugins' engine and their network (plugins/)
+    implementation(libs.quickjs.kt)
+    implementation(libs.okhttp)
 
     testImplementation(libs.junit)
     testImplementation(libs.json)
     testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.junit)
