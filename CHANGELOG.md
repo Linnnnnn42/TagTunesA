@@ -12,6 +12,12 @@ by kind.
 
 ## [Unreleased]
 
+### Player & lyrics
+- **Added** Comments: swipe up in the player and tap Comments to write what you think of the song, as often as you
+  like, and to edit or delete what you wrote. They stay on your phone: nothing is sent to a platform or to Tagi,
+  or written into the music file. They stay with the song as its tags do, also when its file is moved, and go to
+  the copy you keep when you delete duplicates.
+
 ### Settings & more
 - **Added** Plugins: Settings → Plugins runs plugins made for MusicFree, to look up information about music and
   never to play or download it. TagTunes comes with none and recommends none. Add them from a link or a file,
@@ -26,6 +32,9 @@ by kind.
 - **Added** Backups can have your plugins, whether they are on, and your sources, but not what you filled in for
   plugins or the data they keep. Before restoring you see which plugins are new and which replace yours, which an
   older version never does. Version 1.6.0 can still restore everything else in such a file.
+- **Added** Backups can have your comments, to tick like the rest. Restoring only adds those you don't have, and
+  comments on songs that aren't there wait for them as tags and play records do. Version 1.6.0 can restore
+  everything else in such a file too.
 
 ## [1.6.0] - 2026-12-28
 

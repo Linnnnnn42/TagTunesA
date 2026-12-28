@@ -27,7 +27,7 @@ Other languages: [English](README.md), [中文](README-zh.md).
   `LYRICS` / `UNSYNCEDLYRICS`, MP4 `©lyr`), plus a sidecar `.lrc` file when readable
 - Duplicate songs (in Settings) lists songs you have more than once, almost certain ones apart from
   possible other versions; listen, compare and move copies to the system's trash. The copy that
-  stays gets their tags and plays (Android 11+)
+  stays gets their tags, plays and comments (Android 11+)
 - Search by title, artist and/or lyrics; sort by title, artist, date added or duration. The
   search box hides above the song list: pull the list down at its top (or tap the search
   button) to reveal it; the search keeps filtering while it is tucked away. Words separated by
@@ -43,6 +43,8 @@ Other languages: [English](README.md), [中文](README-zh.md).
 - With [Lyrico](https://github.com/Replica0110/Lyrico) installed, edit a song's tags, lyrics and
   cover in it from the song sheet, or from the full player's "more" panel ([external edit](https://replica0110.github.io/Lyrico/guide/external-edit.html)). The system
   first asks to allow modifying the file; once Lyrico saved, the song is read again
+- Comments: write your own on the playing song from the full player's "more" panel, and edit or delete them
+  later. They are kept in the app only, go with the song as its tags do, and can be part of a backup
 
 ### Tags
 - Create tags with the **+** button (optionally as a group tag right away). Nest, rename and
@@ -129,7 +131,7 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   out towards the edges (tap a line to seek). Swipe left for the song's tags: the cover, title and
   play button glide into a compact header following your finger, and the rest of the screen holds
   the AI suggestions and every tag by group. Swipe right for the play queue, in play order (the
-  shuffled order while shuffle is on), opened at the current song; tap a song to play it. Swipe up on the main page for more actions (Lyrico);
+  shuffled order while shuffle is on), opened at the current song; tap a song to play it. Swipe up on the main page for more actions (comments, Lyrico);
   drag down or press back to close
 - Double-tap a tab's header to jump back to the top of its list
 - Synced LRC lyrics, including lines sharing a timestamp and `[offset:]`. Word-timed lyrics
