@@ -19,6 +19,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.HourglassDisabled
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
@@ -33,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -52,6 +55,7 @@ import io.github.linnnnnn42.tagtunesa.data.backup.BackupSection
 import io.github.linnnnnn42.tagtunesa.data.backup.BackupState
 import io.github.linnnnnn42.tagtunesa.data.backup.Backups
 import io.github.linnnnnn42.tagtunesa.data.backup.RestoreReport
+import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
 import java.time.LocalDate
 
 private val BackupSection.title: Int
@@ -93,6 +97,8 @@ fun BackupPage(
     val context = LocalContext.current
     val idle = state == BackupState.Idle
     var sections by rememberSaveable { mutableStateOf(BackupSection.entries.toSet()) }
+    // How many songs the user is asked about, 0 while the question isn't open.
+    var forgetting by rememberSaveable { mutableIntStateOf(0) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) backups.export(uri, sections)
     }
@@ -146,7 +152,26 @@ fun BackupPage(
                 Progress(stringResource(if (scanning) R.string.backup_restoring_after_scan else R.string.backup_restoring))
             else -> Unit
         }
-        if (waitingSongs > 0) Note(pluralStringResource(R.plurals.backup_waiting, waitingSongs, waitingSongs))
+        if (waitingSongs > 0) {
+            SettingsRow(
+                icon = Icons.Rounded.HourglassTop,
+                title = pluralStringResource(R.plurals.backup_still_waiting, waitingSongs, waitingSongs),
+                subtitle = pluralStringResource(R.plurals.backup_still_waiting_desc, waitingSongs),
+                modifier = Modifier.clickable(enabled = idle) { forgetting = waitingSongs },
+            )
+        }
+    }
+
+    if (forgetting > 0) {
+        ConfirmDialog(
+            icon = Icons.Rounded.HourglassDisabled,
+            title = pluralStringResource(R.plurals.backup_forget_title, forgetting, forgetting),
+            text = pluralStringResource(R.plurals.backup_forget_text, forgetting),
+            confirmLabel = stringResource(R.string.backup_forget_confirm),
+            onConfirm = backups::forgetWaiting,
+            onDismiss = { forgetting = 0 },
+            destructive = true,
+        )
     }
 
     when (state) {

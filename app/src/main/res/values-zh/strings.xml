@@ -429,6 +429,19 @@
     <plurals name="backup_waiting">
         <item quantity="other">备份里有 %d 首歌没有找到，或者有几首相似的分不清。以后扫描到能确定的，会自动补上属于它们的内容。</item>
     </plurals>
+    <plurals name="backup_still_waiting">
+        <item quantity="other">还有 %d 首歌在等待</item>
+    </plurals>
+    <plurals name="backup_still_waiting_desc">
+        <item quantity="other">备份里有它们，但还没有找到，或者有几首相似的分不清。以后扫描到能确定的，会自动补上属于它们的内容。</item>
+    </plurals>
+    <plurals name="backup_forget_title">
+        <item quantity="other">不再等待这 %d 首歌？</item>
+    </plurals>
+    <plurals name="backup_forget_text">
+        <item quantity="other">会删掉为它们留着的标签和播放记录，以后扫描到也不会再补上。手机里的歌不受影响，标签本身也会保留。备份文件还在的话，可以再恢复一次。</item>
+    </plurals>
+    <string name="backup_forget_confirm">不再等待</string>
     <string name="backup_preview_title">恢复这个备份？</string>
     <string name="backup_made">备份时间：%1$s</string>
     <string name="backup_content_tags">%1$d 个标签，%2$d 首歌有标签</string>

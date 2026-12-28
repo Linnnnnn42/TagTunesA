@@ -479,6 +479,23 @@
         <item quantity="one">%d song of the backup wasn\'t found, or can\'t be told from others like it. Once a scan is sure of it, it gets what is its own.</item>
         <item quantity="other">%d songs of the backup weren\'t found, or can\'t be told from others like them. Once a scan is sure of one, it gets what is its own.</item>
     </plurals>
+    <plurals name="backup_still_waiting">
+        <item quantity="one">Still waiting for %d song</item>
+        <item quantity="other">Still waiting for %d songs</item>
+    </plurals>
+    <plurals name="backup_still_waiting_desc">
+        <item quantity="one">It is in the backup, but wasn\'t found, or can\'t be told from others like it. Once a scan is sure of it, it gets what is its own.</item>
+        <item quantity="other">They are in the backup, but weren\'t found, or can\'t be told from others like them. Once a scan is sure of one, it gets what is its own.</item>
+    </plurals>
+    <plurals name="backup_forget_title">
+        <item quantity="one">Stop waiting for %d song?</item>
+        <item quantity="other">Stop waiting for %d songs?</item>
+    </plurals>
+    <plurals name="backup_forget_text">
+        <item quantity="one">The tags and play records kept for it are deleted, and a later scan won\'t bring them back. The songs on your phone aren\'t affected, and the tags themselves stay. If you still have the backup file, you can restore it again.</item>
+        <item quantity="other">The tags and play records kept for them are deleted, and a later scan won\'t bring them back. The songs on your phone aren\'t affected, and the tags themselves stay. If you still have the backup file, you can restore it again.</item>
+    </plurals>
+    <string name="backup_forget_confirm">Stop waiting</string>
     <string name="backup_preview_title">Restore this backup?</string>
     <string name="backup_made">Made on %1$s</string>
     <string name="backup_content_tags">Tags: %1$d, tagged songs: %2$d</string>
