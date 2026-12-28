@@ -150,7 +150,7 @@ interface CommentDao {
 }
 
 /**
- * That the song of a proposal `p` is still called and as long as when it was compared. Its tags may have been
+ * That the song of a proposal or miss `p` is still called and as long as when it was compared. Its tags may have been
  * corrected since, and then what was found says nothing about it any more.
  */
 private const val IS_CURRENT = """EXISTS (
@@ -163,8 +163,8 @@ private const val IS_CURRENT = """EXISTS (
  * Lists of many songs come without what the plugins gave ([SongMatch.raw], [MatchProposal.candidates]),
  * which is large and only needed for one at a time.
  *
- * A proposal whose song has changed since is never read: it is as if there were none, so that the song is
- * looked for again, which replaces it.
+ * A proposal or miss whose song has changed since is never read: it is as if there were none, so that the
+ * song is looked for again, which replaces it.
  */
 @Dao
 interface MatchDao {
@@ -245,6 +245,22 @@ interface MatchDao {
 
     @Query("UPDATE OR IGNORE match_proposal SET songId = :toSongId WHERE songId = :fromSongId")
     suspend fun moveProposal(fromSongId: Long, toSongId: Long)
+
+    /** The songs that aren't on [platform]. */
+    @Query("SELECT songId FROM match_miss p WHERE platform = :platform AND $IS_CURRENT")
+    fun observeMissedIds(platform: String): Flow<List<Long>>
+
+    @Query("SELECT songId FROM match_miss p WHERE platform = :platform AND $IS_CURRENT")
+    suspend fun getMissedIds(platform: String): List<Long>
+
+    @Upsert
+    suspend fun upsertMiss(miss: MatchMiss)
+
+    @Query("DELETE FROM match_miss WHERE songId = :songId")
+    suspend fun deleteMisses(songId: Long)
+
+    @Query("UPDATE OR IGNORE match_miss SET songId = :toSongId WHERE songId = :fromSongId")
+    suspend fun moveMisses(fromSongId: Long, toSongId: Long)
 
     @Query("SELECT * FROM match_check")
     suspend fun getChecks(): List<MatchCheck>

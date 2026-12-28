@@ -229,9 +229,10 @@ class SongMatchViewModel(
 
     /** None of what was found is the song. */
     fun reject() {
-        val id = _song.value?.sought?.id ?: return
+        val open = _song.value ?: return
+        val found = open.search as? MatchSearch.Found ?: return
         close()
-        viewModelScope.launch { matches.reject(id) }
+        viewModelScope.launch { matches.reject(open.sought.id, found.platform, found.words, found.songs) }
     }
 
     fun remove(platform: String) {

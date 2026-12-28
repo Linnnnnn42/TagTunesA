@@ -15,7 +15,10 @@ import io.github.linnnnnn42.tagtunesa.data.library.RemovalPlan
 import io.github.linnnnnn42.tagtunesa.data.library.SongRemover
 import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
 import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
+import io.github.linnnnnn42.tagtunesa.plugins.InstalledPlugin
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformSong
+import io.github.linnnnnn42.tagtunesa.plugins.PluginInfo
+import io.github.linnnnnn42.tagtunesa.plugins.PluginMethod
 import io.github.linnnnnn42.tagtunesa.plugins.PluginsState
 import io.github.linnnnnn42.tagtunesa.plugins.SongOnPlatform
 import io.github.linnnnnn42.tagtunesa.ui.unhurried
@@ -44,17 +47,21 @@ class MatchRepositoryTest {
     private lateinit var db: AppDatabase
     private lateinit var matches: MatchRepository
     private var time = 0L
+    private var plugins = PluginsState()
 
     @Before
     fun setUp() = runBlocking {
         db = Room.inMemoryDatabaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, AppDatabase::class.java)
             .allowMainThreadQueries().addCallback(AppDatabase.AppTagRows).build()
-        matches = MatchRepository(db, plugins = { PluginsState() }, now = { ++time })
+        matches = MatchRepository(db, plugins = { plugins }, now = { ++time })
         db.songDao().upsert((1L..4L).map(::song))
     }
 
     @After
     fun tearDown() = db.close()
+
+    private fun plugin(platform: String) =
+        InstalledPlugin("id-$platform", PluginInfo(platform, "1", null, null, null, setOf(PluginMethod.Search), null, emptyList(), emptyList(), emptyList()), hash = "1")
 
     private fun song(id: Long, title: String = "Song $id") = Song(
         id = id, uri = "content://$id", path = "/m/$id.mp3", title = title, artist = "A", durationMs = 200_000, dateModified = 7,
@@ -137,8 +144,16 @@ class MatchRepositoryTest {
         assertEquals(1, matches.confirm(mapOf(1L to songs.last().id)))
 
         propose(2, found("c", "Song 2 (Live)"))
-        matches.reject(2)
-        assertEquals(MatchGroup.NotFound, lines().single().group)
+        assertFalse(matches.proposal(2)!!.isRejected)
+        matches.reject(2, "P", "words", matches.proposal(2)!!.songs)
+        assertEquals(MatchGroup.NotFound to "", lines().single().let { it.group to it.itemId })
+        assertTrue("not the same as finding nothing", matches.proposal(2)!!.isRejected)
+        propose(3)
+        assertFalse(matches.proposal(3)!!.isRejected)
+        propose(3, found("c", "Song 3 (Live)"), platform = "Q")
+        matches.reject(3, "P", "words", songs)
+        assertEquals("what another platform has stays", "c", matches.proposal(3)!!.itemId)
+        db.matchDao().deleteProposal(3)
         assertFalse("found with other words", matches.choose(99, "P", "x", songs, songs.first()))
         assertTrue(matches.choose(2, "P", "other words", songs, songs.first()))
         assertEquals("other words" to MatchGroup.Unsure.code, matches.proposal(2)!!.let { it.words to it.state })
@@ -174,6 +189,34 @@ class MatchRepositoryTest {
         assertEquals(setOf(3L), matches.matchedIds())
         assertTrue(propose(1, found("b", "Corrected (Live)")))
         assertEquals("b" to false, lines().single().let { it.itemId to it.isTicked })
+    }
+
+    @Test
+    fun `a song that isn't on the first platform isn't looked for there again, whatever others have`() = runBlocking {
+        fun first(platform: String) {
+            plugins = PluginsState(listOf(plugin(platform)))
+        }
+        first("P")
+        val ids = listOf(1L, 2L, 3L, 4L)
+        ids.forEach { propose(it) }
+        propose(1, platform = "Q")
+        propose(2, found("a", "Song 2 (Live)"), platform = "Q")
+        matches.reject(2, "Q", "words", matches.proposal(2)!!.songs)
+        assertEquals("not on either", listOf("Q", "Q", "P", "P"), lines().map { it.platform })
+        assertEquals(emptyList<Long>(), matches.unsearched(ids))
+        assertEquals(ids, matches.missedIdsOn("P").first().sorted())
+        first("Q")
+        assertEquals("nor there, now that it comes first", listOf(3L, 4L), matches.unsearched(ids))
+        first("R")
+        assertEquals(ids, matches.unsearched(ids))
+
+        // Not the same song any more, or matched and then not any more.
+        first("P")
+        db.songDao().upsert(listOf(song(1, "Corrected")))
+        matches.set(2, SongOnPlatform("Q", found("b", "Song 2")))
+        assertEquals(listOf(1L), matches.unsearched(ids))
+        matches.remove(2, "Q")
+        assertEquals(listOf(1L, 2L), matches.unsearched(ids))
     }
 
     @Test

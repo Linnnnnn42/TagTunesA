@@ -3,6 +3,7 @@ package io.github.linnnnnn42.tagtunesa.data.match
 import androidx.room.withTransaction
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.MatchCheck
+import io.github.linnnnnn42.tagtunesa.data.db.MatchMiss
 import io.github.linnnnnn42.tagtunesa.data.db.MatchProposal
 import io.github.linnnnnn42.tagtunesa.data.db.MatchProposalLine
 import io.github.linnnnnn42.tagtunesa.data.db.PlatformCount
@@ -44,6 +45,9 @@ val MatchProposalLine.group: MatchGroup get() = MatchGroup.of(state)
 
 /** The songs found for one, the likeliest first. */
 val MatchProposal.songs: List<PlatformSong> get() = PluginAnswers.kept(candidates)
+
+/** Whether something was found, but the user said that it is none of that. */
+val MatchProposal.isRejected: Boolean get() = state == MatchGroup.NotFound.code && songs.isNotEmpty()
 
 val SongSought.facts: SongFacts get() = SongFacts(title, artist, album, durationMs)
 val PlatformSong.facts: SongFacts get() = SongFacts(title, artist, album, durationMs, alias)
@@ -98,6 +102,9 @@ class MatchRepository(
     /** What is left for the user to confirm, or to look for by hand. */
     val proposals: Flow<List<MatchProposalLine>> = dao.observeProposals()
 
+    /** The songs that were looked for on [platform] and aren't there, or not as the user wants them. */
+    fun missedIdsOn(platform: String): Flow<List<Long>> = dao.observeMissedIds(platform)
+
     /**
      * Where a song can be looked up: the platforms it is matched on whose plugin is there, switched on
      * and has the [method], in the order the user gave the plugins. The first is to be asked; when it
@@ -126,7 +133,7 @@ class MatchRepository(
 
     /**
      * Those of the songs [ids] to search for: without anything to confirm, and not looked for in vain
-     * where it would be done now. If [isMatchedToo], also those matched, but not there.
+     * where it would be done now, whatever has become of them on other platforms since. If [isMatchedToo], also those matched, but not there.
      */
     suspend fun unsearched(ids: List<Long>, isMatchedToo: Boolean = false): List<Long> {
         val platform = plugins().finder?.platform
@@ -135,9 +142,9 @@ class MatchRepository(
             platform != null -> dao.getIdsOnPlatform(platform).toHashSet()
             else -> emptySet()
         }
-        val waiting = dao.getProposals().filterNot { it.group == MatchGroup.NotFound && platform != null && it.platform != platform }
-            .mapTo(HashSet()) { it.songId }
-        return ids.filter { it !in matched && it !in waiting }
+        val done = dao.getProposals().filter { it.group != MatchGroup.NotFound || platform == null }.mapTo(HashSet()) { it.songId }
+        if (platform != null) done += dao.getMissedIds(platform)
+        return ids.filter { it !in matched && it !in done }
     }
 
     /** A few songs of a [platform], to try whether a plugin knows them. */
@@ -161,7 +168,7 @@ class MatchRepository(
                 if (!db.songDao().exists(songId) || !put(songId, found)) return@withTransaction false
                 dao.get(songId).filter { it.platform != found.platform && plugin != null && state.pluginFor(it.platform)?.id == plugin.id }
                     .forEach { dao.delete(songId, it.platform) }
-                dao.deleteProposal(songId)
+                forgetSearches(songId)
                 true
             }
         }
@@ -211,7 +218,13 @@ class MatchRepository(
         if (dao.getSought(read.id) != read) return@withTransaction false
         dao.upsertCheck(MatchCheck(read.id, read.dateModified))
         if (found == null || dao.isMatched(read.id)) return@withTransaction false
-        put(read.id, found).also { if (it) dao.deleteProposal(read.id) }
+        put(read.id, found).also { if (it) forgetSearches(read.id) }
+    }
+
+    /** For a song that has got its match. If that is taken away, it is looked for as if for the first time. */
+    private suspend fun forgetSearches(songId: Long) {
+        dao.deleteProposal(songId)
+        dao.deleteMisses(songId)
     }
 
     // --- What is to be confirmed
@@ -242,6 +255,7 @@ class MatchRepository(
         }
         // Of those that are certain there is nothing to choose from.
         val songs = likely.take(if (group == MatchGroup.Certain) 1 else MAX_CANDIDATES).map { it.first }
+        if (group == MatchGroup.NotFound) dao.upsertMiss(miss(sought, platform))
         dao.upsertProposal(proposal(sought, platform, words, group, songs, songs.firstOrNull(), group == MatchGroup.Certain))
         true
     }
@@ -262,14 +276,22 @@ class MatchRepository(
         }
     }
 
-    /** None of what was found for a song is it. */
-    suspend fun reject(songId: Long) = byHand {
+    /**
+     * None of [songs], which [platform] has for [words], is the song. What another platform has for it stays
+     * to be confirmed.
+     */
+    suspend fun reject(songId: Long, platform: String, words: String, songs: List<PlatformSong>) = byHand {
         db.withTransaction {
             val sought = dao.getSought(songId) ?: return@withTransaction
             val before = dao.getProposal(songId) ?: return@withTransaction
-            dao.upsertProposal(proposal(sought, before.platform, before.words, MatchGroup.NotFound, emptyList(), null, isTicked = false))
+            dao.upsertMiss(miss(sought, platform))
+            if (before.platform != platform && before.state != MatchGroup.NotFound.code) return@withTransaction
+            dao.upsertProposal(proposal(sought, platform, words, MatchGroup.NotFound, songs.take(MAX_CANDIDATES), null, isTicked = false))
         }
     }
+
+    private fun miss(sought: SongSought, platform: String) =
+        MatchMiss(sought.id, platform, sought.title, sought.artist, sought.album, sought.durationMs)
 
     suspend fun setTicked(songIds: Collection<Long>, isTicked: Boolean) = byHand {
         db.withTransaction { songIds.chunked(500).forEach { dao.setTicked(it, isTicked) } }
@@ -289,7 +311,7 @@ class MatchRepository(
                     val proposal = dao.getProposal(songId)?.takeIf { it.itemId == itemId && it.isTicked } ?: return@forEach
                     val song = proposal.songs.find { it.id == itemId } ?: return@forEach
                     if (!dao.isMatchedOn(songId, proposal.platform) && put(songId, SongOnPlatform(proposal.platform, song))) count++
-                    dao.deleteProposal(songId)
+                    forgetSearches(songId)
                 }
             }
         }
@@ -299,7 +321,7 @@ class MatchRepository(
 
     /** Has the songs that weren't found looked for again next time. */
     suspend fun forgetNotFound(songIds: Collection<Long>) = db.withTransaction {
-        songIds.forEach { id -> if (dao.getProposal(id)?.state == MatchGroup.NotFound.code) dao.deleteProposal(id) }
+        songIds.forEach { id -> if (dao.getProposal(id)?.state == MatchGroup.NotFound.code) forgetSearches(id) }
     }
 
     private fun proposal(

@@ -256,9 +256,38 @@ data class MatchProposal(
     /** What the platform adds to its title, such as "Live"; empty for nothing. */
     val alias: String,
     val durationMs: Long?,
-    /** The songs found, a JSON array of the plugin's own objects, the likeliest first. */
+    /**
+     * The songs found, a JSON array of the plugin's own objects, the likeliest first. If the user wanted none
+     * of them, they are still here, which tells that from there having been none.
+     */
     val candidates: String,
     // The song of the library as it was then, which is what the result is about, see `MatchDao`.
+    val forTitle: String,
+    val forArtist: String?,
+    val forAlbum: String?,
+    val forDurationMs: Long,
+)
+
+/**
+ * That a song was looked for on a platform and isn't there, or that the user wanted nothing of what was found.
+ * It isn't looked for there again by itself, whatever other platforms have or don't have. Gone once the song has
+ * a match. Like a [MatchProposal] it is about the song as it was then, and of this phone's library alone.
+ */
+@Entity(
+    tableName = "match_miss",
+    primaryKeys = ["songId", "platform"],
+    foreignKeys = [
+        ForeignKey(
+            entity = Song::class,
+            parentColumns = ["id"],
+            childColumns = ["songId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class MatchMiss(
+    val songId: Long,
+    val platform: String,
     val forTitle: String,
     val forArtist: String?,
     val forAlbum: String?,

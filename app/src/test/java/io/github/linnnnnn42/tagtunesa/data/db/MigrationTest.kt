@@ -247,7 +247,7 @@ class MigrationTest {
                 listOf("1:1:Mine:800", "2:-1:Waiting:900"),
                 db.rows("SELECT id || ':' || songId || ':' || text || ':' || createdAt FROM song_comment ORDER BY id"),
             )
-            for (table in listOf("song_match", "match_proposal", "match_check")) {
+            for (table in listOf("song_match", "match_proposal", "match_check", "match_miss")) {
                 assertEquals(emptyList<String>(), db.rows("SELECT songId FROM $table"))
             }
             db.execSQL(
@@ -256,6 +256,37 @@ class MigrationTest {
             )
         }
         assertRoomOpens("from-12")
+    }
+
+    @Test
+    fun whatWasNotFoundIsKeptWithItsPlatform() {
+        val helper = helper("from-13")
+        helper.createDatabase(13).use { db ->
+            for (id in 1L..3L) db.insertSong(id, "Song $id")
+            db.execSQL(
+                "INSERT INTO song_match (songId, platform, itemId, title, artist, album, createdAt, raw) " +
+                    "VALUES (3, 'P', '7', 'Song 3', '', '', 1000, '{}')",
+            )
+            db.execSQL(
+                "INSERT INTO match_proposal (songId, platform, state, isTicked, words, itemId, title, artist, album, alias, candidates, " +
+                    "forTitle, forArtist, forAlbum, forDurationMs) VALUES " +
+                    "(1, 'P', 2, 0, 'w', '', '', '', '', '', '[]', 'Song 1', 'A', NULL, 5), " +
+                    "(2, 'P', 1, 1, 'w', 'x', 'X', '', '', '', '[{}]', 'Song 2', NULL, 'B', 6)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(latest).use { db ->
+            assertEquals(
+                listOf("1:P:Song 1:A:-:5"),
+                db.rows(
+                    "SELECT songId || ':' || platform || ':' || forTitle || ':' || forArtist || ':' || ifnull(forAlbum, '-') " +
+                        "|| ':' || forDurationMs FROM match_miss",
+                ),
+            )
+            assertEquals(listOf("1:2:0", "2:1:1"), db.rows("SELECT songId || ':' || state || ':' || isTicked FROM match_proposal ORDER BY songId"))
+            assertEquals(listOf("3:P:7"), db.rows("SELECT songId || ':' || platform || ':' || itemId FROM song_match"))
+        }
+        assertRoomOpens("from-13")
     }
 
     @Test

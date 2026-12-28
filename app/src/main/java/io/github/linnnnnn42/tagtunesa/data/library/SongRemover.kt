@@ -177,6 +177,7 @@ class SongRemover(
                     db.handOver(song.id, newId)
                     db.aiSuggestionDao().move(song.id, newId)
                     db.matchDao().moveProposal(song.id, newId)
+                    db.matchDao().moveMisses(song.id, newId)
                     db.matchDao().moveCheck(song.id, newId)
                 }
                 db.songDao().deleteByIds(ids)

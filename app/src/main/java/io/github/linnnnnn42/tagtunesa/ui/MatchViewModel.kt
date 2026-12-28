@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -95,13 +96,17 @@ class MatchViewModel(private val container: AppContainer) : ViewModel() {
             (scope as? MatchScope.Tagged)?.let { graph.songIdsOf(it.id, byTag) }
         }.distinctUntilChanged()
 
-    private class Found(val lines: List<MatchProposalLine>, val matched: Set<Long>)
+    /** [missed] are the songs that aren't on the platform that is searched first. */
+    private class Found(val lines: List<MatchProposalLine>, val matched: Set<Long>, val missed: Set<Long>)
 
     private fun <T> Flow<T>.unhurried(): Flow<T> = unhurried(run.map { it is MatchRun.Running }, matches.changes)
 
     private val found = combine(
         matches.proposals.unhurried(),
         matches.matchedIds.unhurried().map { it.toHashSet() }.distinctUntilChanged(),
+        plugins.map { it.finder?.platform }.distinctUntilChanged().flatMapLatest { finder ->
+            if (finder == null) flowOf(emptySet()) else matches.missedIdsOn(finder).unhurried().map { it.toHashSet() }.distinctUntilChanged()
+        },
         ::Found,
     ).conflate()
 
@@ -114,12 +119,11 @@ class MatchViewModel(private val container: AppContainer) : ViewModel() {
                 .sortedWith(compareBy({ it.title.lowercase() }, { it.line.songId })).groupBy { it.line.group }
             val finder = plugins.finder?.platform
             // As the run does: what one platform doesn't have is looked for on the next one that comes first.
-            val waiting = found.lines.filterNot { it.group == MatchGroup.NotFound && finder != null && it.platform != finder }
-                .mapTo(HashSet()) { it.songId }
+            val done = found.lines.filter { it.group != MatchGroup.NotFound || finder == null }.mapTo(HashSet(found.missed)) { it.songId }
             MatchPageState(
                 finder = finder,
                 hasPlugins = plugins.plugins.isNotEmpty(),
-                left = songs.count { it.id !in found.matched && it.id !in waiting && (ids == null || it.id in ids) },
+                left = songs.count { it.id !in found.matched && it.id !in done && (ids == null || it.id in ids) },
                 matched = songs.count { it.id in found.matched },
                 certain = rows[MatchGroup.Certain].orEmpty(),
                 unsure = rows[MatchGroup.Unsure].orEmpty(),

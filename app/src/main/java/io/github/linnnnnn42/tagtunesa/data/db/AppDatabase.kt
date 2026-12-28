@@ -14,9 +14,9 @@ import io.github.linnnnnn42.tagtunesa.domain.AppTag
     entities = [
         Song::class, Tag::class, SongTag::class, TagParent::class, PlayRecord::class, AiSuggestionCache::class,
         Preset::class, PresetTag::class, RestoredSong::class, SongComment::class,
-        SongMatch::class, MatchProposal::class, MatchCheck::class,
+        SongMatch::class, MatchProposal::class, MatchCheck::class, MatchMiss::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = true,
     autoMigrations = [
         // 2: tag_parent (nested tags)
@@ -43,6 +43,8 @@ import io.github.linnnnnn42.tagtunesa.domain.AppTag
         AutoMigration(from = 11, to = 12),
         // 13: song_match, match_proposal and match_check (which songs of platforms the library's are)
         AutoMigration(from = 12, to = 13),
+        // 14: match_miss (on which platforms a song wasn't found)
+        AutoMigration(from = 13, to = 14, spec = AppDatabase.AddMisses::class),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -58,6 +60,15 @@ abstract class AppDatabase : RoomDatabase() {
     /** For each version that brings new tags of the app's own. */
     class AddAppTags : AutoMigrationSpec {
         override fun onPostMigrate(connection: SQLiteConnection) = insertAppTags(connection)
+    }
+
+    /** What wasn't found before was looked for on the platform it is stored with. */
+    class AddMisses : AutoMigrationSpec {
+        override fun onPostMigrate(connection: SQLiteConnection) = connection.execSQL(
+            // 2: `MatchGroup.NotFound`
+            "INSERT INTO match_miss (songId, platform, forTitle, forArtist, forAlbum, forDurationMs) " +
+                "SELECT songId, platform, forTitle, forArtist, forAlbum, forDurationMs FROM match_proposal WHERE state = 2",
+        )
     }
 
     /**
