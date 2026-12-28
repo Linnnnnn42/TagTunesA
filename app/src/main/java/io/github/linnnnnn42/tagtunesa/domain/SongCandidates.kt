@@ -28,6 +28,9 @@ enum class Likeness {
 
 /** Tells which of the songs a platform found for one of the library may be that song. */
 object SongCandidates {
+    /** Goes up with each change to the order of the possible ones, so that those stored are put in the new one. */
+    const val ORDER_VERSION = 2
+
     /** Two lengths of one recording are no further apart. */
     private const val SAME_GAP_MS = Duplicates.MAX_GAP_MS
     private const val NEAR_GAP_MS = 6_000L
@@ -80,7 +83,10 @@ object SongCandidates {
         return listOfNotNull(withoutGuests(song.title), artist).joinToString(" ").trim()
     }
 
-    /** The [found] ones with how far each is [song], the likeliest first, and otherwise in their order. */
+    /**
+     * The [found] ones with how far each is [song], the likeliest first, and otherwise in their order. If that
+     * changes for the possible ones, [ORDER_VERSION] has to go up.
+     */
     fun <T> rank(song: SongFacts, found: List<T>, factsOf: (T) -> SongFacts): List<Pair<T, Likeness>> {
         val sought = Entry(song)
         return found.map { it to rate(sought, Entry(factsOf(it))) }

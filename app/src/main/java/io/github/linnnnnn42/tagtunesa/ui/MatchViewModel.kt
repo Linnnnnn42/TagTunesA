@@ -171,7 +171,7 @@ class MatchViewModel(private val container: AppContainer) : ViewModel() {
     fun dismissEnd() = runner.dismiss()
 
     fun setTicked(rows: List<MatchRow>, isTicked: Boolean) {
-        viewModelScope.launch { matches.setTicked(rows.map { it.line.songId }, isTicked) }
+        viewModelScope.launch { matches.setTicked(rows.associate { it.line.songId to it.line.itemId }, isTicked) }
     }
 
     /** Has [play] play the group of a song, in the order shown, from that song on; the song alone if it has no group any more. */

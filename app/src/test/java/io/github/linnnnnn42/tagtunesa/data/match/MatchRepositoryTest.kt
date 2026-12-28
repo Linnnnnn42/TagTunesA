@@ -13,6 +13,7 @@ import io.github.linnnnnn42.tagtunesa.data.library.AudioFile
 import io.github.linnnnnn42.tagtunesa.data.library.RemovalJournal
 import io.github.linnnnnn42.tagtunesa.data.library.RemovalPlan
 import io.github.linnnnnn42.tagtunesa.data.library.SongRemover
+import io.github.linnnnnn42.tagtunesa.domain.Likeness
 import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
 import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
 import io.github.linnnnnn42.tagtunesa.plugins.InstalledPlugin
@@ -125,9 +126,11 @@ class MatchRepositoryTest {
 
         // Not ticked, or shown as something else.
         assertEquals(0, matches.confirm(mapOf(2L to "0", 1L to "live")))
-        matches.setTicked(listOf(1), false)
+        matches.setTicked(mapOf(1L to "a"), false)
         assertEquals(0, matches.confirm(mapOf(1L to "a")))
-        matches.setTicked(listOf(1, 3), true)
+        matches.setTicked(mapOf(1L to "live"), true)
+        assertFalse("shown as something else", lines().first().isTicked)
+        matches.setTicked(mapOf(1L to "a", 3L to ""), true)
         assertFalse("there is nothing to tick", lines().last().isTicked)
         assertEquals(1, matches.confirm(mapOf(1L to "a", 3L to "")))
         assertEquals(mapOf("P" to "a"), ids(1))
@@ -157,6 +160,47 @@ class MatchRepositoryTest {
         assertFalse("found with other words", matches.choose(99, "P", "x", songs, songs.first()))
         assertTrue(matches.choose(2, "P", "other words", songs, songs.first()))
         assertEquals("other words" to MatchGroup.Unsure.code, matches.proposal(2)!!.let { it.words to it.state })
+    }
+
+    @Test
+    fun `what was found before is put in the new order, but for what the user or the song has changed`() = runBlocking {
+        db.songDao().upsert((5L..8L).map(::song))
+        // As an earlier version stored them: the one of another length first.
+        suspend fun store(id: Long, likeness: Likeness = Likeness.Possible) {
+            val songs = listOf(found("short", "Song $id", seconds = 100), found("dj", "Song $id (DJ版)", more = "x"))
+            assertTrue(matches.propose(sought(id), "P", "words", songs.map { it to likeness }))
+        }
+        for (id in 1L..7L) store(id, if (id == 4L) Likeness.Certain else Likeness.Possible)
+        propose(8)
+        matches.setTicked(mapOf(2L to "short"), true)
+        // Chosen by hand and unticked again: not the first of them.
+        val songs = matches.proposal(3)!!.songs
+        val three = songs + found("same", "Song 3 (Live)")
+        matches.choose(3, "P", "words", three, three[1])
+        matches.setTicked(mapOf(3L to "dj"), false)
+        matches.setTicked(mapOf(4L to "short"), false)
+        matches.reject(5, "P", "words", songs)
+        db.songDao().upsert(listOf(song(6, "Corrected")))
+        suspend fun all() = (1L..8L).associateWith { matches.proposal(it) }
+        val before = all()
+
+        matches.reorderUnsure()
+        val after = all()
+        for (id in listOf(1L, 7L)) {
+            val proposal = after.getValue(id)!!
+            assertEquals(listOf("dj", "short"), proposal.songs.map { it.id })
+            assertEquals("x", JSONObject(proposal.songs.first().raw).getString("private"))
+            assertEquals(listOf("dj", "Song $id (DJ版)", 200_000L, false), listOf(proposal.itemId, proposal.title, proposal.durationMs, proposal.isTicked))
+            assertEquals(before.getValue(id)!!.let { Triple(it.platform, it.words, it.state) }, proposal.let { Triple(it.platform, it.words, it.state) })
+        }
+        assertEquals(before - setOf(1L, 7L), after - setOf(1L, 7L))
+        db.songDao().upsert(listOf(song(6)))
+        assertEquals("another song's, and left as it was", "short", matches.proposal(6)!!.itemId)
+
+        // As after it was cut short.
+        val again = all() - 6L
+        matches.reorderUnsure()
+        assertEquals(again, all() - 6L)
     }
 
     @Test
@@ -298,7 +342,7 @@ class MatchRepositoryTest {
 
         delay(gap / 5)
         val before = System.nanoTime()
-        matches.setTicked(listOf(1), false)
+        matches.setTicked(mapOf(1L to "a1"), false)
         until { lines -> lines.any { !it.isTicked } }
         assertTrue("shown at once", (System.nanoTime() - before) / 1_000_000 < gap / 2)
         db.matchDao().deleteProposal(40)

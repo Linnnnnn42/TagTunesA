@@ -245,6 +245,14 @@ interface MatchDao {
     @Upsert
     suspend fun upsertProposal(proposal: MatchProposal)
 
+    /** The songs with a proposal of a [state] that isn't ticked, whatever has become of them. */
+    @Query("SELECT songId FROM match_proposal WHERE state = :state AND NOT isTicked")
+    suspend fun getUntickedIds(state: Int): List<Long>
+
+    /** What is shown for each of the songs. */
+    @Query("SELECT songId, itemId FROM match_proposal WHERE songId IN (:songIds)")
+    suspend fun getProposedItems(songIds: List<Long>): List<ProposedItem>
+
     @Query("UPDATE match_proposal SET isTicked = :isTicked WHERE songId IN (:songIds) AND itemId != ''")
     suspend fun setTicked(songIds: List<Long>, isTicked: Boolean)
 

@@ -3,6 +3,7 @@ package io.github.linnnnnn42.tagtunesa
 import android.app.Application
 import android.os.Build
 import android.os.Process
+import android.util.Log
 import io.github.linnnnnn42.tagtunesa.data.CommentRepository
 import io.github.linnnnnn42.tagtunesa.data.PlayStatsRepository
 import io.github.linnnnnn42.tagtunesa.data.PresetRepository
@@ -25,6 +26,7 @@ import io.github.linnnnnn42.tagtunesa.data.match.MatchRunner
 import io.github.linnnnnn42.tagtunesa.data.match.MatchScope
 import io.github.linnnnnn42.tagtunesa.data.match.SongSearch
 import io.github.linnnnnn42.tagtunesa.data.match.SongToMatch
+import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
 import io.github.linnnnnn42.tagtunesa.playback.PlayerController
 import io.github.linnnnnn42.tagtunesa.playback.ZenHub
 import io.github.linnnnnn42.tagtunesa.plugins.PluginEnvironment
@@ -34,6 +36,7 @@ import io.github.linnnnnn42.tagtunesa.plugins.PluginNetwork
 import io.github.linnnnnn42.tagtunesa.plugins.PluginStore
 import io.github.linnnnnn42.tagtunesa.plugins.ScriptPluginEngine
 import io.github.linnnnnn42.tagtunesa.plugins.ScriptProcess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -94,6 +97,18 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
         return library.songs.first().filter { ids == null || it.id in ids }.map { SongToMatch(it.id, it.dateModified) }
     }
 
+    /** Puts what was found by an earlier version in the order of this one, once. Cut short, it starts over with the app. */
+    private suspend fun reorderMatches() {
+        try {
+            if (settings.matchOrderVersion() >= SongCandidates.ORDER_VERSION) return
+            matches.reorderUnsure()
+            settings.setMatchOrderVersion(SongCandidates.ORDER_VERSION)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.e(TAG, "Couldn't reorder what was found", e)
+        }
+    }
+
     private fun pluginManager(app: Application): PluginManager {
         val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
         val directory = File(app.filesDir, "plugins")
@@ -112,6 +127,7 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
     }
 
     init {
+        appScope.launch(Dispatchers.IO) { reorderMatches() }
         appScope.launch {
             library.renumbered.collect { if (!zen.renumber(it)) player.renumber(it) }
         }
@@ -126,6 +142,10 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
     /** Started by the UI the first time it is needed. */
     val aiAutoSuggester: AiAutoSuggester by lazy {
         AiAutoSuggester(appScope, settings, tags, database.aiSuggestionDao(), ai, library.songs, player.state)
+    }
+
+    private companion object {
+        const val TAG = "AppContainer"
     }
 }
 

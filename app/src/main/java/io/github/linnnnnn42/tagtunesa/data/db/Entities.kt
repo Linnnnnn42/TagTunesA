@@ -308,6 +308,9 @@ data class MatchProposalLine(
     val durationMs: Long?,
 )
 
+/** Which of its candidates a [MatchProposal] shows. */
+data class ProposedItem(val songId: Long, val itemId: String)
+
 /** That a song's file was looked at for what MusicFree writes into it, so as not to read it each time. */
 @Entity(
     tableName = "match_check",

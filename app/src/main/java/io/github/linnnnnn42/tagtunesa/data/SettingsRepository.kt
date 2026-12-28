@@ -313,6 +313,7 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         val miniLyricsMode = stringPreferencesKey("mini_lyrics_mode")
         val lyricsVersion = intPreferencesKey("lyrics_search_version")
         val albumVersion = intPreferencesKey("album_names_version")
+        val matchOrderVersion = intPreferencesKey("match_order_version")
         val lyricsWordByWord = booleanPreferencesKey("lyrics_word_by_word")
         val lineLyricsWordByWord = booleanPreferencesKey("line_lyrics_word_by_word")
         val miniLyricsWordByWord = booleanPreferencesKey("mini_lyrics_word_by_word")
@@ -582,6 +583,13 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
 
     suspend fun setAlbumNamesVersion(version: Int) {
         context.dataStore.edit { it[Keys.albumVersion] = version }
+    }
+
+    /** Version of the order the songs found for those of the library are stored in, see `SongCandidates`. */
+    suspend fun matchOrderVersion(): Int = context.dataStore.data.first()[Keys.matchOrderVersion] ?: 1
+
+    suspend fun setMatchOrderVersion(version: Int) {
+        context.dataStore.edit { it[Keys.matchOrderVersion] = version }
     }
 
     /** The groups the user marked as no duplicates. */

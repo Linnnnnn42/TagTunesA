@@ -302,8 +302,39 @@ class MatchRepository(
     private fun miss(sought: SongSought, platform: String) =
         MatchMiss(sought.id, platform, sought.title, sought.artist, sought.album, sought.durationMs)
 
-    suspend fun setTicked(songIds: Collection<Long>, isTicked: Boolean) = byHand {
-        db.withTransaction { songIds.chunked(500).forEach { dao.setTicked(it, isTicked) } }
+    /** Ticks what is to be confirmed, or not, of each song (by its id) if it's still the one with the id it was [shown] with. */
+    suspend fun setTicked(shown: Map<Long, String>, isTicked: Boolean) = byHand {
+        db.withTransaction {
+            shown.keys.chunked(500).forEach { ids ->
+                dao.setTicked(dao.getProposedItems(ids).filter { shown[it.songId] == it.itemId }.map { it.songId }, isTicked)
+            }
+        }
+    }
+
+    /**
+     * Puts the candidates of what is unsure in the order [SongCandidates.rank] has now, and shows the first. What is
+     * ticked stays, and so does what the user chose. It can be cut short at any time and done again.
+     */
+    suspend fun reorderUnsure() {
+        val seen = HashSet<Long>()
+        while (true) {
+            // Again at the end: songs may have got new ids meanwhile.
+            val ids = dao.getUntickedIds(MatchGroup.Unsure.code).filter(seen::add)
+            if (ids.isEmpty()) return
+            // A few at a time, so that nothing else waits for long, and lists aren't read again for each.
+            ids.chunked(20).forEach { part -> db.withTransaction { part.forEach { reorder(it) } } }
+        }
+    }
+
+    private suspend fun reorder(songId: Long) {
+        val before = dao.getProposal(songId)?.takeIf { it.state == MatchGroup.Unsure.code && !it.isTicked } ?: return
+        val sought = dao.getSought(songId) ?: return
+        val songs = before.songs
+        // Another than the first was chosen by the user, and unticked again.
+        if (songs.firstOrNull()?.id != before.itemId) return
+        val ranked = SongCandidates.rank(sought.facts, songs, PlatformSong::facts).map { it.first }
+        if (ranked == songs) return
+        dao.upsertProposal(proposal(sought, before.platform, before.words, MatchGroup.Unsure, ranked, ranked.first(), isTicked = false))
     }
 
     /**
