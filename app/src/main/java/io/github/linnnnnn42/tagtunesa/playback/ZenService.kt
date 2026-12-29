@@ -65,7 +65,7 @@ class ZenService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            val engine = ZenEngine(this, request, ZenBellPlayer(this), ::onState, hub::ran)
+            val engine = ZenEngine(this, request, ZenBellPlayer(this)::ring, ::onState, hub::ran)
             this.engine = engine
             hub.attach(engine)
             engine.start(scope)

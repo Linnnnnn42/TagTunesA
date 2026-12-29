@@ -2,8 +2,10 @@ package io.github.linnnnnn42.tagtunesa.playback
 
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Which preset each block of a session has, as the user changes them. */
@@ -29,7 +31,7 @@ class ZenMusicTest {
 
     @Test
     fun noMusicAndAPresetWithoutSongsAreQuiet() {
-        val none = music.with(10, null)
+        val none = music.with(10, ZenPick.None)
         assertNull(none.of(10))
         assertNull(none.presetOf(10))
         val quiet = music.with(10, empty)
@@ -40,11 +42,25 @@ class ZenMusicTest {
     }
 
     @Test
+    fun keepingTheMusicIsNeitherAPresetNorNoMusic() {
+        assertFalse(music.keeps(10))
+        assertFalse("not in it: no music", music.keeps(40))
+        val keeps = music.with(10, ZenPick.Keep)
+        assertTrue(keeps.keeps(10))
+        assertNull(keeps.of(10))
+        assertNull(keeps.presetOf(10))
+        assertSame(keeps, keeps.with(10, ZenPick.Keep))
+        assertTrue(keeps.without(setOf(11)).renumbered(mapOf(12L to 13L)).keeps(10))
+        assertFalse(keeps.with(10, ZenPick.None).keeps(10))
+        assertEquals(a, keeps.with(10, a).of(10))
+    }
+
+    @Test
     fun whatIsSetAlreadyChangesNothing() {
         assertSame(music, music.with(10, a))
         assertSame(music, music.with(10, preset(1, 12, 11)))
         assertSame(music, music.with(30, empty))
-        assertSame(music, music.with(40, null))
+        assertSame(music, music.with(40, ZenPick.None))
         // It has songs by now.
         assertEquals(preset(3, 31), music.with(30, preset(3, 31)).of(30))
     }
@@ -52,7 +68,7 @@ class ZenMusicTest {
     @Test
     fun aPresetKeepsItsSongsForTheSession() {
         // Sorted anew since: a place noted in it must stay the same song.
-        val again = music.with(10, null).with(10, preset(1, 12, 11, 13))
+        val again = music.with(10, ZenPick.None).with(10, preset(1, 12, 11, 13))
         assertEquals(a.songs, again.of(10)?.songs)
     }
 
@@ -64,7 +80,7 @@ class ZenMusicTest {
         assertNull("none left", left.of(20))
         assertEquals(b.preset, left.presetOf(20))
         // Nor do they come back with the preset, unless it has other songs by now.
-        assertEquals(preset(1, 11), left.with(10, null).with(10, preset(1, 11, 12)).of(10))
+        assertEquals(preset(1, 11), left.with(10, ZenPick.None).with(10, preset(1, 11, 12)).of(10))
         assertEquals(preset(2, 22), left.with(20, preset(2, 22)).of(20))
     }
 }

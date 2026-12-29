@@ -96,6 +96,9 @@ class PlaybackService : MediaSessionService() {
         zenJob = container.appScope.launch {
             container.zen.state.map { it != null }.distinctUntilChanged().collect {
                 zenRunning = it
+                // However the session ended, the music isn't left turned down or faded out: Zen mode
+                // alone moves the volume, and what it sent as it was stopped may not have come through.
+                if (!it) player.volume = 1f
                 triggerNotificationUpdate()
             }
         }

@@ -8,6 +8,8 @@ import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.ZenBellBlock
+import io.github.linnnnnn42.tagtunesa.domain.ZenBellKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
@@ -15,6 +17,8 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenStage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.android.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -25,7 +29,10 @@ import org.robolectric.Shadows.shadowOf
 import java.lang.reflect.Proxy
 import java.time.Duration
 
-/** Changing the current phase's preset in a running session, with a player that only keeps its state. */
+/**
+ * The music of a running session, changed for the current phase and kept from phase to phase, with a
+ * player that only keeps its state.
+ */
 @RunWith(AndroidJUnit4::class)
 class ZenEngineMusicTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -92,23 +99,61 @@ class ZenEngineMusicTest {
 
     private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
-    /** A focus and a break of a minute each, twice, without bells: [focus] and [rest] play in them. */
-    private fun start(focus: ZenPlaylist? = a, rest: ZenPlaylist? = r) {
+    /** The volume of the music as each bell began to ring; 0 when nothing played. */
+    private val bells = ArrayList<Float>()
+    private lateinit var scope: CoroutineScope
+
+    /**
+     * A focus and a break of a minute each, twice: [focus] and [rest] play in them. With [bells], one
+     * of [BELL_MS] rings before each focus, and two before each break.
+     */
+    private fun start(focus: ZenPick = a, rest: ZenPick = r, bells: Boolean = false, wait: Long = 3_000) {
         val flow = ZenFlow(
-            listOf(
+            listOfNotNull(
+                ZenBellBlock(3, ZenBellKind.Start).takeIf { bells },
                 ZenPhaseBlock(1, ZenPhaseKind.Focus, ZenStage(1)),
+                ZenBellBlock(4, ZenBellKind.End).takeIf { bells },
+                ZenBellBlock(5, ZenBellKind.End).takeIf { bells },
                 ZenPhaseBlock(2, ZenPhaseKind.Rest, ZenStage(1)),
             ),
             repeats = 2,
         )
-        val music = ZenMusic(listOfNotNull(focus?.let { 1L to it }, rest?.let { 2L to it }).toMap())
-        engine = ZenEngine(context, ZenRequest(flow, music), ZenBellPlayer(context), { state = it }, {}, { player })
-        engine.start(CoroutineScope(Job() + Handler(Looper.getMainLooper()).asCoroutineDispatcher().immediate))
+        val music = ZenMusic(mapOf(1L to focus, 2L to rest))
+        val ring: suspend (ZenBellKind, Any) -> Unit = { _, _ ->
+            this.bells += if (playing) volume else 0f
+            delay(BELL_MS)
+        }
+        engine = ZenEngine(context, ZenRequest(flow, music), ring, { state = it }, {}, { player })
+        scope = CoroutineScope(Job() + Handler(Looper.getMainLooper()).asCoroutineDispatcher().immediate)
+        engine.start(scope)
         // The music has come in.
-        pass(3_000)
+        pass(wait)
     }
 
-    private fun pick(list: ZenPlaylist?) = engine.send(ZenCommand.Music(state!!.phase, list))
+    private fun pick(pick: ZenPick) = engine.send(ZenCommand.Music(state!!.phase, pick))
+
+    /** What the user plays by themselves: not the session's. */
+    private val own = preset(9)
+
+    private fun userPlays(list: ZenPlaylist = own, at: Int = 1, from: Long = 30_000) {
+        items = list.songs.map { MediaItem.Builder().setMediaId("${it.id}").build() }
+        index = at
+        position = from
+        playbackState = Player.STATE_READY
+        playing = true
+    }
+
+    /** The user's music goes on where it was, as if there were no session. */
+    private fun assertUntouched(at: Int = 1, from: Long = 30_000) {
+        assertPlays(own)
+        assertEquals(at to from, index to position)
+        assertEquals("nothing set or started", 0 to 0, timesSet to timesPlayed)
+    }
+
+    private fun skip(wait: Long = 12_000) {
+        engine.send(ZenCommand.Skip)
+        pass(wait)
+    }
 
     private fun assertPlays(list: ZenPlaylist) {
         assertHolds(list)
@@ -187,7 +232,7 @@ class ZenEngineMusicTest {
         assertPlays(b)
         // No music, the same way.
         engine.send(ZenCommand.Pause)
-        pick(null)
+        pick(ZenPick.None)
         engine.send(ZenCommand.Resume)
         pass(5_000)
         assertStill()
@@ -289,7 +334,7 @@ class ZenEngineMusicTest {
         assertPlays(b)
         assertEquals(before + 1, timesSet)
         pick(c)
-        pick(null)
+        pick(ZenPick.None)
         pass(5_000)
         assertStill()
         assertTrue(state!!.silent)
@@ -312,7 +357,7 @@ class ZenEngineMusicTest {
 
     @Test
     fun aQuietPhaseCanBeGivenAPreset() {
-        start(focus = null, rest = null)
+        start(focus = ZenPick.None, rest = ZenPick.None)
         assertTrue(state!!.silent)
         assertNull(state!!.preset)
         assertStill()
@@ -427,5 +472,342 @@ class ZenEngineMusicTest {
         pick(b)
         pass(5_000)
         assertPlays(b)
+    }
+
+    // ---- Keeping what plays --------------------------------------------------------------------
+
+    @Test
+    fun keepingLeavesTheUsersMusicAlone() {
+        userPlays()
+        start(ZenPick.Keep, ZenPick.Keep, wait = 1)
+        assertUntouched()
+        assertFalse(state!!.changing)
+        assertTrue(state!!.keeps)
+        assertFalse(state!!.silent)
+        assertNull(state!!.preset)
+        // Without a bell its volume doesn't move, not for a moment.
+        engine.send(ZenCommand.Skip)
+        for (i in 1..60) {
+            pass(50)
+            assertUntouched()
+        }
+        // The same when the time runs out.
+        pass(60_000)
+        assertEquals(2, state!!.phase.index)
+        assertUntouched()
+    }
+
+    @Test
+    fun nothingStartsByItself() {
+        start(ZenPick.Keep, ZenPick.Keep, bells = true, wait = 12_000)
+        skip()
+        assertStill()
+        assertFalse(heard)
+        assertEquals(0, timesPlayed)
+        // Music that is paused stays so, and the user may start it at any time.
+        userPlays()
+        playing = false
+        skip()
+        assertStill()
+        playing = true
+        pass(5_000)
+        assertUntouched()
+        assertEquals(listOf(0f, 0f, 0f, 0f), bells)
+    }
+
+    @Test
+    fun theBellsRingOverItTurnedDown() {
+        userPlays()
+        start(ZenPick.Keep, ZenPick.Keep, bells = true, wait = DUCK_MS + BELL_MS / 2)
+        assertEquals(DUCKED, volume, 0.001f)
+        pass(BELL_MS / 2 + 2_000)
+        assertUntouched()
+        // Down for as long as both ring.
+        engine.send(ZenCommand.Skip)
+        pass(DUCK_MS + BELL_MS + BELL_MS / 2)
+        assertEquals(DUCKED, volume, 0.001f)
+        assertTrue(state!!.changing)
+        pass(BELL_MS / 2 + 2_000)
+        assertUntouched()
+        bells.forEach { assertEquals(DUCKED, it, 0.001f) }
+        assertEquals(3, bells.size)
+    }
+
+    @Test
+    fun aPresetGoesOnThroughAPhaseThatKeepsItAndIsLeftWhereItGot() {
+        start(a, ZenPick.Keep)
+        index = 1
+        position = 42_000
+        val set = timesSet
+        skip()
+        assertPlays(a)
+        assertEquals("not set anew", set, timesSet)
+        assertEquals(1 to 42_000L, index to position)
+        assertNull(state!!.preset)
+        // It gets on in the break, and its next phase goes on from there.
+        index = 2
+        position = 5_000
+        skip()
+        assertPlays(a)
+        assertEquals(2 to 5_000L, index to position)
+        assertEquals(set + 1, timesSet)
+    }
+
+    @Test
+    fun aPresetsPlaceHoldsWhenTheUserPlaysSomethingElseInThePhaseAfter() {
+        start(a, ZenPick.Keep)
+        skip()
+        index = 2
+        position = 5_000
+        pass(1_500)
+        userPlays()
+        pass(1_500)
+        assertPlays(own)
+        // The preset takes the place of the user's music.
+        skip()
+        assertPlays(a)
+        assertEquals(2 to 5_000L, index to position)
+    }
+
+    @Test
+    fun keptMusicFadesOutForAPresetAndForNoMusic() {
+        for (next in listOf(r, ZenPick.None)) {
+            userPlays()
+            start(ZenPick.Keep, next)
+            assertPlays(own)
+            engine.send(ZenCommand.Skip)
+            pass(1_000)
+            assertHolds(own)
+            assertTrue(volume in 0.01f..0.9f)
+            pass(5_000)
+            if (next is ZenPlaylist) assertPlays(next) else assertStill()
+            // None of it comes back by itself.
+            val plays = playing
+            skip()
+            assertEquals(plays, playing)
+            engine.send(ZenCommand.End)
+            pass(5_000)
+        }
+    }
+
+    @Test
+    fun keptMusicThatRunsOutIsThePlayersToRepeat() {
+        start(a, ZenPick.Keep)
+        val before = timesPlayed
+        // In its own phase it starts over, also when that ends right then.
+        playbackState = Player.STATE_ENDED
+        skip()
+        assertEquals(Player.STATE_READY, playbackState)
+        assertEquals(before + 1, timesPlayed)
+        playbackState = Player.STATE_ENDED
+        pass(5_000)
+        assertEquals(before + 1, timesPlayed)
+        assertEquals(Player.STATE_ENDED, playbackState)
+        // Played through: from its first song the next time.
+        index = 2
+        skip()
+        assertPlays(a)
+        assertEquals(0, index)
+    }
+
+    @Test
+    fun pausingPausesKeptMusicAndResumingGoesOnWithIt() {
+        userPlays()
+        start(ZenPick.Keep, ZenPick.Keep)
+        engine.send(ZenCommand.Pause)
+        pass(1_000)
+        assertStill()
+        engine.send(ZenCommand.Resume)
+        pass(100)
+        assertPlays(own)
+        assertEquals(1 to 30_000L, index to position)
+        // Paused by the user before: it isn't started.
+        playing = false
+        engine.send(ZenCommand.Pause)
+        engine.send(ZenCommand.Resume)
+        pass(1_000)
+        assertStill()
+    }
+
+    @Test
+    fun skippingWhilePausedGoesOnWithKeptMusic() {
+        for (withBells in listOf(false, true)) {
+            userPlays()
+            start(ZenPick.Keep, ZenPick.Keep, bells = withBells, wait = 12_000)
+            engine.send(ZenCommand.Pause)
+            pass(1_000)
+            assertStill()
+            skip()
+            assertPlays(own)
+            assertFalse(state!!.paused)
+            // Unless it wasn't playing.
+            playing = false
+            engine.send(ZenCommand.Pause)
+            skip()
+            assertStill()
+            engine.send(ZenCommand.End)
+            pass(20_000)
+        }
+    }
+
+    @Test
+    fun theSessionEndsWithTheMusicFadedOutWhateverTheLastPhasePlays() {
+        for (early in listOf(false, true)) {
+            userPlays()
+            start(ZenPick.Keep, ZenPick.Keep, bells = true, wait = 12_000)
+            skip()
+            skip()
+            assertPlays(own)
+            bells.clear()
+            if (early) engine.send(ZenCommand.End) else pass(state!!.remainingAt(android.os.SystemClock.elapsedRealtime()))
+            pass(DUCK_MS + BELL_MS / 2)
+            assertTrue(state!!.ending)
+            assertEquals(DUCKED, volume, 0.001f)
+            assertTrue(playing)
+            pass(2 * BELL_MS + 3_000)
+            assertNull(state)
+            assertStill()
+            assertHolds(own)
+            assertEquals(DUCKED, bells.first(), 0.001f)
+        }
+    }
+
+    @Test
+    fun theVolumeIsBackWhateverComesBetween() {
+        // At moments before, during and after the bells, and while the music comes back.
+        for (at in listOf(300L, 1_000L, 5_000L, 7_500L, 8_000L)) {
+            val meanwhile = mapOf<String, () -> Unit>(
+                "paused" to { engine.send(ZenCommand.Pause) },
+                "skipped" to { engine.send(ZenCommand.Skip) },
+                "ended" to { engine.send(ZenCommand.End) },
+                "other music" to { pick(b) },
+                "no music" to { pick(ZenPick.None) },
+                "stopped by the user" to { playing = false },
+                "another song of the user's" to { userPlays(c) },
+                "the service destroyed" to { scope.cancel() },
+            )
+            for ((what, happen) in meanwhile) {
+                userPlays()
+                volume = 1f
+                start(ZenPick.Keep, ZenPick.Keep, bells = true, wait = 12_000)
+                engine.send(ZenCommand.Skip)
+                pass(at)
+                happen()
+                pass(25_000)
+                assertEquals("$what at $at", 1f, volume, 0f)
+                when (what) {
+                    "skipped" -> assertPlays(own)
+                    "another song of the user's" -> assertPlays(c)
+                    "paused", "ended", "stopped by the user" -> assertFalse("$what at $at", playing)
+                }
+                if (state != null) scope.cancel()
+                pass(100)
+            }
+        }
+    }
+
+    @Test
+    fun endingDuringTheBellsRingsNoOther() {
+        userPlays()
+        start(ZenPick.Keep, ZenPick.Keep, bells = true, wait = 12_000)
+        bells.clear()
+        engine.send(ZenCommand.Skip)
+        pass(DUCK_MS + BELL_MS / 2)
+        engine.send(ZenCommand.End)
+        pass(10_000)
+        assertNull(state)
+        assertStill()
+        assertEquals(1, bells.size)
+    }
+
+    @Test
+    fun keepingCanBePickedAndLeftInARunningPhase() {
+        start()
+        val set = timesSet
+        pick(ZenPick.Keep)
+        pass(3_000)
+        assertPlays(a)
+        assertTrue(state!!.keeps)
+        assertNull(state!!.preset)
+        // Its preset again: it plays already.
+        pick(a)
+        pass(3_000)
+        assertPlays(a)
+        assertEquals(set, timesSet)
+        assertEquals(a.preset, state!!.preset)
+        // From the user's own music, as from any other.
+        pick(ZenPick.Keep)
+        userPlays()
+        pass(1_500)
+        assertPlays(own)
+        pick(b)
+        pass(5_000)
+        assertPlays(b)
+        pick(ZenPick.Keep)
+        pick(ZenPick.None)
+        pass(5_000)
+        assertStill()
+        assertTrue(state!!.silent)
+        // Nothing plays, so nothing starts.
+        pick(ZenPick.Keep)
+        pass(5_000)
+        assertStill()
+        assertFalse(state!!.silent)
+    }
+
+    @Test
+    fun keepingPickedWhileTheMusicChangesOverGoesOnWithWhatPlays() {
+        // The old music still fades; the new one comes in.
+        for ((at, plays) in listOf(500L to a, 2_500L to b)) for (other in listOf(b, ZenPick.None)) {
+            if (other == ZenPick.None && plays == b) continue
+            start()
+            pick(other)
+            pass(at)
+            pick(ZenPick.Keep)
+            pass(3_000)
+            assertPlays(plays)
+            scope.cancel()
+            pass(100)
+        }
+    }
+
+    @Test
+    fun keepingPickedWhilePausedLeavesItPausedAndResumable() {
+        start()
+        engine.send(ZenCommand.Pause)
+        pick(ZenPick.Keep)
+        pass(3_000)
+        assertStill()
+        assertHolds(a)
+        engine.send(ZenCommand.Resume)
+        pass(100)
+        assertPlays(a)
+        assertTrue(state!!.keeps)
+    }
+
+    @Test
+    fun musicPickedJustBeforeThePhaseEndsIsWhatTheNextOneKeeps() {
+        for (at in listOf(100L, 1_000L, 2_500L)) {
+            start(a, ZenPick.Keep)
+            pick(b)
+            pass(at)
+            skip()
+            assertPlays(b)
+            scope.cancel()
+            pass(100)
+            start(a, ZenPick.Keep)
+            pick(ZenPick.None)
+            pass(at)
+            skip()
+            assertStill()
+            scope.cancel()
+            pass(100)
+        }
+    }
+
+    private companion object {
+        const val BELL_MS = 3_000L
+        const val DUCK_MS = 600L
+        const val DUCKED = 0.25f
     }
 }

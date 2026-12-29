@@ -34,12 +34,14 @@ data class ZenState(
     /** The session is ending: the last bell, then the music fades out. */
     val ending: Boolean,
     /**
-     * This phase plays no music of its own: it is off, or its preset is missing or has no songs.
-     * (The user may still play something in it.)
+     * This phase stops the music and plays none of its own: it is set to no music, or its preset has
+     * no songs. (The user may still play something in it.)
      */
     val silent: Boolean,
-    /** The preset set for this phase, even one without songs; null for no music. */
+    /** The preset set for this phase, even one without songs; null for no music, or when it [keeps] what plays. */
     val preset: ZenPreset? = null,
+    /** This phase leaves the music as it is, playing or not (see [ZenPick.Keep]). */
+    val keeps: Boolean = false,
     /** The time spent in focus in the session so far, as of [atElapsed] (see `ZenSession.focusMs`). */
     val focusMs: Long = 0L,
     /** What comes after [phase]; null when the session ends with it. */
@@ -65,8 +67,17 @@ data class ZenState(
 /** A preset as a session knows it: [name] is what it was called when the session took it. */
 data class ZenPreset(val id: Long, val name: String)
 
+/** What a phase does about the music: one of these, or a preset's songs ([ZenPlaylist]). */
+sealed interface ZenPick {
+    /** What plays goes on as it is, whoever put it there; when nothing plays, nothing starts. */
+    data object Keep : ZenPick
+
+    /** The music stops. */
+    data object None : ZenPick
+}
+
 /** A preset's songs in play order, as they were when the session took them. */
-data class ZenPlaylist(val preset: ZenPreset, val songs: List<Song>) {
+data class ZenPlaylist(val preset: ZenPreset, val songs: List<Song>) : ZenPick {
     fun without(songIds: Set<Long>): ZenPlaylist = copy(songs = songs.filterNot { it.id in songIds })
 
     /** This after songs got new ids (old id -> new id). */
@@ -78,45 +89,55 @@ private fun List<Song>.renumbered(newIds: Map<Long, Long>): List<Song> = map { s
 }
 
 /**
- * The music of a session: the preset of each phase block by its id; none for one set to no music.
+ * The music of a session: what is picked for each phase block, by its id; no music for one not in it.
  * [taken] are the songs of every preset the session has had, by the preset's id: a preset keeps them
  * for the session, so that a place noted in it (see [ZenPlaces]) stays the same song. Only songs
  * that are deleted are taken out ([without]), and the places with them.
  */
 data class ZenMusic(
-    private val playlists: Map<Long, ZenPlaylist>,
-    private val taken: Map<Long, List<Song>> = playlists.values.filter { it.songs.isNotEmpty() }
+    private val picks: Map<Long, ZenPick>,
+    private val taken: Map<Long, List<Song>> = picks.values.filterIsInstance<ZenPlaylist>()
+        .filter { it.songs.isNotEmpty() }
         .associate { it.preset.id to it.songs },
 ) {
-    /** What [block] plays; null when it stays quiet. */
-    fun of(block: Long): ZenPlaylist? = playlists[block]?.takeIf { it.songs.isNotEmpty() }
+    /** The songs [block] plays; null when it has none of its own. */
+    fun of(block: Long): ZenPlaylist? = (picks[block] as? ZenPlaylist)?.takeIf { it.songs.isNotEmpty() }
 
     /** The preset set for [block], even one without songs. */
-    fun presetOf(block: Long): ZenPreset? = playlists[block]?.preset
+    fun presetOf(block: Long): ZenPreset? = (picks[block] as? ZenPlaylist)?.preset
+
+    /** Whether [block] leaves the music as it is. */
+    fun keeps(block: Long): Boolean = picks[block] == ZenPick.Keep
 
     /**
-     * This with [picked] for [block] (null: no music), every time the session comes to it. The same
-     * object when [block] has it already.
+     * This with [picked] for [block], every time the session comes to it. The same object when
+     * [block] has it already.
      */
-    fun with(block: Long, picked: ZenPlaylist?): ZenMusic {
-        val before = playlists[block]
-        if (picked == null) return if (before == null) this else copy(playlists = playlists - block)
+    fun with(block: Long, picked: ZenPick): ZenMusic {
+        val before = picks[block] ?: ZenPick.None
+        if (picked !is ZenPlaylist) return if (before == picked) this else copy(picks = picks + (block to picked))
         // Set already; one that had no songs may have some by now.
-        if (before?.preset?.id == picked.preset.id && (before.songs.isNotEmpty() || picked.songs.isEmpty())) return this
-        if (picked.songs.isEmpty()) return copy(playlists = playlists + (block to picked))
+        if (before is ZenPlaylist && before.preset.id == picked.preset.id &&
+            (before.songs.isNotEmpty() || picked.songs.isEmpty())
+        ) return this
+        if (picked.songs.isEmpty()) return copy(picks = picks + (block to picked))
         val songs = taken[picked.preset.id] ?: picked.songs
-        return ZenMusic(playlists + (block to picked.copy(songs = songs)), taken + (picked.preset.id to songs))
+        return ZenMusic(picks + (block to picked.copy(songs = songs)), taken + (picked.preset.id to songs))
     }
+
+    /** The picks with [change] made to those that are presets' songs. */
+    private fun changed(change: (ZenPlaylist) -> ZenPlaylist): Map<Long, ZenPick> =
+        picks.mapValues { (_, pick) -> if (pick is ZenPlaylist) change(pick) else pick }
 
     /** This without the songs [songIds]; a preset with none left is as one that had none. */
     fun without(songIds: Set<Long>): ZenMusic = ZenMusic(
-        playlists.mapValues { it.value.without(songIds) },
+        changed { it.without(songIds) },
         taken.mapValues { (_, songs) -> songs.filterNot { it.id in songIds } }.filterValues { it.isNotEmpty() },
     )
 
     /** This after songs got new ids (old id -> new id); each stays in its place. */
     fun renumbered(newIds: Map<Long, Long>): ZenMusic =
-        ZenMusic(playlists.mapValues { it.value.renumbered(newIds) }, taken.mapValues { it.value.renumbered(newIds) })
+        ZenMusic(changed { it.renumbered(newIds) }, taken.mapValues { it.value.renumbered(newIds) })
 
     /** Where the songs [songIds] are in the presets that have them, by the preset's id. */
     fun placesOf(songIds: Set<Long>): Map<Long, Set<Int>> =
@@ -133,10 +154,10 @@ internal sealed interface ZenCommand {
     data object End : ZenCommand
 
     /**
-     * Play [playlist] in [phase] from now on (null: no music); too late once the session has left
-     * it. The changes of ids after the first [renumberings] of the session are news to it.
+     * [pick] is the music of [phase] from now on; too late once the session has left it. The changes
+     * of ids after the first [renumberings] of the session are news to it.
      */
-    data class Music(val phase: ZenPhase, val playlist: ZenPlaylist?, val renumberings: Int = 0) : ZenCommand
+    data class Music(val phase: ZenPhase, val pick: ZenPick, val renumberings: Int = 0) : ZenCommand
 }
 
 /**
@@ -176,11 +197,11 @@ class ZenHub(context: Context, private val settings: SettingsRepository, private
     }
 
     /**
-     * Changes the music of [phase], the one the session is in, to [playlist] (null: none), for as
-     * long as the session runs. The flow it was started from stays as it is.
+     * Changes the music of [phase], the one the session is in, to [pick], for as long as the session
+     * runs. The flow it was started from stays as it is.
      */
-    fun changeMusic(phase: ZenPhase, playlist: ZenPlaylist?) {
-        engine?.send(ZenCommand.Music(phase, playlist))
+    fun changeMusic(phase: ZenPhase, pick: ZenPick) {
+        engine?.send(ZenCommand.Music(phase, pick))
     }
 
     /** Songs were deleted: the session doesn't play them any more. The player's queue is up to the caller. */

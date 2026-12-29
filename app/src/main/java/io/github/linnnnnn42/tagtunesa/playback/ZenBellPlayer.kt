@@ -19,7 +19,7 @@ import kotlin.math.roundToLong
 /**
  * Rings Zen mode's bells: the built-in ones ([ZenBellSynth]) or a system sound the user picked.
  * They play on the media stream, at the music's volume, without taking audio focus, so the music
- * (faded out by then) is left alone. [ring] returns once the bell has died away.
+ * (faded out or turned down by then) is left alone. [ring] returns once the bell has died away.
  */
 class ZenBellPlayer(context: Context) {
     private val context = context.applicationContext

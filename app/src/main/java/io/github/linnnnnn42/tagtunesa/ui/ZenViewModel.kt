@@ -11,6 +11,7 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.playback.ZenMusic
+import io.github.linnnnnn42.tagtunesa.playback.ZenPick
 import io.github.linnnnnn42.tagtunesa.playback.ZenPlaylist
 import io.github.linnnnnn42.tagtunesa.playback.ZenPreset
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
@@ -105,7 +106,7 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
     fun changeMusic(phase: ZenPhase, presetId: Long?, presets: List<PresetCard>) {
         // Gone since it was shown: nothing to change to.
         val preset = presetId?.let { id -> presets.firstOrNull { it.id == id } ?: return }
-        hub.changeMusic(phase, preset?.playlist())
+        hub.changeMusic(phase, preset?.playlist() ?: ZenPick.None)
     }
 
     private fun PresetCard.playlist() = ZenPlaylist(ZenPreset(id, name), songs)

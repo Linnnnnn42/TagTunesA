@@ -10,6 +10,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
+import io.github.linnnnnn42.tagtunesa.domain.ZenBell
 import io.github.linnnnnn42.tagtunesa.domain.ZenBellKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenChange
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
@@ -40,13 +41,18 @@ import kotlin.math.sqrt
  * same shuffled order while shuffle is on (see [ZenPlaces]). At the end the last bell rings over
  * the music turned down, then the music fades out and stops.
  *
- * The user may give the current phase another preset ([ZenCommand.Music]): the music changes over
+ * A phase that keeps the music ([ZenPick.Keep]) leaves alone whatever plays as it begins, the user's
+ * own or the preset of the phase before: the bells ring over it turned down, and without bells
+ * nothing happens to it. When nothing plays, nothing starts.
+ *
+ * The user may give the current phase other music ([ZenCommand.Music]): the music changes over
  * while the clock runs on ([swap]), and gives way to whatever else happens meanwhile.
  */
 internal class ZenEngine(
     context: Context,
     private val request: ZenRequest,
-    private val bells: ZenBellPlayer,
+    /** Rings a bell; returns once it has died away (see [ZenBellPlayer]). */
+    private val ring: suspend (ZenBellKind, ZenBell) -> Unit,
     private val onState: (ZenState?) -> Unit,
     /** The session has run this much more, in milliseconds (see [ZenTally]). */
     onRan: (Long) -> Unit,
@@ -66,7 +72,10 @@ internal class ZenEngine(
     /** Where each preset was left, for the next phase that plays it. */
     private val places = ZenPlaces()
 
-    /** The songs the current phase put in the player, if any. */
+    /**
+     * The songs the session last put in the player, if any: the current phase's own, or those of one
+     * before it when it keeps them. The user may have put others in the player since (see [holds]).
+     */
     private var playlist: ZenPlaylist? = null
 
     /** Songs deleted while the session runs. */
@@ -227,6 +236,7 @@ internal class ZenEngine(
         val c = checkNotNull(controller)
         // Music still changing over gives way: what plays of it fades out like any other.
         stopSwap()
+        val unfinished = swapPending
         swapPending = false
         changing = true
         ending = endRequested || change.to == null
@@ -243,11 +253,13 @@ internal class ZenEngine(
         if (next == null) {
             // The last bells over the music turned down, then the music fades out and stops.
             if (c.isAudible()) fadeTo(c, minOf(c.volume, DUCK_VOLUME), DUCK_MS)
-            if (!endBellRung) change.bells.forEach { bells.ring(it.kind, it.bell) }
+            if (!endBellRung) change.bells.forEach { ring(it.kind, it.bell) }
             if (c.isAudible()) fadeTo(c, 0f, FADE_OUT_MS)
             c.pause()
             c.volume = 1f
             playlist = null
+        } else if (music.keeps(next.block)) {
+            goOn(c, change, unfinished)
         } else {
             // Whatever plays, the previous phase's music or what played before Zen mode, fades out.
             if (c.isAudible()) fadeTo(c, 0f, FADE_OUT_MS)
@@ -255,22 +267,54 @@ internal class ZenEngine(
             c.volume = 1f
             playlist = null
             publish()
-            // End stops the change here: its own bell and fade follow (see the branch above).
-            var endBell = false
-            for (bell in change.bells) {
-                if (endRequested) break
-                bells.ring(bell.kind, bell.bell)
-                if (bell.kind == ZenBellKind.End) endBell = true
-            }
-            if (!endRequested) {
-                begin()
-                startMusic(c, next)
-            }
-            // Also when End came while the music was coming in: the bell has just rung.
-            if (endRequested) endBellRung = endBell
+            ringBetween(change) { startMusic(c, next) }
         }
         musicWasPlaying = false
         changing = false
+    }
+
+    /**
+     * Rings the bells of [change], then the next phase begins, its music with it ([comeIn]). End
+     * stops this where it is: its own bell and fade follow (see [perform]).
+     */
+    private suspend fun ringBetween(change: ZenChange, comeIn: suspend () -> Unit) {
+        var endBell = false
+        for (bell in change.bells) {
+            if (endRequested) break
+            ring(bell.kind, bell.bell)
+            if (bell.kind == ZenBellKind.End) endBell = true
+        }
+        if (!endRequested) {
+            begin()
+            comeIn()
+        }
+        // Also when End came while the music was coming in: the bell has just rung.
+        if (endRequested) endBellRung = endBell
+    }
+
+    /**
+     * Into a phase that keeps the music: it goes on, turned down only while bells ring. What goes on
+     * is the music of the phase being left as it should be, also when it was still changing over to
+     * it ([unfinished]), had just run out, or was paused with the session and the phase then skipped.
+     */
+    private suspend fun goOn(c: Player, change: ZenChange, unfinished: Boolean) {
+        val from = change.from
+        if (from != null) {
+            if (unfinished) swapMusic(from) else if (hasRunOut(c, from)) startOver(c)
+        }
+        if (change.bells.isNotEmpty() && c.isAudible()) fadeTo(c, minOf(c.volume, DUCK_VOLUME), DUCK_MS)
+        ringBetween(change) { bringBack(c, start = musicWasPlaying) }
+    }
+
+    /** The music back at its full volume, wherever it was; with [start], music that is paused starts again. */
+    private suspend fun bringBack(c: Player, start: Boolean) {
+        if (start && !c.playWhenReady && c.mediaItemCount > 0) {
+            c.volume = 0f
+            if (c.playbackState == Player.STATE_IDLE) c.prepare()
+            c.play()
+        }
+        if (!c.isAudible()) c.volume = 1f
+        else if (c.volume != 1f) fadeTo(c, 1f, FADE_IN_MS, stopOnEnd = true)
     }
 
     /** The next phase begins: shown from now on, its clock running. */
@@ -312,8 +356,8 @@ internal class ZenEngine(
     /**
      * The user picked other music for the current phase, which its block keeps for the rest of the
      * session. While the session runs, the music changes over beside it; while it is paused, the
-     * new preset is set without a sound, to start as it is resumed. Nothing happens when the phase
-     * has it already, or is over.
+     * new preset is set without a sound, to start as it is resumed. Keeping the music changes nothing
+     * of what plays or is paused. Nothing happens when the phase has it already, or is over.
      *
      * Music may start here in a session quiet until now, even with a player that has held no songs
      * so far (see [prepareForNotification]). It may: it is picked on the app's own page, so the app
@@ -322,13 +366,26 @@ internal class ZenEngine(
     private suspend fun changeMusic(command: ZenCommand.Music, scope: CoroutineScope) {
         val phase = session.phase
         if (phase == null || phase != command.phase || endRequested) return
-        val changed = music.with(phase.block, command.playlist?.followed(command.renumberings)?.without(deleted))
+        val pick = when (val pick = command.pick) {
+            is ZenPlaylist -> pick.followed(command.renumberings).without(deleted)
+            ZenPick.Keep, ZenPick.None -> pick
+        }
+        val changed = music.with(phase.block, pick)
         if (changed === music) return
+        val before = music.of(phase.block)?.preset
         music = changed
         stopSwap()
-        swapPending = true
+        // A preset picked just before may be in the player by now, only not started yet: it is what goes on.
+        val waiting = swapPending && before != null && playlist?.preset == before
+        val keeps = music.keeps(phase.block)
+        swapPending = !keeps
         publish()
-        if (session.paused) setQuietly() else swap = scope.launch { swapMusic(phase) }
+        when {
+            session.paused -> if (!keeps) setQuietly()
+            // It may have been fading out for other music.
+            keeps -> swap = scope.launch { controller?.let { bringBack(it, start = waiting) } }
+            else -> swap = scope.launch { swapMusic(phase) }
+        }
     }
 
     /** What plays fades out, then the music picked for [phase] comes in, if any. */
@@ -336,9 +393,9 @@ internal class ZenEngine(
         val c = controller ?: return
         val held = playlist
         if (held != null && held == music.of(phase.block) && c.holds(held) && c.isAudible()) {
-            // Picked again before it had faded out: it comes back up where it is.
+            // It plays already, or hadn't faded out before it was picked again: it goes on where it is.
             swapPending = false
-            fadeTo(c, 1f, FADE_IN_MS)
+            bringBack(c, start = false)
             return
         }
         // Part of the way down already when another preset was picked just before.
@@ -403,13 +460,25 @@ internal class ZenEngine(
     }
 
     /**
-     * A preset that runs out before its phase does starts over (the player's repeat mode aside):
-     * from its first song, or with shuffle on from a random one, shuffled anew.
+     * A preset that runs out before its phase does starts over (the player's repeat mode aside). In a
+     * phase that only keeps it, it ends as the player's repeat mode has it.
      */
     private fun keepMusicGoing() {
-        val list = playlist ?: return
         val c = controller ?: return
-        if (session.paused || changing || swapPending || c.playbackState != Player.STATE_ENDED || !c.holds(list)) return
+        val phase = session.phase ?: return
+        if (session.paused || changing || swapPending) return
+        if (hasRunOut(c, phase)) startOver(c)
+    }
+
+    /** Whether the preset that [phase] itself plays is in the player, played through. */
+    private fun hasRunOut(c: Player, phase: ZenPhase): Boolean {
+        val list = playlist ?: return false
+        return c.playbackState == Player.STATE_ENDED && list.preset == music.of(phase.block)?.preset && c.holds(list)
+    }
+
+    /** Plays the preset in the player again from its first song, or with shuffle on from a random one, shuffled anew. */
+    private fun startOver(c: Player) {
+        val list = playlist ?: return
         if (c.shuffleModeEnabled) {
             val start = places.afresh(list.songs.size, shuffle = true, after = c.currentMediaItemIndex)
             c.setMediaItems(list.songs.map { it.toMediaItem() }, start.index, start.positionMs)
@@ -505,8 +574,9 @@ internal class ZenEngine(
             paused = session.paused && !changing,
             changing = changing,
             ending = ending,
-            silent = music.of(phase.block) == null,
+            silent = music.of(phase.block) == null && !music.keeps(phase.block),
             preset = music.presetOf(phase.block),
+            keeps = music.keeps(phase.block),
             focusMs = session.focusMs(now),
             // The phase being left leads to the one the session has entered.
             next = (if (left != null) session.phase else session.next)?.kind,
