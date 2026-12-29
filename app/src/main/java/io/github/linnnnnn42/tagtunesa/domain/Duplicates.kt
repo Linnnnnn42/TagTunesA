@@ -21,8 +21,8 @@ data class DuplicateGroup(val kind: DuplicateKind, val songs: List<Song>) {
 
 /**
  * Finds songs that are in the library more than once, by their titles, artists, albums and
- * durations alone. Any two songs of a group have an artist in common and are at most
- * [MAX_GAP_MS] apart in length. Beyond that:
+ * durations alone. Any two songs of a group have an artist in common, however an "&" in it is
+ * written, and are at most [MAX_GAP_MS] apart in length. Beyond that:
  * - [DuplicateKind.Certain]: the same title, and the same version words (see [SongVersions]) in
  *   the title and the album.
  * - [DuplicateKind.Versions]: the same title but for what stands in brackets or names a version, or
@@ -37,7 +37,20 @@ object Duplicates {
     /** Whether [artist] only says that there is none. */
     internal fun isNoArtist(artist: String): Boolean = TitleText.key(artist).let { it.isEmpty() || it in noArtist }
 
-    private class Entry(val song: Song, val title: String, val artists: Set<String>)
+    private class Entry(val song: Song, val title: String, names: List<String>) {
+        val artists: Set<String> = names.mapTo(HashSet(), TitleText::key)
+
+        /** The names around the "&" of each artist that has one. */
+        private val joined: List<Set<String>> =
+            names.map { ArtistNames.aroundAmpersands(it).mapTo(HashSet(), TitleText::key) }.filter { it.size > 1 }
+        private val singleArtists: Set<String> = if (joined.isEmpty()) artists else artists + joined.flatten()
+
+        fun hasArtistOf(other: Entry): Boolean =
+            artists.any { it in other.artists } || namesAllOfOne(other) || other.namesAllOfOne(this)
+
+        /** "Simon&Garfunkel" and "Simon/Garfunkel" are "Simon & Garfunkel" too, but "Simon" isn't. */
+        private fun namesAllOfOne(other: Entry): Boolean = other.joined.any { singleArtists.containsAll(it) }
+    }
 
     /** Songs known to be the same recording, often just one. */
     private class Recording(val entries: List<Entry>) {
@@ -48,7 +61,7 @@ object Duplicates {
 
     fun find(songs: List<Song>, locale: Locale = Locale.getDefault()): List<DuplicateGroup> {
         val entries = songs.mapNotNull { song ->
-            val artists = ArtistNames.of(song).mapTo(HashSet()) { TitleText.key(it) }.apply { removeAll(noArtist) }
+            val artists = ArtistNames.of(song).filter { TitleText.key(it) !in noArtist }
             if (song.durationMs <= 0 || artists.isEmpty()) null else Entry(song, TitleText.key(song.title), artists)
         }
         // Only songs whose names agree are compared with each other, never every pair.
@@ -89,7 +102,7 @@ object Duplicates {
     }
 
     private fun fits(a: Entry, b: Entry): Boolean =
-        abs(a.song.durationMs - b.song.durationMs) <= MAX_GAP_MS && a.artists.any { it in b.artists }
+        abs(a.song.durationMs - b.song.durationMs) <= MAX_GAP_MS && a.hasArtistOf(b)
 }
 
 /** Brings names to one form to compare them. */

@@ -119,6 +119,20 @@ class DuplicatesTest {
     }
 
     @Test
+    fun `an artist is the same however its ampersand is written`() {
+        fun areCopies(a: String, b: String) = find(song(1, "t", 200.0, artist = a), song(2, "t", 200.0, artist = b)).isNotEmpty()
+        assertTrue(areCopies("Rihanna&Calvin Harris", "Rihanna/Calvin Harris"))
+        assertTrue(areCopies("Rihanna&Calvin Harris", "Calvin Harris"))
+        for (other in listOf("Simon&Garfunkel", "Simon/Garfunkel", "simon ＆ garfunkel", "Simon&Garfunkel&Sting")) {
+            assertTrue(other, areCopies("Simon & Garfunkel", other))
+            assertTrue(other, areCopies(other, "Simon & Garfunkel"))
+        }
+        assertTrue(areCopies("Gson & Abley&Amasi", "Gson & Abley & Amasi"))
+        assertFalse(areCopies("Simon & Garfunkel", "Simon"))
+        assertFalse(areCopies("Simon & Garfunkel", "Simon/Sting"))
+    }
+
+    @Test
     fun `case, width, spaces and punctuation don't matter`() {
         assertEquals(
             setOf(certain(1, 2)),
