@@ -1,21 +1,27 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
@@ -23,6 +29,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -31,6 +38,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -41,13 +49,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
@@ -59,6 +71,7 @@ import io.github.linnnnnn42.tagtunesa.ui.MatchSearch
 import io.github.linnnnnn42.tagtunesa.ui.ShownMatch
 import io.github.linnnnnn42.tagtunesa.ui.SongMatchViewModel
 import io.github.linnnnnn42.tagtunesa.ui.SongToChoose
+import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 
 /**
  * What the song is on platforms, and what else it could be: the matches it has, and the songs found
@@ -68,6 +81,7 @@ import io.github.linnnnnn42.tagtunesa.ui.SongToChoose
 @Composable
 internal fun MatchSheet(
     open: SongToChoose,
+    coverPath: String?,
     viewModel: SongMatchViewModel,
     /** Null where the song can't be played from here. */
     listening: MatchListening?,
@@ -94,8 +108,11 @@ internal fun MatchSheet(
     ) {
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), modifier = Modifier.fillMaxWidth()) {
             item(key = "song") {
-                Row(Modifier.padding(start = if (listening == null) 24.dp else 8.dp, end = 24.dp, bottom = 8.dp)) {
-                    if (listening != null) ListenButton(open.sought.id, open.sought.title, listening, Modifier.padding(end = 4.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.padding(start = Margin, end = TextMargin, bottom = 8.dp),
+                ) {
+                    Cover(coverPath, open, listening)
                     ComparedSong(
                         title = open.sought.title,
                         artist = open.sought.artist ?: stringResource(R.string.player_empty_artist),
@@ -104,14 +121,21 @@ internal fun MatchSheet(
                         titleStyle = MaterialTheme.typography.titleLarge,
                         titleLines = 2,
                         isHeading = true,
+                        detailStyle = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
             val matches = current?.matches.orEmpty()
             if (open.isDirect && matches.isNotEmpty()) {
                 item(key = "matched") { Label(stringResource(R.string.match_song_matched)) }
-                items(matches, key = { "match ${it.match.platform}" }) { shown ->
-                    Matched(shown, open.sought.durationMs, viewModel, onPage = { onPage(shown, it) }, Modifier.animateItem())
+                itemsIndexed(matches, key = { _, it -> "match ${it.match.platform}" }) { i, shown ->
+                    Matched(
+                        shown = shown,
+                        comparedMs = open.sought.durationMs,
+                        viewModel = viewModel,
+                        onPage = { onPage(shown, it) },
+                        modifier = Modifier.animateItem().padding(top = if (i == 0) 0.dp else 8.dp),
+                    )
                 }
             }
             if (open.search == MatchSearch.None) {
@@ -119,7 +143,7 @@ internal fun MatchSheet(
                 when {
                     // Just taken away, or only on platforms that come later.
                     more != null -> item(key = "more") {
-                        TextButton(onClick = { viewModel.search(more) }, modifier = Modifier.animateItem().padding(horizontal = 12.dp)) {
+                        TextButton(onClick = { viewModel.search(more) }, modifier = Modifier.animateItem().padding(horizontal = ButtonMargin, vertical = 4.dp)) {
                             Text(stringResource(R.string.match_song_find, more))
                         }
                     }
@@ -169,7 +193,7 @@ private fun LazyListScope.search(
         Column(Modifier.animateItem()) {
             Words(viewModel, enabled = search != MatchSearch.Running)
             if (finders.size > 1) Platforms(finders, open.platform, viewModel)
-            if (search == MatchSearch.Running) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 24.dp))
+            if (search == MatchSearch.Running) LinearProgressIndicator(Modifier.fillMaxWidth().padding(start = Margin, end = Margin, top = 8.dp))
         }
     }
     when (search) {
@@ -191,18 +215,19 @@ private fun LazyListScope.search(
             }
             val chosenId = open.chosen?.takeIf { it.platform == search.platform }?.id
             val hasChosen = search.songs.any { it.id == chosenId }
-            items(search.songs, key = { "found ${it.id}" }) { song ->
+            itemsIndexed(search.songs, key = { _, song -> "found ${song.id}" }) { i, song ->
                 Candidate(
                     song = song,
+                    shape = segmentShape(isFirst = i == 0, isLast = i == search.songs.lastIndex),
                     comparedMs = open.sought.durationMs,
                     isChosen = if (hasChosen) song.id == chosenId else null,
                     onChoose = { viewModel.choose(song) },
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animateItem().padding(top = if (i == 0) 0.dp else 2.dp),
                 )
             }
             if (!open.isDirect && search.songs.isNotEmpty()) {
                 item(key = "none") {
-                    TextButton(onClick = viewModel::reject, modifier = Modifier.animateItem().padding(horizontal = 12.dp)) {
+                    TextButton(onClick = viewModel::reject, modifier = Modifier.animateItem().padding(horizontal = ButtonMargin, vertical = 4.dp)) {
                         Text(stringResource(R.string.match_none_of_them))
                     }
                 }
@@ -212,9 +237,40 @@ private fun LazyListScope.search(
     }
     if (canStop) {
         item(key = "stop") {
-            TextButton(onClick = viewModel::stopChoosing, modifier = Modifier.animateItem().padding(horizontal = 12.dp)) {
+            TextButton(onClick = viewModel::stopChoosing, modifier = Modifier.animateItem().padding(horizontal = ButtonMargin, vertical = 4.dp)) {
                 Text(stringResource(R.string.match_keep))
             }
+        }
+    }
+}
+
+/** Of the cards and fields from the sides of the sheet. */
+private val Margin = 16.dp
+
+/** Of texts from the sides of the sheet, in a card or not; the lengths of all songs end there. */
+private val TextMargin = Margin + 16.dp
+
+/** Of a text button, whose text has some space of its own. */
+private val ButtonMargin = TextMargin - 12.dp
+
+private val CardShape = RoundedCornerShape(16.dp)
+
+/** Of one of several containers under each other that make up a list. */
+private fun segmentShape(isFirst: Boolean, isLast: Boolean): Shape {
+    val top = if (isFirst) 16.dp else 4.dp
+    val bottom = if (isLast) 16.dp else 4.dp
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+/** The library's song's, with the button to play it on it where it can be. */
+@Composable
+private fun Cover(path: String?, open: SongToChoose, listening: MatchListening?) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(top = 4.dp).size(52.dp)) {
+        CoverArt(path, Modifier.fillMaxSize(), decorative = true)
+        if (listening != null) {
+            // Dark enough for a white icon on any cover.
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(10.dp)))
+            ListenButton(open.sought.id, open.sought.title, listening, tint = Color.White)
         }
     }
 }
@@ -223,9 +279,9 @@ private fun LazyListScope.search(
 private fun Label(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.labelLarge,
+        style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = TextMargin, end = TextMargin, top = 16.dp, bottom = 8.dp).semantics { heading() },
     )
 }
 
@@ -235,7 +291,7 @@ private fun Message(text: String, modifier: Modifier) {
         text,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+        modifier = modifier.padding(horizontal = TextMargin, vertical = 12.dp),
     )
 }
 
@@ -243,7 +299,7 @@ private fun Message(text: String, modifier: Modifier) {
 private fun NoPlugin(onOpenPlugins: () -> Unit, modifier: Modifier) {
     Column(modifier) {
         Message(stringResource(R.string.match_song_no_plugin), Modifier)
-        TextButton(onClick = onOpenPlugins, modifier = Modifier.padding(horizontal = 12.dp)) {
+        TextButton(onClick = onOpenPlugins, modifier = Modifier.padding(horizontal = ButtonMargin)) {
             Text(stringResource(R.string.match_open_plugins))
         }
     }
@@ -259,32 +315,70 @@ private fun Matched(
     modifier: Modifier,
 ) {
     val match = shown.match
-    // The buttons under the texts have some space of their own at both sides.
-    Column(modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
+    Surface(
+        shape = CardShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.fillMaxWidth().padding(horizontal = Margin),
+    ) {
+        Column {
+            ComparedSong(
+                title = match.title,
+                artist = match.artist,
+                album = match.album,
+                durationMs = match.durationMs,
+                alias = shown.alias,
+                comparedMs = comparedMs,
+                titleStyle = MaterialTheme.typography.titleMedium,
+                titleLines = 2,
+                detailStyle = MaterialTheme.typography.bodyMedium,
+                label = { PlatformName(match.platform) },
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            )
+            MatchButtons(
+                onPage = onPage,
+                onRemove = { viewModel.remove(match.platform) },
+                onChange = if (shown.canChange) { { viewModel.search(match.platform) } } else null,
+                // The icons have some space of their own at the side.
+                modifier = Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlatformName(platform: String) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
         Text(
-            match.platform,
+            platform,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 12.dp),
-        )
-        ComparedSong(
-            title = match.title,
-            artist = match.artist,
-            album = match.album,
-            durationMs = match.durationMs,
-            alias = shown.alias,
-            comparedMs = comparedMs,
-            titleLines = 2,
-            modifier = Modifier.padding(horizontal = 12.dp),
-        )
-        AtBothEnds(
-            start = { PageButtons(onPage) },
-            end = {
-                TextButton(onClick = { viewModel.remove(match.platform) }) { Text(stringResource(R.string.match_remove)) }
-                if (shown.canChange) TextButton(onClick = { viewModel.search(match.platform) }) { Text(stringResource(R.string.match_change)) }
-            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
+}
+
+/** What can be done with a match; [onChange] is null when no other can be looked for. */
+@Composable
+internal fun MatchButtons(onPage: (PageAction) -> Unit, onRemove: () -> Unit, onChange: (() -> Unit)?, modifier: Modifier = Modifier) {
+    AtBothEnds(
+        start = { PageButtons(onPage) },
+        end = {
+            TextButton(onClick = onRemove) { Text(stringResource(R.string.match_remove)) }
+            if (onChange != null) {
+                Spacer(Modifier.width(8.dp))
+                FilledTonalButton(onClick = onChange, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(stringResource(R.string.match_change))
+                }
+            }
+        },
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -305,7 +399,7 @@ private fun Words(viewModel: SongMatchViewModel, enabled: Boolean) {
                 Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.match_search))
             }
         },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 8.dp),
     )
 }
 
@@ -317,7 +411,7 @@ private fun Platforms(platforms: List<String>, selected: String?, viewModel: Son
     val state = rememberLazyListState(platforms.indexOf(selected).coerceAtLeast(0))
     LazyRow(
         state = state,
-        contentPadding = PaddingValues(horizontal = 24.dp),
+        contentPadding = PaddingValues(horizontal = Margin),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth().selectableGroup(),
     ) {
@@ -345,34 +439,41 @@ private fun Platforms(platforms: List<String>, selected: String?, viewModel: Son
 
 /** [isChosen] is null when none of the list is; otherwise all have room for the mark, on the side away from the lengths. */
 @Composable
-private fun Candidate(song: PlatformSong, comparedMs: Long, isChosen: Boolean?, onChoose: () -> Unit, modifier: Modifier) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.match_choose), onClick = onChoose)
-            .padding(horizontal = 24.dp, vertical = 10.dp),
+private fun Candidate(song: PlatformSong, shape: Shape, comparedMs: Long, isChosen: Boolean?, onChoose: () -> Unit, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = shape,
+        color = if (isChosen == true) colors.secondaryContainer else colors.surfaceContainer,
+        contentColor = if (isChosen == true) colors.onSecondaryContainer else colors.onSurface,
+        modifier = modifier.fillMaxWidth().padding(horizontal = Margin),
     ) {
-        if (isChosen != null) {
-            Box(Modifier.size(24.dp)) {
-                if (isChosen) {
-                    Icon(
-                        Icons.Rounded.CheckCircle,
-                        contentDescription = stringResource(R.string.match_chosen),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.match_choose), onClick = onChoose)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            if (isChosen != null) {
+                Box(Modifier.size(24.dp)) {
+                    if (isChosen) {
+                        Icon(
+                            Icons.Rounded.CheckCircle,
+                            contentDescription = stringResource(R.string.match_chosen),
+                            tint = colors.primary,
+                        )
+                    }
                 }
             }
+            ComparedSong(
+                title = song.title,
+                artist = song.artist,
+                album = song.album,
+                durationMs = song.durationMs,
+                alias = song.alias,
+                comparedMs = comparedMs,
+                titleLines = 2,
+            )
         }
-        ComparedSong(
-            title = song.title,
-            artist = song.artist,
-            album = song.album,
-            durationMs = song.durationMs,
-            alias = song.alias,
-            comparedMs = comparedMs,
-            titleLines = 2,
-        )
     }
 }

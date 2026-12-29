@@ -12,8 +12,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -171,7 +169,7 @@ class MatchPageTest {
                         MatchPage(match, listening, songMatch::openProposal, {})
                     }
                     val open by songMatch.song.collectAsStateWithLifecycle()
-                    open?.let { MatchSheet(it, songMatch, listening.takeIf { _ -> !it.isDirect }) {} }
+                    open?.let { MatchSheet(it, coverPath = null, songMatch, listening.takeIf { _ -> !it.isDirect }) {} }
                 }
             }
         }
@@ -283,6 +281,7 @@ class MatchPageTest {
         waitFor("Results from P")
         pass(20)
         assertEquals("on the page and in the sheet", 2, nodes().count { textOf(it) == "Play Song 7" })
+        assertCanBeTouched("Play Song 7")
         press("Play Song 7")
         waitUntil("it plays") { queues.size == 2 }
         assertEquals(listOf(2L, 6L, 7L) to 7L, queues.last())
@@ -321,6 +320,12 @@ class MatchPageTest {
         songMatch.openDirect(4)
         waitFor("Share link")
         pass(20)
+        listOf("Open web page", "Share link", "Remove", "Change").forEach(::assertCanBeTouched)
+        val lengths = nodesIn(roots().last()).filter { textOf(it) == "3:20" }.onEach(::assertWhole)
+        assertEquals("the song's and that of its match", 2, lengths.size)
+        assertEquals("under each other", 1, lengths.map { it.boundsInRoot.right }.distinct().size)
+        val tops = listOf("Song 4", "Matched", "P", "On P", "Alias p-1234", "Remove").map { find(it).boundsInRoot.top }
+        assertEquals("in this order", tops.sorted(), tops)
         press("Share link")
         waitFor("Paste a link to this song")
         // As when the app was ended while the link was copied: what is remembered is about this song only.
@@ -430,6 +435,11 @@ class MatchPageTest {
         assertEquals(spoken, found.config[SemanticsProperties.ContentDescription].single())
     }
 
+    private fun assertCanBeTouched(text: String) {
+        val size = row(text).touchBoundsInRoot.size / activity.resources.displayMetrics.density
+        assertTrue("$text: $size", size.width >= 47.9f && size.height >= 47.9f)
+    }
+
     private fun assertWhole(text: SemanticsNode) {
         val results = ArrayList<TextLayoutResult>()
         text.config[SemanticsActions.GetTextLayoutResult].action!!(results)
@@ -477,11 +487,7 @@ class MatchPageTest {
         activity.setContent {
             TagTunesTheme(darkTheme = false) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                    AtBothEnds(
-                        start = { PageButtons {} },
-                        end = { listOf("Remove", "Change").forEach { TextButton(onClick = {}) { Text(it) } } },
-                        modifier = Modifier.width(296.dp),
-                    )
+                    MatchButtons(onPage = {}, onRemove = {}, onChange = {}, modifier = Modifier.width(296.dp))
                 }
             }
         }

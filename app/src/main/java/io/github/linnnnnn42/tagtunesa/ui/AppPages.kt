@@ -15,6 +15,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.ai.SongSuggestion
+import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.library.ScanState
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
 import io.github.linnnnnn42.tagtunesa.domain.SongSearch
@@ -39,8 +40,10 @@ import io.github.linnnnnn42.tagtunesa.ui.screens.SettingsScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.duplicatesSummary
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 
 // The pages over the tabs. Each reads what it shows itself, and is always composed: what may only be
 // read while its page is open goes inside the page's AnimatedVisibility. MainScaffoldContent puts them
@@ -152,7 +155,7 @@ internal fun SettingsPage(container: AppContainer, vms: AppViewModels, nav: AppN
                 // Over this page alone: the player has its own, in its colors.
                 val open by vms.songMatch.song.collectAsStateWithLifecycle()
                 open?.takeIf { !it.isDirect }?.let {
-                    MatchSheet(it, vms.songMatch, listening) {
+                    MatchSheet(it, vms.coverOf(it.sought.id), vms.songMatch, listening) {
                         vms.songMatch.close()
                         onOpenPlugins()
                     }
@@ -281,12 +284,21 @@ internal fun OneSongMatch(vms: AppViewModels, nav: AppNavigation, palette: Playe
     song?.takeIf { it.isDirect }?.let {
         val colors = MaterialTheme.colorScheme
         MaterialTheme(colorScheme = if (nav.playerOpen) palette.dialogColorScheme(colors) else colors) {
-            MatchSheet(it, vms.songMatch, listening = null) {
+            MatchSheet(it, vms.coverOf(it.sought.id), vms.songMatch, listening = null) {
                 vms.songMatch.close()
                 nav.openPlugins()
             }
         }
     }
+}
+
+@Composable
+private fun AppViewModels.coverOf(songId: Long): String? {
+    val (now, covers) = remember(this, songId) {
+        fun Map<Long, Song>.cover() = get(songId)?.coverPath
+        library.songsById.value.cover() to library.songsById.map { it.cover() }.distinctUntilChanged()
+    }
+    return covers.collectAsStateWithLifecycle(now).value
 }
 
 /** How an artist tag is split into artists, in a sheet over all the rest. */
