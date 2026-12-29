@@ -56,13 +56,6 @@ data class PlatformComments(
         /** That's all, which may be nothing. */
         End,
     }
-
-    /** Whether there is anything of the platform on the page, or may be soon. */
-    val hasPart: Boolean
-        get() = comments.isNotEmpty() || when (progress) {
-            Progress.Unmatched, Progress.Loading, Progress.More, Progress.Failed -> true
-            Progress.Unknown, Progress.NoPlugin, Progress.End -> false
-        }
 }
 
 /**

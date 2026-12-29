@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
@@ -161,7 +162,7 @@ class CommentsHeadingTest {
         // As on the page: away from the edges, and as high as it likes.
         Box(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).padding(horizontal = 24.dp).width(row.width.dp)) {
             val reply = PlatformComment(row.user, text, null, 12_345, 1_700_000_000_000, null, emptyList())
-            PlatformCommentRow(reply.copy(replies = listOf(reply, reply, reply)))
+            CommentCard(reply.copy(replies = listOf(reply, reply, reply)), PlayerPalette(Color.DarkGray, Color.White, Color.LightGray).cards())
         }
     }
 
@@ -175,13 +176,15 @@ class CommentsHeadingTest {
         this.row = row
         case = case.copy(font = row.font)
         frames()
-        val start = dp(24f)
-        val end = dp(24f + row.width)
+        // On a card, and the replies on a block in it.
+        fun inset(i: Int) = dp(if (i > 0) 16f + 12f else 16f)
+        fun start(i: Int) = dp(24f) + inset(i)
+        fun end(i: Int) = dp(24f + row.width) - inset(i)
         val bodies = texts { it == text }
         assertEquals("$row", 3, bodies.size)
         for ((i, body) in bodies.withIndex()) {
-            assertEquals("$row: from the start", start + (if (i > 0) dp(16f) else 0f), left(body), 1f)
-            assertTrue("$row: to the end, ${right(body)} of $end", right(body) <= end + 1 && right(body) > end - dp(16.5f * row.font))
+            assertEquals("$row: from the start", start(i), left(body), 1.5f)
+            assertTrue("$row: to the end, ${right(body)} of ${end(i)}", right(body) <= end(i) + 1.5f && right(body) > end(i) - dp(16.5f * row.font))
         }
         val folds = texts { it == "展开" }
         assertEquals("$row", bodies.size, folds.size)
@@ -194,13 +197,18 @@ class CommentsHeadingTest {
             assertEquals("$row: as much on both sides", left(label) - left(button), right(button) - right(label), 1.5f)
             assertTrue("$row: ${button.touchBoundsInRoot}", button.touchBoundsInRoot.height >= dp(48f) - 1 && button.touchBoundsInRoot.width >= dp(58f) - 1)
         }
-        val likes = nodes().filter { it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { said -> "1.2万" in said } == true }
+        // What is read of them, which isn't just the number.
+        val likes = texts { "1.2万" in it && it != "1.2万" }
         val names = texts { it == row.user }
-        assertEquals("$row", listOf(3, 3), listOf(likes.size, names.size))
-        for ((like, name) in likes.zip(names)) {
-            assertEquals("$row: at the end", end, right(like), 1f)
+        val dates = texts { it.startsWith("2023年11月") }
+        assertEquals("$row", listOf(3, 3, 3), listOf(likes.size, names.size, dates.size))
+        for (i in names.indices) {
+            val (like, name, date) = Triple(likes[i], names[i], dates[i])
+            assertEquals("$row: at the end", end(i), right(like), 1.5f)
             assertTrue("$row: ${left(name)}..${right(name)} next to ${left(like)}", right(name) <= left(like) && name.size.width > dp(12f))
             assertEquals("$row: on the line", (top(name) + bottom(name)) / 2, (top(like) + bottom(like)) / 2, 1.5f)
+            assertTrue("$row: under the name and over the text", top(date) >= bottom(name) - 1 && bottom(date) <= top(bodies[i]))
+            assertTrue("$row: without the time", date.config[SemanticsProperties.Text].none { ':' in it.text })
         }
         return top(bodies[0])
     }
@@ -212,8 +220,7 @@ class CommentsHeadingTest {
         for (width in listOf(312, 363)) for (font in listOf(1f, 1.3f, 2f)) {
             val short = textTop(Row(width, font))
             val long = textTop(Row(width, font, "很长的名字".repeat(12)))
-            // With the largest font the time is under any name that has likes beside it.
-            if (font < 2f) assertTrue("the time is under it", long > short)
+            assertEquals("a long name stays on its line", short, long, 1f)
         }
     }
 

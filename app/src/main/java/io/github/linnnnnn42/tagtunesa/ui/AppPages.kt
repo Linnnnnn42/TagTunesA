@@ -268,6 +268,7 @@ internal fun PlayerPage(
                 onEditInLyrico = lyrico::edit,
                 onMatch = vms.songMatch::openDirect,
                 matchedOn = vms.songMatch::matchedOn,
+                onOpenPlugins = nav::openPlugins,
                 onPlayAt = vms.player::playAt,
                 artistLinks = artistNames::links,
                 onArtist = { jumps.searchSongs(SongSearch.quoted(it), SearchField.Artist) },

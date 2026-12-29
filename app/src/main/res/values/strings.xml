@@ -126,8 +126,9 @@
     <string name="comments_fold">Show less</string>
     <string name="comments_from">Comments from %1$s</string>
     <string name="comments_platform">Switch platform</string>
-    <string name="comments_match_first">Match this song first</string>
-    <string name="comments_match_on">Match this song on %1$s first</string>
+    <string name="comments_no_plugin">No plugin can read comments on this song</string>
+    <string name="comments_match_first">Match this song to see its comments</string>
+    <string name="comments_match_on">Match this song on %1$s to see its comments</string>
     <string name="comments_loading">Loading comments</string>
     <string name="comments_load_failed">Couldn\'t load</string>
     <string name="comments_someone">Platform user</string>

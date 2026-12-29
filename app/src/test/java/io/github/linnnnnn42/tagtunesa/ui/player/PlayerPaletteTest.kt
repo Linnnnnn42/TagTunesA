@@ -119,6 +119,43 @@ class PlayerPaletteTest {
     }
 
     @Test
+    fun `cards and the blocks in them stand out and can be read on every cover`() = palettes.forEach { (name, palette) -> checkCards(name, palette) }
+
+    @Test
+    fun `and on every other color`() {
+        for (hue in 0..330 step 30) for (chroma in listOf(0.0, 24.0, 64.0)) for (tone in 0..100 step 2) {
+            val background = Color(Hct.from(hue.toDouble(), chroma, tone.toDouble()).toInt())
+            for (title in listOf(Color.White, Color.Black)) {
+                if (contrast(title, background) >= 3f) checkCards("$hue/$chroma/$tone with $title", PlayerPalette(background, title, title))
+            }
+        }
+    }
+
+    private fun checkCards(name: String, palette: PlayerPalette) {
+        val cards = palette.cards()
+        val steps = palette.grounds.flatMap { ground ->
+            val card = cards.container.compositeOver(ground)
+            val block = cards.container.compositeOver(card)
+            for ((what, color) in listOf("card" to card, "block" to block)) {
+                contrast(cards.content, color).let { assertTrue("$name: text on a $what has $it", it >= 4.5f) }
+                contrast(cards.muted, color).let { assertTrue("$name: secondary text on a $what has $it", it >= 4.5f) }
+            }
+            listOf(ground, card, block).map { Hct.fromInt(it.toArgb()).tone }.zipWithNext { a, b -> b - a }
+        }
+        assertTrue("$name: $steps", steps.all { it >= 3 } || steps.all { it <= -3 })
+    }
+
+    @Test
+    fun `cards are lighter on dark covers and darker on light ones, with the title's color where it can be read`() {
+        for ((background, title) in listOf(0xFF0A0A0C to 0xFFFFD900, 0xFF0B1E5B to 0xFFFFFFFF, 0xFFF8F6F2 to 0xFF0B1E5B)) {
+            val cards = PlayerPalette(Color(background), Color(title), Color(title)).cards()
+            assertEquals(Color(title), cards.content)
+            assertEquals(Color(title).luminance() > Color(background).luminance(), cards.container.luminance() > 0.5f)
+            assertTrue("the quieter one is quieter", contrast(cards.muted, Color(background)) < contrast(cards.content, Color(background)))
+        }
+    }
+
+    @Test
     fun `the playing song's row keeps a title color that can be read`() {
         for ((background, title) in listOf(0xFF0A0A0C to 0xFFFFD900, 0xFF0B1E5B to 0xFFFFFFFF, 0xFFF8F6F2 to 0xFF0B1E5B)) {
             assertEquals(Color(title), PlayerPalette(Color(background), Color(title), Color(title)).markedRow().content)

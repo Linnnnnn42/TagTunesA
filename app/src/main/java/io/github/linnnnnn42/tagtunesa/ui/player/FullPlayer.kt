@@ -146,6 +146,8 @@ data class FullPlayerActions(
     val onMatch: (songId: Long, on: String?) -> Unit = { _, _ -> },
     /** The platform the song with this id is matched on, or null. */
     val matchedOn: (Long) -> Flow<String?> = { flowOf(null) },
+    /** Leaves the player for the page with the plugins. */
+    val onOpenPlugins: () -> Unit = {},
     /** Plays the song at this index of the player's queue (see [QueueEntry.index]). */
     val onPlayAt: (Int) -> Unit = {},
     /** The song's artists, with where each is a link in its artist line. */

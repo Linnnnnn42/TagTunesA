@@ -32,6 +32,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
+import io.github.linnnnnn42.tagtunesa.plugins.PluginsState
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
@@ -132,6 +133,7 @@ class CommentsPageTest {
                             onEditInLyrico = { done += "Lyrico ${it.id}" },
                             onMatch = { id, on -> done += "match $id" + on?.let { " on $it" }.orEmpty() },
                             matchedOn = { matchedOn },
+                            onOpenPlugins = { done += "plugins" },
                         ),
                     )
                 }
@@ -217,6 +219,13 @@ class CommentsPageTest {
     private fun press(text: String) {
         waitUntil("\"$text\" can be pressed") { shows(text) && isEnabled(text) }
         button(text).config[SemanticsActions.OnClick].action!!()
+    }
+
+    /** The one under the message for no comments; what it does can be at the top of the page too. */
+    private fun pressLast(text: String) {
+        val button = generateSequence(nodes().last { it.says(text) }) { it.parent }.first { SemanticsActions.OnClick in it.config }
+        assertTrue("under the heading", top(button) > bottom(find("Comments")))
+        button.config[SemanticsActions.OnClick].action!!()
     }
 
     private fun act(action: String) {
@@ -522,8 +531,20 @@ class CommentsPageTest {
     }
 
     private fun aPlatformsComments() {
-        val first = "Match this song first"
+        val first = "Match this song to see its comments"
         playing = songs[2]
+        val plugins = platforms.state.value
+        platforms.state.value = PluginsState()
+        swipeUp()
+        waitFor("No plugin can read comments on this song")
+        assertFalse(shows(nothing) || shows(first))
+        pressLast("Go to plugins")
+        assertEquals(listOf("plugins"), done)
+        done.clear()
+        platforms.state.value = plugins
+        waitFor(first)
+        back()
+        assertOnMain()
         platforms.asked.clear()
         platforms.answers.remove("Q")
         platforms.answers["P"] = { page ->
@@ -544,7 +565,7 @@ class CommentsPageTest {
         waitFor(first)
         assertFalse("who knows whether there are any", shows(nothing))
         assertFalse(shows("P"))
-        press(first)
+        pressLast(match)
         assertEquals("for the open song", listOf("match 3"), done)
         done.clear()
         platforms.match(3, "P")
@@ -611,9 +632,9 @@ class CommentsPageTest {
         playing = songs[3]
         settle()
         swipeUp()
-        waitFor("Match this song on P first")
+        waitFor("Match this song on P to see its comments")
         assertFalse(shows(first))
-        press("Match this song on P first")
+        pressLast(match)
         assertEquals(listOf("match 4 on P"), done)
         done.clear()
         back()

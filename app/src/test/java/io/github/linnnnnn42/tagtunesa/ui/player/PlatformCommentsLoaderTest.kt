@@ -104,7 +104,7 @@ class PlatformCommentsLoaderTest {
         waitFor(Progress.End)
         assertEquals("P", state.current?.name)
         assertEquals(listOf("P", "Q"), state.platforms.map { it.name })
-        assertTrue("it has none, and stays", state.comments.isEmpty() && !state.hasPart)
+        assertTrue("it has none, and stays", state.comments.isEmpty())
         waitAWhile()
         assertEquals(listOf("P onP 1"), platforms.asked)
 
@@ -155,7 +155,6 @@ class PlatformCommentsLoaderTest {
         platforms.match(1, "Q")
         open()
         waitFor(Progress.Failed)
-        assertTrue(state.hasPart)
         loader.loadMore()
         waitAWhile()
         assertEquals("P", state.current?.name)

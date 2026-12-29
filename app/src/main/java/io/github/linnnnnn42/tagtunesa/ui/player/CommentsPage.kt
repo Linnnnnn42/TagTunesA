@@ -3,6 +3,7 @@ package io.github.linnnnnn42.tagtunesa.ui.player
 import android.icu.text.CompactDecimalFormat
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -67,7 +69,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
@@ -85,9 +86,14 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -107,11 +113,11 @@ private const val FOLDED_LINES = 8
 /** Replies to a comment that are shown before the others are asked for. */
 private const val FIRST_REPLIES = 2
 
-/** Over and under who wrote a comment. */
-private val AuthorPadding = 2.dp
+/** Between the edge of a card and what is on it. */
+private val CardPadding = 16.dp
 
-/** Half the height of who wrote a comment. The time may be on a line under it, and with large fonts no line is as high as its style says. */
-private val MiddleOfAuthor = HorizontalAlignmentLine(::minOf)
+/** The same for the replies in it, and between them. */
+private val ReplyPadding = 12.dp
 
 /** The next page is asked for when no more than this many comments are left below. */
 private const val LOAD_AHEAD = 6
@@ -170,7 +176,7 @@ internal fun CommentsPage(
                     .nestedScroll(pullBack)
                     .semantics { paneTitle = paneName },
             ) {
-                Comments(viewModel, playing, landscape, actions)
+                Comments(viewModel, playing, remember(palette) { palette.cards() }, landscape, actions)
             }
         }
     }
@@ -242,7 +248,13 @@ private class PullBack(private val pager: PlayerPager) : NestedScrollConnection 
 }
 
 @Composable
-private fun ColumnScope.Comments(viewModel: CommentsViewModel, playing: Song?, landscape: Boolean, actions: FullPlayerActions) {
+private fun ColumnScope.Comments(
+    viewModel: CommentsViewModel,
+    playing: Song?,
+    colors: CardColors,
+    landscape: Boolean,
+    actions: FullPlayerActions,
+) {
     val song by viewModel.song.collectAsStateWithLifecycle()
     val latest by viewModel.comments.collectAsStateWithLifecycle()
     // One value for all of the page: the list reads what is in it once more while it is laid out, and if a page of
@@ -269,8 +281,11 @@ private fun ColumnScope.Comments(viewModel: CommentsViewModel, playing: Song?, l
         // Another song's comments begin at their top.
         val listState = key(open?.id) { rememberLazyListState() }
         val progress = comments.progress
-        val isEmpty = !comments.hasPart && progress != PlatformComments.Progress.Unknown
-        val hasEnd = comments.hasPart && progress != PlatformComments.Progress.End
+        val isEmpty = comments.comments.isEmpty()
+        val mayHaveMore = when (progress) {
+            PlatformComments.Progress.Loading, PlatformComments.Progress.More, PlatformComments.Progress.Failed -> true
+            else -> false
+        }
         val platform = if (landscape || playing == null) null else matchedOn(playing, actions)
         val fade = if (landscape) SidewaysFadeHeight else HeaderFadeHeight
         LazyColumn(
@@ -285,21 +300,20 @@ private fun ColumnScope.Comments(viewModel: CommentsViewModel, playing: Song?, l
                     Heading(open?.title?.takeIf { isOther }, comments, viewModel::choosePlatform)
                 }
             }
-            if (isEmpty) item(key = "message") { NoComments(stringResource(R.string.comments_empty)) }
-            items(comments.comments, key = { it.key }, contentType = { "comment" }) {
-                PlatformCommentRow(it.comment, Modifier.animateItem().padding(horizontal = edge))
+            if (isEmpty && !mayHaveMore && progress != PlatformComments.Progress.Unknown) {
+                item(key = "message") {
+                    NoComments(comments, onMatch = { open?.let { actions.onMatch(it.id, comments.matchOn) } }, actions.onOpenPlugins)
+                }
             }
-            if (hasEnd) {
+            items(comments.comments, key = { it.key }, contentType = { "comment" }) {
+                CommentCard(it.comment, colors, Modifier.animateItem().padding(horizontal = edge, vertical = 4.dp))
+            }
+            if (mayHaveMore) {
                 // Another one after each page: the list keeps to the first item in sight, and if that is this one, as
                 // in a low window, it would stay at the end and load page after page.
                 item(key = "end ${comments.round}/${comments.comments.size}", contentType = "end") {
-                    PlatformEnd(
-                        progress,
-                        matchOn = comments.matchOn,
-                        onRetry = viewModel::retry,
-                        onMatch = { open?.let { actions.onMatch(it.id, comments.matchOn) } },
-                        modifier = Modifier.padding(horizontal = edge, vertical = 8.dp),
-                    )
+                    // With nothing over it yet it stands where the message for none would.
+                    PlatformEnd(progress, viewModel::retry, Modifier.padding(horizontal = edge, vertical = if (isEmpty) 40.dp else 8.dp))
                 }
             }
         }
@@ -497,10 +511,7 @@ private fun PlatformName(current: CommentPlatform, platforms: List<CommentPlatfo
 @Composable
 private fun PlatformEnd(
     progress: PlatformComments.Progress,
-    /** See [PlatformComments.matchOn]. */
-    matchOn: String?,
     onRetry: () -> Unit,
-    onMatch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
@@ -523,84 +534,120 @@ private fun PlatformEnd(
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.ai_retry)) }
             }
 
-            PlatformComments.Progress.Unmatched -> TextButton(onClick = onMatch) {
-                Icon(SongActions.MatchIcon, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (matchOn == null) stringResource(R.string.comments_match_first) else stringResource(R.string.comments_match_on, matchOn),
-                )
-            }
-
-            PlatformComments.Progress.Unknown, PlatformComments.Progress.NoPlugin, PlatformComments.Progress.End -> Unit
+            PlatformComments.Progress.Unknown, PlatformComments.Progress.NoPlugin,
+            PlatformComments.Progress.Unmatched, PlatformComments.Progress.End,
+            -> Unit
         }
     }
 }
 
-/** The [message] in the place of the comments. */
+/** In the place of the comments: why there are none, and what can be done about it. */
 @Composable
-private fun NoComments(message: String) {
+private fun NoComments(comments: PlatformComments, onMatch: () -> Unit, onOpenPlugins: () -> Unit) = when (comments.progress) {
+    PlatformComments.Progress.NoPlugin ->
+        Message(stringResource(R.string.comments_no_plugin), stringResource(R.string.match_open_plugins), onOpenPlugins)
+
+    PlatformComments.Progress.Unmatched -> Message(
+        comments.matchOn?.let { stringResource(R.string.comments_match_on, it) } ?: stringResource(R.string.comments_match_first),
+        stringResource(R.string.match_song),
+        onMatch,
+    )
+
+    else -> Message(stringResource(R.string.comments_empty))
+}
+
+/** The [message], with a button under it that says [action]. */
+@Composable
+private fun Message(message: String, action: String? = null, onAction: () -> Unit = {}) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp),
     ) {
         val color = MaterialTheme.colorScheme.onSurfaceVariant
         Icon(Icons.AutoMirrored.Rounded.Comment, contentDescription = null, tint = color, modifier = Modifier.size(40.dp))
-        Text(
-            message,
-            style = MaterialTheme.typography.bodyLarge,
-            color = color,
-            textAlign = TextAlign.Center,
-        )
+        Spacer(Modifier.height(12.dp))
+        Text(message, style = MaterialTheme.typography.bodyMedium, color = color, textAlign = TextAlign.Center)
+        if (action != null) TextButton(onClick = onAction) { Text(action) }
     }
 }
 
-/** A stranger's comment, or a reply to one: only to be read, with nothing in it to tap but what unfolds it. */
+/** A comment with its replies: only to be read, with nothing on it to tap but what unfolds it. */
 @Composable
-internal fun PlatformCommentRow(comment: PlatformComment, modifier: Modifier = Modifier, isReply: Boolean = false) {
-    CommentRow(
-        author = {
-            Text(
-                comment.user.ifBlank { stringResource(R.string.comments_someone) },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(vertical = AuthorPadding),
-            )
-        },
-        text = comment.text,
-        time = comment.time,
-        trailing = { comment.likes?.takeIf { it > 0 }?.let { Likes(it) } },
-        modifier = modifier,
-        isReply = isReply,
-        below = { if (!isReply && comment.replies.isNotEmpty()) Replies(comment.replies) },
-    )
-}
-
-/** Under their comment, the first few until the others are asked for. */
-@Composable
-private fun Replies(replies: List<PlatformComment>) {
-    var isOpen by rememberSaveable { mutableStateOf(false) }
-    val more = replies.size - FIRST_REPLIES
-    Column(Modifier.padding(start = 16.dp)) {
-        for (reply in if (isOpen) replies else replies.take(FIRST_REPLIES)) PlatformCommentRow(reply, isReply = true)
-        if (more > 0) {
-            FoldButton(if (isOpen) stringResource(R.string.comments_fold) else pluralStringResource(R.plurals.comments_replies, more, more)) {
-                isOpen = !isOpen
-            }
+internal fun CommentCard(comment: PlatformComment, colors: CardColors, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(colors.container, RoundedCornerShape(16.dp))
+            .padding(start = CardPadding, top = CardPadding, end = CardPadding),
+    ) {
+        val hasReplies = comment.replies.isNotEmpty()
+        CommentText(comment, colors, isReply = false, below = if (hasReplies) ReplyPadding else CardPadding)
+        if (hasReplies) {
+            Replies(comment.replies, colors)
+            Spacer(Modifier.height(CardPadding))
         }
     }
 }
 
+/** In a block a level deeper, the first few until the others are asked for. */
 @Composable
-private fun Likes(count: Long) {
+private fun Replies(replies: List<PlatformComment>, colors: CardColors) {
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    val more = replies.size - FIRST_REPLIES
+    val shown = if (isOpen) replies else replies.take(FIRST_REPLIES)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.container, RoundedCornerShape(12.dp))
+            .padding(start = ReplyPadding, top = ReplyPadding, end = ReplyPadding),
+    ) {
+        shown.forEachIndexed { index, reply ->
+            CommentText(reply, colors, isReply = true, below = if (more > 0 && index == shown.lastIndex) 0.dp else ReplyPadding)
+        }
+        if (more > 0) {
+            val label = if (isOpen) stringResource(R.string.comments_fold) else pluralStringResource(R.plurals.comments_replies, more, more)
+            FoldButton(label, colors) { isOpen = !isOpen }
+        }
+    }
+}
+
+/** Who wrote it and when, and what; with a gap of [below] under it, for which a button there has room in itself. */
+@Composable
+private fun CommentText(comment: PlatformComment, colors: CardColors, isReply: Boolean, below: Dp) {
+    val context = LocalContext.current
+    val written = remember(context, comment.time) {
+        // With the year only when it isn't this one.
+        comment.time?.let { DateUtils.formatDateTime(context, it, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH) }
+    }
+    val style = MaterialTheme.typography.bodyMedium.let { if (isReply) it.copy(fontSize = 13.sp, lineHeight = 20.sp) else it.copy(lineHeight = 21.sp) }
+    // A screen reader reads all that is over the text at once.
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                comment.user.ifBlank { stringResource(R.string.comments_someone) },
+                style = style,
+                fontWeight = FontWeight.Bold,
+                color = colors.content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            comment.likes?.takeIf { it > 0 }?.let { Likes(it, colors.muted) }
+        }
+        if (written != null) Text(written, style = MaterialTheme.typography.bodySmall, color = colors.muted)
+    }
+    Spacer(Modifier.height(if (isReply) 4.dp else 8.dp))
+    FoldingText(comment.text, style, colors, below)
+}
+
+@Composable
+private fun Likes(count: Long, color: Color) {
     val locale = LocalConfiguration.current.locales[0]
     val short = remember(locale, count) { shortNumber(count, locale) }
     val spoken = pluralStringResource(R.plurals.comments_likes, count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), short)
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        Modifier.padding(start = 12.dp).clearAndSetSemantics { contentDescription = spoken },
+        // As text and not as a description, which would be read in place of the name next to it.
+        Modifier.padding(start = 12.dp).clearAndSetSemantics { text = AnnotatedString(spoken) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.ThumbUp, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
@@ -613,83 +660,32 @@ private fun Likes(count: Long) {
 internal fun shortNumber(count: Long, locale: Locale): String =
     CompactDecimalFormat.getInstance(locale, CompactDecimalFormat.CompactStyle.SHORT).format(count)
 
-/**
- * A comment of anybody: who wrote it and when, with [trailing] at the end of that line, and under it the text, as
- * wide as all of it.
- */
+/** Folded to [FOLDED_LINES] lines, with a button to open it when it is longer, or else a gap of [below]. */
 @Composable
-private fun CommentRow(
-    author: @Composable () -> Unit,
-    text: String,
-    /** Null when it isn't known. */
-    time: Long?,
-    /** Beside [author], however high it is itself. */
-    trailing: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-    /** Quieter, as part of another. */
-    isReply: Boolean = false,
-    below: @Composable () -> Unit = {},
-) {
-    val context = LocalContext.current
-    val written = remember(context, time) {
-        // With the year only when it isn't this one.
-        val format = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH
-        time?.let { DateUtils.formatDateTime(context, it, format) }
-    }
-    // What is between two comments is over the lower one, where its button has room in it.
-    Column(modifier.fillMaxWidth().padding(top = if (isReply) 6.dp else 14.dp, bottom = if (isReply) 4.dp else 0.dp)) {
-        Row {
-            // The time goes under a long name.
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f).alignBy(MiddleOfAuthor),
-            ) {
-                Box(
-                    Modifier.layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        layout(placeable.width, placeable.height, mapOf(MiddleOfAuthor to placeable.height / 2)) { placeable.place(0, 0) }
-                    },
-                ) { author() }
-                if (written != null) {
-                    Text(written, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Box(
-                Modifier.alignBy(MiddleOfAuthor).layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
-                    // Without a height, so that the line gets no higher.
-                    layout(placeable.width, 0, mapOf(MiddleOfAuthor to 0)) { placeable.place(0, -placeable.height / 2) }
-                },
-            ) { trailing() }
-        }
-        FoldingText(text, isQuiet = isReply, modifier = Modifier.padding(top = if (isReply) 0.dp else 4.dp))
-        below()
-    }
-}
-
-/** Folded to [FOLDED_LINES] lines, with a button to open it when it is longer. */
-@Composable
-private fun FoldingText(text: String, isQuiet: Boolean, modifier: Modifier = Modifier) {
+private fun FoldingText(text: String, style: TextStyle, colors: CardColors, below: Dp) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
     var isLong by remember(text) { mutableStateOf(false) }
-    Column(modifier) {
-        Text(
-            text,
-            style = if (isQuiet) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
-            color = if (isQuiet) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
-            maxLines = if (isOpen) Int.MAX_VALUE else FOLDED_LINES,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { isLong = if (isOpen) it.lineCount > FOLDED_LINES else it.hasVisualOverflow },
-        )
-        if (isLong) {
-            FoldButton(stringResource(if (isOpen) R.string.comments_fold else R.string.comments_unfold)) { isOpen = !isOpen }
-        }
+    Text(
+        text,
+        style = style,
+        color = colors.content,
+        maxLines = if (isOpen) Int.MAX_VALUE else FOLDED_LINES,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { isLong = if (isOpen) it.lineCount > FOLDED_LINES else it.hasVisualOverflow },
+    )
+    if (isLong) {
+        FoldButton(stringResource(if (isOpen) R.string.comments_fold else R.string.comments_unfold), colors) { isOpen = !isOpen }
+    } else {
+        Spacer(Modifier.height(below))
     }
 }
 
 /** Its [label] stands a little further in than the text over it: what shows while it is pressed goes as far around it on both sides. */
 @Composable
-private fun FoldButton(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 12.dp)) { Text(label) }
+private fun FoldButton(label: String, colors: CardColors, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        colors = ButtonDefaults.textButtonColors(contentColor = colors.content),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+    ) { Text(label) }
 }

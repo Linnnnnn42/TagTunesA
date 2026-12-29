@@ -20,6 +20,7 @@ import io.github.linnnnnn42.tagtunesa.domain.LrcParser
 import io.github.linnnnnn42.tagtunesa.domain.LyricLine
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.domain.PlayerColors
+import kotlin.math.abs
 
 /** Cover-derived colors resolved against the app theme, animated between songs. */
 @Immutable
@@ -81,7 +82,6 @@ data class PlayerPalette(
     fun markedRow(): MarkedRow {
         val isTextLight = title.luminance() > background.luminance()
         val (strongest, opposite) = if (isTextLight) Color.White to Color.Black else Color.Black to Color.White
-        val grounds = listOf(background, Color.Black.copy(alpha = BACKGROUND_SHADE).compositeOver(background))
         fun hardest(mark: Color) = grounds.map { mark.compositeOver(it) }.minBy { contrast(strongest, it) }
         val towards = strongest.copy(alpha = MARK_ALPHA)
         val hasRoom = contrast(strongest, hardest(towards)) >= MIN_RATIO
@@ -89,7 +89,52 @@ data class PlayerPalette(
         val content = title.readableOn(Hct.fromInt(hardest(if (hasRoom) towards else away).toArgb()).tone, isTextLight)
         return MarkedRow(container = if (hasRoom) content.copy(alpha = MARK_ALPHA) else away, content = content)
     }
+
+    /** The player's background at the top and at the bottom. */
+    private val grounds get() = listOf(background, Color.Black.copy(alpha = BACKGROUND_SHADE).compositeOver(background))
+
+    /**
+     * Cards that scroll over the player's background, and blocks a level deeper in them. As that gets darker towards
+     * the bottom, they let it through, and are the same step away from it everywhere. Like [markedRow] they go
+     * towards the color of the text, or the other way where it could then not be read; on a color neither light
+     * nor dark that may take more than the usual step, and if far more, the other text color.
+     */
+    fun cards(): CardColors {
+        val prefersLight = title.luminance() > background.luminance()
+        /**
+         * The least of white or black that lets white or black text be read everywhere, with [step] tones between
+         * what lies on each other, or null if [most] isn't enough.
+         */
+        fun fit(isTextLight: Boolean, isMarkLight: Boolean, most: Int, step: Double = LEVEL_STEP): CardColors? {
+            val strongest = if (isTextLight) Color.White else Color.Black
+            for (percent in CARD_PERCENT..most step 2) {
+                val mark = (if (isMarkLight) Color.White else Color.Black).copy(alpha = percent / 100f)
+                val layers = grounds.map { ground -> mark.compositeOver(ground).let { listOf(ground, it, mark.compositeOver(it)) } }
+                val hardest = layers.flatMap { it.drop(1) }.minBy { contrast(strongest, it) }
+                if (contrast(strongest, hardest) < MIN_RATIO) continue
+                val steps = layers.flatMap { of -> of.map { Hct.fromInt(it.toArgb()).tone }.zipWithNext { a, b -> abs(b - a) } }
+                if (steps.min() < step) continue
+                val tone = Hct.fromInt(hardest.toArgb()).tone
+                val content = title.readableOn(tone, isTextLight)
+                return CardColors(mark, content, content.copy(alpha = 0.72f).compositeOver(hardest).readableOn(tone, isTextLight))
+            }
+            return null
+        }
+        return fit(prefersLight, isMarkLight = prefersLight, most = CARD_PERCENT)
+            ?: fit(prefersLight, isMarkLight = !prefersLight, most = 3 * CARD_PERCENT)
+            ?: fit(!prefersLight, isMarkLight = !prefersLight, most = CARD_PERCENT)
+            ?: fit(!prefersLight, isMarkLight = prefersLight, most = 100)
+            // All white or all black, if need be.
+            ?: checkNotNull(fit(!prefersLight, isMarkLight = prefersLight, most = 100, step = 0.0))
+    }
 }
+
+/**
+ * The colors of cards: see [PlayerPalette.cards]. The [container] is translucent, and lies on itself for a block in a
+ * card. [content] and the quieter [muted] can be read on both.
+ */
+@Immutable
+data class CardColors(val container: Color, val content: Color, val muted: Color)
 
 /** The colors of a marked row: see [PlayerPalette.markedRow]. The [container] is translucent. */
 @Immutable
@@ -97,6 +142,9 @@ data class MarkedRow(val container: Color, val content: Color)
 
 /** How much of its color a marked row has. */
 private const val MARK_ALPHA = 0.2f
+
+/** How much white or black a card adds to what it lies on, unless it takes more. */
+private const val CARD_PERCENT = 10
 
 /** How much black lies over the player's background at the bottom; none at the top. */
 internal const val BACKGROUND_SHADE = 0.22f
