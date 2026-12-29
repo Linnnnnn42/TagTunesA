@@ -45,6 +45,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 import java.util.Locale
+import kotlin.math.abs
 
 /** That the row over the comments and the comments have room for all that is in them, whatever the width, the font and the language. */
 @RunWith(AndroidJUnit4::class)
@@ -201,10 +202,16 @@ class CommentsHeadingTest {
             assertTrue("$row: to the end, ${right(body)} of $end", right(body) <= end + 1 && right(body) > end - dp(16.5f * row.font))
         }
         val folds = texts { it == "展开" }
-        assertEquals("$row", bodies.map { left(it) }, folds.map { left(it) })
-        val button = nodes().first { SemanticsActions.OnClick in it.config && it.children.any { child -> child.id == folds[0].id } }
-        assertTrue("$row: ${button.touchBoundsInRoot}", button.touchBoundsInRoot.height >= dp(48f) - 1 && button.touchBoundsInRoot.width >= dp(58f) - 1)
-        assertEquals("$row", if (row.user == null) 0 else 1, texts { it == "展开 1 条回复" }.size)
+        assertEquals("$row", bodies.size, folds.size)
+        val replies = texts { it == "展开 1 条回复" }
+        assertEquals("$row", if (row.user == null) 0 else 1, replies.size)
+        for (label in folds + replies) {
+            val button = checkNotNull(label.parent)
+            assertTrue("$row: ${left(button)}", bodies.any { abs(left(it) - left(button)) <= 1 })
+            assertTrue("$row: around it", left(label) - left(button) >= dp(12f) - 1)
+            assertEquals("$row: as much on both sides", left(label) - left(button), right(button) - right(label), 1.5f)
+            assertTrue("$row: ${button.touchBoundsInRoot}", button.touchBoundsInRoot.height >= dp(48f) - 1 && button.touchBoundsInRoot.width >= dp(58f) - 1)
+        }
         if (row.user == null) {
             val icon = nodes().single { it.config.getOrNull(SemanticsProperties.ContentDescription) != null }
             val touch = checkNotNull(icon.parent).touchBoundsInRoot

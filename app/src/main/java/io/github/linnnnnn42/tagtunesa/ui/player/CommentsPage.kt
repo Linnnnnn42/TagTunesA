@@ -916,13 +916,10 @@ private fun FoldingText(text: String, isQuiet: Boolean, modifier: Modifier = Mod
     }
 }
 
-/** Its [label] begins where the text over it does. */
+/** Its [label] stands a little further in than the text over it: what shows while it is pressed goes as far around it on both sides. */
 @Composable
 private fun FoldButton(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 0.dp)) {
-        // The button would center a label that is narrower than itself.
-        Text(label, Modifier.widthIn(min = ButtonDefaults.MinWidth))
-    }
+    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 12.dp)) { Text(label) }
 }
 
 @Composable
