@@ -27,9 +27,9 @@ Other languages: [English](README.md), [中文](README-zh.md).
   `LYRICS` / `UNSYNCEDLYRICS`, MP4 `©lyr`), plus a sidecar `.lrc` file when readable
 - Duplicate songs (in Settings) lists songs you have more than once, almost certain ones apart from
   possible other versions; listen, compare and move copies to the system's trash. The copy that
-  stays gets their tags, plays and comments (Android 11+)
-- Delete a song from the panel a long press on it opens: it goes to the system's trash, and its tags, plays
-  and comments are deleted (Android 11+)
+  stays gets their tags and plays (Android 11+)
+- Delete a song from the panel a long press on it opens: it goes to the system's trash, and its tags and
+  plays are deleted (Android 11+)
 - Search by title, artist and/or lyrics; sort by title, artist, date added or duration. The
   search box hides above the song list: pull the list down at its top (or tap the search
   button) to reveal it; the search keeps filtering while it is tucked away. Words separated by
@@ -48,9 +48,8 @@ Other languages: [English](README.md), [中文](README-zh.md).
 - With [Lyrico](https://github.com/Replica0110/Lyrico) installed, edit a song's tags, lyrics and
   cover in it from the song sheet, or by swiping up in the full player ([external edit](https://replica0110.github.io/Lyrico/guide/external-edit.html)). The system
   first asks to allow modifying the file; once Lyrico saved, the song is read again
-- Comments: write your own on the playing song on the page a swipe up in the full player goes to, and edit
-  or delete them later. They are kept in the app only, go with the song as its tags do, and can be part of a backup.
-  With a plugin that has them, the comments of the platform a song is matched on are shown among them, only to read
+- Comments: with a plugin that has them, a swipe up in the full player shows the comments of the platform the song is
+  matched on, with likes and replies. They are only for reading and are not stored
 
 ### Tags
 - Create tags with the **+** button (optionally as a group tag right away). Nest, rename and

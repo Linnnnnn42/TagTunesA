@@ -14,8 +14,8 @@ by kind.
 
 ### Songs
 - **Added** Delete a song: long-press it and tap "Move to trash" at the bottom of the panel. The system asks first and
-  keeps the file in its trash; the song's tags, plays and comments are deleted right away, and don't come back
-  with it. Needs Android 11 or later.
+  keeps the file in its trash; the song's tags and plays are deleted right away, and don't come back with it.
+  Needs Android 11 or later.
 - **Added** Say yourself whether an artist name is one artist or several: Settings → Artist names lists those TagTunes
   isn't sure about, such as "VISUAL ARTS / Key", and finds any other. Tap what stands between two parts to join or
   split them. It counts for that name in all songs, also in longer artist tags, in the player, in search, for
@@ -30,16 +30,12 @@ by kind.
   around the "&" stay whole, such as Simon & Garfunkel, and so do short ones in capitals such as G&G.
 
 ### Player & lyrics
-- **Added** Comments: swipe up in the player to go to the song's comments, and write what you think of it, as often
-  as you like; you can edit or delete what you wrote. Matching the song and editing it in Lyrico are there too.
-  With the phone on its side the comments take the cover's place, beside the controls. When the next song starts,
-  they stay with the song you are writing on until you tap to go to the one that plays. What you write is kept on
-  your phone: nothing is sent to a platform or to Tagi, or written into the music file. It belongs to the song as its
-  tags do, also when its file is moved, and goes to the copy you keep when you delete duplicates.
-- **Added** Comments from music platforms: with a plugin that has them, what others wrote on the song is on the
-  same page, with replies and likes, once the song is matched. It is only for reading, is loaded when you open the
-  page, and is not stored. Your own newest two are at random places among the first five, the rest further down;
-  "Only mine" hides the others. With several platforms, tap the platform's name to switch.
+- **Added** Comments from music platforms: swipe up in the player to read what others wrote on the song, each comment on
+  a card of its own with its likes and replies. It takes a plugin that has comments, and the song has to be matched.
+  They are only for reading, are loaded when you open the page, and are not stored. With several platforms, tap the
+  platform's name to switch. When the next song starts, the page stays with the song you are reading about until you
+  tap to go to the one that plays. With the phone on its side the comments take the cover's place, beside the
+  controls. Matching the song and editing it in Lyrico are on this page too.
 - **Changed** Swiping up in the player, or tapping the arrow at the bottom, no longer opens "more" but goes to the
   comments. What was in "more", editing the song in Lyrico, is at the top of that page, or beside it with the phone on
   its side.
@@ -78,9 +74,6 @@ by kind.
 - **Added** Backups can have your plugins, whether they are on, and your sources, but not what you filled in for
   plugins or the data they keep. Before restoring you see which plugins are new and which replace yours, which an
   older version never does. Version 1.6.0 can still restore everything else in such a file.
-- **Added** Backups can have your comments, to tick like the rest. Restoring only adds those you don't have, and
-  comments on songs that aren't there wait for them as tags and play records do. Version 1.6.0 can restore
-  everything else in such a file too.
 - **Added** Import a playlist: Settings → Plugins → Import playlists, paste its link, and a plugin that can reads it. Its
   songs are compared with your library, and those you have get a tag you choose, once you have seen what changes and
   confirmed. Where it isn't sure, you pick the song or none; the list of those you don't have can be copied.
