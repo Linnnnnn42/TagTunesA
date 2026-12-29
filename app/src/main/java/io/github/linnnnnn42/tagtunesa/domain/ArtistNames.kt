@@ -60,6 +60,21 @@ class ArtistNames(splits: Collection<ArtistSplit>) {
     /** The song's artists. */
     fun of(song: Song): List<String> = split(textOf(song))
 
+    /**
+     * Where the song's artists are in its artist line as shown. When none of them is there, the line is split by
+     * itself, and what is found leads to the song's artist that it is a part of: "VISUAL ARTS" when the file has
+     * that and "Key" as two values that the user said are one.
+     */
+    fun links(song: Song): List<Pair<String, IntRange>> {
+        val shown = song.artist ?: return emptyList()
+        val artists = of(song)
+        return ranges(shown, artists).ifEmpty {
+            ranges(shown, split(shown)).map { (name, range) ->
+                (artists.firstOrNull { artist -> apart(artist).any { it.equals(name, ignoreCase = true) } } ?: name) to range
+            }
+        }
+    }
+
     /** What could separate artists in [text], and what does. */
     fun read(text: String): ArtistLine {
         val line = ArtistRules.read(text)

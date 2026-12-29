@@ -315,6 +315,20 @@ class ArtistNamesTest {
     }
 
     @Test
+    fun `the artists shown are links to those the song has`() {
+        // What is shown has the first value only, or all with something else between them.
+        val key = one("VISUAL ARTS / Key")
+        fun links(names: ArtistNames, shown: String?) = names.links(song(1, shown, artists = "VISUAL ARTS / Key"))
+        assertEquals(listOf("VISUAL ARTS" to 0..10), links(auto, "VISUAL ARTS"))
+        assertEquals(listOf("VISUAL ARTS" to 0..10, "Key" to 12..14), links(auto, "VISUAL ARTS;Key"))
+        assertEquals(listOf("VISUAL ARTS / Key" to 0..16), links(key, "VISUAL ARTS / Key"))
+        assertEquals(listOf("VISUAL ARTS / Key" to 0..10), links(key, "VISUAL ARTS"))
+        assertEquals(listOf("VISUAL ARTS / Key" to 0..10, "VISUAL ARTS / Key" to 12..14), links(key, "VISUAL ARTS;Key"))
+        assertEquals("none of the song's", listOf("Lia" to 0..2), links(key, "Lia"))
+        assertEquals(emptyList<Pair<String, IntRange>>(), links(key, null))
+    }
+
+    @Test
     fun `a large library is gone through quickly`() {
         val songs = List(5_000) { i ->
             song(i.toLong(), listOf("Artist $i", "Artist $i&Other ${i % 90}", "歌手$i/歌手${i % 70}", "Band $i & The $i", "A $i, B $i feat. C")[i % 5])

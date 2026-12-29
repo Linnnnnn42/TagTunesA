@@ -148,8 +148,8 @@ data class FullPlayerActions(
     val matchedOn: (Long) -> Flow<String?> = { flowOf(null) },
     /** Plays the song at this index of the player's queue (see [QueueEntry.index]). */
     val onPlayAt: (Int) -> Unit = {},
-    /** The song's artists, each a link in its artist line. */
-    val artistsOf: (Song) -> List<String> = ArtistNames.Automatic::of,
+    /** The song's artists, with where each is a link in its artist line. */
+    val artistLinks: (Song) -> List<Pair<String, IntRange>> = ArtistNames.Automatic::links,
     /** Shows the songs of this artist (a tap on the artist's name). */
     val onArtist: (String) -> Unit = {},
     /** Searches the songs' lyrics for this query (words picked from a lyric line). */

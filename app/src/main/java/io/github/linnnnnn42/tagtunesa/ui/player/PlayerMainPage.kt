@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
-import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import io.github.linnnnnn42.tagtunesa.ui.components.IdleFade
@@ -243,7 +242,7 @@ private fun TitleAndArtist(
             append(artistLine)
             if (song?.artist == null || !onMain) return@buildAnnotatedString
             val pressed = TextLinkStyles(pressedStyle = SpanStyle(color = palette.title))
-            for ((name, range) in ArtistNames.ranges(artistLine, actions.artistsOf(song))) {
+            for ((name, range) in actions.artistLinks(song)) {
                 addLink(
                     LinkAnnotation.Clickable(name, pressed) { actions.onArtist(name) },
                     range.first,

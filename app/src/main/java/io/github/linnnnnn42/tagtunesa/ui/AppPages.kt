@@ -257,7 +257,7 @@ internal fun PlayerPage(
                 onMatch = vms.songMatch::openDirect,
                 matchedOn = vms.songMatch::matchedOn,
                 onPlayAt = vms.player::playAt,
-                artistsOf = artistNames::of,
+                artistLinks = artistNames::links,
                 onArtist = { jumps.searchSongs(SongSearch.quoted(it), SearchField.Artist) },
                 onSearchLyrics = { jumps.searchSongs(it, SearchField.Lyrics) },
             )
