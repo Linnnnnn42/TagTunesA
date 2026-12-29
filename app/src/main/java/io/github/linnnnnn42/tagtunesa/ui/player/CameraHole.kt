@@ -34,8 +34,11 @@ private const val SPARE = 4f
 /** How far the ring can be moved from the hole, in dp, where there is room. */
 private const val REACH = 12f
 
-/** The smallest ring around a camera, in dp. */
+/** The smallest ring around a camera whose size is only guessed, in dp: the guess may be too large. */
 private const val SMALLEST = 12f
+
+/** How much larger than the hole a ring has to be to be seen around it, in dp. */
+private const val SEEN = 2f
 
 /** What can be touched around the ring, in dp. */
 private const val TOUCH = 48f
@@ -65,14 +68,17 @@ internal data class CameraHole(
     val radius: Float,
     /** Along the screen's edge, what the player leaves free for the camera: the ring never leaves it. */
     val strip: Rect,
+    /** Known from the cutout's outline, not guessed from its bounding rectangle. */
+    val isOutlined: Boolean,
 ) {
     /** The largest ring's outer diameter. */
     private val room: Float get() = min(strip.width, strip.height)
 
-    /** In dp: the outer diameters to choose from. */
+    /** In dp: the outer diameters to choose from, the smallest one to half a dp. */
     fun sizes(density: Float): ClosedFloatingPointRange<Float> {
         val most = min(room / density, TOUCH)
-        return min(SMALLEST, most)..most
+        val least = if (isOutlined) ceil(2f * (2f * radius / density + SEEN)) / 2f else SMALLEST
+        return min(least, most)..most
     }
 
     /** In dp: the outer diameter that fits around the hole, with room for the [stroke]. */
@@ -131,12 +137,13 @@ internal fun ScreenCutout.cameraHole(density: Float): CameraHole? {
         Rect(screen.width - insets.right, 0f, screen.width, screen.height),
         Rect(0f, screen.height - insets.bottom, screen.width, screen.height),
     ).filter { it.width > 0f && it.height > 0f }.map { it.turned(back, screen) }
-    val holes = if (outline.isEmpty()) bounds else outline.joined(APART * density)
+    val isOutlined = outline.isNotEmpty()
+    val holes = if (isOutlined) outline.joined(APART * density) else bounds
     return holes.firstNotNullOfOrNull { found ->
         val shape = found.turned(back, screen)
         val strip = strips.firstOrNull { it.contains(shape.center) } ?: return@firstNotNullOfOrNull null
-        val (center, radius) = circleIn(shape, upright, strip, isOutline = outline.isNotEmpty()) ?: return@firstNotNullOfOrNull null
-        CameraHole(upright, center, radius, strip).fitted(density)
+        val (center, radius) = circleIn(shape, upright, strip, isOutlined) ?: return@firstNotNullOfOrNull null
+        CameraHole(upright, center, radius, strip, isOutlined).fitted(density)
     }
 }
 

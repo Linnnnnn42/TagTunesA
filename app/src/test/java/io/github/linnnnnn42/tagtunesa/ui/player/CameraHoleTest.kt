@@ -141,7 +141,7 @@ class CameraHoleTest {
         for (right in wild) for (down in wild) for (growth in wild) for (stroke in wild) {
             val ring = hole.ring(around.copy(right = right, down = down, growth = growth, stroke = stroke), meizuDensity)
             assertInside(ring, hole.strip)
-            assertTrue(ring.radius * 2 / meizuDensity >= 11.99f)
+            assertTrue("seen around the hole", ring.radius >= hole.radius + 0.99f * meizuDensity)
             assertTrue(ring.stroke / meizuDensity in 0.99f..4.01f)
             assertTrue("near the hole", (ring.center - hole.center).getDistance() <= 17f * meizuDensity)
         }
@@ -153,6 +153,17 @@ class CameraHoleTest {
         assertEquals(12f, offsets.right, 0.01f)
         assertEquals(12f, around.copy(cornerSize = -5f).cornerSizeInRange, 0f)
         assertEquals(28f, around.copy(cornerSize = 500f).cornerSizeInRange, 0f)
+    }
+
+    @Test
+    fun theSmallestRingCanBeSeenWhereTheHoleIsKnown() {
+        val known = meizu().cameraHole(meizuDensity)!!.sizes(meizuDensity)
+        assertEquals("19 dp and 2", 21f, known.start, 0.01f)
+        assertEquals(92f / meizuDensity, known.endInclusive, 0.01f)
+        assertEquals("only a guess", 12f, meizu(outline = emptyList()).cameraHole(meizuDensity)!!.sizes(meizuDensity).start, 0f)
+        // Never above the upper end, should the strip have become as narrow as the hole.
+        val narrow = meizu().cameraHole(meizuDensity)!!.copy(strip = Rect(0f, 18f, 1080f, 74f)).sizes(meizuDensity)
+        assertEquals(narrow.endInclusive, narrow.start, 0f)
     }
 
     @Test
