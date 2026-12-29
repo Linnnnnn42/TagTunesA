@@ -3,6 +3,8 @@ package io.github.linnnnnn42.tagtunesa.data.backup
 import android.util.Log
 import androidx.room.withTransaction
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
+import io.github.linnnnnn42.tagtunesa.data.db.ImportedPlaylist
+import io.github.linnnnnn42.tagtunesa.data.db.ImportedSong
 import io.github.linnnnnn42.tagtunesa.data.db.PlayRecord
 import io.github.linnnnnn42.tagtunesa.data.db.Preset
 import io.github.linnnnnn42.tagtunesa.data.db.RestoredSong
@@ -18,6 +20,7 @@ import io.github.linnnnnn42.tagtunesa.data.library.handOver
 import io.github.linnnnnn42.tagtunesa.data.library.tagAllThatMayBeHidden
 import io.github.linnnnnn42.tagtunesa.data.match.MatchRepository
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.ImportedState
 import io.github.linnnnnn42.tagtunesa.domain.SongMatcher
 import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import io.github.linnnnnn42.tagtunesa.domain.TagEdge
@@ -36,6 +39,8 @@ data class RestoreReport(
     val comments: Int? = null,
     /** How many matches with songs of platforms were added. */
     val matches: Int? = null,
+    /** How many imported playlists were added. */
+    val playlists: Int? = null,
     /** False when the settings couldn't be written. */
     val settings: Boolean? = null,
     /**
@@ -107,6 +112,7 @@ class BackupRepository(
                 } else {
                     null
                 },
+                playlists = if (BackupSection.Playlists in sections) collectPlaylists() else null,
             )
             if (data.sections.isEmpty()) data else data.withSongs(dao.getTraits())
         }
@@ -126,6 +132,19 @@ class BackupRepository(
             }
         }
         .sortedWith(compareBy({ it.createdAt }, { it.song }, { it.platform }))
+
+    private suspend fun collectPlaylists(): List<BackupPlaylist> {
+        val playlistDao = db.playlistDao()
+        // The links alone wouldn't tell it any more on another phone.
+        playlistDao.noticeTakenOff()
+        val names = db.tagDao().getAllTags().associate { it.id to it.name }
+        return playlistDao.getAll().map { playlist ->
+            BackupPlaylist(
+                playlist.link, playlist.platform, names[playlist.tagId] ?: playlist.tagName, playlist.songCount, playlist.createdAt,
+                playlistDao.getSongs(playlist.id).map { BackupPlaylistSong(it.itemId, it.songId, ImportedState.of(it.state)) },
+            )
+        }
+    }
 
     private suspend fun collectTags(): List<BackupTag> {
         val tags = db.tagDao().getAllTags().sortedWith(compareBy({ it.createdAt }, { it.id }))
@@ -170,6 +189,9 @@ class BackupRepository(
             plays = plays?.mapNotNull { play -> numbers[play.song]?.let { play.copy(song = it) } },
             comments = comments?.mapNotNull { comment -> numbers[comment.song]?.let { comment.copy(song = it) } },
             matches = matches?.mapNotNull { match -> numbers[match.song]?.let { match.copy(song = it) } },
+            playlists = playlists?.map { playlist ->
+                playlist.copy(songs = playlist.songs.map { it.copy(song = it.song?.let(numbers::get)) }.filter { it.song != null || it.isDecision })
+            },
         )
     }
 
@@ -221,12 +243,17 @@ class BackupRepository(
         private val plays = data.plays.takeIf { BackupSection.Plays in sections }
         private val comments = data.comments.takeIf { BackupSection.Comments in sections }
         private val matches = data.matches.takeIf { BackupSection.Matches in sections }
+        private val playlists = data.playlists.takeIf { BackupSection.Playlists in sections }
 
         // What the backup has for each of its songs that is to be put here.
         private val newLinks = HashMap<Long, MutableSet<Long>>()
         private val newPlays = HashMap<Long, MutableList<BackupPlay>>()
         private val newComments = HashMap<Long, MutableList<BackupComment>>()
         private val newCovers = HashMap<Long, MutableList<Long>>()
+
+        /** The rows of the new playlists without their songs, which come with [placeSongs]. */
+        private val newPlaylists = ArrayList<Pair<ImportedPlaylist, List<BackupPlaylistSong>>>()
+        private val playlistSongs = HashSet<Long>()
 
         /** All of them: where a song has a match on the platform here, that one stays. */
         private val newMatches: Map<Long, List<BackupMatch>> = matches.orEmpty().groupBy { it.song }
@@ -237,6 +264,7 @@ class BackupRepository(
             val restoredPresets = presets?.let { restorePresets(it) }
             val addedPlays = plays?.let { selectPlays(it) }
             val addedComments = comments?.let { selectComments(it) }
+            playlists?.let { addPlaylists(it) }
             val placed = placeSongs()
             return RestoreReport(
                 tags = restoredTags?.copy(songs = placed.tagged),
@@ -244,6 +272,7 @@ class BackupRepository(
                 plays = addedPlays,
                 comments = addedComments,
                 matches = matches?.let { placed.matched },
+                playlists = playlists?.let { newPlaylists.size },
                 waitingSongs = placed.waiting,
             )
         }
@@ -358,6 +387,45 @@ class BackupRepository(
             return new.size
         }
 
+        /** Leaves out those whose link is here already. Without its tag, one waits for the user to choose another. */
+        private suspend fun addPlaylists(playlists: List<BackupPlaylist>) {
+            val playlistDao = db.playlistDao()
+            // The tags this restores mustn't hide what the user took off.
+            playlistDao.noticeTakenOff()
+            val tags = tagsByName()
+            playlists.filter { playlistDao.getByLink(it.link) == null }.forEach { playlist ->
+                val tag = tags[playlist.tag]?.takeIf { !it.isGroup }
+                val row = ImportedPlaylist(
+                    link = playlist.link, platform = playlist.platform, tagId = tag?.id, tagName = playlist.tag, songCount = playlist.songCount,
+                    createdAt = playlist.createdAt,
+                )
+                newPlaylists += row.copy(id = playlistDao.insert(row)) to playlist.songs
+                playlist.songs.mapNotNullTo(playlistSongs) { it.song }
+            }
+        }
+
+        /**
+         * Gives the new playlists their songs, which are at [places] now. Only where the tag has [just] been put on
+         * does it count as the playlist's: what was there before may be the user's own.
+         */
+        private suspend fun fillPlaylists(places: Map<Long, Long>, just: Set<SongTag>) = newPlaylists.forEach { (playlist, songs) ->
+            val tagId = playlist.tagId
+            val tagged = tagId?.let { db.tagDao().getSongIdsOfTag(it) }.orEmpty().toHashSet()
+            val placedElsewhere = tagId?.let { db.playlistDao().getPlacedElsewhere(it, playlist.id) }.orEmpty().toHashSet()
+            val rows = songs.mapNotNull { song ->
+                val songId = song.song?.let(places::get)
+                val state = when {
+                    song.state != ImportedState.Placed && song.state != ImportedState.Own -> song.state
+                    songId == null || tagId == null -> ImportedState.Open
+                    songId !in tagged -> ImportedState.Open
+                    song.state == ImportedState.Placed && (SongTag(songId, tagId) in just || songId in placedElsewhere) -> ImportedState.Placed
+                    else -> ImportedState.Own
+                }
+                if (songId == null && !song.isDecision) null else ImportedSong(playlist.id, song.itemId, songId, state.code)
+            }
+            db.playlistDao().insertSongs(rows)
+        }
+
         private suspend fun tagsByName(): TreeMap<String, Tag> =
             db.tagDao().getAllTags().associateByTo(TreeMap(String.CASE_INSENSITIVE_ORDER)) { it.name }
 
@@ -375,6 +443,7 @@ class BackupRepository(
             val covers = ArrayList<Pair<Long, Long>>()
             val placedMatches = ArrayList<Pair<Long, BackupMatch>>()
             val stillWaiting = HashSet<Long>()
+            val places = HashMap<Long, Long>()
             songs.forEach { song ->
                 val found = inLibrary[song.id]
                 val kept = inWaiting[song.id]
@@ -383,8 +452,9 @@ class BackupRepository(
                     db.songDao().deleteByIds(listOf(kept))
                 }
                 val hasNew = song.id in newLinks || song.id in newPlays || song.id in newComments || song.id in newMatches ||
-                    song.id in newCovers
+                    song.id in newCovers || song.id in playlistSongs
                 val target = found ?: kept ?: if (hasNew) nextId-- else return@forEach
+                places[song.id] = target
                 if (found == null) stillWaiting += target
                 if (found == null && kept == null) newSongs += waitingSong(target, song)
                 newLinks[song.id]?.mapTo(links) { SongTag(target, it) }
@@ -415,6 +485,7 @@ class BackupRepository(
                 dao.insertMatches(new).count { it != -1L }
             }
             covers.forEach { (preset, song) -> db.presetDao().setCover(preset, song) }
+            fillPlaylists(places, just = links.zip(rows).filter { it.second != -1L }.mapTo(HashSet()) { it.first })
 
             if (dao.hasWaiting()) dao.markRestored(inLibrary.values.map(::RestoredSong))
             // Which of several copies a song is can't be told, but all of them can be hidden from Tagi.
@@ -445,6 +516,9 @@ class BackupRepository(
 
     /** [tagged]: songs of the library that got tags. [waiting]: songs that aren't in it. [matched]: matches that are new. */
     private class Placed(val tagged: Int, val waiting: Int, val matched: Int)
+
+    /** What the user said about it, which is worth keeping without a song too. */
+    private val BackupPlaylistSong.isDecision: Boolean get() = state == ImportedState.TakenOff || state == ImportedState.Rejected
 
     private companion object {
         const val TAG = "BackupRepository"

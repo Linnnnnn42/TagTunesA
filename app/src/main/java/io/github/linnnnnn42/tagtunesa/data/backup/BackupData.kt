@@ -1,13 +1,14 @@
 package io.github.linnnnnn42.tagtunesa.data.backup
 
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.ImportedState
 import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.plugins.PageFormat
 import org.json.JSONObject
 
 /** The parts of a backup, each of which can be left out of the file or of what is restored. */
-enum class BackupSection { Tags, Presets, Plays, Comments, Matches, Settings, Plugins }
+enum class BackupSection { Tags, Presets, Plays, Comments, Matches, Playlists, Settings, Plugins }
 
 /**
  * What a backup holds. It is about no phone in particular: songs go by numbers of the backup's own,
@@ -29,6 +30,7 @@ data class BackupData(
     val plays: List<BackupPlay>? = null,
     val comments: List<BackupComment>? = null,
     val matches: List<BackupMatch>? = null,
+    val playlists: List<BackupPlaylist>? = null,
     /** See [SettingsBackup]. */
     val settings: JSONObject? = null,
     val plugins: BackupPlugins? = null,
@@ -40,6 +42,7 @@ data class BackupData(
             BackupSection.Plays.takeIf { plays != null },
             BackupSection.Comments.takeIf { comments != null },
             BackupSection.Matches.takeIf { matches != null },
+            BackupSection.Playlists.takeIf { playlists != null },
             BackupSection.Settings.takeIf { settings != null },
             BackupSection.Plugins.takeIf { plugins != null },
         )
@@ -106,6 +109,19 @@ data class BackupMatch(
     /** Up to 8192 characters each, and there may be one for every song and platform. */
     val raw: PackedText,
 )
+
+/** A playlist of a [platform] whose songs got the tag called [tag], see `ImportedPlaylist`. */
+data class BackupPlaylist(
+    val link: String,
+    val platform: String,
+    val tag: String,
+    val songCount: Int,
+    val createdAt: Long,
+    val songs: List<BackupPlaylistSong>,
+)
+
+/** One song of it by its id on the platform. Only what the user said of it goes without a [song]. */
+data class BackupPlaylistSong(val itemId: String, val song: Long?, val state: ImportedState)
 
 /**
  * The plugins in the user's order and where they come from, but neither what was filled in for them nor

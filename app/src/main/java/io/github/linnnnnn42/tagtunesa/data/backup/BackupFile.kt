@@ -5,7 +5,9 @@ import android.util.JsonToken
 import android.util.JsonWriter
 import android.util.MalformedJsonException
 import io.github.linnnnnn42.tagtunesa.data.match.MatchLimits
+import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistLimits
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.ImportedState
 import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import io.github.linnnnnn42.tagtunesa.domain.StoragePath
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
@@ -49,6 +51,8 @@ sealed interface BackupReadResult {
  *  "comments": [{"song": 1, "createdAt": 1766700000000, "text": "…"}],
  *  "matches": [{"song": 1, "platform": "Somewhere", "id": "123", "title": "Rain", "artist": "A", "album": "B",
  *               "duration": 215000, "createdAt": 1766700000000, "item": "{…}"}],
+ *  "playlists": [{"link": "https://…", "platform": "Somewhere", "tag": "Calm", "songCount": 30, "createdAt": 1766700000000,
+ *                 "songs": [["123", 1, "placed"], ["456", null, "rejected"], …]}],
  *  "settings": {…},
  *  "plugins": [{"platform": "Somewhere", "version": "1.0.0", "enabled": true, "links": ["https://…"], "code": "…"}],
  *  "pluginSources": [{"name": "Mine", "url": "https://…"}],
@@ -58,7 +62,8 @@ sealed interface BackupReadResult {
  *
  * A section that was left out has no key; "appTags" goes with "tags", and is only there when songs
  * have such a tag, and "pluginSources", "pluginAliases" and "songPages" go with "plugins". The "item" of a match is the
- * plugin's own object as text, since it is given back as it is. Keys that aren't known are skipped, so that
+ * plugin's own object as text, since it is given back as it is. The "songs" of a playlist are ids on its platform,
+ * each with the song it is and what became of the tag. Keys that aren't known are skipped, so that
  * something can be added without a new version; that is for changes an older app would get wrong. A
  * backup of nothing but [LATER] sections is one: an app from before them ([FIRST_VERSION]) would find
  * nothing in it and call it damaged, when it only needs an update.
@@ -69,7 +74,7 @@ object BackupFile {
     private const val FIRST_VERSION = 1
 
     /** What the first version didn't have. */
-    private val LATER = setOf(BackupSection.Comments, BackupSection.Matches, BackupSection.Plugins)
+    private val LATER = setOf(BackupSection.Comments, BackupSection.Matches, BackupSection.Playlists, BackupSection.Plugins)
 
     /** Deeper than anything in the settings. */
     private const val MAX_DEPTH = 32
@@ -158,6 +163,22 @@ object BackupFile {
                 name("item").value(match.raw.text)
             }
         }
+        data.playlists?.let { playlists ->
+            writer.lines("playlists", playlists) { playlist ->
+                name("link").value(playlist.link)
+                name("platform").value(playlist.platform)
+                name("tag").value(playlist.tag)
+                name("songCount").value(playlist.songCount)
+                name("createdAt").value(playlist.createdAt)
+                name("songs").array(playlist.songs) {
+                    beginArray()
+                    value(it.itemId)
+                    if (it.song == null) nullValue() else value(it.song)
+                    value(IMPORTED_STATES.getValue(it.state))
+                    endArray()
+                }
+            }
+        }
         data.settings?.let { writer.name("settings").tree(it) }
         data.plugins?.let { (plugins, sources, aliases, pages) ->
             writer.lines("plugins", plugins) { plugin ->
@@ -233,6 +254,7 @@ object BackupFile {
             var pluginAliases = emptyList<Pair<String, String>>()
             var songPages = emptyList<Pair<String, PageFormat>>()
             var matches: List<BackupMatch>? = null
+            var playlists: List<BackupPlaylist>? = null
             json.beginObject()
             while (json.hasNext()) {
                 when (json.nextName()) {
@@ -257,6 +279,7 @@ object BackupFile {
                     "pluginAliases" -> pluginAliases = list(::pluginAlias)
                     "songPages" -> songPages = list(::songPage).filterNotNull()
                     "matches" -> matches = list(::match)
+                    "playlists" -> playlists = list(::playlist)
                     else -> json.skipValue()
                 }
             }
@@ -266,7 +289,7 @@ object BackupFile {
             if (version > VERSION) return BackupReadResult.Newer
             require(version >= 1)
             val data = BackupData(
-                createdAt, songs, tags, appTags, presets, plays, comments, matches, settings,
+                createdAt, songs, tags, appTags, presets, plays, comments, matches, playlists, settings,
                 plugins?.let { BackupPlugins(it, pluginSources, pluginAliases.toMap(), songPages.toMap()) },
             )
             return BackupReadResult.Read(data.also(::check))
@@ -297,6 +320,14 @@ object BackupFile {
             }
             data.matches?.forEach { match ->
                 require(match.song in songs && match.createdAt > 0)
+            }
+            data.playlists?.let { playlists ->
+                require(playlists.distinctBy { it.link }.size == playlists.size)
+                playlists.forEach { playlist ->
+                    require(PlaylistLimits.areKept(playlist.link, playlist.platform, playlist.tag, playlist.songs.map { it.itemId }))
+                    require(playlist.songCount >= 0 && playlist.createdAt > 0)
+                    require(playlist.songs.all { it.song == null || it.song in songs })
+                }
             }
         }
 
@@ -462,6 +493,38 @@ object BackupFile {
             return BackupMatch(requireNotNull(song), platform, itemId, title, artist, album, duration, createdAt, PackedText.of(raw))
         }
 
+        private fun playlist(): BackupPlaylist {
+            var link = ""
+            var platform = ""
+            var tag = ""
+            var songCount = 0
+            var createdAt = 0L
+            var songs = emptyList<BackupPlaylistSong>()
+            fields { field ->
+                when (field) {
+                    "link" -> link = json.nextString()
+                    "platform" -> platform = json.nextString()
+                    "tag" -> tag = json.nextString()
+                    "songCount" -> songCount = json.nextInt()
+                    "createdAt" -> createdAt = json.nextLong()
+                    "songs" -> songs = list(::playlistSong).filterNotNull()
+                    else -> json.skipValue()
+                }
+            }
+            return BackupPlaylist(link, platform, tag, songCount, createdAt, songs)
+        }
+
+        /** Null for one with a state of a later version. */
+        private fun playlistSong(): BackupPlaylistSong? {
+            json.beginArray()
+            val itemId = json.nextString()
+            val song = if (json.peek() == JsonToken.NULL) null.also { json.nextNull() } else json.nextLong()
+            val text = json.nextString()
+            while (json.hasNext()) json.skipValue()
+            json.endArray()
+            return IMPORTED_STATES.entries.firstOrNull { it.value == text }?.let { BackupPlaylistSong(itemId, song, it.key) }
+        }
+
         private fun pluginAlias(): Pair<String, String> {
             var name = ""
             var platform = ""
@@ -540,6 +603,14 @@ object BackupFile {
             return items
         }
     }
+
+    private val IMPORTED_STATES = mapOf(
+        ImportedState.Open to "open",
+        ImportedState.Placed to "placed",
+        ImportedState.Own to "own",
+        ImportedState.TakenOff to "takenOff",
+        ImportedState.Rejected to "rejected",
+    )
 
     private val STATES = mapOf(
         TagFilterState.Include to "include",

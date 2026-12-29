@@ -54,6 +54,7 @@ import io.github.linnnnnn42.tagtunesa.data.playlist.ImportEnd
 import io.github.linnnnnn42.tagtunesa.data.playlist.ImportState
 import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistApplied
 import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistImports
+import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistLimits
 import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistRepository
 import io.github.linnnnnn42.tagtunesa.data.playlist.ReadFailure
 import io.github.linnnnnn42.tagtunesa.plugins.InstalledPlugin
@@ -207,7 +208,7 @@ private fun LinkDialog(readers: List<InstalledPlugin>, initial: String, onRead: 
         onClearError = { error = null },
         onConfirm = {
             when {
-                it.trim().length > PlaylistImports.MAX_LINK -> error = tooLong
+                it.trim().length > PlaylistLimits.MAX_LINK -> error = tooLong
                 it.isNotBlank() -> onRead(it)
             }
         },

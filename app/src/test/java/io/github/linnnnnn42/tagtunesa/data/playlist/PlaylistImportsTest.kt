@@ -385,7 +385,7 @@ class PlaylistImportsTest {
         imports.cancel()
         assertEquals(ImportState.Idle(), imports.state.value)
         gate.complete(Unit)
-        imports.read("x".repeat(PlaylistImports.MAX_LINK + 1))
+        imports.read("x".repeat(PlaylistLimits.MAX_LINK + 1))
         assertEquals(ImportState.Idle(), imports.state.value)
         answers["P"] = { throw PluginException(PluginException.Kind.Failed, "can't read $LINK") }
         imports.read(LINK)

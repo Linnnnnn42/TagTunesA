@@ -69,6 +69,7 @@ private val BackupSection.title: Int
         BackupSection.Plays -> R.string.backup_plays
         BackupSection.Comments -> R.string.backup_comments
         BackupSection.Matches -> R.string.backup_matches
+        BackupSection.Playlists -> R.string.backup_playlists
         BackupSection.Settings -> R.string.backup_settings
         BackupSection.Plugins -> R.string.backup_plugins
     }
@@ -80,6 +81,7 @@ private val BackupSection.description: Int
         BackupSection.Plays -> R.string.backup_plays_desc
         BackupSection.Comments -> R.string.backup_comments_desc
         BackupSection.Matches -> R.string.backup_matches_desc
+        BackupSection.Playlists -> R.string.backup_playlists_desc
         BackupSection.Settings -> R.string.backup_settings_desc
         BackupSection.Plugins -> R.string.backup_plugins_desc
     }
@@ -91,6 +93,7 @@ private val BackupSection.icon: ImageVector
         BackupSection.Plays -> Icons.Rounded.History
         BackupSection.Comments -> Icons.AutoMirrored.Rounded.Comment
         BackupSection.Matches -> Icons.Rounded.TravelExplore
+        BackupSection.Playlists -> PlaylistsIcon
         BackupSection.Settings -> Icons.Rounded.Tune
         BackupSection.Plugins -> Icons.Rounded.Extension
     }
@@ -283,6 +286,7 @@ private fun sectionContent(section: BackupSection, data: BackupData): String = w
     BackupSection.Plays -> data.plays.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_plays, it, it) }
     BackupSection.Comments -> data.comments.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_comments, it, it) }
     BackupSection.Matches -> data.matches.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_matches, it, it) }
+    BackupSection.Playlists -> data.playlists.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_playlists, it, it) }
     BackupSection.Settings -> stringResource(R.string.backup_content_settings)
     BackupSection.Plugins ->
         stringResource(R.string.backup_content_plugins, data.plugins?.plugins.orEmpty().size, data.plugins?.sources.orEmpty().size)
@@ -364,6 +368,7 @@ private fun reportLines(report: RestoreReport): List<String> = buildList {
     report.plays?.let { add(stringResource(R.string.backup_result_plays, it)) }
     report.comments?.let { add(stringResource(R.string.backup_result_comments, it)) }
     report.matches?.let { add(stringResource(R.string.backup_result_matches, it)) }
+    report.playlists?.let { add(stringResource(R.string.backup_result_playlists, it)) }
     report.settings?.let { add(stringResource(if (it) R.string.backup_result_settings else R.string.backup_result_settings_failed)) }
     report.plugins?.let { plugins ->
         add(stringResource(R.string.backup_result_plugins, plugins.added.size, plugins.updated.size, plugins.sources))

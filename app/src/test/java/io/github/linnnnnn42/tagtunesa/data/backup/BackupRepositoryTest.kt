@@ -13,6 +13,8 @@ import io.github.linnnnnn42.tagtunesa.data.ThemeMode
 import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptId
 import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptTemplates
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
+import io.github.linnnnnn42.tagtunesa.data.db.ImportedPlaylist
+import io.github.linnnnnn42.tagtunesa.data.db.ImportedSong
 import io.github.linnnnnn42.tagtunesa.data.db.PlayRecord
 import io.github.linnnnnn42.tagtunesa.data.db.Preset
 import io.github.linnnnnn42.tagtunesa.data.db.PresetTag
@@ -27,6 +29,11 @@ import io.github.linnnnnn42.tagtunesa.data.match.MatchRepository
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.ArtistSplit
+import io.github.linnnnnn42.tagtunesa.domain.ImportedState
+import io.github.linnnnnn42.tagtunesa.domain.ImportedState.Own
+import io.github.linnnnnn42.tagtunesa.domain.ImportedState.Placed
+import io.github.linnnnnn42.tagtunesa.domain.ImportedState.Rejected
+import io.github.linnnnnn42.tagtunesa.domain.ImportedState.TakenOff
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
 import io.github.linnnnnn42.tagtunesa.domain.ZenBellBlock
@@ -307,6 +314,79 @@ class BackupRepositoryTest {
         assertEquals(setOf("A:P:1", "A:Q:own", "B:P:own"), new.matches())
         assertFalse(new.backupDao().hasWaiting())
         assertEquals(RestoreReport(matches = 0), restore(new, file, only))
+    }
+
+    private suspend fun AppDatabase.playlist(link: String, tag: Long?, vararg songs: Pair<Long?, ImportedState>, name: String = "pop") {
+        val id = playlistDao().insert(ImportedPlaylist(link = link, platform = "P", tagId = tag, tagName = name, songCount = 9, createdAt = 5))
+        playlistDao().insertSongs(songs.mapIndexed { i, (song, state) -> ImportedSong(id, "i$i", song, state.code) })
+    }
+
+    /** The songs of a playlist by its ids for them, with their titles. */
+    private suspend fun AppDatabase.playlistSongs(link: String): Map<String, String> {
+        val songs = backupDao().getTraits().associate { it.id to if (it.id < 0) "?" + it.title else it.title }
+        val playlist = playlistDao().getByLink(link)!!
+        return playlistDao().getSongs(playlist.id).associate { it.itemId to "${songs[it.songId]}:${ImportedState.of(it.state)}" }
+    }
+
+    @Test
+    fun `imported playlists come back with their songs, and those that wait get theirs later`() = runBlocking {
+        val sections = setOf(BackupSection.Tags, BackupSection.Playlists)
+        old.songDao().upsert(listOf(song(1, "A"), song(2, "B"), song(3, "C"), song(4, "D")))
+        val pop = old.tag("pop", 1, 2, 4)
+        // The user has taken it off C since, which nothing has noticed yet.
+        old.playlist("l1", pop, 1L to Placed, 2L to Own, 3L to Placed, null to Rejected, null to TakenOff, null to Placed, 4L to Placed)
+        old.playlist("l2", 99, 1L to Placed, name = "gone")
+        val file = export(old, sections)
+        new.songDao().upsert(listOf(song(12, "B"), song(13, "C"), song(14, "D")))
+        // Here D has the tag from the user.
+        new.tag("POP", 14)
+        val report = restore(new, file, sections)
+        assertEquals(2, report.playlists)
+        assertEquals(1, report.waitingSongs)
+        val restored = mapOf("i0" to "?A:Placed", "i1" to "B:Own", "i2" to "C:TakenOff", "i3" to "null:Rejected", "i4" to "null:TakenOff", "i6" to "D:Own")
+        assertEquals(restored, new.playlistSongs("l1"))
+        assertEquals(mapOf("i0" to "?A:Open"), new.playlistSongs("l2"))
+        val (first, second) = new.playlistDao().observe().first().sortedBy { it.id }
+        assertEquals("POP" to 3, first.tagName to first.foundCount)
+        assertNull(second.tagId)
+        assertEquals("gone", second.tagName)
+
+        new.songDao().upsert(listOf(song(11, "A")))
+        WaitingSongs(new).settle()
+        assertEquals(restored + ("i0" to "A:Placed"), new.playlistSongs("l1"))
+        assertFalse(new.backupDao().hasWaiting())
+        assertEquals("they are here", 0, restore(new, file, sections).playlists)
+        assertEquals(restored + ("i0" to "A:Placed"), new.playlistSongs("l1"))
+    }
+
+    @Test
+    fun `playlists alone wait for their songs and don't take the user's tags for their own`() = runBlocking {
+        val only = setOf(BackupSection.Playlists)
+        old.songDao().upsert(listOf(song(1, "A"), song(2, "B"), song(3, "C")))
+        old.playlist("l", old.tag("pop", 1, 2, 3), 1L to Placed, 2L to Placed, 3L to Placed)
+        val file = export(old, only)
+        new.songDao().upsert(listOf(song(11, "A"), song(12, "B")))
+        val pop = new.tag("pop", 11, 12)
+        new.playlist("other", pop, 12L to Placed)
+        // The user took this one off here, which restoring doesn't make undone.
+        new.playlist("another", pop, 11L to Placed)
+        new.tagDao().deleteLink(11, pop)
+        assertEquals(RestoreReport(playlists = 1, waitingSongs = 1), restore(new, file, only))
+        assertEquals(mapOf("i0" to "A:Open", "i1" to "B:Placed", "i2" to "?C:Open"), new.playlistSongs("l"))
+        assertEquals(mapOf("i0" to "A:TakenOff"), new.playlistSongs("another"))
+        assertEquals(1, new.backupDao().observeWaitingCount().first())
+    }
+
+    @Test
+    fun `a backup from before there were playlists has none and leaves those here`() = runBlocking {
+        old.songDao().upsert(listOf(song(1, "A")))
+        old.tag("pop", 1)
+        val file = export(old)
+        assertFalse("playlists" in file)
+        new.songDao().upsert(listOf(song(1, "A")))
+        new.playlist("l", new.tag("pop", 1), 1L to Placed)
+        assertNull(restore(new, file, BackupSection.entries.toSet() - BackupSection.Settings).playlists)
+        assertEquals(mapOf("i0" to "A:Placed"), new.playlistSongs("l"))
     }
 
     @Test

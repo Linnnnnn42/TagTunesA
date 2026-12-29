@@ -87,7 +87,7 @@ class PlaylistImports(
     /** Reads the playlist that [pasted] leads to: anew, or as an update if it is one of the imported. */
     fun read(pasted: String) {
         val link = pasted.trim()
-        if (link.isEmpty() || link.length > MAX_LINK) return
+        if (link.isEmpty() || link.length > PlaylistLimits.MAX_LINK) return
         run(importId = null) {
             val imported = repository.getByLink(link)
             if (imported == null) readNew(link) else readAgain(imported)
@@ -282,8 +282,6 @@ class PlaylistImports(
     companion object {
         private const val TAG = "PlaylistImports"
 
-        /** What is pasted may be a whole shared text; anything longer isn't one. */
-        const val MAX_LINK = 2_000
         private const val MAX_SAID = 100
         private val ADDRESS = Regex("https?://[^\\s\"'<>]+", RegexOption.IGNORE_CASE)
 

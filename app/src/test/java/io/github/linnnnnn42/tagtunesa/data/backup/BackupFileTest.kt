@@ -1,6 +1,7 @@
 package io.github.linnnnnn42.tagtunesa.data.backup
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.linnnnnn42.tagtunesa.domain.ImportedState
 import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.plugins.PageFormat
@@ -41,6 +42,17 @@ class BackupFileTest {
             BackupMatch(1, "雨 Music", "a:1", "雨", "A", "Weather", 215_000, 500, PackedText.of("""{"id":"a:1","x":{"y":"\"\u2028 雨🎵"}}""")),
             BackupMatch(2, "Somewhere", "7", "Sea", "", "", null, 600, PackedText.of("""{"id":7}""")),
         ),
+        playlists = listOf(
+            BackupPlaylist(
+                "雨 https://a.example/list?id=1", "Somewhere", "Calm", 30, 700,
+                listOf(
+                    BackupPlaylistSong("7", 2, ImportedState.Placed), BackupPlaylistSong("8", 1, ImportedState.Own),
+                    BackupPlaylistSong("9", null, ImportedState.TakenOff), BackupPlaylistSong("10", null, ImportedState.Rejected),
+                    BackupPlaylistSong("11", 1, ImportedState.Open),
+                ),
+            ),
+            BackupPlaylist("https://a.example/2", "雨", "Gone", 0, 800, emptyList()),
+        ),
         settings = JSONObject("""{"a":true,"b":[1,"x",null],"c":{"d":2}}"""),
         plugins = BackupPlugins(
             listOf(
@@ -69,6 +81,7 @@ class BackupFileTest {
                 plays = full.plays.takeIf { left == BackupSection.Plays },
                 comments = full.comments.takeIf { left == BackupSection.Comments },
                 matches = full.matches.takeIf { left == BackupSection.Matches },
+                playlists = full.playlists.takeIf { left == BackupSection.Playlists },
                 settings = full.settings.takeIf { left == BackupSection.Settings },
                 plugins = full.plugins.takeIf { left == BackupSection.Plugins },
             )
@@ -83,9 +96,9 @@ class BackupFileTest {
         assertEquals(1, JSONObject(text).getInt("version"))
         val older = text.replace("\"plugins\"", "\"unknown\"").replace("\"pluginSources\"", "\"unknown too\"")
             .replace("\"comments\"", "\"unknown as well\"").replace("\"matches\"", "\"and this\"").replace("\"pluginAliases\"", "\"and that\"")
-            .replace("\"songPages\"", "\"that too\"")
+            .replace("\"songPages\"", "\"that too\"").replace("\"playlists\"", "\"these too\"")
         val read = (read(older) as BackupReadResult.Read).data
-        assertEquals(full.copy(settings = null, plugins = null, comments = null, matches = null), read.copy(settings = null))
+        assertEquals(full.copy(settings = null, plugins = null, comments = null, matches = null, playlists = null), read.copy(settings = null))
         val withoutAliases = (read(text.replace("\"pluginAliases\"", "\"unknown\"")) as BackupReadResult.Read).data
         assertEquals("a file from before there were any", full.plugins!!.copy(aliases = emptyMap()), withoutAliases.plugins)
         val withoutPages = full.plugins.copy(pages = emptyMap())
@@ -99,7 +112,7 @@ class BackupFileTest {
         val comments = BackupData(full.createdAt, songs = full.songs, comments = full.comments)
         assertEquals("one it refuses as newer", 2, version(BackupData(full.createdAt, plugins = full.plugins)))
         assertEquals(2, version(comments))
-        assertEquals(2, version(comments.copy(plugins = full.plugins, matches = full.matches)))
+        assertEquals(2, version(comments.copy(plugins = full.plugins, matches = full.matches, playlists = full.playlists)))
         assertEquals("with something for it", 1, version(comments.copy(plays = full.plays)))
     }
 
@@ -174,6 +187,14 @@ class BackupFileTest {
         damaged("\"{\\\"id\\\":7}\"", "\"{\\\"id\\\":\"")
         damaged("\"{\\\"id\\\":7}\"", "\"{\\\"id\\\":\\\"${"a".repeat(8192)}\\\"}\"")
         damaged("\"name\":\"雨 Music\"", "\"name\":\"\"")
+        damaged("[\"7\",2,\"placed\"]", "[\"7\",3,\"placed\"]")
+        damaged("[\"7\",2,\"placed\"]", "[\"8\",2,\"placed\"]")
+        damaged("[\"7\",2,\"placed\"]", "[\"7\",2]")
+        damaged("https://a.example/2", "雨 https://a.example/list?id=1")
+        damaged("https://a.example/2", "a".repeat(2_001))
+        damaged("\"songCount\":30", "\"songCount\":-1")
+        val later = read(text(full).replace("[\"7\",2,\"placed\"]", "[\"7\",2,\"something later\"]")) as BackupReadResult.Read
+        assertEquals(full.playlists!![0].songs.drop(1), later.data.playlists!![0].songs)
         val longest = full.copy(comments = listOf(BackupComment(1, 400, "a".repeat(100_000))))
         assertEquals(longest.comments, (read(text(longest)) as BackupReadResult.Read).data.comments)
     }
