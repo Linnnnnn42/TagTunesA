@@ -9,7 +9,6 @@ import io.github.linnnnnn42.tagtunesa.data.db.PlayRecord
 import io.github.linnnnnn42.tagtunesa.data.db.Preset
 import io.github.linnnnnn42.tagtunesa.data.db.RestoredSong
 import io.github.linnnnnn42.tagtunesa.data.db.Song
-import io.github.linnnnnn42.tagtunesa.data.db.SongComment
 import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
@@ -37,8 +36,6 @@ data class RestoreReport(
     val presets: RestoredPresets? = null,
     /** How many listens were added. */
     val plays: Int? = null,
-    /** How many comments were added. */
-    val comments: Int? = null,
     /** How many matches with songs of platforms were added. */
     val matches: Int? = null,
     /** How many imported playlists were added. */
@@ -101,11 +98,6 @@ class BackupRepository(
                 presets = if (BackupSection.Presets in sections) collectPresets(presets) else null,
                 plays = if (BackupSection.Plays in sections) {
                     dao.getPlays().map { BackupPlay(it.songId, it.startedAt, it.listenedMs, it.durationMs, it.counted) }
-                } else {
-                    null
-                },
-                comments = if (BackupSection.Comments in sections) {
-                    dao.getComments().map { BackupComment(it.songId, it.createdAt, it.text) }
                 } else {
                     null
                 },
@@ -189,7 +181,6 @@ class BackupRepository(
             // The song of a cover may be gone.
             presets = presets?.map { preset -> preset.copy(cover = preset.cover?.let { numbers[it] }) },
             plays = plays?.mapNotNull { play -> numbers[play.song]?.let { play.copy(song = it) } },
-            comments = comments?.mapNotNull { comment -> numbers[comment.song]?.let { comment.copy(song = it) } },
             matches = matches?.mapNotNull { match -> numbers[match.song]?.let { match.copy(song = it) } },
             playlists = playlists?.map { playlist ->
                 playlist.copy(songs = playlist.songs.map { it.copy(song = it.song?.let(numbers::get)) }.filter { it.song != null || it.isDecision })
@@ -243,14 +234,12 @@ class BackupRepository(
         private val appTags = data.appTags
         private val presets = data.presets.takeIf { BackupSection.Presets in sections }
         private val plays = data.plays.takeIf { BackupSection.Plays in sections }
-        private val comments = data.comments.takeIf { BackupSection.Comments in sections }
         private val matches = data.matches.takeIf { BackupSection.Matches in sections }
         private val playlists = data.playlists.takeIf { BackupSection.Playlists in sections }
 
         // What the backup has for each of its songs that is to be put here.
         private val newLinks = HashMap<Long, MutableSet<Long>>()
         private val newPlays = HashMap<Long, MutableList<BackupPlay>>()
-        private val newComments = HashMap<Long, MutableList<BackupComment>>()
         private val newCovers = HashMap<Long, MutableList<Long>>()
 
         /** The rows of the new playlists without their songs, which come with [placeSongs]. */
@@ -267,14 +256,12 @@ class BackupRepository(
             val restoredTags = tags?.let { restoreTags(it) }
             val restoredPresets = presets?.let { restorePresets(it) }
             val addedPlays = plays?.let { selectPlays(it) }
-            val addedComments = comments?.let { selectComments(it) }
             playlists?.let { addPlaylists(it) }
             val placed = placeSongs()
             return RestoreReport(
                 tags = restoredTags?.copy(songs = placed.tagged),
                 presets = restoredPresets,
                 plays = addedPlays,
-                comments = addedComments,
                 matches = matches?.let { placed.matched },
                 playlists = playlists?.let { newPlaylists.size },
                 waitingSongs = placed.waiting,
@@ -380,17 +367,6 @@ class BackupRepository(
             return added
         }
 
-        /**
-         * Leaves out the comments there are already, told by when they were written as the plays are: one
-         * that was edited here since the backup stays as it is.
-         */
-        private suspend fun selectComments(comments: List<BackupComment>): Int {
-            val times = dao.getCommentTimes().toHashSet()
-            val new = comments.filter { times.add(it.createdAt) }
-            new.groupByTo(newComments) { it.song }
-            return new.size
-        }
-
         /** Leaves out those whose link is here already. Without its tag, one waits for the user to choose another. */
         private suspend fun addPlaylists(playlists: List<BackupPlaylist>) {
             val playlistDao = db.playlistDao()
@@ -443,7 +419,6 @@ class BackupRepository(
             var nextId = minOf(0L, waiting.minOfOrNull { it.id } ?: 0L) - 1
             val links = ArrayList<SongTag>()
             val records = ArrayList<PlayRecord>()
-            val texts = ArrayList<SongComment>()
             val newSongs = ArrayList<Song>()
             val covers = ArrayList<Pair<Long, Long>>()
             val placedMatches = ArrayList<Pair<Long, BackupMatch>>()
@@ -456,8 +431,8 @@ class BackupRepository(
                     db.handOver(kept, found)
                     db.songDao().deleteByIds(listOf(kept))
                 }
-                val hasNew = song.id in newLinks || song.id in newPlays || song.id in newComments || song.id in newMatches ||
-                    song.id in newCovers || song.id in playlistSongs
+                val hasNew = song.id in newLinks || song.id in newPlays || song.id in newMatches || song.id in newCovers ||
+                    song.id in playlistSongs
                 val target = found ?: kept ?: if (hasNew) nextId-- else return@forEach
                 places[song.id] = target
                 if (found == null) stillWaiting += target
@@ -472,14 +447,12 @@ class BackupRepository(
                         counted = it.counted,
                     )
                 }
-                newComments[song.id]?.mapTo(texts) { SongComment(songId = target, text = it.text, createdAt = it.createdAt) }
                 newCovers[song.id]?.mapTo(covers) { it to target }
                 newMatches[song.id]?.mapTo(placedMatches) { target to it }
             }
             newSongs.chunked(500).forEach { db.songDao().upsert(it) }
             val rows = links.chunked(1000).flatMap { dao.insertLinks(it) }
             records.chunked(1000).forEach { dao.insertPlays(it) }
-            dao.insertComments(texts)
             val matched = placedMatches.chunked(MATCHED_SONGS_AT_ONCE).sumOf { part ->
                 val new = part.map { (songId, match) ->
                     SongMatch(

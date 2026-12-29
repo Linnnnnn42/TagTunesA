@@ -34,6 +34,9 @@ sealed interface BackupReadResult {
 
     /** Written by a later version of the app, in a format this one doesn't know. */
     data object Newer : BackupReadResult
+
+    /** All that is in it is what the app has no use for any more, see [BackupFile]. */
+    data object Outdated : BackupReadResult
 }
 
 /**
@@ -48,7 +51,6 @@ sealed interface BackupReadResult {
  *  "presets": [{"name": "Evening", "createdAt": …, "pinned": true, "cover": 1,
  *               "rule": [{"tag": "Calm", "state": "include"}, {"appTag": "untagged", "state": "exclude"}]}],
  *  "plays": [{"song": 1, "records": [[startedAt, listenedMs, durationMs, 1 if it counts as a play], …]}],
- *  "comments": [{"song": 1, "createdAt": 1766700000000, "text": "…"}],
  *  "matches": [{"song": 1, "platform": "Somewhere", "id": "123", "title": "Rain", "artist": "A", "album": "B",
  *               "duration": 215000, "createdAt": 1766700000000, "item": "{…}"}],
  *  "playlists": [{"link": "https://…", "platform": "Somewhere", "tag": "Calm", "songCount": 30, "createdAt": 1766700000000,
@@ -67,6 +69,8 @@ sealed interface BackupReadResult {
  * something can be added without a new version; that is for changes an older app would get wrong. A
  * backup of nothing but [LATER] sections is one: an app from before them ([FIRST_VERSION]) would find
  * nothing in it and call it damaged, when it only needs an update.
+ *
+ * Files from while the user could write comments may have "comments", which are skipped as well.
  */
 object BackupFile {
     const val FORMAT = "tagtunes-backup"
@@ -74,16 +78,10 @@ object BackupFile {
     private const val FIRST_VERSION = 1
 
     /** What the first version didn't have. */
-    private val LATER = setOf(BackupSection.Comments, BackupSection.Matches, BackupSection.Playlists, BackupSection.Plugins)
+    private val LATER = setOf(BackupSection.Matches, BackupSection.Playlists, BackupSection.Plugins)
 
     /** Deeper than anything in the settings. */
     private const val MAX_DEPTH = 32
-
-    /**
-     * Far more than the app lets anyone write in a comment. The database would take one of megabytes, but
-     * couldn't read it any more.
-     */
-    private const val MAX_COMMENT = 100_000
 
     fun write(data: BackupData, out: OutputStream) {
         val writer = JsonWriter(out.bufferedWriter())
@@ -141,13 +139,6 @@ object BackupFile {
                     value(it.startedAt).value(it.listenedMs).value(it.durationMs).value(if (it.counted) 1 else 0)
                     endArray()
                 }
-            }
-        }
-        data.comments?.let { comments ->
-            writer.lines("comments", comments) { comment ->
-                name("song").value(comment.song)
-                name("createdAt").value(comment.createdAt)
-                name("text").value(comment.text)
             }
         }
         data.matches?.let { matches ->
@@ -247,7 +238,7 @@ object BackupFile {
             var appTags = emptyList<BackupAppTag>()
             var presets: List<BackupPreset>? = null
             var plays: List<BackupPlay>? = null
-            var comments: List<BackupComment>? = null
+            var hadComments = false
             var settings: JSONObject? = null
             var plugins: List<BackupPlugin>? = null
             var pluginSources = emptyList<BackupPluginSource>()
@@ -272,7 +263,10 @@ object BackupFile {
                     "appTags" -> appTags = list(::appTag)
                     "presets" -> presets = list(::preset)
                     "plays" -> plays = list(::plays).flatten()
-                    "comments" -> comments = list(::comment)
+                    "comments" -> {
+                        hadComments = true
+                        json.skipValue()
+                    }
                     "settings" -> settings = json.tree(0) as? JSONObject ?: return failed()
                     "plugins" -> plugins = list(::plugin)
                     "pluginSources" -> pluginSources = list(::pluginSource)
@@ -289,9 +283,10 @@ object BackupFile {
             if (version > VERSION) return BackupReadResult.Newer
             require(version >= 1)
             val data = BackupData(
-                createdAt, songs, tags, appTags, presets, plays, comments, matches, playlists, settings,
+                createdAt, songs, tags, appTags, presets, plays, matches, playlists, settings,
                 plugins?.let { BackupPlugins(it, pluginSources, pluginAliases.toMap(), songPages.toMap()) },
             )
+            if (hadComments && data.sections.isEmpty()) return BackupReadResult.Outdated
             return BackupReadResult.Read(data.also(::check))
         }
 
@@ -313,10 +308,6 @@ object BackupFile {
             }
             data.plays?.forEach { play ->
                 require(play.song in songs && play.startedAt > 0 && play.listenedMs >= 0 && play.durationMs >= 0)
-            }
-            data.comments?.forEach { comment ->
-                require(comment.song in songs && comment.createdAt > 0)
-                require(comment.text.isNotBlank() && comment.text.length <= MAX_COMMENT)
             }
             data.matches?.forEach { match ->
                 require(match.song in songs && match.createdAt > 0)
@@ -448,21 +439,6 @@ object BackupFile {
             return records.map { (startedAt, listenedMs, durationMs, counted) ->
                 BackupPlay(id, startedAt, listenedMs, durationMs, counted != 0L)
             }
-        }
-
-        private fun comment(): BackupComment {
-            var song: Long? = null
-            var createdAt = 0L
-            var text = ""
-            fields { field ->
-                when (field) {
-                    "song" -> song = json.nextLong()
-                    "createdAt" -> createdAt = json.nextLong()
-                    "text" -> text = json.nextString()
-                    else -> json.skipValue()
-                }
-            }
-            return BackupComment(requireNotNull(song), createdAt, text)
         }
 
         private fun match(): BackupMatch {

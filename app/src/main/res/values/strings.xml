@@ -512,9 +512,9 @@
     <!-- Backing up and restoring the app\'s own data -->
     <string name="settings_data">Data</string>
     <string name="backup_entry">Back up and restore…</string>
-    <string name="backup_entry_desc">Tags, presets, plays, comments, matches, playlists, settings and plugins, in one file</string>
+    <string name="backup_entry_desc">Tags, presets, plays, matches, playlists, settings and plugins, in one file</string>
     <string name="backup">Back up and restore</string>
-    <string name="backup_intro">Android\'s own backup and device transfer don\'t carry your tags, presets, plays and comments. Export a backup before you change phones or uninstall the app.</string>
+    <string name="backup_intro">Android\'s own backup and device transfer don\'t carry your tags, presets and plays. Export a backup before you change phones or uninstall the app.</string>
     <string name="backup_export_section">Export</string>
     <string name="backup_restore_section">Restore</string>
     <string name="backup_tags">Tags</string>
@@ -523,8 +523,6 @@
     <string name="backup_presets_desc">Your tag combinations, with pins and chosen covers</string>
     <string name="backup_plays">Play records</string>
     <string name="backup_plays_desc">What the play counts come from</string>
-    <string name="backup_comments">Comments</string>
-    <string name="backup_comments_desc">What you wrote on songs</string>
     <string name="backup_matches">Song matches</string>
     <string name="backup_matches_desc">Which songs of the plugins\' platforms yours are</string>
     <string name="backup_playlists">Imported playlists</string>
@@ -561,8 +559,8 @@
         <item quantity="other">Stop waiting for %d songs?</item>
     </plurals>
     <plurals name="backup_forget_text">
-        <item quantity="one">The tags, play records, comments, matches and preset covers kept for it are deleted, and a later scan won\'t bring them back. The songs on your phone aren\'t affected, and the tags themselves stay. If you still have the backup file, you can restore it again.</item>
-        <item quantity="other">The tags, play records, comments, matches and preset covers kept for them are deleted, and a later scan won\'t bring them back. The songs on your phone aren\'t affected, and the tags themselves stay. If you still have the backup file, you can restore it again.</item>
+        <item quantity="one">The tags, play records, matches and preset covers kept for it are deleted, and a later scan won\'t bring them back. The songs on your phone aren\'t affected, and the tags themselves stay. If you still have the backup file, you can restore it again.</item>
+        <item quantity="other">The tags, play records, matches and preset covers kept for them are deleted, and a later scan won\'t bring them back. The songs on your phone aren\'t affected, and the tags themselves stay. If you still have the backup file, you can restore it again.</item>
     </plurals>
     <string name="backup_forget_confirm">Stop waiting</string>
     <string name="backup_preview_title">Restore this backup?</string>
@@ -576,10 +574,6 @@
         <item quantity="one">%d record</item>
         <item quantity="other">%d records</item>
     </plurals>
-    <plurals name="backup_content_comments">
-        <item quantity="one">%d comment</item>
-        <item quantity="other">%d comments</item>
-    </plurals>
     <plurals name="backup_content_matches">
         <item quantity="one">%d match</item>
         <item quantity="other">%d matches</item>
@@ -589,13 +583,14 @@
         <item quantity="other">%d playlists</item>
     </plurals>
     <string name="backup_content_settings">Replace your current ones</string>
-    <string name="backup_preview_note">Tags, presets, play records, comments, song matches and imported playlists are only added. What you have stays. A plugin you have is only replaced by a newer version.</string>
+    <string name="backup_preview_note">Tags, presets, play records, song matches and imported playlists are only added. What you have stays. A plugin you have is only replaced by a newer version.</string>
     <string name="backup_restore_confirm">Restore</string>
     <string name="backup_refused">Can\'t restore this file</string>
     <string name="backup_refused_unreadable">The file couldn\'t be read.</string>
     <string name="backup_refused_other">It isn\'t a TagTunes backup.</string>
     <string name="backup_refused_damaged">The backup is incomplete or damaged. Nothing was changed.</string>
     <string name="backup_refused_newer">It was made by a newer version of TagTunes. Update the app first.</string>
+    <string name="backup_refused_outdated">There is nothing in it that this version can restore.</string>
     <string name="backup_restore_failed">Couldn\'t restore the backup</string>
     <string name="backup_restore_failed_desc">Something went wrong. Nothing was changed.</string>
     <string name="backup_songs_busy">Songs are being moved or deleted. Try again when that is done.</string>
@@ -610,7 +605,6 @@
     <string name="backup_result_different">Yours were kept, though they differ from the backup: %1$s</string>
     <string name="backup_result_incomplete">Left out, as tags of theirs are missing: %1$s. Restore them together with the tags.</string>
     <string name="backup_result_plays">New play records: %1$d</string>
-    <string name="backup_result_comments">New comments: %1$d</string>
     <string name="backup_result_matches">New song matches: %1$d</string>
     <string name="backup_result_playlists">New imported playlists: %1$d</string>
     <string name="backup_result_settings">Settings replaced</string>

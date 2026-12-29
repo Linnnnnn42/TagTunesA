@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Error
@@ -67,7 +66,6 @@ private val BackupSection.title: Int
         BackupSection.Tags -> R.string.backup_tags
         BackupSection.Presets -> R.string.backup_presets
         BackupSection.Plays -> R.string.backup_plays
-        BackupSection.Comments -> R.string.backup_comments
         BackupSection.Matches -> R.string.backup_matches
         BackupSection.Playlists -> R.string.backup_playlists
         BackupSection.Settings -> R.string.backup_settings
@@ -79,7 +77,6 @@ private val BackupSection.description: Int
         BackupSection.Tags -> R.string.backup_tags_desc
         BackupSection.Presets -> R.string.backup_presets_desc
         BackupSection.Plays -> R.string.backup_plays_desc
-        BackupSection.Comments -> R.string.backup_comments_desc
         BackupSection.Matches -> R.string.backup_matches_desc
         BackupSection.Playlists -> R.string.backup_playlists_desc
         BackupSection.Settings -> R.string.backup_settings_desc
@@ -91,7 +88,6 @@ private val BackupSection.icon: ImageVector
         BackupSection.Tags -> Icons.Rounded.Sell
         BackupSection.Presets -> Icons.AutoMirrored.Rounded.QueueMusic
         BackupSection.Plays -> Icons.Rounded.History
-        BackupSection.Comments -> Icons.AutoMirrored.Rounded.Comment
         BackupSection.Matches -> Icons.Rounded.TravelExplore
         BackupSection.Playlists -> PlaylistsIcon
         BackupSection.Settings -> Icons.Rounded.Tune
@@ -282,7 +278,6 @@ private fun sectionContent(section: BackupSection, data: BackupData): String = w
     BackupSection.Tags -> stringResource(R.string.backup_content_tags, data.tags.orEmpty().size, data.taggedSongCount)
     BackupSection.Presets -> data.presets.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_presets, it, it) }
     BackupSection.Plays -> data.plays.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_plays, it, it) }
-    BackupSection.Comments -> data.comments.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_comments, it, it) }
     BackupSection.Matches -> data.matches.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_matches, it, it) }
     BackupSection.Playlists -> data.playlists.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_playlists, it, it) }
     BackupSection.Settings -> stringResource(R.string.backup_content_settings)
@@ -334,6 +329,7 @@ private fun ResultDialog(result: BackupResult, onDismiss: () -> Unit) {
                                 is BackupResult.Refused -> when (result.reason) {
                                     BackupReadResult.Newer -> R.string.backup_refused_newer
                                     BackupReadResult.Damaged -> R.string.backup_refused_damaged
+                                    BackupReadResult.Outdated -> R.string.backup_refused_outdated
                                     else -> R.string.backup_refused_other
                                 }
                                 BackupResult.Unreadable -> R.string.backup_refused_unreadable
@@ -364,7 +360,6 @@ private fun reportLines(report: RestoreReport): List<String> = buildList {
         if (presets.incomplete.isNotEmpty()) add(stringResource(R.string.backup_result_incomplete, names(presets.incomplete)))
     }
     report.plays?.let { add(stringResource(R.string.backup_result_plays, it)) }
-    report.comments?.let { add(stringResource(R.string.backup_result_comments, it)) }
     report.matches?.let { add(stringResource(R.string.backup_result_matches, it)) }
     report.playlists?.let { add(stringResource(R.string.backup_result_playlists, it)) }
     report.settings?.let { add(stringResource(if (it) R.string.backup_result_settings else R.string.backup_result_settings_failed)) }

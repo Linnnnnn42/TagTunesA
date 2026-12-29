@@ -459,9 +459,9 @@
 
     <string name="settings_data">数据</string>
     <string name="backup_entry">备份与恢复…</string>
-    <string name="backup_entry_desc">把标签、预设、播放记录、评论、匹配、歌单、设置和插件存成一个文件</string>
+    <string name="backup_entry_desc">把标签、预设、播放记录、匹配、歌单、设置和插件存成一个文件</string>
     <string name="backup">备份与恢复</string>
-    <string name="backup_intro">系统自带的备份和换机功能不会带上标签、预设、播放记录和评论。换手机或卸载应用前，请先导出备份。</string>
+    <string name="backup_intro">系统自带的备份和换机功能不会带上标签、预设和播放记录。换手机或卸载应用前，请先导出备份。</string>
     <string name="backup_export_section">导出</string>
     <string name="backup_restore_section">恢复</string>
     <string name="backup_tags">标签</string>
@@ -470,8 +470,6 @@
     <string name="backup_presets_desc">保存的标签组合，包括置顶和选定的封面</string>
     <string name="backup_plays">播放记录</string>
     <string name="backup_plays_desc">播放次数由它们得出</string>
-    <string name="backup_comments">评论</string>
-    <string name="backup_comments_desc">你在歌曲下写的评论</string>
     <string name="backup_matches">歌曲匹配</string>
     <string name="backup_matches_desc">歌曲在各个平台上是哪一首</string>
     <string name="backup_playlists">导入的歌单</string>
@@ -504,7 +502,7 @@
         <item quantity="other">不再等待这 %d 首歌？</item>
     </plurals>
     <plurals name="backup_forget_text">
-        <item quantity="other">会删掉为它们留着的标签、播放记录、评论、匹配和预设封面，以后扫描到也不会再补上。手机里的歌不受影响，标签本身也会保留。备份文件还在的话，可以再恢复一次。</item>
+        <item quantity="other">会删掉为它们留着的标签、播放记录、匹配和预设封面，以后扫描到也不会再补上。手机里的歌不受影响，标签本身也会保留。备份文件还在的话，可以再恢复一次。</item>
     </plurals>
     <string name="backup_forget_confirm">不再等待</string>
     <string name="backup_preview_title">恢复这个备份？</string>
@@ -516,9 +514,6 @@
     <plurals name="backup_content_plays">
         <item quantity="other">%d 条记录</item>
     </plurals>
-    <plurals name="backup_content_comments">
-        <item quantity="other">%d 条评论</item>
-    </plurals>
     <plurals name="backup_content_matches">
         <item quantity="other">%d 条匹配</item>
     </plurals>
@@ -526,13 +521,14 @@
         <item quantity="other">%d 个歌单</item>
     </plurals>
     <string name="backup_content_settings">会替换现在的设置</string>
-    <string name="backup_preview_note">标签、预设、播放记录、评论、歌曲匹配和导入的歌单只会添加，现有的都会保留。已有的插件只会换成更新的版本。</string>
+    <string name="backup_preview_note">标签、预设、播放记录、歌曲匹配和导入的歌单只会添加，现有的都会保留。已有的插件只会换成更新的版本。</string>
     <string name="backup_restore_confirm">恢复</string>
     <string name="backup_refused">无法恢复这个文件</string>
     <string name="backup_refused_unreadable">无法读取这个文件。</string>
     <string name="backup_refused_other">它不是 TagTunes 的备份。</string>
     <string name="backup_refused_damaged">备份不完整或已损坏。没有做任何更改。</string>
     <string name="backup_refused_newer">它来自更新版本的 TagTunes，请先更新应用。</string>
+    <string name="backup_refused_outdated">里面没有这个版本能恢复的内容。</string>
     <string name="backup_restore_failed">无法恢复备份</string>
     <string name="backup_restore_failed_desc">出错了。没有做任何更改。</string>
     <string name="backup_songs_busy">正在移动或删除歌曲，请等完成后再试。</string>
@@ -546,7 +542,6 @@
     <string name="backup_result_different">这些预设和备份里的不同，保留了你现在的：%1$s</string>
     <string name="backup_result_incomplete">这些预设缺少用到的标签，没有添加：%1$s。请和标签一起恢复。</string>
     <string name="backup_result_plays">播放记录：新增 %1$d 条</string>
-    <string name="backup_result_comments">评论：新增 %1$d 条</string>
     <string name="backup_result_matches">歌曲匹配：新增 %1$d 条</string>
     <string name="backup_result_playlists">导入的歌单：新增 %1$d 个</string>
     <string name="backup_result_settings">设置：已替换</string>
