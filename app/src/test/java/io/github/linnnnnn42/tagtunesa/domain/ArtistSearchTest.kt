@@ -52,13 +52,80 @@ class ArtistSearchTest {
 
     @Test
     fun `a comma next to a Chinese, Japanese or Korean name always splits`() {
-        assertEquals(listOf("周杰伦", "林俊杰 & 蔡依林"), ArtistNames.split("周杰伦, 林俊杰 & 蔡依林"))
+        assertEquals(listOf("周杰伦", "林俊杰", "蔡依林"), ArtistNames.split("周杰伦, 林俊杰 & 蔡依林"))
         assertEquals(listOf("周杰伦", "The Weeknd"), ArtistNames.split("周杰伦, The Weeknd"))
         assertEquals(listOf("あいみょん", "ミク"), ArtistNames.split("あいみょん, ミク"))
         assertEquals(listOf("아이유", "Suga"), ArtistNames.split("아이유, Suga"))
-        // The "&" belongs to the names on its own side of the Chinese one.
-        assertEquals(listOf("A", "B", "周杰伦 & C"), ArtistNames.split("A, B, 周杰伦 & C"))
+        assertEquals(listOf("A", "B", "周杰伦", "C"), ArtistNames.split("A, B, 周杰伦 & C"))
         assertEquals(listOf("周杰伦", "Earth, Wind & Fire"), ArtistNames.split("周杰伦, Earth, Wind & Fire"))
+    }
+
+    private fun assertSplit(text: String, vararg names: String) = assertEquals(text, names.toList(), ArtistNames.split(text))
+
+    @Test
+    fun `an ampersand without spaces separates artists`() {
+        assertSplit("Rihanna&Calvin Harris", "Rihanna", "Calvin Harris")
+        assertSplit("Daft Punk&Pharrell Williams&Nile Rodgers", "Daft Punk", "Pharrell Williams", "Nile Rodgers")
+        assertSplit("Maroon 5&Christina Aguilera", "Maroon 5", "Christina Aguilera")
+        assertSplit("のぶなが&ゆうゆ", "のぶなが", "ゆうゆ")
+        assertSplit("ctrl+r&Aiobahn&Yunomi", "ctrl+r", "Aiobahn", "Yunomi")
+        assertSplit("Rihanna＆Calvin Harris", "Rihanna", "Calvin Harris")
+        assertSplit("Rihanna&Drake&rihanna", "Rihanna", "Drake")
+    }
+
+    @Test
+    fun `an ampersand between one or two capital letters is part of a name`() {
+        for (name in listOf("G&G", "C&K", "AB&C", "G＆G")) assertSplit(name, name)
+        assertSplit("M&K&齐奕同", "M&K", "齐奕同")
+        assertSplit("齐奕同&M&K", "齐奕同", "M&K")
+        assertSplit("AK&Mapps", "AK", "Mapps")
+        assertSplit("Rihanna (feat. M&K)", "Rihanna", "M&K")
+        assertSplit("Rihanna, M&K", "Rihanna", "M&K")
+        assertSplit("M&K, Rihanna / G&G", "M&K", "Rihanna", "G&G")
+    }
+
+    @Test
+    fun `an ampersand with spaces separates only next to a Chinese character`() {
+        assertSplit("AZmusic & 小米科技", "AZmusic", "小米科技")
+        assertSplit("伍佰 & China Blue", "伍佰", "China Blue")
+        assertSplit("伍佰　＆　China Blue", "伍佰", "China Blue")
+        assertSplit("𠮷 & Blue", "𠮷", "Blue") // takes two chars
+        for (name in listOf(
+            "Smith & Thell", "Selena Gomez & The Scene", "Cookie & Choco", "Lo Ta-You & Ram Chiang", "のぶなが & ゆうゆ",
+            "아이유 & Suga", "Simon ＆ Garfunkel", "Simon& Garfunkel",
+        )) {
+            assertSplit(name, name)
+        }
+    }
+
+    @Test
+    fun `each ampersand is told by the names right next to it`() {
+        assertSplit("Gson & Abley&Amasi", "Gson & Abley", "Amasi")
+        assertSplit("Stendahl&Blood Groove & Kikis", "Stendahl", "Blood Groove & Kikis")
+        assertSplit("William Black&Rico & Miella", "William Black", "Rico & Miella")
+        assertSplit("Gson & Abley & 周杰伦", "Gson & Abley", "周杰伦")
+        assertSplit("周杰伦, Simon & Garfunkel", "周杰伦", "Simon & Garfunkel")
+        assertSplit("周杰伦/Simon & Garfunkel", "周杰伦", "Simon & Garfunkel")
+    }
+
+    @Test
+    fun `an ampersand goes with the other separators`() {
+        assertSplit("Rihanna, Drake&Calvin Harris", "Rihanna", "Drake", "Calvin Harris")
+        assertSplit("Rihanna, Drake & Calvin Harris", "Rihanna, Drake & Calvin Harris")
+        assertSplit("Rihanna, Drake & 周杰伦", "Rihanna", "Drake", "周杰伦")
+        assertSplit("Earth, Wind & Fire&Sting", "Earth, Wind & Fire", "Sting")
+        assertSplit("Earth, Wind & Fire & 周杰伦", "Earth, Wind & Fire", "周杰伦")
+        assertSplit("Tyler, The Creator&Drake", "Tyler, The Creator", "Drake")
+        assertSplit("10,000 Maniacs&Sting", "10,000 Maniacs", "Sting")
+        assertSplit("AC/DC&Queen", "AC/DC", "Queen")
+        assertSplit("Queen&AC/DC", "Queen", "AC/DC")
+        assertSplit("Drake (feat. Rihanna&Sting)", "Drake", "Rihanna", "Sting")
+    }
+
+    @Test
+    fun `an ampersand with nothing on one side stays`() {
+        for (name in listOf("&TEAM", "&", "Rihanna&", "周杰伦 &")) assertSplit(name, name)
+        assertSplit("Rihanna / &TEAM", "Rihanna", "&TEAM")
     }
 
     @Test
@@ -78,6 +145,11 @@ class ArtistSearchTest {
         assertEquals(
             listOf("刘力扬" to 0..2, "Tank吕建忠" to 5..11, "Tyler, The Creator" to 13..30),
             ArtistNames.ranges(commas, ArtistNames.split(commas)),
+        )
+        val ampersands = "Gson & Abley&Amasi＆M&K & 周杰伦"
+        assertEquals(
+            listOf("Gson & Abley" to 0..11, "Amasi" to 13..17, "M&K" to 19..21, "周杰伦" to 25..27),
+            ArtistNames.ranges(ampersands, ArtistNames.split(ampersands)),
         )
     }
 
@@ -129,6 +201,17 @@ class ArtistSearchTest {
         assertEquals(true, found("Tank吕建忠"))
         assertEquals(true, found("刘力扬, Tank吕建忠"))
         assertEquals(false, found("Tank"))
+    }
+
+    @Test
+    fun `exact search finds each artist around an ampersand, and the whole line`() {
+        val songs = listOf(Song(id = 1, uri = "", title = "t", artist = "Gson & Abley&Amasi"))
+        fun found(name: String) =
+            SongSearch.filter(songs, SongSearch.quoted(name), setOf(SearchField.Artist)).isNotEmpty()
+        assertEquals(true, found("Gson & Abley"))
+        assertEquals(true, found("Amasi"))
+        assertEquals(true, found("Gson & Abley&Amasi"))
+        assertEquals(false, found("Gson"))
     }
 
     @Test

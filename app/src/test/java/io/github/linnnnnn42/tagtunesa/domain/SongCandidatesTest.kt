@@ -65,6 +65,21 @@ class SongCandidatesTest {
     }
 
     @Test
+    fun `artists agree however an ampersand between them is written`() {
+        val song = facts("Song", artist = "Rihanna&Calvin Harris")
+        for (artist in listOf("Rihanna/Calvin Harris", "Calvin Harris, Rihanna", "Rihanna & Calvin Harris", "Rihanna")) {
+            assertCertain(song, facts("Song", artist = artist))
+            assertCertain(facts("Song", artist = artist), song)
+        }
+        assertPossible(song, facts("Song", artist = "Rihanna/Drake"))
+        for (artist in listOf("Gson/Abley/Amasi", "Gson & Abley & Amasi", "Gson & Abley/Amasi", "Gson & Abley")) {
+            assertCertain(facts("Song", artist = "Gson & Abley&Amasi"), facts("Song", artist = artist))
+        }
+        assertCertain(facts("Song", artist = "G&G"), facts("Song", artist = "G & G"))
+        assertCertain(facts("Song (feat. Rihanna&Drake)", artist = "Sting"), facts("Song", artist = "Sting/Drake/Rihanna"))
+    }
+
+    @Test
     fun `without an artist nothing is certain`() {
         assertPossible(facts("晴天", artist = "<unknown>"), facts("晴天"))
         assertPossible(facts("晴天"), facts("晴天", artist = ""))
@@ -156,6 +171,8 @@ class SongCandidatesTest {
     @Test
     fun `the title and its first artist are searched for`() {
         assertEquals("千里之外 周杰伦", SongCandidates.words(facts("千里之外", artist = "周杰伦/费玉清")))
+        assertEquals("Song Rihanna", SongCandidates.words(facts("Song", artist = "Rihanna&Calvin Harris")))
+        assertEquals("Song Gson & Abley", SongCandidates.words(facts("Song", artist = "Gson & Abley&Amasi")))
         assertEquals("Song A", SongCandidates.words(facts("Song (feat. B)", artist = "A")))
         assertEquals("晴天 (Live) 周杰伦", SongCandidates.words(facts("晴天 (Live)")))
         assertEquals("01 晴天", SongCandidates.words(facts("01 晴天", artist = "未知歌手")))

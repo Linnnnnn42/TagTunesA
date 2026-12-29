@@ -29,7 +29,7 @@ enum class Likeness {
 /** Tells which of the songs a platform found for one of the library may be that song. */
 object SongCandidates {
     /** Goes up with each change to the order of the possible ones, so that those stored are put in the new one. */
-    const val ORDER_VERSION = 2
+    const val ORDER_VERSION = 3
 
     /** Two lengths of one recording are no further apart. */
     private const val SAME_GAP_MS = Duplicates.MAX_GAP_MS
@@ -43,7 +43,6 @@ object SongCandidates {
         """\s*[(\[（【]\s*$FEATURING([^()\[\]（）【】]+)[)\]）】]|\s+$FEATURING(.+)$""",
         RegexOption.IGNORE_CASE,
     )
-    private val ampersand = Regex("""\s*[&＆]\s*""")
 
     private class Entry(facts: SongFacts) {
         val title: String = TitleText.key(withoutGuests(facts.title))
@@ -53,7 +52,7 @@ object SongCandidates {
 
         /** With "A & B" taken for two, which platforms write as one, where a file has "A / B". */
         val singleArtists: Set<String> = (ArtistNames.split(facts.artist) + guestsOf(facts.title))
-            .flatMap { it.split(ampersand) }.filterNot(Duplicates::isNoArtist).mapTo(HashSet(), TitleText::key)
+            .flatMap(ArtistNames::aroundAmpersands).filterNot(Duplicates::isNoArtist).mapTo(HashSet(), TitleText::key)
         val album: String = facts.album?.let(TitleText::key).orEmpty()
         val versions: Set<String> =
             // In brackets, as only there a version that isn't known by name is told: "晴天 (八音盒版)".
