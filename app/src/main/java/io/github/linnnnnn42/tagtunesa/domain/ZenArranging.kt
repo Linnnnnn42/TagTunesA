@@ -158,7 +158,7 @@ fun ZenFlow.updateBlock(id: Long, change: (ZenBlock) -> ZenBlock): ZenFlow = cop
     },
 )
 
-/** The flow with no preset picked in any of its phases. */
+/** The flow with no preset picked in any of its phases: those that had one keep what plays. */
 fun ZenFlow.withoutPresets(): ZenFlow = blocks.fold(this) { flow, block ->
     flow.updateBlock(block.id) { if (it is ZenPhaseBlock) it.copy(stage = it.stage.copy(presetId = null)) else it }
 }

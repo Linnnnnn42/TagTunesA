@@ -38,7 +38,10 @@ import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
 import io.github.linnnnnn42.tagtunesa.domain.ZenBellBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
+import io.github.linnnnnn42.tagtunesa.domain.ZenMusicChoice
+import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenStage
+import io.github.linnnnnn42.tagtunesa.domain.choice
 import io.github.linnnnnn42.tagtunesa.plugins.PluginAnswers
 import io.github.linnnnnn42.tagtunesa.plugins.PluginsState
 import io.github.linnnnnn42.tagtunesa.plugins.SongOnPlatform
@@ -908,6 +911,11 @@ class BackupRepositoryTest {
                 rest = ZenStage(minutes = 7, presetId = null),
             ),
             restored,
+        )
+        assertEquals(
+            "the preset isn't here: it keeps what plays",
+            ZenMusicChoice.Keep,
+            restored.blocks.filterIsInstance<ZenPhaseBlock>().last().stage.choice(listOf(here)),
         )
 
         // Values it doesn't know, or that aren't there, change nothing.

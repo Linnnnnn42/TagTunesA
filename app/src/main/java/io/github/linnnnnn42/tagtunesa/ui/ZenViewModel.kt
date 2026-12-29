@@ -7,9 +7,11 @@ import io.github.linnnnnn42.tagtunesa.domain.XiaohanChart
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
+import io.github.linnnnnn42.tagtunesa.domain.ZenMusicChoice
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
+import io.github.linnnnnn42.tagtunesa.domain.choice
 import io.github.linnnnnn42.tagtunesa.playback.ZenMusic
 import io.github.linnnnnn42.tagtunesa.playback.ZenPick
 import io.github.linnnnnn42.tagtunesa.playback.ZenPlaylist
@@ -88,15 +90,11 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
 
     /**
      * Starts a session with each phase block's songs as [presets] give them now: in the app's sort order
-     * (shuffled when that is the order). A phase whose preset is gone or empty stays quiet.
+     * (shuffled when that is the order).
      */
     fun start(presets: List<PresetCard>) {
         val flow = _flow.value ?: return
-        val playlists = flow.blocks.filterIsInstance<ZenPhaseBlock>().mapNotNull { block ->
-            val preset = presets.firstOrNull { block.stage.music && it.id == block.stage.presetId }
-            preset?.let { block.id to it.playlist() }
-        }
-        hub.start(flow, ZenMusic(playlists.toMap()))
+        hub.start(flow, flow.music(presets))
     }
 
     /**
@@ -109,8 +107,6 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
         hub.changeMusic(phase, preset?.playlist() ?: ZenPick.None)
     }
 
-    private fun PresetCard.playlist() = ZenPlaylist(ZenPreset(id, name), songs)
-
     fun pause() = hub.pause()
 
     fun resume() = hub.resume()
@@ -119,3 +115,22 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
 
     fun end() = hub.end()
 }
+
+/**
+ * What each phase block plays, with the songs [presets] have now. One whose preset is gone keeps what
+ * plays; one whose preset has no songs is quiet.
+ */
+internal fun ZenFlow.music(presets: List<PresetCard>): ZenMusic {
+    val byId = presets.associateBy { it.id }
+    return ZenMusic(
+        blocks.filterIsInstance<ZenPhaseBlock>().associate { block ->
+            block.id to when (val choice = block.stage.choice(byId.keys)) {
+                ZenMusicChoice.Keep -> ZenPick.Keep
+                ZenMusicChoice.None -> ZenPick.None
+                is ZenMusicChoice.Preset -> byId.getValue(choice.id).playlist()
+            }
+        },
+    )
+}
+
+private fun PresetCard.playlist() = ZenPlaylist(ZenPreset(id, name), songs)

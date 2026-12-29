@@ -11,6 +11,23 @@ import org.junit.Test
  * bells, in lower case with the block's id where it matters.
  */
 class ZenWalkTest {
+    @Test
+    fun aPhaseKeepsWhatPlaysUntilSomethingElseIsChosen() {
+        val presets = listOf(3L, 7L)
+        val new = ZenFlow().addPhase(ZenPhaseKind.Focus).blocks.filterIsInstance<ZenPhaseBlock>()
+        assertEquals(List(3) { ZenMusicChoice.Keep }, new.map { it.stage.choice(presets) })
+        val stage = new.first().stage
+        for (choice in listOf(ZenMusicChoice.Preset(7), ZenMusicChoice.None, ZenMusicChoice.Preset(3), ZenMusicChoice.Keep)) {
+            for (before in listOf(stage, stage.with(ZenMusicChoice.None), stage.with(ZenMusicChoice.Preset(7)))) {
+                assertEquals(choice, before.with(choice).choice(presets))
+                assertEquals(before.minutes, before.with(choice).minutes)
+            }
+        }
+        // Deleted since.
+        assertEquals(ZenMusicChoice.Keep, stage.with(ZenMusicChoice.Preset(8)).choice(presets))
+        assertEquals(ZenMusicChoice.None, stage.with(ZenMusicChoice.None).choice(emptyList()))
+    }
+
     private var id = 100L
     private fun f() = ZenPhaseBlock(id++, ZenPhaseKind.Focus)
     private fun b() = ZenPhaseBlock(id++, ZenPhaseKind.Rest)

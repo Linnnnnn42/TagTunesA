@@ -4,7 +4,7 @@ import java.util.Locale
 
 /**
  * Zen mode, a focus timer in the style of the Pomodoro technique: phases of focus and rest with
- * bells between them, each phase with music from a preset or in silence. [ZenFlow] is the order they
+ * bells between them, each phase with the music that plays anyway, a preset's, or none. [ZenFlow] is the order they
  * are set up in, [ZenSession] a running one.
  */
 enum class ZenPhaseKind { Focus, Rest }
@@ -23,13 +23,34 @@ data class ZenPhase(val kind: ZenPhaseKind, val round: Int, val index: Int = 0, 
  */
 enum class ZenBellKind { Start, End }
 
-/** A focus or rest phase as set up: how long it lasts, and the preset it plays, if any. */
+/** A focus or rest phase as set up: how long it lasts, and its music (see [choice]). */
 data class ZenStage(
     val minutes: Int,
+    /** False for no music. */
     val music: Boolean = true,
-    /** The preset whose songs play; null when none was picked (or it was deleted). */
+    /** The preset whose songs play; null to keep what plays. */
     val presetId: Long? = null,
 )
+
+/** The music of a phase, as chosen. */
+sealed interface ZenMusicChoice {
+    /** Whatever plays goes on, and nothing starts by itself. */
+    data object Keep : ZenMusicChoice
+
+    data object None : ZenMusicChoice
+
+    data class Preset(val id: Long) : ZenMusicChoice
+}
+
+/** The music chosen for the phase; a preset not among [presets] (it was deleted) counts as keeping what plays. */
+fun ZenStage.choice(presets: Collection<Long>): ZenMusicChoice = when {
+    !music -> ZenMusicChoice.None
+    presetId != null && presetId in presets -> ZenMusicChoice.Preset(presetId)
+    else -> ZenMusicChoice.Keep
+}
+
+fun ZenStage.with(choice: ZenMusicChoice): ZenStage =
+    copy(music = choice != ZenMusicChoice.None, presetId = (choice as? ZenMusicChoice.Preset)?.id)
 
 /** A bell as set up: on or off, and its sound, the built-in one unless a system sound was picked. */
 data class ZenBell(

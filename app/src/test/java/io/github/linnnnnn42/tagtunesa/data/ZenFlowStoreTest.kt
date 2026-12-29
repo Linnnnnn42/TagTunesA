@@ -11,9 +11,11 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenBellBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenBellKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
 import io.github.linnnnnn42.tagtunesa.domain.ZenLoop
+import io.github.linnnnnn42.tagtunesa.domain.ZenMusicChoice
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenStage
+import io.github.linnnnnn42.tagtunesa.domain.choice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -115,6 +117,23 @@ class ZenFlowStoreTest {
         assertEquals(
             ZenFlow.classic(focus = ZenStage(30)),
             mutablePreferencesOf(intPreferencesKey("zen_focus_minutes") to 30).zenFlow(),
+        )
+    }
+
+    /** Settings kept before a phase could keep what plays: music without a preset was quiet then. */
+    @Test
+    fun aPhaseWithoutAPresetKeepsWhatPlaysAndTheOthersStayAsTheyWere() {
+        val kept = read(
+            """{"version":1,"repeats":4,"items":[{"type":"focus","minutes":50,"music":true},""" +
+                """{"type":"break","minutes":10,"music":true,"preset":3},{"type":"focus","minutes":5,"music":false},""" +
+                """{"type":"break","minutes":5,"music":false,"preset":3}]}""",
+        )
+        val choices = listOf(ZenMusicChoice.Keep, ZenMusicChoice.Preset(3), ZenMusicChoice.None, ZenMusicChoice.None)
+        assertEquals(choices, kept.blocks.map { (it as ZenPhaseBlock).stage.choice(listOf(3L)) })
+        val classic = mutablePreferencesOf(booleanPreferencesKey("zen_rest_music") to false).zenFlow()
+        assertEquals(
+            listOf(ZenMusicChoice.Keep, ZenMusicChoice.None),
+            classic.blocks.filterIsInstance<ZenPhaseBlock>().map { it.stage.choice(emptyList()) },
         )
     }
 

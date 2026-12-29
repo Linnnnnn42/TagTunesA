@@ -144,7 +144,7 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
 
     /**
      * Puts the settings of [backup] in the place of those now; what isn't in it stays. A phase of
-     * Zen mode whose preset isn't among [presetIds] (name -> id) is left without one, and a bell whose
+     * Zen mode whose preset isn't among [presetIds] (name -> id) keeps what plays, and a bell whose
      * system sound isn't here gets the built-in one. The larger total time of Zen mode counts. Of the artist
      * names, those said something of here and not in the backup stay as they are.
      */
