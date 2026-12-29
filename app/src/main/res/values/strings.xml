@@ -1475,4 +1475,99 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
         <item quantity="one">%d song matched</item>
         <item quantity="other">%d songs matched</item>
     </plurals>
+    <string name="playlists">Import playlists</string>
+    <string name="playlists_desc">Tag the songs of a playlist that you have</string>
+    <string name="playlists_note">Puts a tag on the songs of a playlist that are in your library. When the playlist changes, you can update them.</string>
+    <string name="playlists_add">Import from a link</string>
+    <string name="playlists_link_title">Link of the playlist</string>
+    <string name="playlists_link_confirm">Read</string>
+    <string name="playlists_link_too_long">That\'s too long for a link</string>
+    <string name="playlists_no_plugin">None of the plugins that are on can read playlists. Add or switch on one that can.</string>
+    <string name="playlists_reading">Reading with %1$s…</string>
+    <string name="playlists_comparing">Comparing with your library…</string>
+    <string name="playlists_unconfirmed">A playlist isn\'t confirmed yet</string>
+    <string name="playlists_continue">Continue</string>
+    <string name="playlists_discard">Discard</string>
+    <string name="playlists_imported">Imported</string>
+    <string name="playlists_tag_gone">The tag was deleted. You choose another when you update.</string>
+    <string name="playlists_update">Update</string>
+    <string name="playlists_remove">Remove %1$s from the list</string>
+    <string name="playlists_remove_title">Remove this playlist?</string>
+    <string name="playlists_remove_text">The tag %1$s stays on its songs, but you can\'t update them any more.</string>
+    <string name="playlists_remove_confirm">Remove</string>
+    <string name="playlists_platform_gone">There is no plugin for %1$s to update it with.</string>
+    <string name="playlists_platform_off">The plugin for %1$s is switched off.</string>
+    <string name="playlists_platform_unable">The plugin for %1$s can\'t read playlists.</string>
+    <string name="playlists_unread">The playlist couldn\'t be read. Nothing was changed.</string>
+    <string name="playlists_unread_reason">%1$s: %2$s</string>
+    <string name="playlists_reason_empty">no songs were found</string>
+    <string name="playlists_reason_answer">the playlist is too large, or the plugin\'s answer makes no sense</string>
+    <string name="playlists_unforeseen">Something went wrong, and nothing was changed. Check the space left on your phone.</string>
+    <string name="playlists_added_and_removed">%1$s. %2$s.</string>
+    <string name="playlists_unchanged">%1$s stays as it is</string>
+    <string name="playlist_preview">Check the changes</string>
+    <string name="playlist_tag_choose">Choose a tag</string>
+    <string name="playlist_tag_desc">For the songs that are in your library</string>
+    <string name="playlist_tag_new">New tag</string>
+    <string name="playlist_tag_gone">The tag was deleted. Choose another.</string>
+    <string name="playlist_tag_placeholder">New name, or find a tag</string>
+    <string name="playlist_tag_use">Use</string>
+    <string name="playlist_tag_is_group">This is a group, which can\'t be put on songs</string>
+    <string name="playlist_cut_short" tools:ignore="PluralsCandidate">Only %1$d songs were read, far fewer than the %2$d of last time. Some may be missing.</string>
+    <string name="playlist_changed_much">The playlist has changed a lot. Some songs may not have been read.</string>
+    <string name="playlist_too_long" tools:ignore="PluralsCandidate">The playlist is too long: only the first %1$d songs were read.</string>
+    <string name="playlist_unsure_desc">Tick a song if it is the same one. Open it to choose another.</string>
+    <string name="playlist_new">Get the tag</string>
+    <string name="playlist_removed">No longer in the playlist</string>
+    <string name="playlist_removes">Take the tag off them</string>
+    <string name="playlist_missing">Not in your library</string>
+    <string name="playlist_copy">Copy the list</string>
+    <string name="playlist_fold">Collapse</string>
+    <string name="playlist_unfold">Expand</string>
+    <string name="playlist_in_library">In your library</string>
+    <string name="playlist_tick">%1$s is this song</string>
+    <string name="playlist_which">Which song in your library is it?</string>
+    <string name="playlist_will_nothing">Nothing to change</string>
+    <string name="playlist_confirm">Confirm</string>
+    <string name="playlist_finish">Done</string>
+    <plurals name="playlists_line">
+        <item quantity="one">%1$s · %2$d song, %3$d in your library</item>
+        <item quantity="other">%1$s · %2$d songs, %3$d in your library</item>
+    </plurals>
+    <plurals name="playlists_added">
+        <item quantity="one">%1$d song got the tag %2$s</item>
+        <item quantity="other">%1$d songs got the tag %2$s</item>
+    </plurals>
+    <plurals name="playlists_removed">
+        <item quantity="one">%1$d song lost the tag %2$s</item>
+        <item quantity="other">%1$d songs lost the tag %2$s</item>
+    </plurals>
+    <plurals name="playlist_counts">
+        <item quantity="one">%1$s · %2$d song: %3$d certain, %4$d not sure, %5$d not in your library</item>
+        <item quantity="other">%1$s · %2$d songs: %3$d certain, %4$d not sure, %5$d not in your library</item>
+    </plurals>
+    <plurals name="playlist_kept">
+        <item quantity="one">%1$d song has the tag already.</item>
+        <item quantity="other">%1$d songs have the tag already.</item>
+    </plurals>
+    <plurals name="playlist_taken_off">
+        <item quantity="one">You took the tag off %1$d song. It isn\'t put on again.</item>
+        <item quantity="other">You took the tag off %1$d songs. It isn\'t put on again.</item>
+    </plurals>
+    <plurals name="playlist_lacking_length">
+        <item quantity="one">For %1$d, only the length isn\'t known. All else agrees.</item>
+        <item quantity="other">For %1$d, only the length isn\'t known. All else agrees.</item>
+    </plurals>
+    <plurals name="playlist_copied">
+        <item quantity="one">%1$d song copied</item>
+        <item quantity="other">%1$d songs copied</item>
+    </plurals>
+    <plurals name="playlist_will_add">
+        <item quantity="one">%1$d song gets the tag</item>
+        <item quantity="other">%1$d songs get the tag</item>
+    </plurals>
+    <plurals name="playlist_will_remove">
+        <item quantity="one">%1$d song loses the tag</item>
+        <item quantity="other">%1$d songs lose the tag</item>
+    </plurals>
 </resources>

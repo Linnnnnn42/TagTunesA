@@ -36,6 +36,8 @@ import io.github.linnnnnn42.tagtunesa.ui.screens.DuplicatesPage
 import io.github.linnnnnn42.tagtunesa.ui.screens.MatchListening
 import io.github.linnnnnn42.tagtunesa.ui.screens.MatchPage
 import io.github.linnnnnn42.tagtunesa.ui.screens.MatchSheet
+import io.github.linnnnnn42.tagtunesa.ui.screens.PlaylistPreviewPage
+import io.github.linnnnnn42.tagtunesa.ui.screens.PlaylistsPage
 import io.github.linnnnnn42.tagtunesa.ui.screens.SettingsScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenScreen
@@ -160,6 +162,13 @@ internal fun SettingsPage(container: AppContainer, vms: AppViewModels, nav: AppN
                         onOpenPlugins()
                     }
                 }
+            },
+            playlistsPage = { onOpenPreview, onOpenPlugins ->
+                PlaylistsPage(container.playlists, container.playlistImports, container.plugins.state, onOpenPreview, onOpenPlugins)
+            },
+            playlistPreviewPage = { onDone ->
+                val tags by container.tags.tags.collectAsStateWithLifecycle(emptyList())
+                PlaylistPreviewPage(container.playlistImports, tags, onDone)
             },
             onPluginsHttpsOnly = vms.library::setPluginsHttpsOnly,
         )

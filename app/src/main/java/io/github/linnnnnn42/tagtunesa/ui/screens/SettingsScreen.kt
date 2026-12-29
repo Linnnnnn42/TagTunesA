@@ -96,6 +96,12 @@ private enum class SettingsPage(val parent: SettingsPage?) {
 
     /** Matching many songs with the help of the [Plugins]. */
     Matching(Plugins),
+
+    /** The playlists imported with the help of the [Plugins]. */
+    Playlists(Plugins),
+
+    /** What importing or updating one would change. */
+    PlaylistPreview(Playlists),
     Backup(Main),
     Libraries(Main),
 
@@ -142,6 +148,10 @@ fun SettingsScreen(
     onPluginsHttpsOnly: (Boolean) -> Unit,
     /** Given what leads to the plugins page. */
     matchPage: @Composable (onOpenPlugins: () -> Unit) -> Unit,
+    /** Given what leads to the preview and to the plugins page. */
+    playlistsPage: @Composable (onOpenPreview: () -> Unit, onOpenPlugins: () -> Unit) -> Unit,
+    /** Given what leads back, once there is nothing more to confirm. */
+    playlistPreviewPage: @Composable (onDone: () -> Unit) -> Unit,
     /** The plugins page is to be shown, which [onPluginsShown] tells of. */
     showsPlugins: Boolean,
     onPluginsShown: () -> Unit,
@@ -228,6 +238,8 @@ fun SettingsScreen(
                         SettingsPage.Plugin -> R.string.plugin_details
                         SettingsPage.PluginSources -> R.string.plugins_sources
                         SettingsPage.Matching -> R.string.match_songs
+                        SettingsPage.Playlists -> R.string.playlists
+                        SettingsPage.PlaylistPreview -> R.string.playlist_preview
                         SettingsPage.Libraries -> R.string.about_libraries
                         SettingsPage.LibraryLicense -> R.string.about_license
                     },
@@ -267,11 +279,21 @@ fun SettingsScreen(
                 },
                 onOpenSources = { page = SettingsPage.PluginSources },
                 onOpenMatching = { page = SettingsPage.Matching },
+                onOpenPlaylists = { page = SettingsPage.Playlists },
             )
             return@AnimatedContent
         }
         if (shown == SettingsPage.Matching) {
             matchPage { page = SettingsPage.Plugins }
+            return@AnimatedContent
+        }
+        if (shown == SettingsPage.Playlists) {
+            playlistsPage({ page = SettingsPage.PlaylistPreview }, { page = SettingsPage.Plugins })
+            return@AnimatedContent
+        }
+        if (shown == SettingsPage.PlaylistPreview) {
+            // It may tell while it is leaving already.
+            playlistPreviewPage { if (page == SettingsPage.PlaylistPreview) page = SettingsPage.Playlists }
             return@AnimatedContent
         }
         if (shown == SettingsPage.LibraryLicense) {

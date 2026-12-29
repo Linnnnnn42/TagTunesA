@@ -148,7 +148,12 @@ internal fun MatchPage(viewModel: MatchViewModel, listening: MatchListening, onO
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 ) {
                     item(key = "intro") { Note(stringResource(R.string.match_intro)) }
-                    if (state.finder == null) item(key = "no plugin") { NoFinder(state.hasPlugins, onOpenPlugins, Modifier.animateItem()) }
+                    if (state.finder == null) {
+                        item(key = "no plugin") {
+                            val text = if (state.hasPlugins) R.string.match_no_finder else R.string.match_no_plugins
+                            PluginNeeded(stringResource(text), onOpenPlugins, Modifier.animateItem())
+                        }
+                    }
                     item(key = "run") {
                         Column(Modifier.animateItem().padding(top = 12.dp)) {
                             RunSection(
@@ -254,18 +259,14 @@ private fun LazyListScope.rows(
 
 /** What is missing, and the way to it. */
 @Composable
-private fun NoFinder(hasPlugins: Boolean, onOpenPlugins: () -> Unit, modifier: Modifier) {
+internal fun PluginNeeded(text: String, onOpenPlugins: () -> Unit, modifier: Modifier) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier.fillMaxWidth().padding(top = 12.dp),
     ) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 4.dp)) {
-            Text(
-                stringResource(if (hasPlugins) R.string.match_no_finder else R.string.match_no_plugins),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(end = 8.dp),
-            )
+            Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 8.dp))
             TextButton(onClick = onOpenPlugins, modifier = Modifier.align(Alignment.End)) {
                 Text(stringResource(R.string.match_open_plugins))
             }
@@ -522,7 +523,7 @@ private fun RetryDialog(platforms: List<String>, count: Int, onRetry: (String) -
 }
 
 @Composable
-private fun Choice(title: String, details: String?, isChosen: Boolean, onClick: () -> Unit) {
+internal fun Choice(title: String, details: String?, isChosen: Boolean, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -163,7 +163,7 @@ class MatchPageTest {
                     onPlayPause = { toggles++ },
                 )
                 if (isOnPlugins) {
-                    PluginsPage(container.plugins, true, {}, list, {}, {}, {})
+                    PluginsPage(container.plugins, true, {}, list, {}, {}, {}, {})
                 } else {
                     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                         MatchPage(match, listening, songMatch::openProposal, {})

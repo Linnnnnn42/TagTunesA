@@ -369,12 +369,12 @@ private fun SubHeader(text: String) {
 }
 
 @Composable
-internal fun Note(text: String) {
+internal fun Note(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
     )
 }
 

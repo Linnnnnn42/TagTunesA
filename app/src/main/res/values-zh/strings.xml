@@ -1355,4 +1355,89 @@
     <plurals name="match_confirmed">
         <item quantity="other">已匹配 %d 首歌</item>
     </plurals>
+    <string name="playlists">导入歌单</string>
+    <string name="playlists_desc">给歌单里曲库有的歌贴上标签</string>
+    <string name="playlists_note">给歌单里曲库有的歌贴上标签，歌单变了可以再更新。</string>
+    <string name="playlists_add">从链接导入</string>
+    <string name="playlists_link_title">歌单链接</string>
+    <string name="playlists_link_confirm">读取</string>
+    <string name="playlists_link_too_long">太长了，不像是链接</string>
+    <string name="playlists_no_plugin">已启用的插件都不能读取歌单，请添加或启用能读取歌单的插件。</string>
+    <string name="playlists_reading">正在用「%1$s」读取…</string>
+    <string name="playlists_comparing">正在和曲库比对…</string>
+    <string name="playlists_unconfirmed">有一个歌单还没确认</string>
+    <string name="playlists_continue">继续</string>
+    <string name="playlists_discard">放弃</string>
+    <string name="playlists_imported">导入过的歌单</string>
+    <string name="playlists_tag_gone">标签已删除，更新时再选一个</string>
+    <string name="playlists_update">更新</string>
+    <string name="playlists_remove">从列表移除「%1$s」</string>
+    <string name="playlists_remove_title">移除这个歌单？</string>
+    <string name="playlists_remove_text">标签「%1$s」和歌都会保留，但不能再更新。</string>
+    <string name="playlists_remove_confirm">移除</string>
+    <string name="playlists_platform_gone">没有「%1$s」的插件，无法更新。</string>
+    <string name="playlists_platform_off">「%1$s」的插件已关闭，无法更新。</string>
+    <string name="playlists_platform_unable">「%1$s」的插件不能读取歌单。</string>
+    <string name="playlists_unread">没能读出这个歌单，什么都没有改动。</string>
+    <string name="playlists_unread_reason">%1$s：%2$s</string>
+    <string name="playlists_reason_empty">没有读到歌</string>
+    <string name="playlists_reason_answer">歌单太大，或返回的内容无法识别</string>
+    <string name="playlists_unforeseen">出错了，什么都没有改动。请检查手机的剩余空间。</string>
+    <string name="playlists_added_and_removed">%1$s，%2$s</string>
+    <string name="playlists_unchanged">「%1$s」没有变化</string>
+    <string name="playlist_preview">确认改动</string>
+    <string name="playlist_tag_choose">选择标签</string>
+    <string name="playlist_tag_desc">贴到曲库里有的歌上</string>
+    <string name="playlist_tag_new">新标签</string>
+    <string name="playlist_tag_gone">标签已被删除，请重新选择</string>
+    <string name="playlist_tag_placeholder">输入新名称，或查找标签</string>
+    <string name="playlist_tag_use">使用</string>
+    <string name="playlist_tag_is_group">这是分组，不能贴到歌上</string>
+    <string name="playlist_cut_short">只读到 %1$d 首，比上次的 %2$d 首少很多，可能没有读全。</string>
+    <string name="playlist_changed_much">歌单变化很大，可能没有读全。</string>
+    <string name="playlist_too_long">歌单太长，只读到前 %1$d 首。</string>
+    <string name="playlist_unsure_desc">是同一首就勾选，点开可以换一首。</string>
+    <string name="playlist_new">贴上标签</string>
+    <string name="playlist_removed">歌单里已经没有</string>
+    <string name="playlist_removes">去掉它们的标签</string>
+    <string name="playlist_missing">缺</string>
+    <string name="playlist_copy">复制清单</string>
+    <string name="playlist_fold">收起</string>
+    <string name="playlist_unfold">展开</string>
+    <string name="playlist_in_library">曲库里的歌</string>
+    <string name="playlist_tick">「%1$s」就是这首</string>
+    <string name="playlist_which">是曲库里的哪一首？</string>
+    <string name="playlist_will_nothing">没有要改的</string>
+    <string name="playlist_confirm">确认</string>
+    <string name="playlist_finish">完成</string>
+    <plurals name="playlists_line">
+        <item quantity="other">%1$s · %2$d 首，曲库里有 %3$d 首</item>
+    </plurals>
+    <plurals name="playlists_added">
+        <item quantity="other">已给 %1$d 首歌贴上「%2$s」</item>
+    </plurals>
+    <plurals name="playlists_removed">
+        <item quantity="other">已去掉 %1$d 首歌的「%2$s」</item>
+    </plurals>
+    <plurals name="playlist_counts">
+        <item quantity="other">%1$s · %2$d 首：确定 %3$d，不确定 %4$d，缺 %5$d</item>
+    </plurals>
+    <plurals name="playlist_kept">
+        <item quantity="other">%1$d 首已经有这个标签。</item>
+    </plurals>
+    <plurals name="playlist_taken_off">
+        <item quantity="other">%1$d 首你去掉过标签，不会再贴上。</item>
+    </plurals>
+    <plurals name="playlist_lacking_length">
+        <item quantity="other">%1$d 首只是不知道时长，其余都一致。</item>
+    </plurals>
+    <plurals name="playlist_copied">
+        <item quantity="other">已复制 %1$d 首歌</item>
+    </plurals>
+    <plurals name="playlist_will_add">
+        <item quantity="other">%1$d 首贴上标签</item>
+    </plurals>
+    <plurals name="playlist_will_remove">
+        <item quantity="other">%1$d 首去掉标签</item>
+    </plurals>
 </resources>

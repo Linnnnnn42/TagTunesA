@@ -94,6 +94,7 @@ internal fun PluginsPage(
     onOpen: (String) -> Unit,
     onOpenSources: () -> Unit,
     onOpenMatching: () -> Unit,
+    onOpenPlaylists: () -> Unit,
 ) {
     val resolver = LocalContext.current.applicationContext.contentResolver
     val state = plugins.state.collectAsStateWithLifecycle().value ?: return
@@ -185,6 +186,13 @@ internal fun PluginsPage(
                         title = stringResource(R.string.match_songs),
                         subtitle = stringResource(R.string.match_songs_desc),
                         modifier = Modifier.clickable(onClick = onOpenMatching),
+                        trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
+                    )
+                    SettingsRow(
+                        icon = PlaylistsIcon,
+                        title = stringResource(R.string.playlists),
+                        subtitle = stringResource(R.string.playlists_desc),
+                        modifier = Modifier.clickable(onClick = onOpenPlaylists),
                         trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
                     )
                 }
