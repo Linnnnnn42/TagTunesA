@@ -10,7 +10,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
+import com.materialkolor.contrast.Contrast
+import com.materialkolor.hct.Hct
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
@@ -29,33 +32,90 @@ data class PlayerPalette(
     val onTitle: Color get() = if (title.luminance() > 0.5f) Color.Black else Color.White
 
     /**
-     * [base] recolored with this palette, for dialogs shown over the player: the surface is the
-     * cover color, text and accents use the title color. Colors that would read poorly on the
-     * surface (WCAG contrast below 4.5:1) fall back to black or white.
+     * [base] recolored with this palette, for sheets and dialogs shown over the player: the surface is the
+     * cover color, text and accents use the title color. The containers are steps away from the surface, each
+     * further than the last, in the order of their names; also the lowest, which Material puts on the other
+     * side of the surface, where there may be no room for it. All text can be read on all of them (WCAG
+     * contrast of 4.5:1 at least): a color that couldn't gets lighter or darker until it can.
      */
     fun dialogColorScheme(base: ColorScheme): ColorScheme {
         val surface = title.copy(alpha = 0.10f).compositeOver(background)
-        val dark = surface.luminance() < 0.5f
-        val plain = if (dark) Color.White else Color.Black
-        val content = title.takeIf { contrast(it, surface) >= 4.5f } ?: plain
-        val muted = content.copy(alpha = 0.72f).compositeOver(surface).takeIf { contrast(it, surface) >= 4.5f } ?: content
-        val error = if (dark) Color(0xFFFFB4AB) else Color(0xFFBA1A1A)
+        val levels = SurfaceLevels(surface, prefersLight = title.luminance() > surface.luminance())
+        val content = levels.readable(title)
+        val muted = levels.readable(content.copy(alpha = 0.72f).compositeOver(surface))
+        val onContent = if (contrast(Color.White, content) >= contrast(Color.Black, content)) Color.White else Color.Black
+        val selected = levels.at(SELECTED_STEP)
+        val highest = levels.at(5 * LEVEL_STEP)
         return base.copy(
             primary = content,
-            onPrimary = if (content.luminance() > 0.5f) Color.Black else Color.White,
+            onPrimary = onContent,
+            primaryContainer = selected,
+            onPrimaryContainer = content,
             secondary = content,
+            onSecondary = onContent,
+            secondaryContainer = selected,
+            onSecondaryContainer = content,
             surface = surface,
             onSurface = content,
+            surfaceVariant = highest,
             onSurfaceVariant = muted,
-            surfaceContainer = surface,
-            surfaceContainerHigh = surface,
-            surfaceContainerHighest = content.copy(alpha = 0.10f).compositeOver(surface),
+            surfaceContainerLowest = levels.at(LEVEL_STEP),
+            surfaceContainerLow = levels.at(2 * LEVEL_STEP),
+            surfaceContainer = levels.at(3 * LEVEL_STEP),
+            surfaceContainerHigh = levels.at(4 * LEVEL_STEP),
+            surfaceContainerHighest = highest,
+            // Tooltips.
+            inverseSurface = content,
+            inverseOnSurface = onContent,
             outline = content.copy(alpha = 0.6f).compositeOver(surface),
             outlineVariant = content.copy(alpha = 0.3f).compositeOver(surface),
-            error = error,
+            error = levels.readable(if (levels.isTextLight) Color(0xFFFFB4AB) else Color(0xFFBA1A1A)),
         )
     }
 }
+
+/** How far a container is from the one before it, in tones (0 is black, 100 is white). */
+private const val LEVEL_STEP = 3.0
+
+/** How far from the surface something selected in a container is. */
+private const val SELECTED_STEP = 20.0
+
+/**
+ * The shades of [surface] for what lies on it. They get closer to the text's color, as in Material's schemes,
+ * unless that would leave too little contrast (on a color neither light nor dark): then they go the other way.
+ */
+private class SurfaceLevels(surface: Color, prefersLight: Boolean) {
+    private val color = Hct.fromInt(surface.toArgb())
+
+    /** Text is lighter than all levels, else darker. */
+    val isTextLight = Contrast.ratioOfTones(if (prefersLight) 100.0 else 0.0, color.tone).let { ratio ->
+        if (ratio >= MIN_RATIO) prefersLight else !prefersLight
+    }
+    private val direction: Int
+    private val worst: Double
+
+    init {
+        val towards = if (isTextLight) 1 else -1
+        val far = (color.tone + towards * SELECTED_STEP).coerceIn(0.0, 100.0)
+        val hasRoom = Contrast.ratioOfTones(if (isTextLight) 100.0 else 0.0, far) >= MIN_RATIO
+        direction = if (hasRoom) towards else -towards
+        worst = if (hasRoom) far else color.tone
+    }
+
+    /** The color [step] tones away from the surface. */
+    fun at(step: Double): Color = Color(color.withTone(color.tone + direction * step).toInt())
+
+    /** [text], or the closest shade of it that can be read on the surface and on all levels. */
+    fun readable(text: Color): Color {
+        val hct = Hct.fromInt(text.toArgb())
+        val limit = if (isTextLight) Contrast.lighterUnsafe(worst, MIN_RATIO) else Contrast.darkerUnsafe(worst, MIN_RATIO)
+        val isReadable = if (isTextLight) hct.tone >= limit else hct.tone <= limit
+        return if (isReadable) text else Color(hct.withTone(limit).toInt())
+    }
+}
+
+/** A little more than the 4.5:1 of WCAG, as colors are rounded. */
+private const val MIN_RATIO = 4.55
 
 /** WCAG contrast ratio between two opaque colors. */
 private fun contrast(a: Color, b: Color): Float {
