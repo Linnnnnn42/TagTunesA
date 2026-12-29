@@ -17,10 +17,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the page shows: the [overview], or what was [found] for a query. */
 data class ArtistNamesState(val overview: ArtistTagsOverview, val found: List<ArtistTag>?)
@@ -29,7 +31,7 @@ data class ArtistNamesState(val overview: ArtistTagsOverview, val found: List<Ar
 class ArtistNamesViewModel(
     artistNames: Flow<ArtistNames>,
     private val settings: SettingsRepository,
-    songs: Flow<List<Song>>,
+    private val songs: Flow<List<Song>>,
     /** Outlives this, so that nothing the user said is lost. */
     private val appScope: CoroutineScope,
 ) : ViewModel() {
@@ -52,7 +54,11 @@ class ArtistNamesViewModel(
 
     /** Splits [text] where [cuts] says so, see [ArtistNames.with]. */
     fun set(text: String, cuts: List<Boolean>) {
-        appScope.launch { settings.updateArtistNames { it.with(text, cuts) } }
+        appScope.launch {
+            val library = songs.first()
+            val isJoined = withContext(Dispatchers.Default) { ArtistTags.isJoined(text, library) }
+            settings.updateArtistNames { it.with(text, cuts, isJoined) }
+        }
     }
 
     fun restoreAutomatic(text: String) {

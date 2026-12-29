@@ -22,15 +22,24 @@ data class ArtistLine(
  * What the user said of a name counts wherever that name stands between separators or at an end of the
  * tag, whatever its case: "VISUAL ARTS / Key" in "Lia&VISUAL ARTS / Key" too. What is around it are other
  * artists. Where two such names overlap, the longer one counts, then the first.
+ *
+ * That a name is split just as the rules split it can be said as well. It changes nothing, and so never
+ * stands in the way of what is said of another name; the name is only not doubtful any more.
  */
 class ArtistNames(splits: Collection<ArtistSplit>) {
+    private class Rule(val split: ArtistSplit, val line: ArtistRules.Line, val cuts: List<Boolean>) {
+        /** Whether it only says that the rules are right to separate at everything in the name. */
+        val isConfirming: Boolean = cuts.indices.all { cuts[it] && line.joints[it].isCut }
+        private val artists = line.atoms.runs(cuts).map { line.atoms[it.first].first..line.atoms[it.last].last }
+
+        /** Whether what is at [place] in the name separates artists. */
+        fun cutsAt(place: Int): Boolean = artists.none { place in it }
+    }
+
+    private val rules = splits.associateBy { it.key }.values.mapNotNull(::ruleOf)
+
     /** By name, each once: of two for a name the last one. */
-    val splits: List<ArtistSplit> =
-        splits.associateBy { it.key }.values.filter { places(it) != null && ArtistRules.read(it.name).joints.isNotEmpty() }
-
-    private class Rule(val split: ArtistSplit, val artists: List<IntRange>)
-
-    private val rules = this.splits.map { Rule(it, places(it).orEmpty()) }
+    val splits: List<ArtistSplit> = rules.map { it.split }
 
     /** A name the user said something of, from one atom of a line to another. */
     private class Match(val rule: Rule, val start: Int, val atoms: IntRange) {
@@ -38,7 +47,7 @@ class ArtistNames(splits: Collection<ArtistSplit>) {
 
         /** Whether the joint after the atom [i] is within the name. */
         operator fun contains(i: Int): Boolean = i >= atoms.first && i < atoms.last
-        fun cuts(joint: ArtistRules.Joint): Boolean = rule.artists.none { joint.range.first - start in it }
+        fun cuts(joint: ArtistRules.Joint): Boolean = rule.cutsAt(joint.range.first - start)
     }
 
     /** The artists [text] names, in order, without repeats (case ignored). */
@@ -65,19 +74,20 @@ class ArtistNames(splits: Collection<ArtistSplit>) {
     fun split(text: String, cuts: List<Boolean>): List<String> = artists(ArtistRules.read(text), cuts).distinctBy { it.lowercase() }
 
     /** What the user said that counts in [text]. */
-    fun splitsIn(text: String): List<ArtistSplit> =
-        if (splits.isEmpty()) emptyList() else counting(matches(ArtistRules.read(text))).map { it.rule.split }
+    fun splitsIn(text: String): List<ArtistSplit> = said(matches(ArtistRules.read(text))).map { it.rule.split }
 
     /**
      * Whether the rules may well be wrong about [text], and the user hasn't said anything of it yet: where they
      * keep something in a name that can separate as well, or separate at a " / " with foreign names on both
      * sides, unless the app itself has [joined] several values with it.
      */
-    fun isDoubtful(text: String, joined: Boolean = false): Boolean {
-        val line = ArtistRules.read(text)
-        val doubtful = line.joints.indices.filter { isDoubtful(line, it, joined) }.ifEmpty { return false }
-        val said = counting(matches(line))
-        return doubtful.any { joint -> said.none { joint in it } }
+    fun isDoubtful(text: String, joined: Boolean = false): Boolean = doubtful(ArtistRules.read(text), joined).isNotEmpty()
+
+    /** The joints of [line] in doubt. One next to a name the user said something of isn't: that name ends there. */
+    private fun doubtful(line: ArtistRules.Line, joined: Boolean): List<Int> {
+        val doubtful = line.joints.indices.filter { isDoubtful(line, it, joined) }.ifEmpty { return emptyList() }
+        val said = said(matches(line))
+        return doubtful.filter { joint -> said.none { joint in it.atoms.first - 1..it.atoms.last } }
     }
 
     private fun isDoubtful(line: ArtistRules.Line, at: Int, joined: Boolean): Boolean {
@@ -88,44 +98,75 @@ class ArtistNames(splits: Collection<ArtistSplit>) {
     }
 
     /**
-     * With the user's word that [text] is split at those of its separators where [cuts] says so (see [read]).
-     * It is kept by the names it is about, as short as they can be, so that it counts in other tags too:
-     * what the rules tell right without doubt isn't kept.
+     * With the user's word that [text] is split at those of its separators where [cuts] says so (see [read]);
+     * [joined] as for [isDoubtful]. It is kept by the names it is about, as short as they can be, so that it
+     * counts in other tags too: what the rules tell right without doubt isn't kept.
      */
-    fun with(text: String, cuts: List<Boolean>): ArtistNames {
+    fun with(text: String, cuts: List<Boolean>, joined: Boolean = false): ArtistNames {
         val line = ArtistRules.read(text)
         require(cuts.size == line.joints.size)
         if (cuts.isEmpty()) return this
-        val said = counting(matches(line))
-        // Where the names on both sides have nothing to do with each other.
-        val ends = cuts.indices.filter { at -> cuts[at] && line.joints[at].isCut && said.none { at in it } }
-        val groups = (listOf(-1) + ends).zip(ends + line.atoms.lastIndex) { before, last -> before + 1..last }
-        var kept = splits
-        fun put(atoms: IntRange, isNeeded: Boolean) {
-            val split = splitOf(line, atoms, cuts)
-            kept = kept.filter { it.key != split.key } + listOfNotNull(split.takeIf { isNeeded })
+        var names = this
+        // A name that was overlapped by one that is said anew may count now.
+        for (attempt in 0..cuts.size) {
+            names = names.withNames(line, cuts, joined)
+            if (names.cuts(line) == cuts) break
         }
-        for (group in groups) {
-            if (group.first == group.last) continue
-            put(group, isNeeded = (group.first until group.last).any { cuts[it] != line.joints[it].isCut || isDoubtful(line, it, joined = false) })
-        }
-        // Separators that are right, but not without doubt.
-        var first = 0
-        ends.forEachIndexed { i, end ->
-            val isRight = isDoubtful(line, end, joined = false)
-            if (isRight && ends.getOrNull(i + 1)?.let { isDoubtful(line, it, joined = false) } == true) return@forEachIndexed
-            if (isRight) put(groups[first].first..groups[i + 1].last, isNeeded = true)
-            first = i + 1
-        }
-        val names = ArtistNames(kept)
         // Whatever else was said of parts of it, this is how the user wants it.
-        return if (names.cuts(line) == cuts) names else ArtistNames(kept + splitOf(line, line.atoms.indices, cuts))
+        if (names.cuts(line) != cuts) names = ArtistNames(names.splits + splitOf(line, line.atoms.indices, cuts))
+        // Separators that are right, but not without doubt.
+        val left = names.doubtful(line, joined)
+        val confirmed = left.filter { it - 1 !in left }.map { first ->
+            val last = generateSequence(first) { it + 1 }.first { it + 1 !in left }
+            splitOf(line, first..last + 1, cuts)
+        }
+        return if (confirmed.isEmpty()) names else ArtistNames(names.splits + confirmed)
+    }
+
+    /** With each name in [line] that has a separator which doesn't separate, or that the rules get wrong. */
+    private fun withNames(line: ArtistRules.Line, cuts: List<Boolean>, joined: Boolean): ArtistNames {
+        val said = counting(matches(line))
+        val now = cuts(line)
+        // Where the names on both sides have nothing to do with each other.
+        val ends = cuts.indices.map { at -> cuts[at] && (line.joints[at].isCut || now[at]) && said.none { at in it } }
+        var kept = splits
+        for (atoms in line.atoms.runs(ends)) {
+            if (atoms.first == atoms.last) continue
+            val split = splitOf(line, atoms, cuts)
+            val isNeeded = (atoms.first until atoms.last).any { cuts[it] != line.joints[it].isCut || isDoubtful(line, it, joined) }
+            kept = kept.filter { it.key != split.key }.map { it.following(split) } + listOfNotNull(split.takeIf { isNeeded })
+        }
+        return ArtistNames(kept)
     }
 
     /** Without anything the user said of [text] or a name in it. */
     fun without(text: String): ArtistNames {
         val said = matches(ArtistRules.read(text)).mapTo(HashSet()) { it.rule.split }
-        return if (said.isEmpty()) this else ArtistNames(splits - said)
+        if (said.isEmpty()) return this
+        return ArtistNames(
+            said.sortedBy { it.name.length }.fold(splits - said) { kept, split ->
+                val line = ArtistRules.read(split.name)
+                val automatic = splitOf(line, line.atoms.indices, line.joints.map { it.isCut })
+                kept.map { it.following(automatic) }
+            }.filter { it in splits || Automatic.read(it.name).cuts != ruleOf(it)?.cuts },
+        )
+    }
+
+    /**
+     * This, with the name of [other] split as that says wherever it stands by itself in this longer name, so that
+     * a name is the same everywhere. Where it is only a part of an artist's name, it is left alone, and so is
+     * what only confirms the rules, as that stands in the way of nothing.
+     */
+    private fun ArtistSplit.following(other: ArtistSplit): ArtistSplit {
+        if (name.length <= other.name.length) return this
+        val rule = ruleOf(this)?.takeIf { !it.isConfirming } ?: return this
+        val changed = rule.cuts.toMutableList()
+        for (match in ArtistNames(listOf(other)).matches(rule.line)) {
+            val (first, last) = match.atoms.first to match.atoms.last
+            if ((first > 0 && !rule.cuts[first - 1]) || (last < rule.cuts.size && !rule.cuts[last])) continue
+            for (i in first until last) changed[i] = match.cuts(rule.line.joints[i])
+        }
+        return if (changed == rule.cuts) this else splitOf(rule.line, rule.line.atoms.indices, changed)
     }
 
     /**
@@ -138,24 +179,13 @@ class ArtistNames(splits: Collection<ArtistSplit>) {
         return byTheRules.flatMap { it.split('&', '＆') }.map { it.trim() }.filter { it.isNotEmpty() }
     }
 
-    private fun splitOf(line: ArtistRules.Line, atoms: IntRange, cuts: List<Boolean>) =
-        ArtistSplit(line.name(atoms.first, atoms.last), artists(line, cuts, atoms))
-
-    /** What stands between the joints of [line] that are [cuts], from one of its [atoms] to another. */
-    private fun artists(line: ArtistRules.Line, cuts: List<Boolean>, atoms: IntRange = line.atoms.indices): List<String> {
-        val names = mutableListOf<String>()
-        var first = atoms.first
-        for (last in atoms) {
-            if (last < atoms.last && !cuts[last]) continue
-            names += line.name(first, last)
-            first = last + 1
-        }
-        return names.filter { it.isNotEmpty() }
-    }
+    /** What stands between the joints of [line] that are [cuts]. */
+    private fun artists(line: ArtistRules.Line, cuts: List<Boolean>): List<String> =
+        line.atoms.runs(cuts).map { line.name(it.first, it.last) }.filter { it.isNotEmpty() }
 
     /** Which joints of [line] separate artists. */
     private fun cuts(line: ArtistRules.Line): List<Boolean> {
-        val said = if (rules.isEmpty()) emptyList() else counting(matches(line))
+        val said = counting(matches(line))
         if (said.isEmpty()) return line.joints.map { it.isCut }
         val cuts = BooleanArray(line.joints.size)
         // What is between those names is told by itself, as if they weren't there.
@@ -183,7 +213,7 @@ class ArtistNames(splits: Collection<ArtistSplit>) {
 
     /** Everywhere in [line] that a name stands which the user said something of. */
     private fun matches(line: ArtistRules.Line): List<Match> {
-        if (line.joints.isEmpty()) return emptyList()
+        if (rules.isEmpty() || line.joints.isEmpty()) return emptyList()
         val found = mutableListOf<Match>()
         for (rule in rules) {
             val name = rule.split.name
@@ -199,15 +229,18 @@ class ArtistNames(splits: Collection<ArtistSplit>) {
         return found
     }
 
-    /** Those of the [matches] that count, where some overlap. */
+    /** Those of the [matches] that change how a line is split, where some overlap. */
     private fun counting(matches: List<Match>): List<Match> {
-        if (matches.size < 2) return matches
         val counting = mutableListOf<Match>()
         for (match in matches.sortedWith(compareByDescending<Match> { it.length }.thenBy { it.start })) {
+            if (match.rule.isConfirming) continue
             if (counting.none { it.atoms.first <= match.atoms.last && match.atoms.first <= it.atoms.last }) counting += match
         }
         return counting
     }
+
+    /** Those of the [matches] that count or confirm the rules. */
+    private fun said(matches: List<Match>): List<Match> = counting(matches) + matches.filter { it.rule.isConfirming }
 
     override fun equals(other: Any?): Boolean = other is ArtistNames && other.splits == splits
     override fun hashCode(): Int = splits.hashCode()
@@ -218,7 +251,15 @@ class ArtistNames(splits: Collection<ArtistSplit>) {
 
         private val slashes = setOf("/", "／")
 
-        private val ArtistSplit.key: String get() = name.trim().lowercase()
+        /** The same for names that are found as the same, ignoring case. */
+        private val ArtistSplit.key: String
+            get() = String(CharArray(name.length) { name[it].uppercaseChar().lowercaseChar() }).trim()
+
+        /** From one to another of these, up to and after each of the [cuts] between them. */
+        private fun List<*>.runs(cuts: List<Boolean>): List<IntRange> {
+            val ends = cuts.indices.filter { cuts[it] }
+            return if (isEmpty()) emptyList() else (listOf(-1) + ends).zip(ends + lastIndex) { before, last -> before + 1..last }
+        }
 
         /** The tag that names the song's artists: the one with several values when it has one, else its artist. */
         fun textOf(song: Song): String? = song.artists ?: song.artist
@@ -235,15 +276,27 @@ class ArtistNames(splits: Collection<ArtistSplit>) {
             }
         }
 
-        /** Where the artists of [split] are in its name; null when they aren't, one after the other. */
-        private fun places(split: ArtistSplit): List<IntRange>? {
-            var from = 0
-            return split.artists.map { artist ->
-                val at = split.name.indexOf(artist, from, ignoreCase = true)
-                if (artist.isEmpty() || at < 0) return null
-                from = at + artist.length
-                at until from
-            }.ifEmpty { null }
+        /** What [split] says of the separators in its name; null when there are none, or its artists aren't between them. */
+        private fun ruleOf(split: ArtistSplit): Rule? {
+            val line = ArtistRules.read(split.name)
+            val cuts = MutableList(line.joints.size) { true }
+            var next = 0
+            for (artist in split.artists) {
+                while (next < line.atoms.size && line.name(next).isEmpty()) next++
+                val last = (next..line.atoms.lastIndex).firstOrNull { line.name(next, it).equals(artist, ignoreCase = true) } ?: return null
+                for (i in next until last) cuts[i] = false
+                next = last + 1
+            }
+            val isWhole = (next..line.atoms.lastIndex).all { line.name(it).isEmpty() }
+            return if (cuts.isEmpty() || next == 0 || !isWhole) null else Rule(split, line, cuts)
+        }
+
+        /** The [cuts] of the whole [line], for the name from one of its [atoms] to another. */
+        private fun splitOf(line: ArtistRules.Line, atoms: IntRange, cuts: List<Boolean>): ArtistSplit {
+            val name = line.name(atoms.first, atoms.last)
+            val own = ArtistRules.read(name)
+            val within = cuts.subList(atoms.first, atoms.last)
+            return ArtistSplit(name, own.atoms.runs(within).map { own.name(it.first, it.last) }.filter { it.isNotEmpty() })
         }
     }
 }

@@ -143,6 +143,85 @@ class ArtistNamesTest {
     }
 
     @Test
+    fun `a name is the same in the tags it was said of, whichever came first`() {
+        val key = ArtistSplit("VISUAL ARTS / Key", listOf("VISUAL ARTS / Key"))
+        val lia = auto.said("Lia / VISUAL ARTS / Key", "Lia", "VISUAL ARTS / Key")
+        assertEquals("nothing to say of what is next to it", listOf(key), lia.splits)
+        assertFalse(lia.isDoubtful("Lia / VISUAL ARTS / Key"))
+        assertEquals(auto, lia.without("VISUAL ARTS / Key"))
+        val two = lia.said("VISUAL ARTS / Key", "VISUAL ARTS", "Key")
+        two.assertSplit("Lia / VISUAL ARTS / Key", "Lia", "VISUAL ARTS", "Key")
+        assertEquals(listOf(key), two.said("VISUAL ARTS / Key", "VISUAL ARTS / Key").splits)
+
+        for ((long, name) in listOf(
+            "Rihanna / Drake / M&K" to "M&K", "Rihanna / Simon & Garfunkel" to "Simon & Garfunkel", "Rihanna, Simon & Garfunkel" to "Simon & Garfunkel",
+        )) {
+            val (first, last) = name.split("&").map { it.trim() }
+            val others = long.removeSuffix(name).trim(' ', '/', ',').split(" / ").toTypedArray()
+            // The long one first, then the short one, and the other way round.
+            for (start in listOf(auto.said(long, *others, name), one(name).said(long, *others, name))) {
+                start.assertSplit(long, *others, name)
+                assertFalse(start.isDoubtful(long))
+                val split = start.said(name, first, last)
+                split.assertSplit(long, *others, first, last)
+                split.assertSplit(name, first, last)
+                split.said(name, name).assertSplit(long, *others, name)
+                val back = split.without(name)
+                assertEquals(auto.split(name), back.split(name))
+                assertEquals("$long back", others.toList() + name, back.said(name, name).split(long))
+            }
+        }
+    }
+
+    @Test
+    fun `what only confirms the rules never counts against another name`() {
+        val confirmed = auto.said("Rihanna / Drake / Sting", "Rihanna", "Drake", "Sting")
+        assertEquals(listOf(ArtistSplit("Rihanna / Drake / Sting", listOf("Rihanna", "Drake", "Sting"))), confirmed.splits)
+        assertFalse(confirmed.isDoubtful("Rihanna / Drake / Sting"))
+        for (name in listOf("Rihanna / Drake", "Drake / Sting")) {
+            val names = confirmed.said(name, name)
+            assertEquals(2, names.split("Rihanna / Drake / Sting").size)
+            assertTrue(name in names.split("Rihanna / Drake / Sting"))
+            assertEquals(listOf("Rihanna", "Drake", "Sting"), names.without(name).split("Rihanna / Drake / Sting"))
+        }
+        // Not even next to it.
+        confirmed.assertSplit("Rihanna / Drake / Sting & The Police", "Rihanna", "Drake", "Sting & The Police")
+        // The app joined them, so there is nothing to confirm.
+        assertEquals(auto, auto.with("Rihanna / Drake", listOf(true), joined = true))
+        assertEquals(
+            listOf(ArtistSplit("VISUAL ARTS / Key", listOf("VISUAL ARTS / Key"))),
+            auto.with("Rihanna / Drake / VISUAL ARTS / Key", listOf(true, true, false), joined = true).splits,
+        )
+    }
+
+    @Test
+    fun `a longer name that is one stays so`() {
+        val names = auto.said("A & B & C", "A & B & C").said("A & B", "A", "B")
+        names.assertSplit("A & B & C", "A & B & C")
+        names.without("A & B").assertSplit("A & B & C", "A & B & C")
+        // Where the shorter one stands by itself in it, that part changes.
+        val several = auto.said("A & B & C", "A", "B & C").said("B & C", "B", "C")
+        several.assertSplit("A & B & C", "A", "B", "C")
+        several.without("B & C").assertSplit("A & B & C", "A", "B & C")
+    }
+
+    @Test
+    fun `artists are told by their place, not by their letters`() {
+        val names = ArtistNames(listOf(ArtistSplit("Rihanna featuring F featuring F", listOf("Rihanna", "F featuring F"))))
+        assertEquals(listOf(true, false), names.read("Rihanna featuring F featuring F").cuts)
+        auto.said("Lia) & (Key)", "Lia", "(Key)").assertSplit("Lia) & (Key)", "Lia", "(Key)")
+        // Two for a name that is found as the same: the last one counts.
+        val same = ArtistNames(listOf(ArtistSplit("İ & B", listOf("İ", "B")), ArtistSplit("i & b", listOf("i & b"))))
+        assertEquals(1, same.splits.size)
+        same.assertSplit("İ & B", "İ & B")
+    }
+
+    @Test
+    fun `separators next to each other are one`() {
+        for (text in listOf("A,, The B", "A/, The B")) auto.assertSplit(text, "A", "The B")
+    }
+
+    @Test
     fun `back to automatic`() {
         val names = one("VISUAL ARTS / Key").said("Lo Ta-You & Ram Chiang", "Lo Ta-You", "Ram Chiang")
         assertEquals(2, names.splits.size)

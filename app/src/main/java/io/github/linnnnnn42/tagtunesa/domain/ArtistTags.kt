@@ -24,7 +24,7 @@ class ArtistTags private constructor(private val tags: List<Tag>) {
         }
         return ArtistTagsOverview(
             doubtful = tags.filter { names.isDoubtful(it.text, it.isJoined) }.map { it.shown(names) },
-            said = names.splits.map { ArtistTag(it.name, it.artists, counts[it] ?: 0) }.sortedWith(mostUsed),
+            said = names.splits.map { ArtistTag(it.name, names.split(it.name), counts[it] ?: 0) }.sortedWith(mostUsed),
         )
     }
 
@@ -37,10 +37,15 @@ class ArtistTags private constructor(private val tags: List<Tag>) {
     companion object {
         private val mostUsed = compareByDescending<ArtistTag> { it.songCount }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.text }
 
+        /** Whether the app itself has joined several values to the artist tag [text] of the [songs]. */
+        fun isJoined(text: String, songs: List<Song>): Boolean = isJoined(songs.filter { ArtistNames.textOf(it)?.trim() == text })
+
+        private fun isJoined(same: List<Song>) = same.isNotEmpty() && same.all { it.artists != null }
+
         fun of(songs: List<Song>): ArtistTags {
             val byText = songs.groupBy { ArtistNames.textOf(it)?.trim().orEmpty() } - ""
             return ArtistTags(
-                byText.map { (text, same) -> Tag(text, same.size, isJoined = same.all { it.artists != null }) }
+                byText.map { (text, same) -> Tag(text, same.size, isJoined(same)) }
                     .sortedWith(compareByDescending<Tag> { it.songCount }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.text }),
             )
         }
