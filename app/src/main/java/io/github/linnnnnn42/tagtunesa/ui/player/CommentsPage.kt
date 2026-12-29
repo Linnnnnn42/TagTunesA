@@ -290,7 +290,10 @@ private fun ColumnScope.Comments(
     actions: FullPlayerActions,
 ) {
     val song by viewModel.song.collectAsStateWithLifecycle()
-    val comments by viewModel.comments.collectAsStateWithLifecycle()
+    val latest by viewModel.comments.collectAsStateWithLifecycle()
+    // One value for all of the page: the list reads what is in it once more while it is laid out, and if a page of
+    // comments came just then, it would have the new ones with the old key at the end.
+    val comments = latest
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
