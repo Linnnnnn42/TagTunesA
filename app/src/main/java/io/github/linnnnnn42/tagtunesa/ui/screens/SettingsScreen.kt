@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
@@ -79,6 +80,7 @@ private enum class SettingsPage(val parent: SettingsPage?) {
     Main(null),
     Library(Main),
     Duplicates(Main),
+    ArtistNames(Main),
     Appearance(Main),
     Playback(Main),
     Ai(Main),
@@ -134,6 +136,7 @@ fun SettingsScreen(
     /** The line under the entry of [duplicatesPage]. */
     duplicatesSummary: String,
     duplicatesPage: @Composable () -> Unit,
+    artistNamesPage: @Composable () -> Unit,
     backupPage: @Composable () -> Unit,
     plugins: PluginManager,
     onPluginsHttpsOnly: (Boolean) -> Unit,
@@ -214,6 +217,7 @@ fun SettingsScreen(
                         SettingsPage.Main -> R.string.settings
                         SettingsPage.Library -> R.string.library_scope
                         SettingsPage.Duplicates -> R.string.duplicates
+                        SettingsPage.ArtistNames -> R.string.artist_names
                         SettingsPage.Appearance -> R.string.settings_appearance
                         SettingsPage.Playback -> R.string.settings_playback
                         SettingsPage.Backup -> R.string.backup
@@ -245,6 +249,10 @@ fun SettingsScreen(
         if (shown == SettingsPage.Duplicates) {
             // A long list with a bar under it: it scrolls by itself.
             duplicatesPage()
+            return@AnimatedContent
+        }
+        if (shown == SettingsPage.ArtistNames) {
+            artistNamesPage()
             return@AnimatedContent
         }
         if (shown == SettingsPage.Plugins) {
@@ -364,6 +372,13 @@ fun SettingsScreen(
                     title = stringResource(R.string.duplicates_entry),
                     subtitle = duplicatesSummary,
                     modifier = Modifier.clickable { page = SettingsPage.Duplicates },
+                    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
+                )
+                SettingsRow(
+                    icon = Icons.Rounded.Groups,
+                    title = stringResource(R.string.artist_names_entry),
+                    subtitle = stringResource(R.string.artist_names_entry_desc),
+                    modifier = Modifier.clickable { page = SettingsPage.ArtistNames },
                     trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
                 )
             }

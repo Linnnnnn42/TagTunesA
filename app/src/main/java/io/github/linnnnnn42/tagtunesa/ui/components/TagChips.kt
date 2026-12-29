@@ -434,6 +434,8 @@ fun SongTagsSheet(
     hasLyrico: Boolean,
     /** Opens the song in Lyrico to edit its tags, lyrics and cover, or says that it isn't installed. */
     onEditInLyrico: () -> Unit,
+    /** Opens how this artist tag, the song's, is split into artists. */
+    onArtist: (String) -> Unit,
     /** Whether songs can be deleted on this version of Android; without it nothing is said of it. */
     canTrash: Boolean,
     /** Has the system ask whether to move the song to its trash; null while that has to wait. */
@@ -474,12 +476,7 @@ fun SongTagsSheet(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(
-                            song.artist ?: stringResource(R.string.player_empty_artist),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
+                        SongArtistLine(song, onArtist)
                     }
                     MatchIconButton(matchedOn, MaterialTheme.colorScheme.primary, onMatch)
                     LyricoIconButton(hasLyrico, MaterialTheme.colorScheme.primary, onEditInLyrico)

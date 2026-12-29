@@ -324,6 +324,23 @@
     <string name="library_storage_internal">内部存储</string>
     <string name="library_storage_card">存储卡 %1$s</string>
     <string name="library_scope_note">切换范围不会丢失标签。只包括系统识别为音乐的文件。</string>
+    <string name="artist_names_entry">歌手名分割…</string>
+    <string name="artist_names_entry_desc">哪些名字是一位歌手，哪些是几位</string>
+    <string name="artist_names">歌手名分割</string>
+    <string name="artist_names_search">搜索歌手名</string>
+    <string name="artist_names_not_found">没有这样的歌手名</string>
+    <string name="artist_names_doubtful">拿不准的</string>
+    <string name="artist_names_none">没有拿不准的歌手名</string>
+    <string name="artist_names_said">已指定的</string>
+    <string name="artist_names_one">一位歌手</string>
+    <string name="artist_split_hint">点分隔符可以合并或拆开，对所有歌里的这个名字都生效。</string>
+    <string name="artist_split_none">这个名字里没有分隔符</string>
+    <string name="artist_split_joined">合并</string>
+    <string name="artist_split_cut">拆开</string>
+    <plurals name="artist_split_count">
+        <item quantity="other">%d 位歌手</item>
+    </plurals>
+    <string name="artist_split_automatic">恢复自动</string>
     <string name="duplicates_entry">重复的歌曲…</string>
     <string name="duplicates">重复的歌曲</string>
     <string name="duplicates_searching">正在查找重复的歌曲…</string>

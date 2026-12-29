@@ -206,4 +206,5 @@ private fun MainScaffoldContent(
 
     OneSongMatch(vms, nav, palette)
     EditedSongTags(vms, nav, tagSections, lyrico)
+    SplitArtist(vms, nav)
 }

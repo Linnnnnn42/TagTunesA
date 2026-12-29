@@ -28,6 +28,8 @@ import io.github.linnnnnn42.tagtunesa.ui.player.PlayerAi
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerPalette
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiAssistantScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiSettingsActions
+import io.github.linnnnnn42.tagtunesa.ui.screens.ArtistNamesPage
+import io.github.linnnnnn42.tagtunesa.ui.screens.ArtistSplitSheet
 import io.github.linnnnnn42.tagtunesa.ui.screens.BackupPage
 import io.github.linnnnnn42.tagtunesa.ui.screens.DuplicatesPage
 import io.github.linnnnnn42.tagtunesa.ui.screens.MatchListening
@@ -131,6 +133,7 @@ internal fun SettingsPage(container: AppContainer, vms: AppViewModels, nav: AppN
                     onPlayPause = vms.player::togglePlayPause,
                 )
             },
+            artistNamesPage = { ArtistNamesPage(vms.artistNames, onOpen = { nav.splitArtist = it }) },
             backupPage = {
                 BackupPage(
                     state = container.backups.state.collectAsStateWithLifecycle().value,
@@ -286,6 +289,21 @@ internal fun OneSongMatch(vms: AppViewModels, nav: AppNavigation, palette: Playe
     }
 }
 
+/** How an artist tag is split into artists, in a sheet over all the rest. */
+@Composable
+internal fun SplitArtist(vms: AppViewModels, nav: AppNavigation) {
+    val names by vms.artistNames.names.collectAsStateWithLifecycle()
+    nav.splitArtist?.let { text ->
+        ArtistSplitSheet(
+            text = text,
+            names = names,
+            onSave = { vms.artistNames.set(text, it) },
+            onRestoreAutomatic = { vms.artistNames.restoreAutomatic(text) },
+            onDismiss = { nav.splitArtist = null },
+        )
+    }
+}
+
 /** The tags of the song being edited, in a sheet over all the rest. */
 @Composable
 internal fun EditedSongTags(
@@ -324,6 +342,10 @@ internal fun EditedSongTags(
             onEditInLyrico = {
                 if (lyrico.available) nav.editingSong = null
                 lyrico.edit(song)
+            },
+            onArtist = {
+                nav.editingSong = null
+                nav.splitArtist = it
             },
             // Asking the system for its trash came with Android 11.
             canTrash = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,

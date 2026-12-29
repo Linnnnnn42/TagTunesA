@@ -69,6 +69,9 @@ internal class AppNavigation(
     /** The song whose tags are being edited, in a sheet over everything. */
     var editingSong by mutableStateOf<Song?>(null)
 
+    /** The artist tag whose split into artists is open, in a sheet over everything. */
+    var splitArtist by mutableStateOf<String?>(null)
+
     /** Long press on the floating player: bring the playing song into view in a list. */
     var playingLocate by mutableStateOf<LocateRequest?>(null)
     var songsLocate by mutableStateOf<LocateRequest?>(null)

@@ -368,6 +368,24 @@
     <string name="library_storage_internal">Internal storage</string>
     <string name="library_storage_card">SD card %1$s</string>
     <string name="library_scope_note">Tags stay when the scope changes. Only files the system counts as music are included.</string>
+    <string name="artist_names_entry">Artist names…</string>
+    <string name="artist_names_entry_desc">Which names are one artist, and which are several</string>
+    <string name="artist_names">Artist names</string>
+    <string name="artist_names_search">Search artist names</string>
+    <string name="artist_names_not_found">No such artist name</string>
+    <string name="artist_names_doubtful">Not sure</string>
+    <string name="artist_names_none">No names to check</string>
+    <string name="artist_names_said">Set by you</string>
+    <string name="artist_names_one">One artist</string>
+    <string name="artist_split_hint">Tap a separator to join or split. It counts for this name in all songs.</string>
+    <string name="artist_split_none">There is no separator in this name</string>
+    <string name="artist_split_joined">Joined</string>
+    <string name="artist_split_cut">Split</string>
+    <plurals name="artist_split_count">
+        <item quantity="one">%d artist</item>
+        <item quantity="other">%d artists</item>
+    </plurals>
+    <string name="artist_split_automatic">Back to automatic</string>
     <string name="duplicates_entry">Duplicate songs…</string>
     <string name="duplicates">Duplicate songs</string>
     <string name="duplicates_searching">Looking for duplicates…</string>

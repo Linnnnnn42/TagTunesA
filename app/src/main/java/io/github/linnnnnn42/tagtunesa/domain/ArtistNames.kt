@@ -61,6 +61,9 @@ class ArtistNames(splits: Collection<ArtistSplit>) {
         )
     }
 
+    /** The artists [text] would name if it were split where [cuts] says so, see [read]. */
+    fun split(text: String, cuts: List<Boolean>): List<String> = artists(ArtistRules.read(text), cuts).distinctBy { it.lowercase() }
+
     /** What the user said that counts in [text]. */
     fun splitsIn(text: String): List<ArtistSplit> =
         if (splits.isEmpty()) emptyList() else counting(matches(ArtistRules.read(text))).map { it.rule.split }
