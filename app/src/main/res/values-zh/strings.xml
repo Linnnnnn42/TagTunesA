@@ -412,6 +412,16 @@
     <string name="settings_line_lyrics_word_by_word_desc">歌词带逐字时间时，封面下方和队列、标签页顶部的那行歌词也逐字点亮</string>
     <string name="settings_lyrics_pronunciation">显示注音</string>
     <string name="settings_lyrics_pronunciation_desc">自动识别罗马音、粤拼等注音，显示在歌词上方</string>
+    <string name="zen_ring">禅模式圆环</string>
+    <string name="zen_ring_place">位置</string>
+    <string name="zen_ring_corner">右上角</string>
+    <string name="zen_ring_camera">套在摄像头上</string>
+    <string name="zen_ring_adjust">调整</string>
+    <string name="zen_ring_across">左右</string>
+    <string name="zen_ring_down">上下</string>
+    <string name="zen_ring_size">大小</string>
+    <string name="zen_ring_stroke">粗细</string>
+    <string name="zen_ring_align">恢复自动对准</string>
     <string name="settings_mini_player">悬浮播放器</string>
     <string name="settings_mini_player_lyrics">歌词</string>
     <string name="settings_locate_fallback">长按定位：歌曲不在组合里时</string>

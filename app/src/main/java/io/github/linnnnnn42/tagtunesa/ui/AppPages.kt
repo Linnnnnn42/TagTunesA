@@ -110,6 +110,7 @@ internal fun SettingsPage(container: AppContainer, vms: AppViewModels, nav: AppN
             onRoundedNotificationIcons = vms.library::setRoundedNotificationIcons,
             onResetSettings = vms.library::resetSettings,
             onLocateFallback = vms.library::setLocateFallback,
+            onZenRing = vms.library::setZenRing,
             onPresetView = vms.library::setPresetView,
             aiActions = remember(vms.ai) {
                 AiSettingsActions(

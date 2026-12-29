@@ -58,6 +58,7 @@ import io.github.linnnnnn42.tagtunesa.data.ThemePreset
 import io.github.linnnnnn42.tagtunesa.data.SongThemeStyle
 import io.github.linnnnnn42.tagtunesa.data.ThemeColorSource
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -67,6 +68,7 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.AppSettings
 import io.github.linnnnnn42.tagtunesa.data.LibraryScope
 import io.github.linnnnnn42.tagtunesa.domain.FolderNode
+import io.github.linnnnnn42.tagtunesa.domain.ZenRingStyle
 import io.github.linnnnnn42.tagtunesa.data.LocateFallback
 import io.github.linnnnnn42.tagtunesa.data.PresetView
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
@@ -83,6 +85,9 @@ private enum class SettingsPage(val parent: SettingsPage?) {
     ArtistNames(Main),
     Appearance(Main),
     Playback(Main),
+
+    /** The ring in the player that shows how far Zen mode is. */
+    ZenRing(Playback),
     Ai(Main),
     AiPrompts(Ai),
 
@@ -136,6 +141,7 @@ fun SettingsScreen(
     onStatusBarLyrics: (Boolean) -> Unit,
     onRoundedNotificationIcons: (Boolean) -> Unit,
     onLocateFallback: (LocateFallback) -> Unit,
+    onZenRing: (ZenRingStyle) -> Unit,
     onPresetView: (PresetView) -> Unit,
     onResetSettings: () -> Unit,
     aiActions: AiSettingsActions,
@@ -175,6 +181,10 @@ fun SettingsScreen(
     var openPlugin by rememberSaveable { mutableStateOf("") }
     // As with the libraries.
     var pluginsScroll by rememberSaveable(stateSaver = LazyListState.Saver) { mutableStateOf(LazyListState()) }
+    // Zen mode's ring as it is being changed on its page, ahead of the settings; null for as it is kept.
+    val zenRingDraft = remember { mutableStateOf<ZenRingStyle?>(null) }
+    val savedZenRing = rememberUpdatedState(settings.zenRing)
+    val zenRing = remember { { zenRingDraft.value ?: savedZenRing.value } }
     // The prompt editor has unsaved changes: leaving it asks first.
     var promptDirty by remember { mutableStateOf(false) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
@@ -230,6 +240,7 @@ fun SettingsScreen(
                         SettingsPage.ArtistNames -> R.string.artist_names
                         SettingsPage.Appearance -> R.string.settings_appearance
                         SettingsPage.Playback -> R.string.settings_playback
+                        SettingsPage.ZenRing -> R.string.zen_ring
                         SettingsPage.Backup -> R.string.backup
                         SettingsPage.Ai -> R.string.settings_ai
                         SettingsPage.AiPrompts -> R.string.ai_prompts
@@ -331,6 +342,15 @@ fun SettingsScreen(
                         onStatusBarLyrics = onStatusBarLyrics,
                         onRoundedNotificationIcons = onRoundedNotificationIcons,
                         onLocateFallback = onLocateFallback,
+                        onOpenZenRing = {
+                            zenRingDraft.value = null
+                            page = SettingsPage.ZenRing
+                        },
+                    )
+                    SettingsPage.ZenRing -> ZenRingPage(
+                        style = zenRing,
+                        onChange = { zenRingDraft.value = it },
+                        onChanged = { onZenRing(zenRing()) },
                     )
                     SettingsPage.Backup -> backupPage()
                     SettingsPage.Plugin -> PluginPage(plugins, openPlugin, onGone = { page = SettingsPage.Plugins })
@@ -474,6 +494,8 @@ fun SettingsScreen(
         }
         }
     }
+    // Over the whole screen, and not moving with the pages.
+    ZenRingPreview(visible = page == SettingsPage.ZenRing, style = zenRing)
     }
 }
 

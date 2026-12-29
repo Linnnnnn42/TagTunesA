@@ -1,13 +1,16 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ShortText
 import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.FormatColorText
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Lyrics
@@ -16,6 +19,7 @@ import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -31,7 +35,7 @@ import io.github.linnnnnn42.tagtunesa.data.LocateFallback
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.playback.FlymeTicker
 
-/** What shows while music plays: the player's lyrics, the floating player and the notification. */
+/** What shows while music plays: the player's lyrics and Zen ring, the floating player and the notification. */
 @Composable
 internal fun PlaybackPage(
     settings: AppSettings,
@@ -43,6 +47,7 @@ internal fun PlaybackPage(
     onStatusBarLyrics: (Boolean) -> Unit,
     onRoundedNotificationIcons: (Boolean) -> Unit,
     onLocateFallback: (LocateFallback) -> Unit,
+    onOpenZenRing: () -> Unit,
 ) {
     SettingsSection(stringResource(R.string.settings_player_lyrics)) {
         SettingsRow(
@@ -77,6 +82,16 @@ internal fun PlaybackPage(
                 onValueChange = onLineLyricsWordByWord,
             ),
             trailing = { Switch(checked = settings.lineLyricsWordByWord, onCheckedChange = null) },
+        )
+    }
+
+    SettingsSection(stringResource(R.string.zen_title)) {
+        SettingsRow(
+            icon = Icons.Rounded.DonutLarge,
+            title = stringResource(R.string.zen_ring),
+            subtitle = zenRingSummary(settings.zenRing),
+            modifier = Modifier.clickable(onClick = onOpenZenRing),
+            trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
         )
     }
 

@@ -463,6 +463,18 @@
     <string name="settings_line_lyrics_word_by_word_desc">When the lyrics are timed word by word, sweep the line under the cover and atop the queue and tags pages along with the singing too</string>
     <string name="settings_lyrics_pronunciation">Show pronunciation</string>
     <string name="settings_lyrics_pronunciation_desc">Romaji, Jyutping and the like, recognised automatically, shown above the lyrics</string>
+    <!-- The ring in the player that shows how far Zen mode is, on a page of its own -->
+    <string name="zen_ring">Zen mode ring</string>
+    <string name="zen_ring_place">Place</string>
+    <string name="zen_ring_corner">Top right corner</string>
+    <string name="zen_ring_camera">Around the camera</string>
+    <string name="zen_ring_adjust">Adjust</string>
+    <string name="zen_ring_across">Left and right</string>
+    <string name="zen_ring_down">Up and down</string>
+    <string name="zen_ring_size">Size</string>
+    <string name="zen_ring_stroke">Thickness</string>
+    <string name="zen_ring_dp" translatable="false">%1$s dp</string>
+    <string name="zen_ring_align">Align automatically again</string>
     <string name="settings_mini_player">Floating player</string>
     <string name="settings_mini_player_lyrics">Lyrics</string>
     <string name="settings_locate_fallback">Long press to find the song, when it isn\'t in the Mix</string>
