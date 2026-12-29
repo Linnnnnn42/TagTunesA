@@ -339,7 +339,7 @@ private fun StyleOptions(options: List<Pair<TagiStyle, Int>>, selected: TagiStyl
             val chosen = style == selected
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = if (chosen) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = if (chosen) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
                 border = if (chosen) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
                 modifier = Modifier
                     .weight(1f)

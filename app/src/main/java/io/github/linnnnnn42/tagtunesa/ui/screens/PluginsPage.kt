@@ -350,7 +350,7 @@ private fun PluginRow(
     }
     Surface(
         shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = shadow,
         modifier = modifier.fillMaxWidth(),
     ) {

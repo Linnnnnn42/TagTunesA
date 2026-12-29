@@ -562,7 +562,7 @@ private fun FoundRow(row: MatchRow, listening: MatchListening, onClick: () -> Un
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier.fillMaxWidth().padding(vertical = 3.dp),
     ) {
         Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {

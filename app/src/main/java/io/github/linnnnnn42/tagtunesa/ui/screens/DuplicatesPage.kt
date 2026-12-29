@@ -261,7 +261,7 @@ private fun LazyListScope.groups(
     items(groups, key = { it.kind.key + it.ids.joinToString(",", ":") }, contentType = { "group" }) { group ->
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier
                 .fillMaxWidth()
                 .animateItem(),

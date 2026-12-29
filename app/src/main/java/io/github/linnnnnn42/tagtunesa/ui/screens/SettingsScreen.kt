@@ -468,7 +468,7 @@ internal fun SettingsSection(title: String?, content: @Composable () -> Unit) {
         }
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(Modifier.padding(vertical = 4.dp)) { content() }

@@ -145,7 +145,7 @@ private fun LazyListScope.tags(list: String, tags: List<ArtistTag>, onOpen: (Art
         Surface(
             onClick = { onOpen(tag) },
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier
                 .animateItem()
                 .fillMaxWidth()

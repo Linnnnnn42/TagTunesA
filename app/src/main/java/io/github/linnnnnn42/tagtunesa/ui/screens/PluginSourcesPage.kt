@@ -156,7 +156,12 @@ private fun SourceRow(source: PluginSource, onEdit: () -> Unit, onCopy: () -> Un
             IconButton(onClick = { isMenuOpen = true }) {
                 Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.plugin_sources_more, source.name))
             }
-            DropdownMenu(expanded = isMenuOpen, onDismissRequest = { isMenuOpen = false }) {
+            DropdownMenu(
+                expanded = isMenuOpen,
+                onDismissRequest = { isMenuOpen = false },
+                // By default it has the color of the card under it.
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
                 listOf(
                     Triple(R.string.plugin_sources_edit, Icons.Rounded.Edit, onEdit),
                     Triple(R.string.plugin_sources_copy, Icons.Rounded.ContentCopy, onCopy),
