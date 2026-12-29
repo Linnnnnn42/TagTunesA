@@ -444,7 +444,7 @@
     <string name="settings_reset">恢复默认设置</string>
     <string name="settings_reset_desc">曲库、标签和 API Key 不受影响</string>
     <string name="settings_reset_confirm_title">恢复默认设置？</string>
-    <string name="settings_reset_confirm_text">所有设置（包括 AI 助手的设置）都会回到默认值。曲库、标签、播放队列、API Key 和 Tagi 的提示词保持不变。</string>
+    <string name="settings_reset_confirm_text">所有设置（包括 AI 助手的设置）都会回到默认值。曲库、标签、播放队列、API Key、指定过的歌手名和 Tagi 的提示词保持不变。</string>
     <string name="settings_reset_confirm">恢复</string>
     <string name="settings_notification">通知栏</string>
     <string name="settings_rounded_notification_icons">圆角播放按钮</string>
@@ -475,7 +475,7 @@
     <string name="backup_matches">歌曲匹配</string>
     <string name="backup_matches_desc">歌曲在各个平台上是哪一首</string>
     <string name="backup_settings">设置</string>
-    <string name="backup_settings_desc">主题、歌词等选项，禅模式的流程，自定义的 AI 提示词</string>
+    <string name="backup_settings_desc">主题、歌词等选项，指定过的歌手名，禅模式的流程，自定义的 AI 提示词</string>
     <string name="backup_export">导出到文件…</string>
     <string name="backup_export_desc">选择保存的位置</string>
     <string name="backup_export_none">还没有勾选内容</string>

@@ -496,7 +496,7 @@
     <string name="settings_reset">Reset to defaults</string>
     <string name="settings_reset_desc">Your library, tags and API key stay</string>
     <string name="settings_reset_confirm_title">Reset to defaults?</string>
-    <string name="settings_reset_confirm_text">Every setting, the AI helper\'s included, goes back to its default. Your library, tags, play queue, API key and Tagi\'s prompts stay as they are.</string>
+    <string name="settings_reset_confirm_text">Every setting, the AI helper\'s included, goes back to its default. Your library, tags, play queue, API key, artist names you set and Tagi\'s prompts stay as they are.</string>
     <string name="settings_reset_confirm">Reset</string>
     <string name="settings_notification">Notification</string>
     <string name="settings_rounded_notification_icons">Rounded play controls</string>
@@ -528,7 +528,7 @@
     <string name="backup_matches">Song matches</string>
     <string name="backup_matches_desc">Which songs of the plugins\' platforms yours are</string>
     <string name="backup_settings">Settings</string>
-    <string name="backup_settings_desc">Theme, lyrics and other options, the Zen mode flow, edited AI prompts</string>
+    <string name="backup_settings_desc">Theme, lyrics and other options, artist names you set, the Zen mode flow, edited AI prompts</string>
     <string name="backup_export">Export to a file…</string>
     <string name="backup_export_desc">Choose where to save it</string>
     <string name="backup_export_none">Nothing ticked</string>

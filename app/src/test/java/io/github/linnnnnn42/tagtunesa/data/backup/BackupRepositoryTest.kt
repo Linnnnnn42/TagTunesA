@@ -26,6 +26,7 @@ import io.github.linnnnnn42.tagtunesa.data.library.WaitingSongs
 import io.github.linnnnnn42.tagtunesa.data.match.MatchRepository
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
+import io.github.linnnnnn42.tagtunesa.domain.ArtistSplit
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
 import io.github.linnnnnn42.tagtunesa.domain.ZenBellBlock
@@ -891,8 +892,28 @@ class BackupRepositoryTest {
             assertEquals(true, restore(new, """{"format":"tagtunes-backup","version":1,"settings":$it}""", all).settings)
             assertEquals(setOf(AiField.Title, AiField.Tags), settings.current().ai.hiddenFields)
         }
+
+        // What was said of artist names comes back; what the backup knows nothing of stays.
+        fun one(name: String) = ArtistSplit(name, listOf(name))
+        val two = ArtistSplit("Lo Ta-You & Ram Chiang", listOf("Lo Ta-You", "Ram Chiang"))
+        settings.updateArtistNames { ArtistNames(listOf(one("VISUAL ARTS / Key"), two)) }
+        val withNames = export(old, all)
+        settings.updateArtistNames { ArtistNames(listOf(ArtistSplit("visual arts / key", listOf("visual arts", "key")), one("G&G"))) }
+        val withOthers = settings.artistNames.first()
+        listOf(
+            """{"theme_mode":"Dark"}""", """{"artist_splits":[]}""", """{"artist_splits":7}""",
+            """{"artist_splits":[3,{"name":"A & B"},{"name":"A & B","artists":[1]}]}""",
+        ).forEach {
+            assertEquals(true, restore(new, """{"format":"tagtunes-backup","version":1,"settings":$it}""", all).settings)
+            assertEquals(it, withOthers, settings.artistNames.first())
+        }
+        assertEquals(true, restore(new, withNames, all).settings)
+        assertEquals(setOf(one("VISUAL ARTS / Key"), two, one("G&G")), settings.artistNames.first().splits.toSet())
+
         settings.resetToDefaults()
         assertEquals(emptySet<AiField>(), settings.current().ai.hiddenFields)
+        assertEquals("the user's own", 3, settings.artistNames.first().splits.size)
+        settings.updateArtistNames { ArtistNames.Automatic }
         settings.setAiApiKey("")
         settings.resetAiPrompts(AiPromptId.entries)
     }

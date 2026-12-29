@@ -6,12 +6,15 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import io.github.linnnnnn42.tagtunesa.data.AppSettings
 import io.github.linnnnnn42.tagtunesa.data.AiTask
+import io.github.linnnnnn42.tagtunesa.data.ArtistSplitCodec
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository.Keys
 import io.github.linnnnnn42.tagtunesa.data.ZenFlowCodec
 import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptId
 import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptSet
+import io.github.linnnnnn42.tagtunesa.data.setArtistSplits
 import io.github.linnnnnn42.tagtunesa.data.setZenFlow
+import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
 import io.github.linnnnnn42.tagtunesa.domain.MixSuggestions
 import io.github.linnnnnn42.tagtunesa.domain.StoragePath
@@ -48,8 +51,8 @@ class ThisPhone(private val context: Context) : BackupPhone {
 
 /**
  * The settings of a backup: the options as they are, also those never changed, so that they come
- * out the same on a phone where they were; the AI's prompts as far as the user edited them; and Zen
- * mode's flow, look and total time. Only what is listed here gets in: not the API key, nor anything
+ * out the same on a phone where they were; the AI's prompts as far as the user edited them; what they
+ * said of how artist names are split; and Zen mode's flow, look and total time. Only what is listed here gets in: not the API key, nor anything
  * about this phone's files or this moment.
  */
 class SettingsBackup(private val settings: SettingsRepository, private val phone: BackupPhone) {
@@ -126,6 +129,7 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
             if (parts.isNotEmpty()) prompts.put(id.key, JSONObject(parts))
         }
         json.put(AI_PROMPTS, prompts)
+        json.put(Keys.artistSplits.name, ArtistSplitCodec.encode(settings.artistNames.first().splits))
         json.put(ZEN_FLOW, JSONObject(ZenFlowCodec.encode(settings.zenFlow.first())).also { flow ->
             flow.eachBlock { block ->
                 if (block.has(PRESET)) {
@@ -141,7 +145,8 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
     /**
      * Puts the settings of [backup] in the place of those now; what isn't in it stays. A phase of
      * Zen mode whose preset isn't among [presetIds] (name -> id) is left without one, and a bell whose
-     * system sound isn't here gets the built-in one. The larger total time of Zen mode counts.
+     * system sound isn't here gets the built-in one. The larger total time of Zen mode counts. Of the artist
+     * names, those said something of here and not in the backup stay as they are.
      */
     suspend fun restore(backup: JSONObject, presetIds: Map<String, Long>) {
         val idsByName = TreeMap<String, Long>(String.CASE_INSENSITIVE_ORDER).apply { putAll(presetIds) }
@@ -173,6 +178,10 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
                     val texts = parts.keys().asSequence().mapNotNull { key -> (parts.opt(key) as? String)?.let { key to it } }.toMap()
                     if (AiPromptSet.customParts(id, texts).isNotEmpty()) with(settings) { prefs.setAiPrompt(id, texts) }
                 }
+            }
+            (backup.opt(Keys.artistSplits.name) as? JSONArray)?.let { stored ->
+                // Of two for a name the last one counts.
+                prefs.setArtistSplits(ArtistNames(ArtistSplitCodec.decode(prefs[Keys.artistSplits]) + ArtistSplitCodec.decode(stored)).splits)
             }
             if (flow != null) prefs.setZenFlow(flow)
             val total = (backup.opt(Keys.zenTotal.name) as? Number)?.toLong() ?: 0L
