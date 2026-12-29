@@ -109,6 +109,9 @@ class PluginManager(
 
     fun removeAlias(name: String) = change { library.edit { it.copy(aliases = it.aliases - name) } }
 
+    /** The pages of the songs of [platform], by any of its names, are called like [page] from now on; null forgets it. */
+    fun setPage(platform: String, page: PageFormat?) = change { library.edit { it.withPage(platform, page) } }
+
     // --- Adding by hand
 
     /** Gets what is at [link], a plugin or a list of some, for the user to confirm. */
@@ -426,6 +429,7 @@ class PluginManager(
             },
             sources = state.sources.map { BackupPluginSource(it.name, it.url) },
             aliases = state.aliases,
+            pages = state.pages,
         )
     }
 
@@ -493,7 +497,9 @@ class PluginManager(
             library.edit { state ->
                 val named = aliases.filterKeys { it !in state.aliases }.entries.take(MAX_RESTORED)
                     .fold(state) { all, (name, platform) -> all.withAlias(name, platform) }
-                sources.fold(named) { all, source -> all.withSource(source) }
+                val paged = backup.pages.entries.take(MAX_RESTORED)
+                    .fold(named) { all, (platform, page) -> if (all.pageOf(platform) == null) all.withPage(platform, page) else all }
+                sources.fold(paged) { all, source -> all.withSource(source) }
                     // The preview of the backup shows the note.
                     .copy(isNoteRead = state.isNoteRead || backup.plugins.isNotEmpty() || sources.isNotEmpty())
             }.sources.size

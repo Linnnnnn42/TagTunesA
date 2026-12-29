@@ -1,6 +1,7 @@
 package io.github.linnnnnn42.tagtunesa.plugins
 
 import android.util.Log
+import io.github.linnnnnn42.tagtunesa.data.match.MatchLimits
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,6 +70,12 @@ data class PluginsState(
      * name and the other is there (see [pluginFor]), and stays when that changes.
      */
     val aliases: Map<String, String> = emptyMap(),
+    /**
+     * What the web pages of platforms' songs are called, by the platforms' names. To be asked with [pageOf], which
+     * knows the other names. One is there without a plugin too, and stays when the plugin is deleted: the
+     * songs are still matched then.
+     */
+    val pages: Map<String, PageFormat> = emptyMap(),
 ) {
     fun plugin(id: String): InstalledPlugin? = plugins.find { it.id == id }
 
@@ -89,6 +96,24 @@ data class PluginsState(
 
     fun ofPlatform(platform: String): InstalledPlugin? = plugins.find { it.platform == platform }
 
+    /** The one name of [platform] and what the user said is the same; unlike for a plugin's, it doesn't matter if that is gone. */
+    private fun mainName(platform: String): String = if (ofPlatform(platform) != null) platform else aliases[platform] ?: platform
+
+    /** What the pages of the songs of [platform] are called, whichever of its names that is and it was kept for. */
+    fun pageOf(platform: String): PageFormat? {
+        val name = mainName(platform)
+        return pages[name] ?: pages.filterKeys { mainName(it) == name }.minByOrNull { it.key }?.value
+    }
+
+    /** With [page] for [platform] under all its names, or none for null. */
+    fun withPage(platform: String, page: PageFormat?): PluginsState {
+        val name = mainName(platform)
+        return withPages(pages.filterKeys { mainName(it) != name }.toList() + listOfNotNull(page?.let { name to it }))
+    }
+
+    /** With just these [pages] of platforms that matches can be on; the latest are kept, as with other names. */
+    fun withPages(pages: List<Pair<String, PageFormat>>): PluginsState =
+        copy(pages = pages.filter { (name, _) -> name.isNotBlank() && name.length <= MatchLimits.MAX_NAME }.takeLast(MAX_PAGES).toMap())
     fun changed(id: String, change: (InstalledPlugin) -> InstalledPlugin): PluginsState =
         copy(plugins = plugins.map { if (it.id == id) change(it) else it })
 
@@ -99,6 +124,7 @@ data class PluginsState(
     private companion object {
         const val MAX_LEFT_OUT = 4_000
         const val MAX_ALIASES = 200
+        const val MAX_PAGES = 200
     }
 }
 
@@ -267,6 +293,10 @@ class PluginLibrary(private val directory: File) {
             .put("leftOut", JSONArray(state.leftOut))
             .put("noteRead", state.isNoteRead)
             .put("aliases", JSONArray(state.aliases.map { JSONObject().put("name", it.key).put("platform", it.value) }))
+            .put(
+                "pages",
+                JSONArray(state.pages.map { (platform, page) -> JSONObject().put("platform", platform).put("link", page.link).put("field", page.field) }),
+            )
 
         private fun encode(plugin: InstalledPlugin) = JSONObject()
             .put("id", plugin.id)
@@ -301,7 +331,13 @@ class PluginLibrary(private val directory: File) {
             isNoteRead = json.getBoolean("noteRead"),
             // Files from before there were any have none.
             aliases = json.optJSONArray("aliases")?.objects().orEmpty().associate { it.getString("name") to it.getString("platform") },
-        )
+        ).withPages(pages(json.optJSONArray("pages")))
+
+        /** One that isn't as it should be is left out, as it is nothing that the rest needs. */
+        private fun pages(json: JSONArray?): List<Pair<String, PageFormat>> =
+            List(json?.length() ?: 0) { json?.optJSONObject(it) }.filterNotNull().mapNotNull {
+                it.optString("platform") to (PageFormat.of(it.optString("link"), it.optString("field")) ?: return@mapNotNull null)
+            }
 
         private fun plugin(json: JSONObject, variables: JSONObject): InstalledPlugin? {
             val id = json.getString("id")

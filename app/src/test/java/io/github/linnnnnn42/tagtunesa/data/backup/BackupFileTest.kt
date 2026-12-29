@@ -3,6 +3,7 @@ package io.github.linnnnnn42.tagtunesa.data.backup
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import io.github.linnnnnn42.tagtunesa.plugins.PageFormat
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -48,6 +49,7 @@ class BackupFileTest {
             ),
             listOf(BackupPluginSource("Mine", "https://a.example/list.json")),
             aliases = mapOf("雨 Music" to "雨"),
+            pages = mapOf("雨" to PageFormat.of("https://a.example/#/song?id={id}", "songmid")!!),
         ),
     )
 
@@ -81,10 +83,17 @@ class BackupFileTest {
         assertEquals(1, JSONObject(text).getInt("version"))
         val older = text.replace("\"plugins\"", "\"unknown\"").replace("\"pluginSources\"", "\"unknown too\"")
             .replace("\"comments\"", "\"unknown as well\"").replace("\"matches\"", "\"and this\"").replace("\"pluginAliases\"", "\"and that\"")
+            .replace("\"songPages\"", "\"that too\"")
         val read = (read(older) as BackupReadResult.Read).data
         assertEquals(full.copy(settings = null, plugins = null, comments = null, matches = null), read.copy(settings = null))
         val withoutAliases = (read(text.replace("\"pluginAliases\"", "\"unknown\"")) as BackupReadResult.Read).data
         assertEquals("a file from before there were any", full.plugins!!.copy(aliases = emptyMap()), withoutAliases.plugins)
+        val withoutPages = full.plugins.copy(pages = emptyMap())
+        // Neither a file from before there were any, nor one with some that may not be used is refused.
+        for (changed in listOf(text.replace("\"songPages\"", "\"unknown\""), text.replace("https://a.example/#/", "file://a.example/"), text.replace("songmid", "title"))) {
+            assertNotEquals(text, changed)
+            assertEquals(withoutPages, (read(changed) as BackupReadResult.Read).data.plugins)
+        }
 
         fun version(data: BackupData) = JSONObject(text(data)).getInt("version")
         val comments = BackupData(full.createdAt, songs = full.songs, comments = full.comments)

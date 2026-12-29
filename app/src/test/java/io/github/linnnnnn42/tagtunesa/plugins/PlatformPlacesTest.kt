@@ -62,6 +62,28 @@ class PlatformPlacesTest {
     }
 
     @Test
+    fun `what pages are called holds for all names of a platform, with or without its plugin`() {
+        val (one, other) = listOf("one", "other").map { PageFormat.of("https://a.example/$it/{id}")!! }
+        val state = PluginsState(listOf(plugin("A"))).withAlias("A音乐", "A").withPage("A音乐", one).withPage("Gone", other)
+        assertEquals(listOf(one, one, other, null), listOf("A", "A音乐", "Gone", "B").map(state::pageOf))
+        val without = state.copy(plugins = emptyList())
+        assertEquals(listOf(one, one, other, null), listOf("A", "A音乐", "Gone", "B").map(without::pageOf))
+        val both = state.copy(plugins = state.plugins + plugin("A音乐"))
+        assertEquals("another platform after all", listOf(one, null), listOf("A", "A音乐").map(both::pageOf))
+
+        // Kept before it was known to be the same platform.
+        val later = PluginsState(listOf(plugin("A"))).withPage("A音乐", one).withAlias("A音乐", "A")
+        assertEquals(listOf(one, one), listOf("A", "A音乐").map(later::pageOf))
+        assertEquals("one for all names", mapOf("A" to other), later.withPage("A音乐", other).pages)
+        assertEquals(emptyMap<String, PageFormat>(), later.withPage("A", null).pages)
+
+        val many = (1..250).fold(state) { all, i -> all.withPage("P$i", one) }
+        assertEquals(200, many.pages.size)
+        assertEquals(one, many.pageOf("P250"))
+        for (name in listOf(" ", "x".repeat(501))) assertEquals(state, state.withPage(name, one))
+    }
+
+    @Test
     fun `the first that can look for songs does`() {
         val state = PluginsState(
             listOf(

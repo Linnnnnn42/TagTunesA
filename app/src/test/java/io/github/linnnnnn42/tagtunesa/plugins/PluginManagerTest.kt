@@ -601,6 +601,37 @@ class PluginManagerTest {
     }
 
     @Test
+    fun whatPagesAreCalledIsKeptWithoutThePluginAndInTheBackup() = runBlocking {
+        val (one, other) = listOf("one", "other").map { PageFormat.of("https://a.example/$it?x={id}", "songmid")!! }
+        files["/a.js"] = code("A", "1.0")
+        val a = add("/a.js")
+        plugins.setPage("A", one)
+        plugins.setPage("Gone", other)
+        state { it.pages.size == 2 }
+        plugins.delete(a.id)
+        state { it.plugins.isEmpty() }
+        assertEquals(mapOf("A" to one, "Gone" to other), PluginLibrary(directory).current().pages)
+
+        val backup = plugins.collect()
+        plugins.setPage("A", null)
+        plugins.setPage("Gone", one)
+        state { it.pages == mapOf("Gone" to one) }
+        plugins.restore(backup.copy(pages = backup.pages + (" " to one)))
+        assertEquals("what is here stays", mapOf("Gone" to one, "A" to one), state { true }.pages)
+
+        // Whatever is in the file, only what may be used is taken.
+        val index = File(directory, "plugins.json")
+        val json = org.json.JSONObject(index.readText())
+        json.getJSONArray("pages").put(5).put(org.json.JSONObject())
+            .put(org.json.JSONObject().put("platform", "B").put("link", "javascript:{id}").put("field", "id"))
+            .put(org.json.JSONObject().put("platform", "C").put("link", "https://a.example/{id}").put("field", "title"))
+        index.writeText(json.toString())
+        assertEquals(setOf("Gone", "A"), PluginLibrary(directory).current().pages.keys)
+        index.writeText(json.apply { remove("pages") }.toString())
+        assertEquals(emptyMap<String, PageFormat>(), PluginLibrary(directory).current().pages)
+    }
+
+    @Test
     fun aBackupAddsWhatIsMissingAndReplacesNothingByAnOlderVersion() = runBlocking {
         files["/a.js"] = code("A", "1.0")
         files["/b.js"] = code("B", "2.0")

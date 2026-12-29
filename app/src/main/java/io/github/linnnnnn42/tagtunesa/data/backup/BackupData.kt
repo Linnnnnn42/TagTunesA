@@ -3,6 +3,7 @@ package io.github.linnnnnn42.tagtunesa.data.backup
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import io.github.linnnnnn42.tagtunesa.plugins.PageFormat
 import org.json.JSONObject
 
 /** The parts of a backup, each of which can be left out of the file or of what is restored. */
@@ -108,12 +109,14 @@ data class BackupMatch(
 
 /**
  * The plugins in the user's order and where they come from, but neither what was filled in for them nor
- * their own data. [aliases] are other names of platforms, with the names of the plugins that know them.
+ * their own data. [aliases] are other names of platforms, with the names of the plugins that know them, and
+ * [pages] is what the web pages of platforms' songs are called.
  */
 data class BackupPlugins(
     val plugins: List<BackupPlugin>,
     val sources: List<BackupPluginSource>,
     val aliases: Map<String, String> = emptyMap(),
+    val pages: Map<String, PageFormat> = emptyMap(),
 )
 
 data class BackupPlugin(

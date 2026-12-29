@@ -9,6 +9,7 @@ import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import io.github.linnnnnn42.tagtunesa.domain.StoragePath
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import io.github.linnnnnn42.tagtunesa.plugins.PageFormat
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -51,11 +52,12 @@ sealed interface BackupReadResult {
  *  "settings": {…},
  *  "plugins": [{"platform": "Somewhere", "version": "1.0.0", "enabled": true, "links": ["https://…"], "code": "…"}],
  *  "pluginSources": [{"name": "Mine", "url": "https://…"}],
- *  "pluginAliases": [{"name": "Some Where", "platform": "Somewhere"}]}
+ *  "pluginAliases": [{"name": "Some Where", "platform": "Somewhere"}],
+ *  "songPages": [{"platform": "Somewhere", "link": "https://…/{id}", "field": "id"}]}
  * ```
  *
  * A section that was left out has no key; "appTags" goes with "tags", and is only there when songs
- * have such a tag, and "pluginSources" and "pluginAliases" go with "plugins". The "item" of a match is the
+ * have such a tag, and "pluginSources", "pluginAliases" and "songPages" go with "plugins". The "item" of a match is the
  * plugin's own object as text, since it is given back as it is. Keys that aren't known are skipped, so that
  * something can be added without a new version; that is for changes an older app would get wrong. A
  * backup of nothing but [LATER] sections is one: an app from before them ([FIRST_VERSION]) would find
@@ -157,7 +159,7 @@ object BackupFile {
             }
         }
         data.settings?.let { writer.name("settings").tree(it) }
-        data.plugins?.let { (plugins, sources, aliases) ->
+        data.plugins?.let { (plugins, sources, aliases, pages) ->
             writer.lines("plugins", plugins) { plugin ->
                 name("platform").value(plugin.platform)
                 name("version").value(plugin.version)
@@ -172,6 +174,11 @@ object BackupFile {
             writer.lines("pluginAliases", aliases.entries) { (name, platform) ->
                 name("name").value(name)
                 name("platform").value(platform)
+            }
+            writer.lines("songPages", pages.entries) { (platform, page) ->
+                name("platform").value(platform)
+                name("link").value(page.link)
+                name("field").value(page.field)
             }
         }
         writer.endObject()
@@ -224,6 +231,7 @@ object BackupFile {
             var plugins: List<BackupPlugin>? = null
             var pluginSources = emptyList<BackupPluginSource>()
             var pluginAliases = emptyList<Pair<String, String>>()
+            var songPages = emptyList<Pair<String, PageFormat>>()
             var matches: List<BackupMatch>? = null
             json.beginObject()
             while (json.hasNext()) {
@@ -247,6 +255,7 @@ object BackupFile {
                     "plugins" -> plugins = list(::plugin)
                     "pluginSources" -> pluginSources = list(::pluginSource)
                     "pluginAliases" -> pluginAliases = list(::pluginAlias)
+                    "songPages" -> songPages = list(::songPage).filterNotNull()
                     "matches" -> matches = list(::match)
                     else -> json.skipValue()
                 }
@@ -258,7 +267,7 @@ object BackupFile {
             require(version >= 1)
             val data = BackupData(
                 createdAt, songs, tags, appTags, presets, plays, comments, matches, settings,
-                plugins?.let { BackupPlugins(it, pluginSources, pluginAliases.toMap()) },
+                plugins?.let { BackupPlugins(it, pluginSources, pluginAliases.toMap(), songPages.toMap()) },
             )
             return BackupReadResult.Read(data.also(::check))
         }
@@ -465,6 +474,22 @@ object BackupFile {
             }
             require(name.isNotEmpty() && platform.isNotEmpty())
             return name to platform
+        }
+
+        /** Null for one that may not be used: the user can show the app the link again, so it's no reason to refuse the file. */
+        private fun songPage(): Pair<String, PageFormat>? {
+            var platform = ""
+            var link = ""
+            var key = ""
+            fields { field ->
+                when (field) {
+                    "platform" -> platform = json.nextString()
+                    "link" -> link = json.nextString()
+                    "field" -> key = json.nextString()
+                    else -> json.skipValue()
+                }
+            }
+            return PageFormat.of(link, key)?.let { platform to it }
         }
 
         private fun plugin(): BackupPlugin {
