@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -89,6 +90,7 @@ internal fun TagHierarchySheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier
@@ -96,9 +98,14 @@ internal fun TagHierarchySheet(
                 .navigationBarsPadding()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+                .padding(start = 12.dp, end = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                // Starts above what is in the containers.
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -130,10 +137,9 @@ internal fun TagHierarchySheet(
 
             Row(
                 modifier = Modifier
-                    .padding(top = 16.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
                     .toggleable(value = tag.isGroup, role = Role.Switch, onValueChange = onSetGroup)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -150,70 +156,72 @@ internal fun TagHierarchySheet(
                 Switch(checked = tag.isGroup, onCheckedChange = null)
             }
 
-            SectionTitle(stringResource(R.string.tags_parents), stringResource(R.string.tags_parents_hint))
-            if (others.isEmpty()) {
-                NoOtherTags()
-            } else {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    others.forEach { other ->
-                        val linked = other.id in parents
-                        val allowed = linked || graph.canLink(other.id, tag.id)
-                        AttachTagChip(
-                            name = other.name,
-                            attached = linked,
-                            enabled = allowed,
-                            isGroup = other.isGroup,
-                            onClick = { onSetParent(other.id, tag.id, !linked) },
-                        )
+            Section(stringResource(R.string.tags_parents), stringResource(R.string.tags_parents_hint)) {
+                if (others.isEmpty()) {
+                    NoOtherTags()
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        others.forEach { other ->
+                            val linked = other.id in parents
+                            val allowed = linked || graph.canLink(other.id, tag.id)
+                            AttachTagChip(
+                                name = other.name,
+                                attached = linked,
+                                enabled = allowed,
+                                isGroup = other.isGroup,
+                                onClick = { onSetParent(other.id, tag.id, !linked) },
+                            )
+                        }
                     }
                 }
             }
 
-            SectionTitle(stringResource(R.string.tags_children), stringResource(R.string.tags_children_hint))
-            if (others.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    others.forEach { other ->
-                        val linked = other.id in children
-                        val allowed = linked || graph.canLink(tag.id, other.id)
-                        AttachTagChip(
-                            name = other.name,
-                            attached = linked,
-                            enabled = allowed,
-                            isGroup = other.isGroup,
-                            onClick = { onSetParent(tag.id, other.id, !linked) },
-                        )
+            Section(stringResource(R.string.tags_children), stringResource(R.string.tags_children_hint)) {
+                if (others.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        others.forEach { other ->
+                            val linked = other.id in children
+                            val allowed = linked || graph.canLink(tag.id, other.id)
+                            AttachTagChip(
+                                name = other.name,
+                                attached = linked,
+                                enabled = allowed,
+                                isGroup = other.isGroup,
+                                onClick = { onSetParent(tag.id, other.id, !linked) },
+                            )
+                        }
                     }
                 }
-            }
-            Row(
-                modifier = Modifier.padding(top = 8.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                OutlinedTextField(
-                    value = newChild,
-                    onValueChange = {
-                        newChild = it
-                        onClearError()
-                    },
-                    placeholder = { Text(stringResource(R.string.tags_new_child_placeholder)) },
-                    singleLine = true,
-                    isError = error != null,
-                    supportingText = error?.let { { Text(it) } },
-                    shape = RoundedCornerShape(14.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    onClick = submit,
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 18.dp),
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .height(52.dp),
+                Row(
+                    modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Text(stringResource(R.string.tags_add_button))
+                    OutlinedTextField(
+                        value = newChild,
+                        onValueChange = {
+                            newChild = it
+                            onClearError()
+                        },
+                        placeholder = { Text(stringResource(R.string.tags_new_child_placeholder)) },
+                        singleLine = true,
+                        isError = error != null,
+                        supportingText = error?.let { { Text(it) } },
+                        shape = RoundedCornerShape(14.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { submit() }),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = submit,
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 18.dp),
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .height(52.dp),
+                    ) {
+                        Text(stringResource(R.string.tags_add_button))
+                    }
                 }
             }
 
@@ -223,27 +231,36 @@ internal fun TagHierarchySheet(
                     style = MaterialTheme.typography.bodySmall,
                     fontStyle = FontStyle.Italic,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
                 )
             }
         }
     }
 }
 
+/** A container for the tags on one side of the tag. Its [content] has 8 dp of space at the bottom, as chips do. */
 @Composable
-private fun SectionTitle(title: String, hint: String) {
-    Text(
-        title,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 20.dp),
-    )
-    Text(
-        hint,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
-    )
+private fun Section(title: String, hint: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            hint,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
+        )
+        content()
+    }
 }
 
 @Composable
@@ -252,5 +269,6 @@ private fun NoOtherTags() {
         stringResource(R.string.tags_hierarchy_no_others),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = 8.dp),
     )
 }
