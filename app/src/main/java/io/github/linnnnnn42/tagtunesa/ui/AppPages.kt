@@ -1,5 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.ui
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -292,6 +293,11 @@ internal fun EditedSongTags(
     lyrico: LyricoEditor,
 ) {
     val tagGraph by vms.tags.graph.collectAsStateWithLifecycle()
+    val isTrashBusy by vms.deleteSong.busy.collectAsStateWithLifecycle()
+    LaunchedEffect(nav, vms.deleteSong) {
+        // Opened again before the song was out of the lists: there is nothing left to tag.
+        vms.deleteSong.deleted.collect { if (nav.editingSong?.id in it) nav.editingSong = null }
+    }
     nav.editingSong?.let { song ->
         val attached by remember(song.id) { vms.tags.tagIdsOfSong(song.id) }
             .collectAsStateWithLifecycle(initialValue = emptySet())
@@ -317,6 +323,12 @@ internal fun EditedSongTags(
                 if (lyrico.available) nav.editingSong = null
                 lyrico.edit(song)
             },
+            // Asking the system for its trash came with Android 11.
+            canTrash = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
+            onTrash = {
+                nav.editingSong = null
+                vms.deleteSong.delete(song.id)
+            }.takeUnless { isTrashBusy },
         )
     }
 }

@@ -27,6 +27,7 @@ internal class AppViewModels(
     val mixSuggest: MixSuggestViewModel,
     val zen: ZenViewModel,
     val duplicates: DuplicatesViewModel,
+    val deleteSong: DeleteSongViewModel,
     val move: MoveViewModel,
     val match: MatchViewModel,
     val songMatch: SongMatchViewModel,
@@ -48,6 +49,7 @@ internal fun rememberAppViewModels(container: AppContainer, libraryVm: LibraryVi
     val mixSuggestVm: MixSuggestViewModel = viewModel { MixSuggestViewModel(container, libraryVm.songs) }
     val zenVm: ZenViewModel = viewModel { ZenViewModel(container) }
     val duplicatesVm: DuplicatesViewModel = viewModel { DuplicatesViewModel(container) }
+    val deleteSongVm: DeleteSongViewModel = viewModel { DeleteSongViewModel(container) }
     val moveVm: MoveViewModel = viewModel { MoveViewModel(container, libraryVm.songs) }
     val matchVm: MatchViewModel = viewModel { MatchViewModel(container) }
     val songMatchVm: SongMatchViewModel = viewModel {
@@ -73,6 +75,7 @@ internal fun rememberAppViewModels(container: AppContainer, libraryVm: LibraryVi
             mixSuggest = mixSuggestVm,
             zen = zenVm,
             duplicates = duplicatesVm,
+            deleteSong = deleteSongVm,
             move = moveVm,
             match = matchVm,
             songMatch = songMatchVm,

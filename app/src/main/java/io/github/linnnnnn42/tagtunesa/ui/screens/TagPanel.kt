@@ -1,7 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,12 +41,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.linnnnnn42.tagtunesa.R
@@ -58,6 +54,7 @@ import io.github.linnnnnn42.tagtunesa.domain.FolderTagging
 import io.github.linnnnnn42.tagtunesa.ui.FolderTagData
 import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverStack
+import io.github.linnnnnn42.tagtunesa.ui.components.PanelAction
 import io.github.linnnnnn42.tagtunesa.ui.components.icon
 
 /**
@@ -158,33 +155,6 @@ internal fun TagPanelSheet(
                 stringResource(R.string.tag_panel_view_songs_desc),
                 onViewSongs,
             )
-        }
-    }
-}
-
-/** Without [onClick] it only tells of the action, which can't be used here. */
-@Composable
-private fun PanelAction(icon: ImageVector, title: String, description: String, onClick: (() -> Unit)?) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = onClick != null, role = Role.Button, onClick = onClick ?: {})
-            .alpha(if (onClick != null) 1f else 0.6f)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(40.dp)
-                .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

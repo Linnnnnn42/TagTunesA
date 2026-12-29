@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalResources
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.library.MoveOutcome
 import io.github.linnnnnn42.tagtunesa.data.library.MoveResult
+import io.github.linnnnnn42.tagtunesa.data.library.TrashEvent
 import io.github.linnnnnn42.tagtunesa.ui.components.LyricoEditor
 import io.github.linnnnnn42.tagtunesa.ui.components.LyricoError
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberLyricoEditor
@@ -31,7 +32,7 @@ import kotlinx.coroutines.launch
 
 /**
  * What happened in the app, whichever page is open: told in the [snackbar], with its undo. Also the
- * system's dialogs for moving songs, and what went wrong with a move.
+ * system's dialogs for moving and deleting songs, and what went wrong with a move.
  */
 @Composable
 internal fun AppEvents(vms: AppViewModels, snackbar: SnackbarHostState) {
@@ -91,6 +92,7 @@ internal fun AppEvents(vms: AppViewModels, snackbar: SnackbarHostState) {
         }
     }
     MoveEvents(vms.move, snackbar)
+    DeleteEvents(vms.deleteSong, snackbar)
     LaunchedEffect(Unit) {
         vms.player.skipped.collect { title ->
             snackbar.showSnackbar(resources.getString(R.string.player_skip_unplayable, title))
@@ -142,6 +144,30 @@ private fun MoveEvents(moveVm: MoveViewModel, snackbar: SnackbarHostState) {
                 moveVm.onResultSeen()
             },
         )
+    }
+}
+
+/**
+ * Deleting a song from its panel. The panel is closed by the time the system asks, and the answer may
+ * come to a new screen: so all of it is here.
+ */
+@Composable
+private fun DeleteEvents(deleteVm: DeleteSongViewModel, snackbar: SnackbarHostState) {
+    val resources = LocalResources.current
+    val requests = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        deleteVm.onAnswer(it.resultCode == Activity.RESULT_OK)
+    }
+    LaunchedEffect(Unit) {
+        deleteVm.requests.collect { requests.launch(IntentSenderRequest.Builder(it).build()) }
+    }
+    LaunchedEffect(Unit) {
+        deleteVm.events.collect { event ->
+            if (event is TrashEvent.Trashed && event.count > 0) {
+                snackbar.showSnackbar(resources.getString(R.string.song_trashed))
+            } else {
+                snackbar.showSnackbar(resources.getString(R.string.duplicates_failed), duration = SnackbarDuration.Long)
+            }
+        }
     }
 }
 

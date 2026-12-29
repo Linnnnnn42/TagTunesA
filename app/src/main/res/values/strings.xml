@@ -68,6 +68,8 @@
     <string name="sort_shuffle">Shuffle</string>
     <string name="songs_edit_tags">Edit tags</string>
     <string name="songs_edit_tags_empty">No tags yet. Create some in the Tags tab first.</string>
+    <string name="song_trash_desc">Its tags, plays and comments go with it</string>
+    <string name="song_trashed">Moved to the trash</string>
     <string name="library_updated" tools:ignore="PluralsCandidate">Library updated: %1$d added, %2$d changed, %3$d removed</string>
 
     <!-- Search -->

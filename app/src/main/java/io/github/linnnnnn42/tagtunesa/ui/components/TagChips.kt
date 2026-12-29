@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.heightIn
@@ -432,6 +434,10 @@ fun SongTagsSheet(
     hasLyrico: Boolean,
     /** Opens the song in Lyrico to edit its tags, lyrics and cover, or says that it isn't installed. */
     onEditInLyrico: () -> Unit,
+    /** Whether songs can be deleted on this version of Android; without it nothing is said of it. */
+    canTrash: Boolean,
+    /** Has the system ask whether to move the song to its trash; null while that has to wait. */
+    onTrash: (() -> Unit)?,
 ) {
     var creating by rememberSaveable { mutableStateOf(false) }
     if (creating) {
@@ -448,81 +454,100 @@ fun SongTagsSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
-            modifier = Modifier
+            Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+                .navigationBarsPadding(),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CoverArt(song.coverPath, Modifier.size(56.dp))
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        song.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        song.artist ?: stringResource(R.string.player_empty_artist),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
+            // Takes what the row below leaves, so that many tags scroll rather than push that out.
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .padding(start = 24.dp, end = 24.dp, bottom = if (canTrash) 16.dp else 24.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CoverArt(song.coverPath, Modifier.size(56.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            song.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            song.artist ?: stringResource(R.string.player_empty_artist),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    MatchIconButton(matchedOn, MaterialTheme.colorScheme.primary, onMatch)
+                    LyricoIconButton(hasLyrico, MaterialTheme.colorScheme.primary, onEditInLyrico)
                 }
-                MatchIconButton(matchedOn, MaterialTheme.colorScheme.primary, onMatch)
-                LyricoIconButton(hasLyrico, MaterialTheme.colorScheme.primary, onEditInLyrico)
-            }
-            Spacer(Modifier.padding(top = 12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 40.dp)) {
-                Text(
-                    stringResource(R.string.songs_edit_tags),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f),
-                )
-                if (onAiSuggest != null && sections.isNotEmpty()) {
-                    TextButton(onClick = onAiSuggest) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.ai_suggest_for_song))
+                Spacer(Modifier.padding(top = 12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 40.dp)) {
+                    Text(
+                        stringResource(R.string.songs_edit_tags),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (onAiSuggest != null && sections.isNotEmpty()) {
+                        TextButton(onClick = onAiSuggest) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.ai_suggest_for_song))
+                        }
                     }
                 }
-            }
-            Spacer(Modifier.padding(top = 4.dp))
-            if (sections.isEmpty()) {
-                Text(
-                    stringResource(R.string.songs_edit_tags_empty_new),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-            }
-            SectionedTagChips(
-                sections = sections,
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                leading = {
-                    val hidden = AppTag.HiddenFromTagi.id in attachedIds
-                    AttachAppTagChip(AppTag.HiddenFromTagi, hidden, onClick = { onToggle(AppTag.HiddenFromTagi.id, !hidden) })
-                },
-                trailing = {
-                    AssistChip(
-                        onClick = { creating = true },
-                        label = { Text(stringResource(R.string.tags_new_title)) },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
-                        },
-                        shape = RoundedCornerShape(50),
+                Spacer(Modifier.padding(top = 4.dp))
+                if (sections.isEmpty()) {
+                    Text(
+                        stringResource(R.string.songs_edit_tags_empty_new),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp),
                     )
-                },
-            ) { tag ->
-                val attached = tag.id in attachedIds
-                AttachTagChip(
-                    name = tag.name,
-                    attached = attached,
-                    inherited = tag.id in inheritedIds,
-                    onClick = { onToggle(tag.id, !attached) },
+                }
+                SectionedTagChips(
+                    sections = sections,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    leading = {
+                        val hidden = AppTag.HiddenFromTagi.id in attachedIds
+                        AttachAppTagChip(AppTag.HiddenFromTagi, hidden, onClick = { onToggle(AppTag.HiddenFromTagi.id, !hidden) })
+                    },
+                    trailing = {
+                        AssistChip(
+                            onClick = { creating = true },
+                            label = { Text(stringResource(R.string.tags_new_title)) },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
+                            },
+                            shape = RoundedCornerShape(50),
+                        )
+                    },
+                ) { tag ->
+                    val attached = tag.id in attachedIds
+                    AttachTagChip(
+                        name = tag.name,
+                        attached = attached,
+                        inherited = tag.id in inheritedIds,
+                        onClick = { onToggle(tag.id, !attached) },
+                    )
+                }
+            }
+            if (canTrash) {
+                HorizontalDivider(
+                    Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
                 )
+                PanelAction(
+                    Icons.Rounded.Delete,
+                    stringResource(R.string.duplicates_trash),
+                    stringResource(R.string.song_trash_desc),
+                    onTrash,
+                )
+                Spacer(Modifier.height(12.dp))
             }
         }
     }
