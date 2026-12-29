@@ -96,6 +96,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -123,6 +124,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.SheetPull
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 import io.github.linnnnnn42.tagtunesa.ui.components.formatDuration
 import io.github.linnnnnn42.tagtunesa.ui.components.steadyStatusBarHeight
+import io.github.linnnnnn42.tagtunesa.ui.screens.keepsScreenOn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -236,7 +238,8 @@ fun FullPlayer(
                     0f to Color.Transparent,
                     1f to Color.Black.copy(alpha = BACKGROUND_SHADE),
                 ),
-            ),
+            )
+            .then(if (keepsScreenOn(zen?.state, zen?.keepScreenOn == true, shows = visible)) Modifier.keepScreenOn() else Modifier),
         // Sideways the player stays until the screen has turned upright.
         dismissWaits = { upright.pending != null },
         ignoredTop = steadyStatusBarHeight(),

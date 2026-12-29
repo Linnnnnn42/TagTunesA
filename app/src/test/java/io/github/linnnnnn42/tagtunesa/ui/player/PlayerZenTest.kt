@@ -234,6 +234,7 @@ class PlayerZenTest {
         backClosesThePanelFirst()
         thePanelStaysOpenAsThePhoneIsTurned()
         thePanelGoesWithTheSession()
+        theScreenIsKeptOn()
         theBarsStayHidden()
         nothingMovesWithTheStatusBar()
         theProgressOfTheRing()
@@ -348,6 +349,37 @@ class PlayerZenTest {
         isVisible = true
         pass(1_000)
         assertEquals(1, windows().size)
+    }
+
+    private fun theScreenIsKeptOn() {
+        fun kept() = (composeIn(windows().first()) as View).keepScreenOn
+        assertFalse(kept())
+        openPanel()
+        press("Keep the screen on")
+        assertTrue("also under the panel", keepScreenOn && kept())
+        back()
+        assertTrue(kept())
+        isTurned = true
+        pass(100)
+        assertTrue(kept())
+        isTurned = false
+        session = session(paused = true)
+        pass(100)
+        assertFalse("paused", kept())
+        session = null
+        pass(100)
+        assertFalse("over", kept())
+        session = session()
+        pass(100)
+        assertTrue(kept())
+        isVisible = false
+        pass(100)
+        assertFalse("closed", kept())
+        isVisible = true
+        pass(1_000)
+        keepScreenOn = false
+        pass(100)
+        assertFalse(kept())
     }
 
     private fun theBarsStayHidden() {

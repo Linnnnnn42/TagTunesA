@@ -68,7 +68,7 @@ data class ZenDisplay(
     val clock: ZenClockMode = ZenClockMode.DEFAULT,
     /** The picture the winter chart shows. */
     val chart: XiaohanChart = XiaohanChart.DEFAULT,
-    /** The screen stays on while the page shows a session that isn't paused. */
+    /** The screen stays on while the page or the full player shows a session that isn't paused. */
     val keepScreenOn: Boolean = false,
 ) {
     companion object {

@@ -124,6 +124,13 @@ internal fun ZenPanelContent(
     }
 }
 
+/**
+ * Whether the screen stays on for the session in [state], as [wanted] on its panel: where it [shows], which is its own page,
+ * or the full player over it or over any other page, and only while it runs.
+ */
+internal fun keepsScreenOn(state: ZenState?, wanted: Boolean, shows: Boolean): Boolean =
+    wanted && shows && state != null && !state.paused
+
 /** Asks before the session in [state] is ended. */
 @Composable
 internal fun ZenEndDialog(state: ZenState, onEnd: () -> Unit, onDismiss: () -> Unit) {

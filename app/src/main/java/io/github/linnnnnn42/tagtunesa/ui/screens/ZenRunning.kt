@@ -169,8 +169,8 @@ internal fun ZenRunning(
     val pager = display?.let { rememberPagerState(initialPage = it.style.ordinal) { styles.size } }
     val scope = rememberCoroutineScope()
 
-    // Only while the session can be watched: not under the full player, nor while it is paused.
-    val keepOn = display?.keepScreenOn == true && !covered && !state.paused
+    // Under the full player that is the player's to do.
+    val keepOn = keepsScreenOn(state, wanted = display?.keepScreenOn == true, shows = !covered)
     val title = stringResource(R.string.zen_title)
     val closeLabel = stringResource(R.string.zen_close)
     val panelLabel = stringResource(if (panelShown) R.string.zen_controls_hide else R.string.zen_controls_show)
