@@ -6,9 +6,9 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.view.WindowInsetsCompat
@@ -22,7 +22,8 @@ private const val TURN_TIMEOUT_MS = 1_500L
  * Gets the screen upright before what would show the app under the player, such as closing it:
  * only the player turns sideways, so the rest of the app is never seen sideways.
  */
-internal class Upright {
+@Stable
+class Upright {
     internal var landscape = false
     internal var pending by mutableStateOf<(() -> Unit)?>(null)
 
@@ -38,13 +39,13 @@ internal class Upright {
  * other system bars too, for the room (a swipe from the edge shows them for a moment).
  */
 @Composable
-internal fun rememberPlayerOrientation(open: Boolean): Upright {
+internal fun PlayerOrientation(open: Boolean, upright: Upright) {
     val activity = LocalActivity.current
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val upright = remember { Upright() }
     val mayTurn = open && upright.pending == null
     SideEffect {
-        upright.landscape = landscape
+        // Without the player the app is sideways only where it can't turn, so there is nothing to wait for.
+        upright.landscape = open && landscape
         val wanted = if (mayTurn) {
             ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         } else {
@@ -67,5 +68,4 @@ internal fun rememberPlayerOrientation(open: Boolean): Upright {
             else -> WindowInsetsCompat.Type.statusBars()
         },
     )
-    return upright
 }

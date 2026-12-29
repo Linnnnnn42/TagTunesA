@@ -167,7 +167,7 @@ data class FullPlayerActions(
  * Full-screen player sliding over the app. Drag it down (or press back) to close.
  * Tap the cover to switch to the scrolling lyrics view. Swipe left for the song's tags, right
  * for the play queue, up for its comments (see [PlayerContent]). The player turns sideways
- * with the phone (see [rememberPlayerOrientation]). While Zen mode runs, a ring in the corner opens its panel.
+ * with the phone (see [PlayerOrientation]). While Zen mode runs, a ring in the corner opens its panel.
  */
 @Composable
 fun FullPlayer(
@@ -187,8 +187,10 @@ fun FullPlayer(
     ai: PlayerAi? = null,
     /** Zen mode, or null to leave it out. */
     zen: PlayerZen? = null,
+    /** For what leaves the player from somewhere else, such as a sheet over it. */
+    upright: Upright = remember { Upright() },
 ) {
-    val upright = rememberPlayerOrientation(open = visible)
+    PlayerOrientation(open = visible, upright)
     // What leaves the player (closing it, showing songs found from it, going to the plugins) waits for the
     // screen to turn upright first, so the app under it never shows sideways.
     val playerActions = remember(actions, upright) {

@@ -28,6 +28,7 @@ import io.github.linnnnnn42.tagtunesa.ui.player.LyricsStyle
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerAi
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerPalette
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerZen
+import io.github.linnnnnn42.tagtunesa.ui.player.Upright
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiAssistantScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiSettingsActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.ArtistNamesPage
@@ -225,6 +226,7 @@ internal fun PlayerPage(
     palette: PlayerPalette,
     tagSections: List<TagChipSection>,
     lyrico: LyricoEditor,
+    upright: Upright,
 ) {
     val settings by vms.library.settings.collectAsStateWithLifecycle()
     val tagGraph by vms.tags.graph.collectAsStateWithLifecycle()
@@ -288,6 +290,7 @@ internal fun PlayerPage(
         zen = remember(zenState, zenDisplay, presets, zenControls) {
             PlayerZen(zenState, keepScreenOn = zenDisplay?.keepScreenOn == true, presets, zenControls)
         },
+        upright = upright,
     )
 }
 
@@ -296,7 +299,7 @@ internal fun PlayerPage(
  * song opens it. Over the player it has the player's colors, and goes when the player closes.
  */
 @Composable
-internal fun OneSongMatch(vms: AppViewModels, nav: AppNavigation, palette: PlayerPalette) {
+internal fun OneSongMatch(vms: AppViewModels, nav: AppNavigation, palette: PlayerPalette, upright: Upright) {
     val song by vms.songMatch.song.collectAsStateWithLifecycle()
     LaunchedEffect(nav, vms.songMatch) {
         // Only as it closes: the sheet may have been opened without the player.
@@ -309,7 +312,8 @@ internal fun OneSongMatch(vms: AppViewModels, nav: AppNavigation, palette: Playe
         MaterialTheme(colorScheme = if (nav.playerOpen) palette.dialogColorScheme(colors) else colors) {
             MatchSheet(it, vms.coverOf(it.sought.id), vms.songMatch, listening = null) {
                 vms.songMatch.close()
-                nav.openPlugins()
+                // Over the player on its side: only that is ever seen sideways.
+                upright.then(nav::openPlugins)
             }
         }
     }

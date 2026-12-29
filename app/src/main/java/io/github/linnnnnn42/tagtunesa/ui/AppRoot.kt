@@ -43,6 +43,7 @@ import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.ui.components.tagChipSections
 import androidx.compose.runtime.rememberCoroutineScope
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerViewModel
+import io.github.linnnnnn42.tagtunesa.ui.player.Upright
 import io.github.linnnnnn42.tagtunesa.ui.player.animatedPlayerPalette
 import io.github.linnnnnn42.tagtunesa.ui.screens.StartupSplash
 import io.github.linnnnnn42.tagtunesa.ui.screens.PermissionScreen
@@ -182,6 +183,7 @@ private fun MainScaffoldContent(
 
     val jumps = rememberAppJumps(vms, nav, snackbar, scope)
     val lyrico = rememberEditInLyrico(libraryVm, snackbar, scope)
+    val upright = remember { Upright() }
 
     // The pages under the full player handle Back through their own dispatcher, switched off while the
     // player shows over them: Back then reaches the player first, however late a page joined. The
@@ -201,10 +203,10 @@ private fun MainScaffoldContent(
                 ZenPage(vms, nav)
             }
         }
-        PlayerPage(vms, nav, jumps, palette, tagSections, lyrico)
+        PlayerPage(vms, nav, jumps, palette, tagSections, lyrico, upright)
     }
 
-    OneSongMatch(vms, nav, palette)
+    OneSongMatch(vms, nav, palette, upright)
     EditedSongTags(vms, nav, tagSections, lyrico)
     SplitArtist(vms, nav)
 }
