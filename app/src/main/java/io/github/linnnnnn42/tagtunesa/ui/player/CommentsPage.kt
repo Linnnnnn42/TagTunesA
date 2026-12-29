@@ -789,8 +789,8 @@ private fun Replies(replies: List<PlatformComment>) {
     Column(Modifier.padding(start = 16.dp)) {
         for (reply in if (isOpen) replies else replies.take(FIRST_REPLIES)) PlatformCommentRow(reply, isReply = true)
         if (more > 0) {
-            TextButton(onClick = { isOpen = !isOpen }, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                Text(if (isOpen) stringResource(R.string.comments_fold) else pluralStringResource(R.plurals.comments_replies, more, more))
+            FoldButton(if (isOpen) stringResource(R.string.comments_fold) else pluralStringResource(R.plurals.comments_replies, more, more)) {
+                isOpen = !isOpen
             }
         }
     }
@@ -866,10 +866,17 @@ private fun FoldingText(text: String, isQuiet: Boolean, modifier: Modifier = Mod
             onTextLayout = { isLong = if (isOpen) it.lineCount > FOLDED_LINES else it.hasVisualOverflow },
         )
         if (isLong) {
-            TextButton(onClick = { isOpen = !isOpen }, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                Text(stringResource(if (isOpen) R.string.comments_fold else R.string.comments_unfold))
-            }
+            FoldButton(stringResource(if (isOpen) R.string.comments_fold else R.string.comments_unfold)) { isOpen = !isOpen }
         }
+    }
+}
+
+/** Its [label] begins where the text over it does. */
+@Composable
+private fun FoldButton(label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 0.dp)) {
+        // The button would center a label that is narrower than itself.
+        Text(label, Modifier.widthIn(min = ButtonDefaults.MinWidth))
     }
 }
 
