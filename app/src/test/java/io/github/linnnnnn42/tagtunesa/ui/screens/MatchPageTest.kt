@@ -43,6 +43,7 @@ import io.github.linnnnnn42.tagtunesa.data.match.MatchScope
 import io.github.linnnnnn42.tagtunesa.data.match.SongSearch
 import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.Likeness
+import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
 import io.github.linnnnnn42.tagtunesa.plugins.InstalledPlugin
 import io.github.linnnnnn42.tagtunesa.plugins.MusicPlugin
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformSong
@@ -55,7 +56,9 @@ import io.github.linnnnnn42.tagtunesa.ui.MatchViewModel
 import io.github.linnnnnn42.tagtunesa.ui.SongMatchViewModel
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -123,6 +126,8 @@ class MatchPageTest {
     }
 
     private fun fill() = runBlocking {
+        // The app puts what an earlier version found in order when it starts; what is made up here isn't in order.
+        withTimeout(15_000) { while (container.settings.matchOrderVersion() < SongCandidates.ORDER_VERSION) delay(5) }
         val library = PluginLibrary(File(app.filesDir, "plugins"))
         for (name in listOf("P", "Q", "R")) {
             val info = MusicPlugin.load(engine, PluginScript("x", name)).info

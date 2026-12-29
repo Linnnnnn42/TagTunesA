@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import java.io.File
 import java.util.Locale
 
@@ -58,7 +59,9 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
     val settings = SettingsRepository(app)
 
     /** How artist tags are split, with what the user said of some; never empty for long, and kept in memory. */
-    val artistNames: SharedFlow<ArtistNames> = settings.artistNames.shareIn(appScope, SharingStarted.Eagerly, replay = 1)
+    val artistNames: SharedFlow<ArtistNames> =
+        // Off the main thread, so that what waits for them in the background doesn't wait for that too.
+        settings.artistNames.shareIn(appScope + Dispatchers.Default, SharingStarted.Eagerly, replay = 1)
     val library = LibraryRepository(app, database, settings, appScope)
     val tags = TagRepository(database)
     val presets = PresetRepository(database)
