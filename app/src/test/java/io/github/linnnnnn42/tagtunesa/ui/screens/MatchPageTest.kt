@@ -310,11 +310,19 @@ class MatchPageTest {
         runBlocking {
             container.matches.set(4, SongOnPlatform("P", item("p-1234", "On P")))
             container.matches.remove(4, "Gone")
+            container.matches.set(5, SongOnPlatform("P", item("p-5678", "Also on P")))
         }
         songMatch.openDirect(4)
         waitFor("Share link")
         pass(20)
         press("Share link")
+        waitFor("Paste a link to this song")
+        // As when the app was ended while the link was copied: what is remembered is about this song only.
+        songMatch.openDirect(5)
+        waitFor("Also on P")
+        pass(20)
+        assertFalse(shows("Paste a link to this song"))
+        songMatch.openDirect(4)
         waitFor("Paste a link to this song")
         fun paste(text: String) {
             nodes().last { SemanticsActions.SetText in it.config }.config[SemanticsActions.SetText].action!!(AnnotatedString(text))
@@ -338,7 +346,7 @@ class MatchPageTest {
         waitUntil("the sheet is closed") { dialog() == null }
         // As it was.
         runBlocking {
-            container.matches.remove(4, "P")
+            for (id in listOf(4L, 5L)) container.matches.remove(id, "P")
             container.database.backupDao().insertMatches(listOf(SongMatch(4, "Gone", "4", "x", "", "", null, 1, "{}")))
         }
     }

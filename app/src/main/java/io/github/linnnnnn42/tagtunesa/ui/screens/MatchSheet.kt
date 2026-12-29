@@ -76,14 +76,15 @@ internal fun MatchSheet(
     val current by viewModel.current.collectAsStateWithLifecycle()
     val finders by viewModel.finders.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    // The platform whose link is asked for, and what to do once it is known.
-    var asked by rememberSaveable { mutableStateOf<Pair<String, PageAction>?>(null) }
+    // The song and the platform whose link is asked for, and what to do once it is known. If the app was ended
+    // meanwhile, another song may be open by the time this is restored.
+    var asked by rememberSaveable { mutableStateOf<Triple<Long, String, PageAction>?>(null) }
     val onPage = { shown: ShownMatch, action: PageAction ->
         val platform = shown.match.platform
         when {
             shown.page != null -> context.goToPage(action, shown.page, nameOf(shown.match))
             shown.isPageKnown -> Toast.makeText(context, context.getString(R.string.match_page_none, platform), Toast.LENGTH_LONG).show()
-            else -> asked = platform to action
+            else -> asked = Triple(open.sought.id, platform, action)
         }
     }
     ModalBottomSheet(
@@ -129,7 +130,7 @@ internal fun MatchSheet(
             }
         }
     }
-    asked?.let { (platform, action) ->
+    asked?.takeIf { (songId) -> songId == open.sought.id }?.let { (_, platform, action) ->
         val match = current?.matches?.find { it.match.platform == platform }?.match ?: return@let
         PageLinkDialog(
             platform = platform,
