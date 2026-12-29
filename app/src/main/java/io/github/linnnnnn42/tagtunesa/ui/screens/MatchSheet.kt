@@ -72,6 +72,8 @@ import io.github.linnnnnn42.tagtunesa.ui.ShownMatch
 import io.github.linnnnnn42.tagtunesa.ui.SongMatchViewModel
 import io.github.linnnnnn42.tagtunesa.ui.SongToChoose
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
+import io.github.linnnnnn42.tagtunesa.ui.components.SegmentGap
+import io.github.linnnnnn42.tagtunesa.ui.components.segmentShape
 
 /**
  * What the song is on platforms, and what else it could be: the matches it has, and the songs found
@@ -222,7 +224,7 @@ private fun LazyListScope.search(
                     comparedMs = open.sought.durationMs,
                     isChosen = if (hasChosen) song.id == chosenId else null,
                     onChoose = { viewModel.choose(song) },
-                    modifier = Modifier.animateItem().padding(top = if (i == 0) 0.dp else 2.dp),
+                    modifier = Modifier.animateItem().padding(top = if (i == 0) 0.dp else SegmentGap),
                 )
             }
             if (!open.isDirect && search.songs.isNotEmpty()) {
@@ -254,13 +256,6 @@ private val TextMargin = Margin + 16.dp
 private val ButtonMargin = TextMargin - 12.dp
 
 private val CardShape = RoundedCornerShape(16.dp)
-
-/** Of one of several containers under each other that make up a list. */
-private fun segmentShape(isFirst: Boolean, isLast: Boolean): Shape {
-    val top = if (isFirst) 16.dp else 4.dp
-    val bottom = if (isLast) 16.dp else 4.dp
-    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
-}
 
 /** The library's song's, with the button to play it on it where it can be. */
 @Composable
