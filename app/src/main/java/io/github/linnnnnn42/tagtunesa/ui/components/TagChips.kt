@@ -463,7 +463,8 @@ fun SongTagsSheet(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+                // Starts above what is in the containers.
+                modifier = Modifier.padding(start = 28.dp, end = 24.dp, bottom = 12.dp),
             ) {
                 CoverArt(song.coverPath, Modifier.size(56.dp))
                 Spacer(Modifier.width(16.dp))
@@ -487,7 +488,7 @@ fun SongTagsSheet(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 40.dp)) {
                     Text(
@@ -515,7 +516,8 @@ fun SongTagsSheet(
                 }
                 SectionedTagChips(
                     sections = sections,
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    // The space below scrolls with the tags, so that they are only cut off by the container's edge.
+                    modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
                     leading = {
                         val hidden = AppTag.HiddenFromTagi.id in attachedIds
                         AttachAppTagChip(AppTag.HiddenFromTagi, hidden, onClick = { onToggle(AppTag.HiddenFromTagi.id, !hidden) })
@@ -556,7 +558,7 @@ fun SongTagsSheet(
                         stringResource(R.string.duplicates_trash),
                         stringResource(R.string.song_trash_desc),
                         onTrash,
-                        sidePadding = 12.dp,
+                        sidePadding = 16.dp,
                     )
                 }
             }
