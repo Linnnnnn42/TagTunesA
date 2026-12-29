@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,13 +25,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,7 +59,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 data class LocateRequest(val songId: Long, val nonce: Long = System.nanoTime())
 
 /**
- * Song list. Swipe a row left to reveal its "edit tags" button, or long-press it.
+ * Song list. Swipe a row left to reveal the button that opens its panel, or long-press it.
  * Only one row is open at a time and scrolling closes it.
  *
  * A [locate] request waits until its song is in [songs], scrolls the row to the middle of the
@@ -153,7 +152,7 @@ fun SongListItem(
 ) {
     val haptics = LocalHapticFeedback.current
     val highlight = MaterialTheme.colorScheme.primary
-    val editTagsLabel = stringResource(R.string.songs_edit_tags)
+    val moreLabel = stringResource(R.string.songs_more)
     // Two soft pulses of the highlight, so the eye finds a located row.
     val pulse = remember { Animatable(0f) }
     LaunchedEffect(flash) {
@@ -171,25 +170,19 @@ fun SongListItem(
         revealed = revealed,
         onRevealedChange = onRevealedChange,
         modifier = modifier,
-        accessibilityActions = listOf(CustomAccessibilityAction(editTagsLabel) { onEditTags(); true }),
+        accessibilityActions = listOf(CustomAccessibilityAction(moreLabel) { onEditTags(); true }),
         actions = {
-            Surface(
+            FilledIconButton(
                 onClick = onEditTags,
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
                 modifier = Modifier
-                    .padding(vertical = 8.dp, horizontal = 12.dp)
-                    .fillMaxHeight(),
+                    .padding(horizontal = 12.dp)
+                    .size(48.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.Sell, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(editTagsLabel, style = MaterialTheme.typography.labelLarge)
-                }
+                Icon(Icons.Rounded.MoreHoriz, contentDescription = moreLabel)
             }
         },
     ) {
@@ -205,7 +198,7 @@ fun SongListItem(
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         onEditTags()
                     },
-                    onLongClickLabel = editTagsLabel,
+                    onLongClickLabel = moreLabel,
                 )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,

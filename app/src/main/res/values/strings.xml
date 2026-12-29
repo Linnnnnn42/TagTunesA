@@ -67,6 +67,7 @@
     <string name="sort_play_count">Times played</string>
     <string name="sort_shuffle">Shuffle</string>
     <string name="songs_edit_tags">Edit tags</string>
+    <string name="songs_more">More actions</string>
     <string name="songs_edit_tags_empty">No tags yet. Create some in the Tags tab first.</string>
     <string name="song_trash_desc">Its tags, plays and comments go with it</string>
     <string name="song_trashed">Moved to the trash</string>

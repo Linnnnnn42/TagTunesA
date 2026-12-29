@@ -59,6 +59,7 @@
     <string name="sort_play_count">播放次数</string>
     <string name="sort_shuffle">随机</string>
     <string name="songs_edit_tags">编辑标签</string>
+    <string name="songs_more">更多操作</string>
     <string name="songs_edit_tags_empty">还没有标签，请先在“标签”页创建。</string>
     <string name="song_trash_desc">标签、播放记录和评论会一起删除</string>
     <string name="song_trashed">已移到回收站</string>
