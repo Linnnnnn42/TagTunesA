@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import android.content.res.Resources
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
@@ -15,15 +16,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.rounded.AddLink
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PlaylistRemove
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -35,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,6 +55,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,9 +72,8 @@ import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistRepository
 import io.github.linnnnnn42.tagtunesa.data.playlist.ReadFailure
 import io.github.linnnnnn42.tagtunesa.plugins.InstalledPlugin
 import io.github.linnnnnn42.tagtunesa.plugins.PluginException
-import io.github.linnnnnn42.tagtunesa.plugins.PluginMethod
 import io.github.linnnnnn42.tagtunesa.plugins.PluginsState
-import io.github.linnnnnn42.tagtunesa.plugins.supports
+import io.github.linnnnnn42.tagtunesa.plugins.playlistReaders
 import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.NameDialog
 import kotlinx.coroutines.flow.StateFlow
@@ -82,10 +94,12 @@ internal fun PlaylistsPage(
     val lines = remember(playlists) { playlists.playlists }.collectAsStateWithLifecycle(null).value
     val state by imports.state.collectAsStateWithLifecycle()
     val pluginsNow = plugins.collectAsStateWithLifecycle().value ?: return
-    val readers = pluginsNow.plugins.filter { it.supports(PluginMethod.ImportPlaylist) }
+    val readers = pluginsNow.playlistReaders
     var isAskingLink by rememberSaveable { mutableStateOf(false) }
     // Kept until it could be read, so that a mistake in it can be mended.
     var link by rememberSaveable { mutableStateOf("") }
+    // Whose it is, if the user said so
+    var platform by rememberSaveable { mutableStateOf<String?>(null) }
     var removedId by rememberSaveable { mutableStateOf<Long?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
@@ -98,6 +112,7 @@ internal fun PlaylistsPage(
             is ImportState.Reading -> wasReading = true
             is ImportState.Ready -> {
                 link = ""
+                platform = null
                 if (wasReading) onOpenPreview()
                 wasReading = false
             }
@@ -116,11 +131,13 @@ internal fun PlaylistsPage(
         LinkDialog(
             readers = readers,
             initial = link,
-            onRead = {
-                link = it
+            initialPlatform = platform,
+            onRead = { pasted, chosen ->
+                link = pasted
+                platform = chosen
                 isAskingLink = false
                 imports.dismiss()
-                imports.read(it)
+                imports.read(pasted, chosen)
             },
             onDismiss = { isAskingLink = false },
         )
@@ -195,11 +212,24 @@ private fun appliedText(done: PlaylistApplied.Done, resources: Resources): Strin
     }
 }
 
-/** Asks for the link of a playlist, with what the plugins say about where to find it. */
+/**
+ * Asks for the link of a playlist and, where several plugins can read one, whose it is. Under it stands what the
+ * chosen one says about where to find the link.
+ */
 @Composable
-private fun LinkDialog(readers: List<InstalledPlugin>, initial: String, onRead: (String) -> Unit, onDismiss: () -> Unit) {
+private fun LinkDialog(
+    readers: List<InstalledPlugin>,
+    initial: String,
+    initialPlatform: String?,
+    onRead: (pasted: String, platform: String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val tooLong = stringResource(R.string.playlists_link_too_long)
+    val numberAlone = stringResource(R.string.playlists_number_alone)
     var error by remember { mutableStateOf<String?>(null) }
+    var platform by rememberSaveable { mutableStateOf(initialPlatform) }
+    // Told by the link when the plugin is gone or off by now, or when there is nothing to choose
+    val chosen = readers.takeIf { it.size > 1 }?.find { it.platform == platform }
     NameDialog(
         icon = Icons.Rounded.AddLink,
         title = stringResource(R.string.playlists_link_title),
@@ -209,30 +239,70 @@ private fun LinkDialog(readers: List<InstalledPlugin>, initial: String, onRead: 
         onConfirm = {
             when {
                 it.trim().length > PlaylistLimits.MAX_LINK -> error = tooLong
-                it.isNotBlank() -> onRead(it)
+                chosen == null && readers.size > 1 && PlaylistImports.isNumber(it) -> error = numberAlone
+                it.isNotBlank() -> onRead(it, chosen?.platform)
             }
         },
         onDismiss = onDismiss,
         initial = initial,
         placeholder = "https://",
     ) {
-        val hints = readers.filter { it.info.playlistHints.isNotEmpty() }
-        if (hints.isNotEmpty()) {
-            Column(
-                Modifier.padding(top = 12.dp).heightIn(max = 160.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                hints.forEach { plugin ->
-                    Column {
-                        Text(plugin.platform, style = MaterialTheme.typography.labelMedium)
-                        Text(
-                            plugin.info.playlistHints.joinToString("\n"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+        if (readers.size > 1) {
+            Platforms(
+                platforms = readers.map { it.platform },
+                selected = chosen?.platform,
+                onSelect = {
+                    platform = it
+                    error = null
+                },
+            )
+        }
+        Hint(chosen ?: readers.singleOrNull())
+    }
+}
+
+/** The platforms to choose from; null is to tell it by the link. */
+@Composable
+private fun Platforms(platforms: List<String>, selected: String?, onSelect: (String?) -> Unit) {
+    val choices = listOf(null) + platforms
+    // From the one that is chosen, should it be out of sight
+    val state = rememberLazyListState(choices.indexOf(selected).coerceAtLeast(0))
+    LazyRow(
+        state = state,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(top = 8.dp).fillMaxWidth().selectableGroup(),
+    ) {
+        items(choices, key = { it ?: 0 }) { platform ->
+            val isSelected = platform == selected
+            FilterChip(
+                selected = isSelected,
+                onClick = { onSelect(platform) },
+                label = { Text(platform ?: stringResource(R.string.playlists_platform_auto), maxLines = 1) },
+                leadingIcon = if (isSelected) {
+                    { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                } else {
+                    null
+                },
+                // One of several, not a box to tick.
+                modifier = Modifier.semantics { role = Role.RadioButton },
+            )
+        }
+    }
+}
+
+/** What [plugin] says about the links it reads. */
+@Composable
+private fun Hint(plugin: InstalledPlugin?) {
+    val text = plugin?.info?.playlistHints.orEmpty().joinToString("\n").ifEmpty { stringResource(R.string.playlists_link_hint) }
+    Box(Modifier.padding(top = 8.dp).fillMaxWidth().animateContentSize()) {
+        // Each from its top
+        key(text) {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState()),
+            )
         }
     }
 }

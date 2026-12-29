@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -70,14 +71,14 @@ class PlaylistsPageTest {
 
     private val engine = object : PluginEngine {
         override suspend fun load(script: PluginScript) =
-            """{"platform":"P","version":"1","methods":["importPlaylist"],"hints":{"importMusicSheet":["Share it and copy the link"]}}"""
+            """{"platform":"${script.source}","version":"1","methods":["importPlaylist"],"hints":{"importMusicSheet":["${hintOf(script.source)}"]}}"""
         override suspend fun call(script: PluginScript, method: PluginMethod, arguments: String, timeoutMs: Long) = answer
         override fun unload(id: String) = Unit
         override fun close() = Unit
     }
 
     private val imports = PlaylistImports(
-        container.appScope, container.playlists, { plugins.value!! }, open = { MusicPlugin.load(engine, PluginScript(it, "")) },
+        container.appScope, container.playlists, { plugins.value!! }, open = { MusicPlugin.load(engine, PluginScript(it, it)) },
     )
 
     @After
@@ -117,7 +118,7 @@ class PlaylistsPageTest {
         show()
         waitFor("None of the plugins that are on can read playlists. Add or switch on one that can.")
         runBlocking {
-            plugins.value = PluginsState(listOf(InstalledPlugin("id", MusicPlugin.load(engine, PluginScript("x", "")).info, hash = "1")))
+            plugins.value = PluginsState(listOf(plugin("P")))
         }
 
         // Nothing comes of an empty one but the reason, and the link is still there.
@@ -127,8 +128,31 @@ class PlaylistsPageTest {
         press("Read")
         waitFor("P: no songs were found")
         answer = items(1 to 200, 2 to 230, 3 to null, 9 to 200)
+        // With another that can read them there is something to choose.
+        plugins.value = PluginsState(listOf(plugin("Q"), plugin("P")))
         press("Import from a link")
         waitFor("https://example.com/1")
+        waitFor("Paste the link you get by sharing the playlist")
+        assertEquals(listOf("Automatic", "Q", "P"), chips())
+        type("123")
+        press("Read")
+        waitFor("A number alone doesn't tell the platform. Choose one first.")
+        press("P")
+        waitFor("Share it and copy the link")
+        waitUntil("the error is gone") { !shows("A number alone doesn't tell the platform. Choose one first.") }
+        val songs = answer
+        answer = "[]"
+        press("Read")
+        waitFor("P: no songs were found")
+        press("Import from a link")
+        waitFor("123")
+        waitFor("Share it and copy the link")
+
+        // Not of one that is gone meanwhile; and with one alone there is nothing to choose.
+        plugins.value = PluginsState(listOf(plugin("P")))
+        waitUntil("no choice") { chips().isEmpty() }
+        waitFor("Share it and copy the link")
+        answer = songs
         press("Read")
         waitFor("P · 4 songs: 1 certain, 2 not sure, 1 not in your library")
         waitFor("1 song gets the tag")
@@ -182,6 +206,16 @@ class PlaylistsPageTest {
         waitUntil("it is gone") { !shows("Update") }
         assertEquals(listOf(3L, 4L), tagged("pop"))
     }
+
+    private fun hintOf(platform: String) = if (platform == "P") "Share it and copy the link" else "Look at $platform"
+
+    private fun plugin(platform: String) = runBlocking {
+        InstalledPlugin(platform, MusicPlugin.load(engine, PluginScript("x", platform)).info, hash = "1")
+    }
+
+    /** What there is to choose one of, and nothing else on the page is. */
+    private fun chips() = nodes().filter { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton }
+        .mapNotNull { chip -> chip.children.firstNotNullOfOrNull(::textOf) ?: textOf(chip) }
 
     // --- Tools
 
