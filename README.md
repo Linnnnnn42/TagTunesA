@@ -138,7 +138,10 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   the AI suggestions and every tag by group. Swipe right for the play queue, in play order (the
   shuffled order while shuffle is on), opened at the current song; tap a song to play it. Swipe up for the
   song's comments, with matching and Lyrico above them; sideways they take the cover's place, beside
-  the controls. Drag down or press back to close
+  the controls. Drag down or press back to close. The status bar stays hidden; a swipe from the top edge shows it for
+  a moment
+- While Zen mode runs, a small ring at the top right of the full player shows how far the current phase has come; tap it
+  for the same panel as on Zen mode's page (time left, pause, skip, end, music, keeping the screen on)
 - Double-tap a tab's header to jump back to the top of its list
 - Synced LRC lyrics, including lines sharing a timestamp and `[offset:]`. Word-timed lyrics
   (enhanced LRC `<mm:ss.xx>` or time tags inside the line) light up word by word in the full

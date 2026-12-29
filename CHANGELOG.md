@@ -41,6 +41,16 @@ by kind.
   its side.
 - **Changed** The panels and dialogs opened from the player, for picking words and for a new tag, have clearer layers,
   still in the cover's colors, and their text is easier to read on covers that are neither light nor dark.
+- **Changed** The status bar is hidden in the full player with the phone upright too, on all its pages. Swipe down from
+  the top edge to see it for a moment.
+- **Fixed** With the phone on its side, going from the match panel to the plugins now turns the screen upright first, as
+  closing the player does.
+
+### Zen mode
+- **Added** While Zen mode runs, a small ring at the top right of the full player shows how far the current phase has
+  come. Tap it for the same panel as on Zen mode's page: the time left, pause, skip and end, the music, and keeping the
+  screen on. With the phone on its side the panel has two columns.
+- **Changed** "Keep the screen on" now also counts in the full player while Zen mode runs, not only on its own page.
 
 ### Settings & more
 - **Added** Plugins: Settings → Plugins runs plugins made for MusicFree, to look up information about music and
