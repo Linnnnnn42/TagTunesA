@@ -319,6 +319,21 @@ class PlaylistImportsTest {
     }
 
     @Test
+    fun `a playlist that is too long to be read says so, the first time too`() = runBlocking {
+        // One is in it twice, so that fewer are left than were read.
+        fun items(count: Int) = (0 until count).map { JSONObject().put("id", "i${it.coerceAtLeast(1)}").put("title", name(1)) }.toTypedArray()
+        answer(*items(9_999))
+        imports.read(LINK)
+        assertFalse(ready().outcome.looksCutShort)
+        imports.cancel()
+        answer(*items(10_000))
+        imports.read(LINK)
+        val ready = ready()
+        assertEquals(9_999, ready.preview.items.size)
+        assertTrue(ready.preview.isTooLong && ready.outcome.looksCutShort)
+    }
+
+    @Test
     fun `an empty answer or an error changes nothing`() = runBlocking {
         answer(item(1), item(2))
         import()

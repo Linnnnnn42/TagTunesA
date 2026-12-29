@@ -79,7 +79,7 @@ class MusicPlugin private constructor(
     suspend fun importSong(link: String): PlatformSong? =
         ask(PluginMethod.ImportSong, { listOf(link) }) { PluginAnswers.single(it, PluginAnswers::song) }
 
-    suspend fun importPlaylist(link: String): List<PlatformSong> =
+    suspend fun importPlaylist(link: String): PlatformPage<PlatformSong> =
         ask(PluginMethod.ImportPlaylist, { listOf(link) }, IMPORT_TIMEOUT_MS) { PluginAnswers.songs(it) }
 
     suspend fun comments(song: PlatformSong, page: Int = 1): PlatformPage<PlatformComment> =

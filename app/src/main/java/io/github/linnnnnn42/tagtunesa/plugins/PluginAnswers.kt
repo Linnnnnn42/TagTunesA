@@ -13,7 +13,9 @@ import org.json.JSONTokener
 internal object PluginAnswers {
     /** Keys and values of all kinds; on Android one takes about 100 bytes besides its text. */
     private const val MAX_VALUES = 250_000
-    private const val MAX_ITEMS = 10_000
+
+    /** Of a list no more is read. */
+    const val MAX_ITEMS = 10_000
     private const val MAX_NAME = 500
     private const val MAX_TEXT = 10_000
     private const val MAX_PLATFORM = 100
@@ -89,7 +91,12 @@ internal object PluginAnswers {
         )
     }
 
-    fun songs(json: String): List<PlatformSong> = page(root(json), "musicList", ::song).items
+    /** The songs of an imported playlist; not the last page when there are as many as are read at most. */
+    fun songs(json: String): PlatformPage<PlatformSong> {
+        val answer = root(json)
+        val list = answer as? JSONArray ?: (answer as? JSONObject)?.optJSONArray("musicList")
+        return page(answer, "musicList", ::song).copy(isLast = list == null || list.length() < MAX_ITEMS)
+    }
 
     /** One item, or null if the plugin found none. */
     fun <T> single(json: String, item: (JSONObject) -> T?): T? = when (val answer = root(json)) {

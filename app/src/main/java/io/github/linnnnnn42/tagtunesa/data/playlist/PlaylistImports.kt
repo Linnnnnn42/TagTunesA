@@ -82,6 +82,9 @@ class PlaylistImports(
     /** Goes up with each decision, so that what comes of an earlier one doesn't show after a later. */
     private var turn = 0
 
+    /** What a plugin gave. */
+    private class Read(val songs: List<PlaylistSong>, val isTooLong: Boolean)
+
     private class EndException(val end: ImportEnd) : Exception()
 
     /** Reads the playlist that [pasted] leads to: anew, or as an update if it is one of the imported. */
@@ -104,6 +107,7 @@ class PlaylistImports(
         if (now is ImportState.Idle || (now is ImportState.Ready && now.isSaving)) return
         turn++
         job?.cancel()
+        counting?.cancel()
         _state.value = ImportState.Idle()
     }
 
@@ -171,6 +175,7 @@ class PlaylistImports(
         if (ready.isSaving) return
         val decisions = change(ready.decisions)
         val mine = ++turn
+        counting?.cancel()
         // What was chosen shows at once, what comes of it a moment later.
         _state.value = ready.copy(decisions = decisions, isTagGone = ready.isTagGone && decisions.tag == null)
         counting = scope.launch {
@@ -242,15 +247,15 @@ class PlaylistImports(
         return compare(imported.link, imported.platform, songs, imported)
     }
 
-    private suspend fun compare(link: String, platform: String, songs: List<PlaylistSong>, imported: ImportedPlaylist?): PlaylistPreview {
+    private suspend fun compare(link: String, platform: String, read: Read, imported: ImportedPlaylist?): PlaylistPreview {
         _state.value = ImportState.Reading(imported?.id, platform = null)
-        return repository.compare(link, platform, songs, imported)
+        return repository.compare(link, platform, read.songs, imported, read.isTooLong)
     }
 
     /** The songs [plugin] reads at [link]; null if there are none, with the reason in [failures]. */
-    private suspend fun ask(plugin: InstalledPlugin, link: String, importId: Long?, failures: MutableList<ReadFailure>): List<PlaylistSong>? {
+    private suspend fun ask(plugin: InstalledPlugin, link: String, importId: Long?, failures: MutableList<ReadFailure>): Read? {
         _state.value = ImportState.Reading(importId, plugin.platform)
-        val songs = try {
+        val page = try {
             try {
                 open(plugin.id).importPlaylist(link)
             } catch (e: PluginException) {
@@ -264,9 +269,13 @@ class PlaylistImports(
             failures += ReadFailure(plugin.platform, e.kind, said?.let { PluginAnswers.line(it, MAX_SAID) })
             return null
         }
-        if (songs.isEmpty()) failures += ReadFailure(plugin.platform, kind = null)
+        if (page.items.isEmpty()) {
+            failures += ReadFailure(plugin.platform, kind = null)
+            return null
+        }
         // Without the plugin's own objects, which can be large
-        return songs.distinctBy { it.id }.map { PlaylistSong(it.id, it.title, it.artist, it.album, it.durationMs, it.alias) }.ifEmpty { null }
+        val songs = page.items.distinctBy { it.id }.map { PlaylistSong(it.id, it.title, it.artist, it.album, it.durationMs, it.alias) }
+        return Read(songs, isTooLong = !page.isLast)
     }
 
     /**

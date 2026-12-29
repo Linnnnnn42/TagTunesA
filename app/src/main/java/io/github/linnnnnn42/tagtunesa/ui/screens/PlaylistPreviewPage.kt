@@ -69,7 +69,6 @@ import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.data.playlist.ImportState
 import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistDecisions
 import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistImports
-import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistRepository
 import io.github.linnnnnn42.tagtunesa.data.playlist.PreviewItem
 import io.github.linnnnnn42.tagtunesa.data.playlist.TagChoice
 import io.github.linnnnnn42.tagtunesa.data.playlist.lackingLength
@@ -77,6 +76,7 @@ import io.github.linnnnnn42.tagtunesa.domain.Finding
 import io.github.linnnnnn42.tagtunesa.domain.LibrarySong
 import io.github.linnnnnn42.tagtunesa.domain.PlaylistSong
 import io.github.linnnnnn42.tagtunesa.domain.TagNameValidator
+import io.github.linnnnnn42.tagtunesa.plugins.PluginAnswers
 import io.github.linnnnnn42.tagtunesa.ui.components.message
 import kotlinx.coroutines.launch
 
@@ -252,7 +252,7 @@ private fun CutShort(ready: ImportState.Ready, modifier: Modifier) {
     val before = ready.preview.songCountBefore
     Text(
         when {
-            now >= PlaylistRepository.MAX_READ -> stringResource(R.string.playlist_too_long, PlaylistRepository.MAX_READ)
+            ready.preview.isTooLong -> stringResource(R.string.playlist_too_long, PluginAnswers.MAX_ITEMS)
             now < before -> stringResource(R.string.playlist_cut_short, now, before)
             else -> stringResource(R.string.playlist_changed_much)
         },

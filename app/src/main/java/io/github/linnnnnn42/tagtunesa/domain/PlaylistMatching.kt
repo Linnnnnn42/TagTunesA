@@ -125,12 +125,12 @@ class PlaylistMatching(
     private fun similar(song: PlaylistSong): List<LibrarySong> {
         val length = song.durationMs?.takeIf { it > 0 } ?: return emptyList()
         val key = TitleText.key(song.title)
-        return (artistsOf(song.artist) + null).flatMap { byArtist[it].orEmpty() }.distinctBy { it.song.id }
-            .filter {
-                it.song.durationMs > 0 && !SongCandidates.areLengthsApart(length, it.song.durationMs) &&
-                    (key in it.key || it.key in key) && isLike(song.facts, it.song, Likeness.Possible)
-            }
-            .map { it.song }
+        // An artist, or none, may have thousands of songs: what costs least goes first.
+        return (artistsOf(song.artist) + null).asSequence().flatMap { byArtist[it].orEmpty() }
+            .filter { it.song.durationMs > 0 && !SongCandidates.areLengthsApart(length, it.song.durationMs) && (key in it.key || it.key in key) }
+            .distinctBy { it.song.id }
+            .filter { isLike(song.facts, it.song, Likeness.Possible) }
+            .map { it.song }.toList()
     }
 
     /** Asked the way it is when a platform is searched for a song of the library, which may lack its artist. */

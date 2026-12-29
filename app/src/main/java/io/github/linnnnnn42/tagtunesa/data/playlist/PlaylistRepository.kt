@@ -37,6 +37,8 @@ data class PlaylistPreview(
     val songCountBefore: Int,
     /** In the order of the playlist. */
     val items: List<PreviewItem>,
+    /** The playlist is longer than what is read of it. */
+    val isTooLong: Boolean = false,
 ) {
     fun renumbered(newIds: Map<Long, Long>): PlaylistPreview = copy(
         items = items.map { item ->
@@ -121,8 +123,17 @@ class PlaylistRepository(
     /** Takes a playlist off the list. The tag stays, on all its songs. */
     suspend fun remove(id: Long) = dao.delete(id)
 
-    /** Compares the [read] songs of the playlist at [link] with the library; [imported] is the import if it isn't new. */
-    suspend fun compare(link: String, platform: String, read: List<PlaylistSong>, imported: ImportedPlaylist?): PlaylistPreview {
+    /**
+     * Compares the [read] songs of the playlist at [link] with the library; [imported] is the import if it isn't new.
+     * [isTooLong]: they aren't all of them.
+     */
+    suspend fun compare(
+        link: String,
+        platform: String,
+        read: List<PlaylistSong>,
+        imported: ImportedPlaylist?,
+        isTooLong: Boolean = false,
+    ): PlaylistPreview {
         val state = plugins()
         val plugin = state.pluginFor(platform)
         // Whatever the platform is called in a file or by another plugin's author
@@ -144,6 +155,7 @@ class PlaylistRepository(
             tag = imported?.tagId?.let { usableTag(it) }?.let { TagChoice.Existing(it.id, it.name) },
             songCountBefore = imported?.songCount ?: 0,
             items = read.map { PreviewItem(it, found.getValue(it.id)) },
+            isTooLong = isTooLong,
         )
     }
 
@@ -157,8 +169,8 @@ class PlaylistRepository(
         }
         val plan = plan(preview, decisions, tagId, imported)
         val removed = librarySongs(plan.remove).sortedBy { it.title }
-        val isCutShort = imported != null && (
-            preview.items.size >= MAX_READ ||
+        val isCutShort = preview.isTooLong || (
+            imported != null &&
                 PlaylistPlan.looksCutShort(preview.songCountBefore, preview.items.size, plan.remove.size, plan.remove.size + plan.kept.size)
             )
         PlaylistOutcome(plan, removed, isCutShort, removes = decisions.removes ?: !isCutShort)
@@ -259,9 +271,6 @@ class PlaylistRepository(
     private fun Song.slim() = LibrarySong(id, path, title, artists ?: artist, album, durationMs)
 
     companion object {
-        /** The plugin's answer isn't read any further, so what is missing from as many may just as well be behind. */
-        const val MAX_READ = 10_000
-
         /** For one query. */
         private const val MAX_VALUES = 500
     }
