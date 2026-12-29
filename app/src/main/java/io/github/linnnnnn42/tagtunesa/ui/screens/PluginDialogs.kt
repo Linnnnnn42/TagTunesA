@@ -3,13 +3,9 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -18,7 +14,6 @@ import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,10 +28,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,7 +42,10 @@ import io.github.linnnnnn42.tagtunesa.plugins.PluginOffer
 import io.github.linnnnnn42.tagtunesa.plugins.PluginProblem
 import io.github.linnnnnn42.tagtunesa.plugins.PluginResult
 import io.github.linnnnnn42.tagtunesa.plugins.PluginWork
+import io.github.linnnnnn42.tagtunesa.ui.components.CheckSegment
 import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
+import io.github.linnnnnn42.tagtunesa.ui.components.SegmentGap
+import io.github.linnnnnn42.tagtunesa.ui.components.segmentShape
 
 /** What the work on the plugins asks of the user, and how it went. For all of the plugins' pages. */
 @Composable
@@ -172,9 +170,26 @@ private fun OffersDialog(work: PluginWork.ChooseOffers, onInstall: (Set<String>)
                 TextButton(onClick = { tick(if (isAll) emptySet() else offers.indices.toSet()) }, Modifier.align(Alignment.End)) {
                     Text(stringResource(if (isAll) R.string.plugins_offers_nothing else R.string.plugins_offers_all))
                 }
-                LazyColumn(Modifier.weight(1f, fill = false)) {
+                // Its corners stay round where the list is cut off.
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(SegmentGap),
+                    modifier = Modifier.weight(1f, fill = false).clip(segmentShape(isFirst = true, isLast = true)),
+                ) {
                     itemsIndexed(offers) { index, offer ->
-                        OfferRow(offer, isTicked = index in ticked) { tick(if (it) ticked + index else ticked - index) }
+                        CheckSegment(
+                            title = offer.installed?.platform ?: offer.listed.name,
+                            isTicked = index in ticked,
+                            onTick = { tick(if (it) ticked + index else ticked - index) },
+                            isFirst = index == 0,
+                            isLast = index == offers.lastIndex,
+                        ) {
+                            Text(
+                                "${whatOf(offer)} · ${offer.source}",
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
@@ -194,41 +209,17 @@ private fun OffersDialog(work: PluginWork.ChooseOffers, onInstall: (Set<String>)
     )
 }
 
+/** Whether the plugin is new, or what it takes the place of. */
 @Composable
-private fun OfferRow(offer: PluginOffer, isTicked: Boolean, onTick: (Boolean) -> Unit) {
-    val listed = offer.listed
+private fun whatOf(offer: PluginOffer): String {
     val installed = offer.installed
-    val version = listed.version
-    val what = when {
+    val version = offer.listed.version
+    return when {
         installed != null && offer.isReplacing ->
             stringResource(R.string.plugins_offer_replace, installed.platform, installed.info.version, version.orEmpty())
         installed != null -> stringResource(R.string.plugins_offer_update, installed.info.version, version.orEmpty())
         version != null -> stringResource(R.string.plugins_offer_new_version, version)
         else -> stringResource(R.string.plugins_offer_new)
-    }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .toggleable(value = isTicked, role = Role.Checkbox, onValueChange = onTick)
-            .padding(vertical = 8.dp),
-    ) {
-        Checkbox(checked = isTicked, onCheckedChange = null)
-        Column {
-            Text(
-                installed?.platform ?: listed.name,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                "$what · ${offer.source}",
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
 
