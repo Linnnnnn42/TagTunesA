@@ -43,6 +43,8 @@ by kind.
 - **Changed** Swiping up in the player, or tapping the arrow at the bottom, no longer opens "more" but goes to the
   comments. What was in "more", editing the song in Lyrico, is at the top of that page, or beside it with the phone on
   its side.
+- **Changed** The panels and dialogs opened from the player, for picking words and for a new tag, have clearer layers,
+  still in the cover's colors, and their text is easier to read on covers that are neither light nor dark.
 
 ### Settings & more
 - **Added** Plugins: Settings → Plugins runs plugins made for MusicFree, to look up information about music and
