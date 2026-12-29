@@ -349,7 +349,7 @@ private fun CopyButton(songs: List<PlaylistSong>) {
 @Composable
 private fun Card(modifier: Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
-    val color = MaterialTheme.colorScheme.surfaceContainerLow
+    val color = MaterialTheme.colorScheme.surfaceContainer
     val outer = modifier.fillMaxWidth().padding(vertical = 3.dp)
     if (onClick == null) Surface(outer, shape, color, content = content) else Surface(onClick, outer, shape = shape, color = color, content = content)
 }
