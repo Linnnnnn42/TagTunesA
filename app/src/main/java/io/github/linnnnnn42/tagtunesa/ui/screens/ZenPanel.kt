@@ -70,14 +70,14 @@ class ZenControls(
     val onSkip: () -> Unit,
     /** Ends the session; asked about first, see [ZenEndDialog]. */
     val onEnd: () -> Unit,
-    /** Plays the preset with this id (null: no music) in the running session's phase, the one given. */
-    val onMusic: (ZenPhase, Long?) -> Unit,
+    /** Changes the music of the running session's phase, the one given. */
+    val onMusic: (ZenPhase, ZenMusicChoice) -> Unit,
     val onKeepScreenOn: (Boolean) -> Unit,
 )
 
 /**
  * What is on a session's panel, on its own page and over the full player: the phase and the time left, the phase's
- * preset, to change it, a switch to keep the screen on, and the session's buttons. The time counts down while
+ * music, to change it, a switch to keep the screen on, and the session's buttons. The time counts down while
  * [running], when the panel can be seen.
  */
 @Composable
@@ -220,16 +220,21 @@ internal fun zenNote(state: ZenState): String? = when {
 }
 
 /**
- * The panel's row with the current phase's preset, picked anew from a menu, for this session only.
+ * The panel's row with the current phase's music, picked anew from a menu, for this session only.
  * It is one line high whatever it says, so nothing in the panel moves as the music changes.
  */
 @Composable
-private fun ZenPanelMusic(state: ZenState, presets: List<PresetCard>, onMusic: (ZenPhase, Long?) -> Unit) {
+private fun ZenPanelMusic(state: ZenState, presets: List<PresetCard>, onMusic: (ZenPhase, ZenMusicChoice) -> Unit) {
     val busy = state.changing || state.ending
     // A menu left open is for the phase it was opened in.
     var open by remember(state.phase) { mutableStateOf(false) }
     LaunchedEffect(busy) { if (busy) open = false }
     val preset = state.preset
+    val choice = when {
+        preset != null -> ZenMusicChoice.Preset(preset.id)
+        state.keeps -> ZenMusicChoice.Keep
+        else -> ZenMusicChoice.None
+    }
     Box {
         Row(
             Modifier
@@ -254,7 +259,7 @@ private fun ZenPanelMusic(state: ZenState, presets: List<PresetCard>, onMusic: (
             Row(Modifier.weight(1f)) {
                 Text(
                     // As it is called now; one deleted since keeps the name the session knows.
-                    if (preset == null) stringResource(R.string.zen_music_none)
+                    if (preset == null) stringResource(choice.title)
                     else presets.firstOrNull { it.id == preset.id }?.name ?: preset.name,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -280,10 +285,9 @@ private fun ZenPanelMusic(state: ZenState, presets: List<PresetCard>, onMusic: (
         MusicMenu(
             open = open && !busy,
             onDismiss = { open = false },
-            choice = preset?.let { ZenMusicChoice.Preset(it.id) } ?: ZenMusicChoice.None,
+            choice = choice,
             presets = presets,
-            onPick = { onMusic(state.phase, (it as? ZenMusicChoice.Preset)?.id) },
-            canKeep = false,
+            onPick = { onMusic(state.phase, it) },
         )
     }
 }

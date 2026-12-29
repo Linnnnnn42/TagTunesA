@@ -32,6 +32,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.XiaohanChart
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
+import io.github.linnnnnn42.tagtunesa.domain.ZenMusicChoice
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
@@ -78,8 +79,9 @@ class ZenScreenTest {
     private var pageUnder by mutableStateOf(false)
     private var fontScale by mutableStateOf(1f)
     private var presets by mutableStateOf(emptyList<PresetCard>())
+    private var hasSong by mutableStateOf(true)
     private var backsUnder = 0
-    private val picks = mutableListOf<Pair<Int, Long?>>()
+    private val picks = mutableListOf<Pair<Int, ZenMusicChoice>>()
 
     private val song = Song(id = 1, uri = "content://1", title = "Gymnopédie No. 1", artist = "Erik Satie")
 
@@ -121,7 +123,7 @@ class ZenScreenTest {
             state = state,
             display = display,
             presets = presets,
-            song = song,
+            song = song.takeIf { hasSong },
             isPlaying = true,
             covered = covered,
             actions = ZenActions(
@@ -136,7 +138,7 @@ class ZenScreenTest {
                     onResume = {},
                     onSkip = {},
                     onEnd = {},
-                    onMusic = { phase, preset -> picks += phase.index to preset },
+                    onMusic = { phase, choice -> picks += phase.index to choice },
                     onKeepScreenOn = { display = display.copy(keepScreenOn = it) },
                 ),
             ),
@@ -431,6 +433,18 @@ class ZenScreenTest {
                 assertTrue(shows(preset?.name ?: "No music"))
                 assertEquals(preset?.id == 3L, shows(" · 0 songs"))
             }
+            state = session().copy(keeps = true)
+            pass(100)
+            assertEquals(before, places())
+            assertTrue(shows("Keep the current music"))
+            assertFalse(shows("No music"))
+            // Not a quiet phase, though nothing plays.
+            hasSong = false
+            pass(100)
+            assertEquals(before, places())
+            assertTrue(shows("Nothing is playing"))
+            assertFalse(shows("No music in this phase"))
+            hasSong = true
             open = false
             state = null
             pass(1_000)
@@ -446,8 +460,9 @@ class ZenScreenTest {
         assertTrue(shows("Preset 2"))
         openMenu()
         val items = menuItems()
-        assertEquals(61, items.size)
-        assertEquals("No music, Just the timer", items[0].text())
+        assertEquals(62, items.size)
+        assertTrue(items[0].text()!!.startsWith("Keep the current music, "))
+        assertEquals("No music, Just the timer", items[1].text())
         assertEquals(listOf("Preset 2, 1 song"), items.filter { it.config.getOrNull(SemanticsProperties.Selected) == true }.map { it.text() })
         // It fits on the screen, and scrolls.
         assertTrue(menu()!!.height <= height)
@@ -458,14 +473,15 @@ class ZenScreenTest {
         assertNull(menu())
         assertTrue(shows("Pause the timer"))
         assertTrue(picks.isEmpty())
-        for (pick in listOf(60L, null)) {
+        val names = listOf("Preset 60", "No music", "Keep the current music")
+        for (name in names) {
             openMenu()
-            menuItems().first { it.text()?.substringBefore(",") == (pick?.let { "Preset $it" } ?: "No music") }
+            menuItems().first { it.text()?.substringBefore(",") == name }
                 .config[SemanticsActions.OnClick].action!!()
             pass(500)
             assertNull(menu())
         }
-        assertEquals(listOf(0 to 60L, 0 to null), picks)
+        assertEquals(listOf(ZenMusicChoice.Preset(60), ZenMusicChoice.None, ZenMusicChoice.Keep).map { 0 to it }, picks)
         picks.clear()
         back()
         assertFalse(shows("Pause the timer"))

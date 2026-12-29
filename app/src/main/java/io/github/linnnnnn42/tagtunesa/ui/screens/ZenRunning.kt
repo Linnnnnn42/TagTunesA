@@ -433,7 +433,7 @@ private fun ZenPanel(
                 running = !covered,
                 controls = actions.controls,
                 onEnd = onEnd,
-                song = { ZenSongLine(songTitle) },
+                song = { ZenSongLine(songTitle, state.keeps) },
                 modifier = Modifier
                     // Touches between the buttons stay off the page underneath.
                     .pointerInput(Unit) {}
@@ -498,6 +498,7 @@ private fun ZenDigitsPage(
                 zenSong(state, song, isPlaying)?.let { playing ->
                     listOfNotNull(playing.title, playing.artist).filter { it.isNotBlank() }.joinToString(" · ")
                 },
+                state.keeps,
                 Modifier.padding(horizontal = SIDE_PADDING),
             )
             Spacer(Modifier.weight(1.3f))
@@ -509,9 +510,9 @@ private fun ZenDigitsPage(
 private fun zenSong(state: ZenState, song: Song?, isPlaying: Boolean): Song? =
     song?.takeUnless { state.silent && !isPlaying }
 
-/** The song, named [text], on one line; that the phase is a quiet one when null. */
+/** The song, named [text], on one line. When null, that the phase is a quiet one, or, when it [keeps] the music, that nothing plays. */
 @Composable
-private fun ZenSongLine(text: String?, modifier: Modifier = Modifier) {
+private fun ZenSongLine(text: String?, keeps: Boolean, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Icon(
             Icons.Rounded.MusicNote,
@@ -521,7 +522,7 @@ private fun ZenSongLine(text: String?, modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            text ?: stringResource(R.string.zen_quiet),
+            text ?: stringResource(if (keeps) R.string.zen_nothing_plays else R.string.zen_quiet),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

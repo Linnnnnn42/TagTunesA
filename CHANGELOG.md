@@ -53,9 +53,10 @@ by kind.
   preset of the block before, without stopping or starting over, and the queue, shuffle and repeat stay as they are.
   When nothing is playing, it stays quiet, and you can play something at any time. The bells ring over the music,
   which is turned down until they are done. When the whole session ends, the music still fades out and stops.
-- **Changed** The music of a block is chosen from one menu: keep the current music, no music or a preset. Keeping it is
-  now what a new block does, and also blocks that had no preset chosen or whose preset was deleted, which used to be
-  quiet. Blocks with a preset or without music stay as you set them.
+- **Changed** The music of a block is chosen from one menu, the same as on the panel of a running session: keep the
+  current music, no music or a preset. Keeping it is now what a new block does, and also blocks that had no preset
+  chosen or whose preset was deleted, which used to be quiet. Blocks with a preset or without music stay as you set
+  them.
 
 ### Settings & more
 - **Added** Plugins: Settings → Plugins runs plugins made for MusicFree, to look up information about music and

@@ -35,10 +35,13 @@ import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
+import io.github.linnnnnn42.tagtunesa.domain.ZenMusicChoice
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
+import io.github.linnnnnn42.tagtunesa.playback.ZenPreset
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
+import io.github.linnnnnn42.tagtunesa.ui.PresetCard
 import io.github.linnnnnn42.tagtunesa.ui.components.HiddenBars
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenControls
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenShown
@@ -84,6 +87,10 @@ class PlayerZenTest {
     private var isVisible by mutableStateOf(true)
     private var isTurned by mutableStateOf(false)
     private val done = mutableListOf<String>()
+    private val picks = mutableListOf<Pair<ZenPhase, ZenMusicChoice>>()
+    private val presets = listOf(3L to "Piano", 4L to "Rain").map { (id, name) ->
+        PresetCard(id, name, letter = "P", rule = emptyMap(), ruleTags = emptyList(), songs = emptyList(), coverSongId = null, pinned = false)
+    }
 
     private lateinit var shown: ZenShown
 
@@ -138,13 +145,13 @@ class PlayerZenTest {
                         zen = PlayerZen(
                             state = session,
                             keepScreenOn = keepScreenOn,
-                            presets = emptyList(),
+                            presets = presets,
                             controls = ZenControls(
                                 onPause = { done += "pause" },
                                 onResume = { done += "resume" },
                                 onSkip = { done += "skip" },
                                 onEnd = { done += "end" },
-                                onMusic = { _, _ -> },
+                                onMusic = { phase, choice -> picks += phase to choice },
                                 onKeepScreenOn = { keepScreenOn = it },
                             ),
                         ),
@@ -233,6 +240,7 @@ class PlayerZenTest {
         theRingTakesTapsOnly()
         backClosesThePanelFirst()
         thePanelStaysOpenAsThePhoneIsTurned()
+        theMusicIsPickedFromThePanel()
         thePanelGoesWithTheSession()
         theScreenIsKeptOn()
         theBarsStayHidden()
@@ -324,6 +332,50 @@ class PlayerZenTest {
         assertTrue(shows("Pause the timer"))
         assertEquals(emptyList<String>(), done)
         back()
+    }
+
+    /** The rows of the open menu: a popup, not one of the [windows]. */
+    private fun menuItems(): List<SemanticsNode> {
+        val global = Class.forName("android.view.WindowManagerGlobal")
+        val views = global.getDeclaredField("mViews").apply { isAccessible = true }
+            .get(global.getMethod("getInstance").invoke(null)) as List<*>
+        return views.filterIsInstance<View>().filter { it !in windows() }.flatMap(::nodes)
+            .filter { node -> SemanticsActions.OnClick in node.config && node.children.any { SemanticsProperties.Text in it.config } }
+    }
+
+    private fun theMusicIsPickedFromThePanel() {
+        val name = ZenPreset(4, "Rain")
+        val choices = listOf(
+            "Keep the current music" to ZenMusicChoice.Keep,
+            "No music" to ZenMusicChoice.None,
+            "Rain" to ZenMusicChoice.Preset(4),
+        )
+        val states = listOf(session().copy(keeps = true), session().copy(silent = true), session().copy(preset = name))
+        openPanel()
+        for (turned in listOf(false, true)) {
+            isTurned = turned
+            for ((now, state) in choices.map { it.first } zip states) {
+                session = state
+                pass(500)
+                assertEquals("turned: $turned", listOf(now), choices.map { it.first }.filter(::shows))
+                for ((other, choice) in choices) {
+                    press("Music")
+                    val items = menuItems()
+                    fun SemanticsNode.name() = children.first { SemanticsProperties.Text in it.config }.config[SemanticsProperties.Text].single().text
+                    assertEquals(listOf("Keep the current music", "No music", "Piano", "Rain"), items.map { it.name() })
+                    assertEquals(listOf(now), items.filter { it.config.getOrNull(SemanticsProperties.Selected) == true }.map { it.name() })
+                    items.single { it.name() == other }.config[SemanticsActions.OnClick].action!!()
+                    pass(500)
+                    assertEquals(listOf(focus to choice), picks)
+                    picks.clear()
+                }
+            }
+        }
+        isTurned = false
+        session = session()
+        pass(1_000)
+        back()
+        assertEquals(1, windows().size)
     }
 
     private fun thePanelGoesWithTheSession() {

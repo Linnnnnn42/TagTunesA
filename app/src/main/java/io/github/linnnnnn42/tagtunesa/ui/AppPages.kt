@@ -213,7 +213,7 @@ private fun AppViewModels.zenControls() = ZenControls(
     onResume = zen::resume,
     onSkip = zen::skip,
     onEnd = zen::end,
-    onMusic = { phase, preset -> zen.changeMusic(phase, preset, presets.presets.value) },
+    onMusic = { phase, choice -> zen.changeMusic(phase, choice, presets.presets.value) },
     onKeepScreenOn = zen::setKeepScreenOn,
 )
 

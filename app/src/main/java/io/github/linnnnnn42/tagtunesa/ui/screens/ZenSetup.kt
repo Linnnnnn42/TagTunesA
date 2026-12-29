@@ -786,7 +786,7 @@ private fun MusicPicker(choice: ZenMusicChoice, presets: List<PresetCard>, onPic
 }
 
 /** What a choice of music is called; a preset has a name of its own. */
-private val ZenMusicChoice.title: Int
+internal val ZenMusicChoice.title: Int
     get() = if (this == ZenMusicChoice.None) R.string.zen_music_none else R.string.zen_music_keep
 
 /** The small line under a choice of music: how many songs [preset] has, or what the choice does. */
@@ -802,8 +802,8 @@ private fun MusicChoiceNote(choice: ZenMusicChoice, preset: PresetCard?) = Text(
 )
 
 /**
- * The menu a phase's music is picked from, the one it has ([choice]) ticked: to keep what plays (with
- * [canKeep]), no music, then the presets.
+ * The menu a phase's music is picked from, the one it has ([choice]) ticked: to keep what plays, no music,
+ * then the presets.
  */
 @Composable
 internal fun MusicMenu(
@@ -812,7 +812,6 @@ internal fun MusicMenu(
     choice: ZenMusicChoice,
     presets: List<PresetCard>,
     onPick: (ZenMusicChoice) -> Unit,
-    canKeep: Boolean = true,
 ) {
     DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
         @Composable
@@ -830,7 +829,7 @@ internal fun MusicMenu(
             },
             modifier = Modifier.semantics { if (item == choice) selected = true },
         )
-        if (canKeep) item(ZenMusicChoice.Keep)
+        item(ZenMusicChoice.Keep)
         item(ZenMusicChoice.None)
         presets.forEach { item(ZenMusicChoice.Preset(it.id), it) }
     }

@@ -2,9 +2,13 @@ package io.github.linnnnnn42.tagtunesa.ui
 
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
+import io.github.linnnnnn42.tagtunesa.domain.ZenMusicChoice
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenStage
+import io.github.linnnnnn42.tagtunesa.playback.ZenPick
+import io.github.linnnnnn42.tagtunesa.playback.ZenPlaylist
+import io.github.linnnnnn42.tagtunesa.playback.ZenPreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -38,5 +42,14 @@ class ZenFlowMusicTest {
         assertNull(music.presetOf(5))
         assertFalse(music.keeps(5))
         assertTrue(music.keeps(1))
+    }
+
+    @Test
+    fun aRunningPhaseIsGivenWhatWasPicked() {
+        val presets = listOf(preset(3, listOf(song)))
+        assertEquals(ZenPick.Keep, ZenMusicChoice.Keep.pick(presets))
+        assertEquals(ZenPick.None, ZenMusicChoice.None.pick(presets))
+        assertEquals(ZenPlaylist(ZenPreset(3, "P3"), listOf(song)), ZenMusicChoice.Preset(3).pick(presets))
+        assertNull("deleted while the menu was open", ZenMusicChoice.Preset(4).pick(presets))
     }
 }

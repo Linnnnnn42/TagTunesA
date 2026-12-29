@@ -98,13 +98,12 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
     }
 
     /**
-     * Changes the music of [phase], the one the running session is in, to the preset [presetId] (null:
-     * no music), in this session only: the setup stays as it is.
+     * Changes the music of [phase], the one the running session is in, to [choice], in this session
+     * only: the setup stays as it is.
      */
-    fun changeMusic(phase: ZenPhase, presetId: Long?, presets: List<PresetCard>) {
-        // Gone since it was shown: nothing to change to.
-        val preset = presetId?.let { id -> presets.firstOrNull { it.id == id } ?: return }
-        hub.changeMusic(phase, preset?.playlist() ?: ZenPick.None)
+    fun changeMusic(phase: ZenPhase, choice: ZenMusicChoice, presets: List<PresetCard>) {
+        // A preset gone since it was shown: nothing to change to.
+        hub.changeMusic(phase, choice.pick(presets) ?: return)
     }
 
     fun pause() = hub.pause()
@@ -121,16 +120,16 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
  * plays; one whose preset has no songs is quiet.
  */
 internal fun ZenFlow.music(presets: List<PresetCard>): ZenMusic {
-    val byId = presets.associateBy { it.id }
+    val ids = presets.map { it.id }
     return ZenMusic(
-        blocks.filterIsInstance<ZenPhaseBlock>().associate { block ->
-            block.id to when (val choice = block.stage.choice(byId.keys)) {
-                ZenMusicChoice.Keep -> ZenPick.Keep
-                ZenMusicChoice.None -> ZenPick.None
-                is ZenMusicChoice.Preset -> byId.getValue(choice.id).playlist()
-            }
-        },
+        blocks.filterIsInstance<ZenPhaseBlock>()
+            .associate { it.id to (it.stage.choice(ids).pick(presets) ?: ZenPick.Keep) },
     )
 }
 
-private fun PresetCard.playlist() = ZenPlaylist(ZenPreset(id, name), songs)
+/** What a session does for the choice, with the songs its preset has now; null when that isn't among [presets]. */
+internal fun ZenMusicChoice.pick(presets: List<PresetCard>): ZenPick? = when (this) {
+    ZenMusicChoice.Keep -> ZenPick.Keep
+    ZenMusicChoice.None -> ZenPick.None
+    is ZenMusicChoice.Preset -> presets.firstOrNull { it.id == id }?.let { ZenPlaylist(ZenPreset(it.id, it.name), it.songs) }
+}
