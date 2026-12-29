@@ -11,6 +11,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Tune
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.plugins.InstalledPlugin
+import io.github.linnnnnn42.tagtunesa.plugins.PageFormat
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformType
 import io.github.linnnnnn42.tagtunesa.plugins.PluginInfo
 import io.github.linnnnnn42.tagtunesa.plugins.PluginManager
@@ -79,6 +81,7 @@ internal fun PluginPage(plugins: PluginManager, id: String, onGone: () -> Unit) 
     SettingsSection(stringResource(R.string.plugin_abilities)) { Lines(abilities(plugin.info)) }
     if (plugin.info.variables.isNotEmpty()) Variables(plugin, onSet = { key, value -> plugins.setVariable(id, key, value) })
     Aliases(state.aliasesOf(plugin.platform), onRemove = plugins::removeAlias)
+    state.pageOf(plugin.platform)?.let { SongPages(it, onSet = { page -> plugins.setPage(plugin.platform, page) }) }
     Hosts(plugins, id, work)
     SettingsSection(stringResource(R.string.plugin_from)) {
         Lines(plugin.links.take(1).ifEmpty { listOf(stringResource(R.string.plugins_confirm_from_file)) })
@@ -140,6 +143,61 @@ private fun Aliases(names: List<String>, onRemove: (String) -> Unit) {
             confirmLabel = stringResource(R.string.plugin_alias_remove_confirm),
             onConfirm = { onRemove(name) },
             onDismiss = { removed = null },
+        )
+    }
+}
+
+/** What the web pages of the platform's songs are called, once the user has shown the app one: see [PageLinkDialog]. */
+@Composable
+private fun SongPages(page: PageFormat, onSet: (PageFormat?) -> Unit) {
+    var isEditing by rememberSaveable { mutableStateOf(false) }
+    var isWrong by rememberSaveable { mutableStateOf(false) }
+    var isClearing by rememberSaveable { mutableStateOf(false) }
+    SettingsSection(stringResource(R.string.plugin_pages)) {
+        SettingsRow(
+            icon = Icons.Rounded.Link,
+            title = page.link,
+            modifier = Modifier.clickable(onClickLabel = stringResource(R.string.plugin_pages_edit)) { isEditing = true },
+            trailing = {
+                IconButton(onClick = { isClearing = true }) {
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.plugin_pages_clear))
+                }
+            },
+        )
+        Note(stringResource(R.string.plugin_pages_note, PageFormat.PLACE))
+    }
+    if (isEditing) {
+        val close = {
+            isEditing = false
+            isWrong = false
+        }
+        NameDialog(
+            icon = Icons.Rounded.Link,
+            title = stringResource(R.string.plugin_pages_edit),
+            confirmLabel = stringResource(R.string.alert_save),
+            error = if (isWrong) stringResource(R.string.plugin_pages_wrong, PageFormat.PLACE) else null,
+            onClearError = { isWrong = false },
+            onConfirm = { typed ->
+                val changed = PageFormat.of(typed.trim(), page.field)
+                if (changed == null) {
+                    isWrong = true
+                } else {
+                    onSet(changed)
+                    close()
+                }
+            },
+            onDismiss = close,
+            initial = page.link,
+        )
+    }
+    if (isClearing) {
+        ConfirmDialog(
+            icon = Icons.Rounded.Link,
+            title = stringResource(R.string.plugin_pages_clear_title),
+            text = stringResource(R.string.plugin_pages_clear_text),
+            confirmLabel = stringResource(R.string.plugin_pages_clear_confirm),
+            onConfirm = { onSet(null) },
+            onDismiss = { isClearing = false },
         )
     }
 }

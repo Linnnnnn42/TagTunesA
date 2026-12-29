@@ -1304,6 +1304,14 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="plugin_alias_remove_title">Stop using it for \"%1$s\"?</string>
     <string name="plugin_alias_remove_text">The songs keep their matches, but nothing can be looked up with those for now.</string>
     <string name="plugin_alias_remove_confirm">Stop using</string>
+    <string name="plugin_pages">Web pages of songs</string>
+    <string name="plugin_pages_note">%1$s is replaced by the song\'s id. This stays when you delete the plugin.</string>
+    <string name="plugin_pages_edit">Edit the address</string>
+    <string name="plugin_pages_wrong">This has to be an address starting with http:// or https:// that has %1$s in it.</string>
+    <string name="plugin_pages_clear">Clear the address</string>
+    <string name="plugin_pages_clear_title">Clear the address?</string>
+    <string name="plugin_pages_clear_text">The next time you open or share a song of this platform, you are asked for a link again.</string>
+    <string name="plugin_pages_clear_confirm">Clear</string>
     <string name="match_songs">Match songs</string>
     <string name="match_songs_desc">Find what the songs of your library are on a platform</string>
     <string name="match_song">Match this song</string>

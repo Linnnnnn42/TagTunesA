@@ -1195,6 +1195,14 @@
     <string name="plugin_alias_remove_title">不再用于「%1$s」？</string>
     <string name="plugin_alias_remove_text">歌曲的匹配结果会保留，但暂时无法用它们查找信息。</string>
     <string name="plugin_alias_remove_confirm">不再使用</string>
+    <string name="plugin_pages">歌曲网页</string>
+    <string name="plugin_pages_note">%1$s 会换成歌曲的 id。删除这个插件后，这个地址仍会保留。</string>
+    <string name="plugin_pages_edit">编辑地址</string>
+    <string name="plugin_pages_wrong">需要是以 http:// 或 https:// 开头、包含 %1$s 的地址。</string>
+    <string name="plugin_pages_clear">清除地址</string>
+    <string name="plugin_pages_clear_title">清除这个地址？</string>
+    <string name="plugin_pages_clear_text">下次打开或分享这个平台的歌时，会再请你粘贴一个链接。</string>
+    <string name="plugin_pages_clear_confirm">清除</string>
     <string name="match_songs">匹配歌曲</string>
     <string name="match_songs_desc">找到音乐库里的歌在平台上对应的歌曲</string>
     <string name="match_song">匹配这首歌</string>
