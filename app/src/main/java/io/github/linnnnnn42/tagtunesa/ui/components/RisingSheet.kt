@@ -92,7 +92,8 @@ internal fun RisingSheet(
     onAway: () -> Unit = {},
     /** It has come to rest at the top, covering the app. */
     onUp: () -> Unit = {},
-    content: @Composable BoxScope.() -> Unit,
+    /** Given how far down the page is, in pixels: to be read as something is placed or drawn, since it may change in every frame. */
+    content: @Composable BoxScope.(below: () -> Float) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
@@ -220,7 +221,8 @@ internal fun RisingSheet(
                         }
                     },
                 ),
-            content = content,
-        )
+        ) {
+            content { offset.value }
+        }
     }
 }

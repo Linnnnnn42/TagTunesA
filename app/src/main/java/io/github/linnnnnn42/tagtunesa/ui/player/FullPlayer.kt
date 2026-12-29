@@ -167,7 +167,7 @@ data class FullPlayerActions(
  * Full-screen player sliding over the app. Drag it down (or press back) to close.
  * Tap the cover to switch to the scrolling lyrics view. Swipe left for the song's tags, right
  * for the play queue, up for its comments (see [PlayerContent]). The player turns sideways
- * with the phone (see [PlayerOrientation]). While Zen mode runs, a ring in the corner opens its panel.
+ * with the phone (see [PlayerOrientation]). While Zen mode runs, a ring opens its panel (see [ZenRing]).
  */
 @Composable
 fun FullPlayer(
@@ -245,7 +245,7 @@ fun FullPlayer(
         // Sideways the player stays until the screen has turned upright.
         dismissWaits = { upright.pending != null },
         ignoredTop = steadyStatusBarHeight(),
-    ) {
+    ) { below ->
         PlayerContent(
             song = song,
             playback = playback,
@@ -261,6 +261,7 @@ fun FullPlayer(
             comments = comments,
             zen = zen,
             isUp = visible,
+            below = below,
             onOpenZen = { isZenOpen = true },
             actions = playerActions,
         )

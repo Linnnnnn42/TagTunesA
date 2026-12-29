@@ -1,8 +1,10 @@
 package io.github.linnnnnn42.tagtunesa.ui.player
 
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Looper
 import android.os.SystemClock
+import android.view.DisplayCutout
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -15,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewRootForTest
@@ -38,6 +41,8 @@ import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
 import io.github.linnnnnn42.tagtunesa.domain.ZenMusicChoice
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
+import io.github.linnnnnn42.tagtunesa.domain.ZenRingPlace
+import io.github.linnnnnn42.tagtunesa.domain.ZenRingStyle
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import io.github.linnnnnn42.tagtunesa.playback.ZenPreset
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
@@ -84,6 +89,7 @@ class PlayerZenTest {
 
     private var session by mutableStateOf<ZenState?>(null)
     private var keepScreenOn by mutableStateOf(false)
+    private var ringStyle by mutableStateOf(ZenRingStyle())
     private var isVisible by mutableStateOf(true)
     private var isTurned by mutableStateOf(false)
     private val done = mutableListOf<String>()
@@ -154,6 +160,7 @@ class PlayerZenTest {
                                 onMusic = { phase, choice -> picks += phase to choice },
                                 onKeepScreenOn = { keepScreenOn = it },
                             ),
+                            ring = ringStyle,
                         ),
                     )
                 }
@@ -245,6 +252,7 @@ class PlayerZenTest {
         theScreenIsKeptOn()
         theBarsStayHidden()
         nothingMovesWithTheStatusBar()
+        theRingGoesAroundTheCamera()
         theProgressOfTheRing()
     }
 
@@ -494,6 +502,48 @@ class PlayerZenTest {
         tap(x, 140f, dy = dp(500))
         assertEquals(listOf("closed"), done)
         done.clear()
+    }
+
+    /** With the insets [nothingMovesWithTheStatusBar] has left: 90 pixels at the top. */
+    private fun theRingGoesAroundTheCamera() {
+        session = session()
+        isVisible = true
+        ringStyle = ZenRingStyle(ZenRingPlace.Camera)
+        pass(1_000)
+        fun center() = ring()!!.let { it.positionInRoot + Offset(it.size.width / 2f, it.size.height / 2f) }
+        assertEquals("without a hole it stays in the corner", 90 + dp(16), center().y, 1f)
+
+        val hole = Rect(500, 0, 560, 90)
+        shadowOf(activity.window.decorView.display).setDisplayCutout(DisplayCutout(Insets.of(0, 90, 0, 0).toPlatformInsets(), null, hole, null, null))
+        ringStyle = ZenRingStyle()
+        pass(100)
+        assertEquals("nor does a hole change the usual one", 90 + dp(16), center().y, 1f)
+        ringStyle = ZenRingStyle(ZenRingPlace.Camera)
+        pass(500)
+        assertEquals(530f, center().x, 1f)
+        assertEquals(45f, center().y, 1f)
+        assertEquals("48 dp", dp(48), ring()!!.size.width.toFloat(), 1f)
+        val lines = listOf("Queue", "Player", "Tags").map { name ->
+            nodes().first { it.config.getOrNull(SemanticsActions.OnClick)?.label == name }.boundsInRoot
+        }
+        assertTrue("nothing of the page lines is under it", lines.all { it.top >= ring()!!.boundsInRoot.bottom })
+
+        tap(530f, 45f)
+        assertEquals("the panel", 2, windows().size)
+        back()
+        // A tap on a line right under it is the line's.
+        tap(lines[2].center.x, lines[2].top + 2)
+        assertEquals("no panel", 1, windows().size)
+        assertTrue(nodes().any { it.config.getOrNull(SemanticsProperties.StateDescription) == "Tags" })
+        back()
+
+        // It stays with the hole as the player goes.
+        isVisible = false
+        pass(100)
+        assertTrue("on its way", nodes().first { it.says("A song") }.positionInRoot.y > dp(100))
+        assertEquals(45f, center().y, 1.5f)
+        pass(1_000)
+        ringStyle = ZenRingStyle()
     }
 
     /** What the ring shows in the next [ms], each time it is drawn anew: its progress, and whether it empties. */

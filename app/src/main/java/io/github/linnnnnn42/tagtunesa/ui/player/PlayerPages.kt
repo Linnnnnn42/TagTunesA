@@ -65,6 +65,7 @@ import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 import io.github.linnnnnn42.tagtunesa.ui.components.PageLines
+import io.github.linnnnnn42.tagtunesa.ui.components.RisingSheet
 import io.github.linnnnnn42.tagtunesa.ui.components.idleFadeTouches
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberIdleFade
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberTouchExplorationEnabled
@@ -104,6 +105,8 @@ internal fun PlayerContent(
     zen: PlayerZen?,
     /** The player is open, and not on its way out. */
     isUp: Boolean,
+    /** How far down the player is on its way in or out, in pixels, see [RisingSheet]. */
+    below: () -> Float,
     onOpenZen: () -> Unit,
     actions: FullPlayerActions,
 ) {
@@ -359,8 +362,8 @@ internal fun PlayerContent(
                     )
                 }
             }
-            // On every page: they all leave that corner free.
-            if (zen != null) ZenRing(zen.state, palette, landscape, running = isUp, onClick = onOpenZen, Modifier.align(Alignment.TopEnd))
+            // On every page: they all leave that corner and the camera's strip free.
+            if (zen != null) ZenRing(zen.state, zen.ring, palette, landscape, running = isUp, below, onClick = onOpenZen)
         }
     }
 }

@@ -288,8 +288,8 @@ internal fun PlayerPage(
                 onSearchLyrics = { jumps.searchSongs(it, SearchField.Lyrics) },
             )
         },
-        zen = remember(zenState, zenDisplay, presets, zenControls) {
-            PlayerZen(zenState, keepScreenOn = zenDisplay?.keepScreenOn == true, presets, zenControls)
+        zen = remember(zenState, zenDisplay, presets, zenControls, settings.zenRing) {
+            PlayerZen(zenState, keepScreenOn = zenDisplay?.keepScreenOn == true, presets, zenControls, settings.zenRing)
         },
         upright = upright,
     )
