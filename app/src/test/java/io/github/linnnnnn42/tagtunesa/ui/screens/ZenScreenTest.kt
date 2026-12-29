@@ -80,6 +80,7 @@ class ZenScreenTest {
     private var fontScale by mutableStateOf(1f)
     private var presets by mutableStateOf(emptyList<PresetCard>())
     private var hasSong by mutableStateOf(true)
+    private var isPlaying by mutableStateOf(true)
     private var backsUnder = 0
     private val picks = mutableListOf<Pair<Int, ZenMusicChoice>>()
 
@@ -124,7 +125,7 @@ class ZenScreenTest {
             display = display,
             presets = presets,
             song = song.takeIf { hasSong },
-            isPlaying = true,
+            isPlaying = isPlaying,
             covered = covered,
             actions = ZenActions(
                 onClose = { open = false },
@@ -226,6 +227,7 @@ class ZenScreenTest {
             ::swipingUpOpensThePanelAndDownFoldsItFirst,
             ::nothingInThePanelMovesWhenTheSessionIsPausedOrEnds,
             ::nothingInThePanelMovesWhateverThePhasePlays,
+            ::aSongIsNamedOnlyWhenItPlaysWhereThePhaseHasNone,
             ::aPresetIsPickedFromThePanelAndBackClosesTheChoiceFirst,
             ::thePresetCantBeChangedWhileThePhasesChangeOrTheSessionEnds,
             ::aPullFromTheStatusBarsPlaceLeavesThePageAlone,
@@ -451,6 +453,59 @@ class ZenScreenTest {
         }
         fontScale = 1f
         presets = emptyList()
+    }
+
+    private fun aSongIsNamedOnlyWhenItPlaysWhereThePhaseHasNone() {
+        val nothing = "Nothing is playing"
+        // How long the name holds goes by real time here.
+        fun passHold() {
+            Thread.sleep(800)
+            pass(100)
+        }
+        fun named() = nodes().any { node ->
+            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith(song.title) } == true
+        }
+        // The queue of the last time is there, and nobody has started it.
+        isPlaying = false
+        openPanel(session().copy(keeps = true))
+        assertTrue(shows(nothing))
+        assertFalse(named())
+        isPlaying = true
+        pass(50)
+        assertTrue(named())
+        assertFalse(shows(nothing))
+        // To another song, as the player loads it.
+        isPlaying = false
+        repeat(3) {
+            pass(16)
+            assertTrue(named() && !shows(nothing))
+        }
+        isPlaying = true
+        passHold()
+        assertTrue(named())
+        // Paused with the session, and going on with it.
+        state = session(paused = true).copy(keeps = true, resumes = true)
+        isPlaying = false
+        passHold()
+        assertTrue(named())
+        state = session().copy(keeps = true)
+        repeat(3) {
+            pass(16)
+            assertTrue(named())
+        }
+        // Paused by the user.
+        passHold()
+        assertTrue(shows(nothing))
+        assertFalse(named())
+        state = session(paused = true).copy(keeps = true)
+        passHold()
+        assertFalse("a pause names nothing that didn't play", named())
+        // A phase with a preset names its song also when the user has paused it.
+        state = session().copy(preset = ZenPreset(1, "Piano"))
+        pass(100)
+        assertTrue(named())
+        isPlaying = true
+        pass(100)
     }
 
     private fun aPresetIsPickedFromThePanelAndBackClosesTheChoiceFirst() {

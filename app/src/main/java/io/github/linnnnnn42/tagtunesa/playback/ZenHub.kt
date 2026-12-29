@@ -42,6 +42,8 @@ data class ZenState(
     val preset: ZenPreset? = null,
     /** This phase leaves the music as it is, playing or not (see [ZenPick.Keep]). */
     val keeps: Boolean = false,
+    /** The music is paused with the session, and goes on with it. */
+    val resumes: Boolean = false,
     /** The time spent in focus in the session so far, as of [atElapsed] (see `ZenSession.focusMs`). */
     val focusMs: Long = 0L,
     /** What comes after [phase]; null when the session ends with it. */

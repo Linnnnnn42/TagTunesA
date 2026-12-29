@@ -594,6 +594,7 @@ internal class ZenEngine(
             silent = music.of(phase.block) == null && !music.keeps(phase.block),
             preset = music.presetOf(phase.block),
             keeps = music.keeps(phase.block),
+            resumes = musicWasPlaying,
             focusMs = session.focusMs(now),
             // The phase being left leads to the one the session has entered.
             next = (if (left != null) session.phase else session.next)?.kind,

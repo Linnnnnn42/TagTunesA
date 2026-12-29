@@ -806,12 +806,14 @@ class ZenEngineMusicTest {
             pick(ZenPick.Keep)
             pass(1_000)
             assertStill()
+            assertEquals(plays, state!!.resumes)
             engine.send(ZenCommand.Resume)
             pass(3_000)
             // What is in the player by now: the preset, if it was put there.
             assertHolds(if (b in between) b else own)
             assertEquals("$plays, $between", plays, playing)
             assertEquals(1f, volume, 0f)
+            assertFalse(state!!.resumes)
             scope.cancel()
             pass(100)
         }
@@ -874,6 +876,23 @@ class ZenEngineMusicTest {
             scope.cancel()
             pass(100)
         }
+    }
+
+    @Test
+    fun aPauseTellsWhetherMusicGoesOnWithTheSession() {
+        userPlays()
+        start(ZenPick.Keep, ZenPick.Keep)
+        assertFalse(state!!.resumes)
+        engine.send(ZenCommand.Pause)
+        pass(100)
+        assertTrue(state!!.resumes)
+        engine.send(ZenCommand.Resume)
+        pass(100)
+        assertFalse(state!!.resumes)
+        playing = false
+        engine.send(ZenCommand.Pause)
+        pass(100)
+        assertFalse(state!!.resumes)
     }
 
     @Test

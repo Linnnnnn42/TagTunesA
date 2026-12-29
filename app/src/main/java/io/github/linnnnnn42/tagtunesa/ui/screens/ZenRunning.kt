@@ -160,6 +160,7 @@ internal fun ZenRunning(
     onPanelShown: (Boolean) -> Unit,
     actions: ZenActions,
 ) {
+    val plays = rememberPlays(state, isPlaying)
     var confirmEnd by rememberSaveable { mutableStateOf(false) }
     // The page lines and the chevron come back on any touch; they never fade while a screen reader
     // explores the screen by touch.
@@ -206,7 +207,7 @@ internal fun ZenRunning(
                 state = state,
                 display = display,
                 song = song,
-                isPlaying = isPlaying,
+                plays = plays,
                 covered = covered,
                 panelShown = panelShown,
                 safe = bars.add(WindowInsets(top = LINES_HEIGHT, bottom = HANDLE_HEIGHT)).asPaddingValues(),
@@ -239,7 +240,7 @@ internal fun ZenRunning(
             onShown = onPanelShown,
             state = state,
             presets = presets,
-            songTitle = zenSong(state, song, isPlaying)?.title,
+            songTitle = zenSong(state, song, plays)?.title,
             keepScreenOn = display?.keepScreenOn == true,
             covered = covered,
             ink = ink,
@@ -281,7 +282,7 @@ private fun ZenStylePages(
     state: ZenState,
     display: ZenDisplay,
     song: Song?,
-    isPlaying: Boolean,
+    plays: Boolean,
     covered: Boolean,
     panelShown: Boolean,
     safe: PaddingValues,
@@ -308,7 +309,7 @@ private fun ZenStylePages(
             .onSizeChanged { size = it },
     ) { page ->
         when (styles[page]) {
-            ZenStyle.Digits -> ZenDigitsPage(state, song, isPlaying, covered, display.clock, actions.onClock, safe)
+            ZenStyle.Digits -> ZenDigitsPage(state, song, plays, covered, display.clock, actions.onClock, safe)
             ZenStyle.Wall -> ZenWallPage(
                 session = state,
                 covered = covered,
@@ -459,7 +460,7 @@ private val PANEL_MAX_WIDTH = 520.dp
 private fun ZenDigitsPage(
     state: ZenState,
     song: Song?,
-    isPlaying: Boolean,
+    plays: Boolean,
     covered: Boolean,
     clock: ZenClockMode,
     onClock: (ZenClockMode) -> Unit,
@@ -495,7 +496,7 @@ private fun ZenDigitsPage(
             Spacer(Modifier.height(24.dp))
             ZenSongLine(
                 // With the artist: there is room for it here.
-                zenSong(state, song, isPlaying)?.let { playing ->
+                zenSong(state, song, plays)?.let { playing ->
                     listOfNotNull(playing.title, playing.artist).filter { it.isNotBlank() }.joinToString(" · ")
                 },
                 state.keeps,
@@ -506,9 +507,33 @@ private fun ZenDigitsPage(
     }
 }
 
-/** The song to name in a session: none in a quiet phase, unless the user plays something of their own. */
-private fun zenSong(state: ZenState, song: Song?, isPlaying: Boolean): Song? =
-    song?.takeUnless { state.silent && !isPlaying }
+/**
+ * The song to name in a session. In a phase that plays none of its own, quiet or keeping what plays, only one
+ * that [plays]: the player may hold songs nobody has started.
+ */
+private fun zenSong(state: ZenState, song: Song?, plays: Boolean): Song? =
+    song?.takeUnless { (state.silent || state.keeps) && !plays }
+
+/**
+ * Whether music plays, or is only paused with the session in [state]. It holds for a moment after the music stops, as
+ * [isPlaying] is false for an instant while the player goes to another song or starts again; and while the
+ * session ends, it stays as it was.
+ */
+@Composable
+private fun rememberPlays(state: ZenState, isPlaying: Boolean): Boolean {
+    val now = isPlaying || state.resumes
+    var plays by remember { mutableStateOf(now) }
+    LaunchedEffect(now, state.ending) {
+        if (!now) {
+            if (state.ending) return@LaunchedEffect
+            delay(PLAYS_HOLD_MS)
+        }
+        plays = now
+    }
+    return plays || now
+}
+
+private const val PLAYS_HOLD_MS = 600L
 
 /** The song, named [text], on one line. When null, that the phase is a quiet one, or, when it [keeps] the music, that nothing plays. */
 @Composable
