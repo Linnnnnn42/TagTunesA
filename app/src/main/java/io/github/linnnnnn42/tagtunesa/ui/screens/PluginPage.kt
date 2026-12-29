@@ -4,13 +4,16 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.TravelExplore
@@ -33,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
@@ -45,6 +49,7 @@ import io.github.linnnnnn42.tagtunesa.plugins.PluginMethod
 import io.github.linnnnnn42.tagtunesa.plugins.PluginVariable
 import io.github.linnnnnn42.tagtunesa.plugins.PluginWork
 import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
+import io.github.linnnnnn42.tagtunesa.ui.components.InfoLabel
 import io.github.linnnnnn42.tagtunesa.ui.components.NameDialog
 
 /** The plugin [id]: what it is and can do, what it is given and whom it asks. [onGone] once it's deleted. */
@@ -65,6 +70,7 @@ internal fun PluginPage(plugins: PluginManager, id: String, onGone: () -> Unit) 
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Origin(plugin.links.firstOrNull())
         if (error != null) {
             Text(errorText(error), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         }
@@ -78,14 +84,11 @@ internal fun PluginPage(plugins: PluginManager, id: String, onGone: () -> Unit) 
             trailing = { Switch(checked = plugin.isEnabled, onCheckedChange = null) },
         )
     }
-    SettingsSection(stringResource(R.string.plugin_abilities)) { Lines(abilities(plugin.info)) }
+    SettingsSection(stringResource(R.string.plugin_abilities)) { Abilities(abilities(plugin.info)) }
     if (plugin.info.variables.isNotEmpty()) Variables(plugin, onSet = { key, value -> plugins.setVariable(id, key, value) })
     Aliases(state.aliasesOf(plugin.platform), onRemove = plugins::removeAlias)
     state.pageOf(plugin.platform)?.let { SongPages(it, onSet = { page -> plugins.setPage(plugin.platform, page) }) }
     Hosts(plugins, id, work)
-    SettingsSection(stringResource(R.string.plugin_from)) {
-        Lines(plugin.links.take(1).ifEmpty { listOf(stringResource(R.string.plugins_confirm_from_file)) })
-    }
     SettingsSection(stringResource(R.string.plugin_manage)) {
         val isIdle = work == PluginWork.Idle
         SettingsRow(
@@ -202,11 +205,52 @@ private fun SongPages(page: PageFormat, onSet: (PageFormat?) -> Unit) {
     }
 }
 
+/** Where the plugin comes from: its [link], or else a file. */
 @Composable
-private fun Lines(lines: List<String>) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+private fun Origin(link: String?) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.semantics(mergeDescendants = true) {},
+    ) {
+        Icon(
+            if (link != null) Icons.Rounded.Link else Icons.Rounded.Description,
+            contentDescription = stringResource(R.string.plugin_from),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            link ?: stringResource(R.string.plugins_confirm_from_file),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
+}
+
+/** What the plugin can do, a label for each; or that there is nothing. */
+@Composable
+private fun Abilities(abilities: List<String>) {
+    if (abilities.isEmpty()) {
+        Remark(stringResource(R.string.plugin_abilities_none))
+        return
+    }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        abilities.forEach { InfoLabel(it) }
+    }
+}
+
+/** Says that a section has nothing to show. */
+@Composable
+private fun Remark(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+    )
 }
 
 @Composable
@@ -231,7 +275,7 @@ private fun abilities(info: PluginInfo): List<String> {
             PluginMethod.PlaylistInfo -> stringResource(R.string.plugin_can_playlist)
             PluginMethod.Comments -> stringResource(R.string.plugin_can_comments)
         }
-    }.ifEmpty { listOf(stringResource(R.string.plugin_abilities_none)) }
+    }
 }
 
 private fun nameOf(type: PlatformType): Int = when (type) {
@@ -295,7 +339,7 @@ private fun Hosts(plugins: PluginManager, id: String, work: PluginWork) {
     val hosts by produceState<List<Pair<String, Long>>?>(null, id, work == PluginWork.Idle) { value = plugins.hosts(id) }
     val found = hosts ?: return
     SettingsSection(stringResource(R.string.plugin_hosts)) {
-        if (found.isEmpty()) Lines(listOf(stringResource(R.string.plugin_hosts_none)))
+        if (found.isEmpty()) Remark(stringResource(R.string.plugin_hosts_none))
         Column(Modifier.padding(vertical = if (found.isEmpty()) 0.dp else 6.dp)) {
             (if (isAll) found else found.take(FEW_HOSTS)).forEach { (host, time) ->
                 Row(

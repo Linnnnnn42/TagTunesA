@@ -59,7 +59,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
@@ -72,6 +71,7 @@ import io.github.linnnnnn42.tagtunesa.ui.ShownMatch
 import io.github.linnnnnn42.tagtunesa.ui.SongMatchViewModel
 import io.github.linnnnnn42.tagtunesa.ui.SongToChoose
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
+import io.github.linnnnnn42.tagtunesa.ui.components.InfoLabel
 import io.github.linnnnnn42.tagtunesa.ui.components.SegmentGap
 import io.github.linnnnnn42.tagtunesa.ui.components.segmentShape
 
@@ -327,7 +327,7 @@ private fun Matched(
                 titleStyle = MaterialTheme.typography.titleMedium,
                 titleLines = 2,
                 detailStyle = MaterialTheme.typography.bodyMedium,
-                label = { PlatformName(match.platform) },
+                label = { InfoLabel(match.platform, maxLines = 1) },
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
             )
             MatchButtons(
@@ -338,23 +338,6 @@ private fun Matched(
                 modifier = Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun PlatformName(platform: String) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    ) {
-        Text(
-            platform,
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        )
     }
 }
 
