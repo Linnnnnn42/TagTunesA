@@ -112,7 +112,11 @@ class CommentsPageTest {
     /** With what was [restored], the activity is one that was recreated. */
     private fun show(restored: Map<String, List<Any?>>? = null) {
         controller?.close()
-        activity = Robolectric.buildActivity(ComponentActivity::class.java).also { controller = it }.setup().get()
+        controller = Robolectric.buildActivity(ComponentActivity::class.java).also {
+            // As the app's own activity: no bar with a title, which would take its height from the player.
+            it.get().setTheme(android.R.style.Theme_Material_Light_NoActionBar)
+            activity = it.setup().get()
+        }
         activity.enableEdgeToEdge()
         saved = SaveableStateRegistry(restored) { true }
         activity.setContent {
@@ -572,8 +576,22 @@ class CommentsPageTest {
         assertOnMain()
         val play = top(find("Play"))
         assertFalse("only with the comments", shows(match))
+        // Held a little before the lines for the pages are gone.
+        drag(width() * 0.75f, height * 0.9f, dy = -height * 0.24f) {
+            assertTrue("it stays below the lines: ${top(find("Comments"))}", shows("Comments") && top(find("Comments")) > dp(32 + 12))
+        }
+        assertOnMain()
         swipeUp()
         assertTrue(shows("MINE"))
+        // The row of the heading is 48 dp high.
+        assertTrue("no room for the top bar: ${top(find("Comments"))}", top(find("Comments")) < dp(12 + 24))
+        playing = songs[1]
+        waitFor(toPlaying)
+        assertTrue("off the edge: ${top(button(toPlaying))}", top(button(toPlaying)) >= dp(4))
+        assertTrue(top(button(toPlaying)) < dp(12))
+        playing = songs[0]
+        waitUntil("the button is gone") { !shows(toPlaying) }
+        settle()
         assertInputAbove(height)
         assertTrue("in the cover's place", right(input()) < width() / 2f)
         assertTrue("the play button has moved up for them", top(find("Play")) < play - dp(40))
@@ -589,7 +607,7 @@ class CommentsPageTest {
 
         focusInput()
         val title = top(find("A song"))
-        val keyboard = height * 6 / 10
+        val keyboard = height * 7 / 10
         keyboard(keyboard)
         assertInputAbove(height - keyboard)
         assertEquals("the other half doesn't make room for the keyboard", title, top(find("A song")))
@@ -600,7 +618,7 @@ class CommentsPageTest {
         settle()
         val undo = button("Undo")
         assertTrue("high enough to tap: ${undo.size.height}", undo.size.height >= dp(48))
-        assertTrue("on the page", top(undo) > 0)
+        assertTrue("on the page: ${top(undo)}", top(undo) >= 0)
         assertTrue("${bottom(undo)} above the input's ${top(input())}", bottom(undo) <= top(input()))
         assertInputAbove(height - keyboard)
         press("Undo")

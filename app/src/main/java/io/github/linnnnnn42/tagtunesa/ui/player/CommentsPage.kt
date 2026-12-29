@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
@@ -105,7 +104,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
@@ -115,6 +113,9 @@ import kotlinx.coroutines.flow.first
 
 /** With less height than this, as over the keyboard of a phone on its side, only the needed is shown. */
 private val CompactHeight = 260.dp
+
+/** Sideways there is no header to scroll under, only the edge of the screen: [HeaderFadeHeight] would be a waste of height. */
+private val SidewaysFadeHeight = 12.dp
 
 private const val FOLDED_LINES = 8
 
@@ -127,7 +128,8 @@ private const val AFTER_EDIT_MS = 500L
  * The page below the player's main one: the comments on the song [viewModel] has open, and the input
  * at its foot, over the keyboard. Upright it is under the header the cover, title and play button
  * land in (see [SidePages]), and begins with what else can be done with the song. Sideways it takes
- * the cover's place, and those actions are under the play buttons (see [MainPage]).
+ * the cover's place and the height of the top bar above it, whose lines are gone by the time it glides
+ * up there, and those actions are under the play buttons (see [MainPage]).
  *
  * The comments stay with their song when the next one plays; everything else here is about the one
  * that is [playing].
@@ -155,7 +157,7 @@ internal fun CommentsPage(
                     .imePadding()
                     .then(
                         if (landscape) {
-                            Modifier.topBarUnlessTyping(WindowInsets.ime).padding(horizontal = 24.dp).startHalf()
+                            Modifier.padding(horizontal = 24.dp).startHalf()
                         } else {
                             Modifier
                                 .padding(top = TopBarHeight + HeaderHeight)
@@ -184,13 +186,6 @@ internal fun CommentsPage(
             }
         }
     }
-}
-
-/** Clear of the top bar, as the cover is, until the keyboard comes up: then every bit of height is needed. */
-private fun Modifier.topBarUnlessTyping(ime: WindowInsets): Modifier = layout { measurable, constraints ->
-    val top = (TopBarHeight.roundToPx() - ime.getBottom(this)).coerceAtLeast(0)
-    val placeable = measurable.measure(constraints.offset(vertical = -top))
-    layout(placeable.width, placeable.height + top) { placeable.placeRelative(0, top) }
 }
 
 /** As wide as the cover's half of the main page sideways, see [MainPage]. */
@@ -309,7 +304,8 @@ private fun ColumnScope.Comments(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = edge),
+            // Sideways it is at the very top of the screen.
+            modifier = Modifier.fillMaxWidth().padding(horizontal = edge).padding(top = if (landscape) 4.dp else 0.dp),
         ) {
             Text(stringResource(R.string.comments_to_playing), textAlign = TextAlign.Center)
         }
@@ -325,16 +321,17 @@ private fun ColumnScope.Comments(
                 Heading(open?.title?.takeIf { isOther })
             }
         }
+        val fade = if (landscape) SidewaysFadeHeight else HeaderFadeHeight
         // The list comes with the comments: without them it would lose its place, when the app was ended
         // meanwhile. What is above them is there from the start.
         if (comments == CommentList.Loading) {
-            Box(Modifier.fillMaxSize().headerFade().padding(top = HeaderFadeHeight)) { top() }
+            Box(Modifier.fillMaxSize().headerFade(fade).padding(top = fade)) { top() }
             return@Box
         }
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(top = HeaderFadeHeight, bottom = 12.dp),
-            modifier = Modifier.fillMaxSize().headerFade(),
+            contentPadding = PaddingValues(top = fade, bottom = 12.dp),
+            modifier = Modifier.fillMaxSize().headerFade(fade),
         ) {
             // One item, with or without the actions, so that turning the phone keeps the place in the list.
             item(key = "top") { top() }

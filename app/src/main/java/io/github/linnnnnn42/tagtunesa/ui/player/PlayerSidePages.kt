@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.linnnnnn42.tagtunesa.R
@@ -60,14 +61,14 @@ internal val HeaderFadeHeight = 24.dp
 
 /**
  * Content scrolling up under the header fades out rather than being cut off. At rest nothing is
- * faded: the content starts [HeaderFadeHeight] down.
+ * faded: the content starts [height] down.
  */
-internal fun Modifier.headerFade(): Modifier = this
+internal fun Modifier.headerFade(height: Dp = HeaderFadeHeight): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
         drawRect(
-            Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = HeaderFadeHeight.toPx()),
+            Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = height.toPx()),
             blendMode = BlendMode.DstIn,
         )
     }
