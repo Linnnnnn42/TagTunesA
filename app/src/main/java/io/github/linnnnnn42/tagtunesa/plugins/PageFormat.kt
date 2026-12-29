@@ -50,7 +50,7 @@ data class PageFormat private constructor(val link: String, val field: String) {
         /** What the names of fields have in them that are about something else than which song it is. */
         private val OTHER_FIELDS = listOf(
             "album", "artist", "singer", "author", "title", "name", "duration", "interval", "time", "date", "year",
-            "url", "link", "platform", "user",
+            "url", "link", "platform", "user", "type", "source", "quality", "language",
         )
 
         /** The format of these two, or null if they can't be one. */
@@ -64,9 +64,9 @@ data class PageFormat private constructor(val link: String, val field: String) {
             val links = ADDRESS.findAll(pasted.take(MAX_PASTED)).map { it.value.trimEnd(*AFTER_ADDRESS.toCharArray()) }
                 .filter(::isAddress).take(MAX_LINKS).toList()
             if (links.isEmpty()) return Search.NoLink
-            val ids = ids(song)
-            for (link in links) {
-                for ((field, value) in ids) {
+            // The id in any of the links goes before another field in the first.
+            for ((field, value) in ids(song)) {
+                for (link in links) {
                     of(withPlace(link, value) ?: continue, field)?.let { return Search.Found(it) }
                 }
             }
@@ -86,7 +86,8 @@ data class PageFormat private constructor(val link: String, val field: String) {
         private fun ids(song: PlatformSong): List<Pair<String, String>> {
             val words = listOf(song.title, song.artist, song.album)
             val others = PluginAnswers.plainFields(song.raw).filter { (field, value) ->
-                field != ID && canBeId(field) && "//" !in value && words.none { it.equals(value, ignoreCase = true) }
+                // A mere word, like "song", may be in the links of all songs.
+                field != ID && canBeId(field) && value.any { it in '0'..'9' } && "//" !in value && words.none { it.equals(value, ignoreCase = true) }
             }
             return (listOf(ID to song.id) + others.toList().sortedWith(
                 compareByDescending<Pair<String, String>> { it.second.length }

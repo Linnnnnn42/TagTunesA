@@ -69,6 +69,20 @@ class PageFormatTest {
     }
 
     @Test
+    fun `another song's link or a short one is not taken for this one's by a word in it`() {
+        val song = song("186001", "type" to "song", "kind" to "track", "quality" to "320k", "code" to "x-1234")
+        for (pasted in listOf(
+            "https://a.example/song/999999", "https://a.example/song/AbCd", "https://a.example/track/999999", "https://a.example/320k/999999",
+        )) {
+            assertEquals(pasted, Search.NoId, PageFormat.search(pasted, song))
+        }
+        assertEquals(
+            PageFormat.of("https://a.example/song/{id}"),
+            format("https://b.example/x-1234 https://a.example/song/186001", song),
+        )
+    }
+
+    @Test
     fun `the link is taken out of what is around it`() {
         assertEquals("https://a.example/song/{id}", link("分享 Singer 的《Rain 2024》:https://a.example/song/186001。（来自某应用）"))
         assertEquals("https://a.example/song/{id}", link("Listen (https://a.example/song/186001)."))
