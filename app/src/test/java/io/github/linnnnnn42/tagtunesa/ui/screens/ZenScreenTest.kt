@@ -128,15 +128,17 @@ class ZenScreenTest {
                 onClose = { open = false },
                 onUpdate = {},
                 onStart = {},
-                onPause = {},
-                onResume = {},
-                onSkip = {},
-                onEnd = {},
-                onMusic = { phase, preset -> picks += phase.index to preset },
                 onStyle = { display = display.copy(style = it) },
                 onClock = { display = display.copy(clock = it) },
                 onChart = { display = display.copy(chart = it) },
-                onKeepScreenOn = { display = display.copy(keepScreenOn = it) },
+                controls = ZenControls(
+                    onPause = {},
+                    onResume = {},
+                    onSkip = {},
+                    onEnd = {},
+                    onMusic = { phase, preset -> picks += phase.index to preset },
+                    onKeepScreenOn = { display = display.copy(keepScreenOn = it) },
+                ),
             ),
         )
     }

@@ -15,7 +15,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -31,7 +30,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -45,28 +43,15 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.Switch
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -80,7 +65,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -89,7 +73,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.AlignmentLine
@@ -98,11 +81,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.paneTitle
@@ -110,7 +90,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
@@ -124,7 +103,6 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.XiaohanChart
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
-import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.domain.zenClock
@@ -273,20 +251,7 @@ internal fun ZenRunning(
         )
     }
     if (confirmEnd) {
-        AlertDialog(
-            onDismissRequest = { confirmEnd = false },
-            title = { Text(stringResource(R.string.zen_end_title)) },
-            text = { Text(stringResource(if (state.endRings) R.string.zen_end_text else R.string.zen_end_text_silent)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmEnd = false
-                    actions.onEnd()
-                }) { Text(stringResource(R.string.zen_end)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmEnd = false }) { Text(stringResource(R.string.alert_cancel)) }
-            },
-        )
+        ZenEndDialog(state, onEnd = actions.controls.onEnd, onDismiss = { confirmEnd = false })
     }
 }
 
@@ -379,8 +344,7 @@ private fun ZenStyle.ink(chart: XiaohanChart): Color = when (this) {
 
 /**
  * The session's panel, under a chevron at the foot of the page: folded away until swiped up or
- * tapped, then over the picture, which stays as it is. It tells the phase, the time left and the
- * song, and has the phase's preset, to change it, and the session's buttons.
+ * tapped, then over the picture, which stays as it is. What is on it is [ZenPanelContent].
  *
  * The folded chevron fades with [fade] and is drawn in [ink]; the open one, which folds the panel
  * away, never fades, nor does the pause icon a paused session has in its place.
@@ -462,8 +426,15 @@ private fun ZenPanel(
             exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
         ) {
             val scroll = rememberScrollState()
-            Column(
-                Modifier
+            ZenPanelContent(
+                state = state,
+                presets = presets,
+                keepScreenOn = keepScreenOn,
+                running = !covered,
+                controls = actions.controls,
+                onEnd = onEnd,
+                song = { ZenSongLine(songTitle) },
+                modifier = Modifier
                     // Touches between the buttons stay off the page underneath.
                     .pointerInput(Unit) {}
                     // Only where it doesn't fit (a small window, very large text): a pull down on it
@@ -471,241 +442,13 @@ private fun ZenPanel(
                     .verticalScroll(scroll, enabled = scroll.maxValue > 0)
                     .widthIn(max = PANEL_MAX_WIDTH)
                     .padding(start = SIDE_PADDING, end = SIDE_PADDING, top = 8.dp, bottom = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                ZenPanelStatus(state, songTitle, covered)
-                Spacer(Modifier.height(8.dp))
-                ZenPanelMusic(state, presets, onMusic = actions.onMusic)
-                ZenPanelSwitch(
-                    icon = Icons.Rounded.LightMode,
-                    title = stringResource(R.string.zen_keep_screen_on),
-                    checked = keepScreenOn,
-                    onChange = actions.onKeepScreenOn,
-                )
-                Spacer(Modifier.height(8.dp))
-                ZenPanelButtons(state, actions, onEnd)
-            }
+            )
         }
     }
 }
 
 private val PANEL_CORNER = 28.dp
 private val PANEL_MAX_WIDTH = 520.dp
-
-/** The panel's top: the phase and round with the time left, the song under them. */
-@Composable
-private fun ZenPanelStatus(state: ZenState, songTitle: String?, covered: Boolean) {
-    val context = LocalContext.current
-    val remaining = rememberZenRemaining(state, running = !covered)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                ZenService.statusLine(context, state),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.height(4.dp))
-            ZenSongLine(songTitle)
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            val left = stringResource(R.string.zen_clock_remaining)
-            Text(
-                zenClock(remaining),
-                // Every digit as wide as the others, so the time holds still as it counts.
-                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                modifier = Modifier.semantics { stateDescription = left },
-            )
-            ZenTimeNote(note = zenNote(state) ?: left, left = left)
-        }
-    }
-}
-
-/**
- * The small line under the panel's time: [note], which is [left] ("time left") unless the time stands
- * still. Every line it can say is laid out all along and only fades, so nothing moves as it changes.
- */
-@Composable
-private fun ZenTimeNote(note: String, left: String) {
-    Box(contentAlignment = Alignment.TopEnd) {
-        for (text in listOf(left, stringResource(R.string.zen_paused), stringResource(R.string.zen_ending))) {
-            val alpha = animateFloatAsState(if (text == note) 1f else 0f, tween(NOTE_FADE_MS), label = "zen note")
-            Text(
-                text,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                modifier = Modifier
-                    .graphicsLayer { this.alpha = alpha.value }
-                    // The time itself says already that it's what is left.
-                    .then(if (text == note && text != left) Modifier else Modifier.clearAndSetSemantics {}),
-            )
-        }
-    }
-}
-
-private const val NOTE_FADE_MS = 120
-
-/** Why the time stands still, if it does for long: the session is paused, or ending. */
-@Composable
-private fun zenNote(state: ZenState): String? = when {
-    state.ending -> stringResource(R.string.zen_ending)
-    state.paused -> stringResource(R.string.zen_paused)
-    else -> null
-}
-
-/**
- * The panel's row with the current phase's preset, picked anew from a menu, for this session only.
- * It is one line high whatever it says, so nothing in the panel moves as the music changes.
- */
-@Composable
-private fun ZenPanelMusic(state: ZenState, presets: List<PresetCard>, onMusic: (ZenPhase, Long?) -> Unit) {
-    val busy = state.changing || state.ending
-    // A menu left open is for the phase it was opened in.
-    var open by remember(state.phase) { mutableStateOf(false) }
-    LaunchedEffect(busy) { if (busy) open = false }
-    val preset = state.preset
-    Box {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(
-                    enabled = !busy,
-                    onClickLabel = stringResource(R.string.zen_music_change),
-                    role = Role.DropdownList,
-                ) { open = true }
-                .heightIn(min = 52.dp)
-                .graphicsLayer { alpha = if (busy) DISABLED_ALPHA else 1f },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Rounded.Layers,
-                contentDescription = stringResource(R.string.zen_music),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Row(Modifier.weight(1f)) {
-                Text(
-                    // As it is called now; one deleted since keeps the name the session knows.
-                    if (preset == null) stringResource(R.string.zen_music_none)
-                    else presets.firstOrNull { it.id == preset.id }?.name ?: preset.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .alignByBaseline(),
-                )
-                // Why the phase is quiet with a preset set.
-                if (preset != null && state.silent) {
-                    Text(
-                        " · " + pluralStringResource(R.plurals.songs_count, 0, 0),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                }
-            }
-            Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        PresetMenu(
-            open = open && !busy,
-            onDismiss = { open = false },
-            presetId = preset?.id,
-            presets = presets,
-            onPick = { onMusic(state.phase, it) },
-            onNone = { onMusic(state.phase, null) },
-        )
-    }
-}
-
-/** How faint a row that can't be used is, like the buttons under it. */
-private const val DISABLED_ALPHA = 0.38f
-
-/** One of the panel's rows between the session's state and its buttons: a setting, on or off. */
-@Composable
-private fun ZenPanelSwitch(icon: ImageVector, title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
-            .heightIn(min = 52.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(checked = checked, onCheckedChange = null)
-    }
-}
-
-/** Pause and skip side by side, sharing the width; End on a line of its own below. */
-@Composable
-private fun ZenPanelButtons(state: ZenState, actions: ZenActions, onEnd: () -> Unit) {
-    val busy = state.changing || state.ending
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FilledTonalButton(
-            onClick = if (state.paused) actions.onResume else actions.onPause,
-            enabled = !busy,
-            modifier = Modifier.weight(1f),
-        ) {
-            Icon(if (state.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            // Short on the button, spelled out for TalkBack.
-            val description = stringResource(
-                if (state.paused) R.string.zen_resume_description else R.string.zen_pause_description,
-            )
-            Text(
-                stringResource(if (state.paused) R.string.zen_resume else R.string.zen_pause),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { contentDescription = description },
-            )
-        }
-        OutlinedButton(onClick = actions.onSkip, enabled = !busy, modifier = Modifier.weight(1f)) {
-            Icon(Icons.Rounded.SkipNext, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            val description = stringResource(R.string.zen_skip_description)
-            Text(
-                stringResource(R.string.zen_skip),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { contentDescription = description },
-            )
-        }
-    }
-    TextButton(
-        onClick = onEnd,
-        enabled = !state.ending,
-        modifier = Modifier.padding(top = 4.dp),
-    ) {
-        Icon(Icons.Rounded.Stop, contentDescription = null)
-        Spacer(Modifier.width(4.dp))
-        Text(stringResource(R.string.zen_end), maxLines = 1)
-    }
-}
 
 /**
  * The digits style's page: the phase and round, the time in a ring (see [ZenDigits]), Tagi sitting

@@ -40,6 +40,7 @@ import io.github.linnnnnn42.tagtunesa.ui.screens.PlaylistPreviewPage
 import io.github.linnnnnn42.tagtunesa.ui.screens.PlaylistsPage
 import io.github.linnnnnn42.tagtunesa.ui.screens.SettingsScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenActions
+import io.github.linnnnnn42.tagtunesa.ui.screens.ZenControls
 import io.github.linnnnnn42.tagtunesa.ui.screens.ZenScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.duplicatesSummary
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -196,19 +197,23 @@ internal fun ZenPage(vms: AppViewModels, nav: AppNavigation) {
                 onClose = { nav.zenOpen = false },
                 onUpdate = vms.zen::update,
                 onStart = { vms.zen.start(vms.presets.presets.value) },
-                onPause = vms.zen::pause,
-                onResume = vms.zen::resume,
-                onSkip = vms.zen::skip,
-                onEnd = vms.zen::end,
-                onMusic = { phase, preset -> vms.zen.changeMusic(phase, preset, vms.presets.presets.value) },
                 onStyle = vms.zen::setStyle,
                 onClock = vms.zen::setClock,
                 onChart = vms.zen::setChart,
-                onKeepScreenOn = vms.zen::setKeepScreenOn,
+                controls = vms.zenControls(),
             )
         },
     )
 }
+
+private fun AppViewModels.zenControls() = ZenControls(
+    onPause = zen::pause,
+    onResume = zen::resume,
+    onSkip = zen::skip,
+    onEnd = zen::end,
+    onMusic = { phase, preset -> zen.changeMusic(phase, preset, presets.presets.value) },
+    onKeepScreenOn = zen::setKeepScreenOn,
+)
 
 /** The full player. It follows the playback's position. */
 @Composable

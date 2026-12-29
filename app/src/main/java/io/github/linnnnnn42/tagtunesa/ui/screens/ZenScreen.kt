@@ -73,7 +73,6 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenBellBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
-import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.domain.remove
 import io.github.linnnnnn42.tagtunesa.playback.ZenBellPlayer
@@ -93,16 +92,11 @@ class ZenActions(
     val onClose: () -> Unit,
     val onUpdate: ((ZenFlow) -> ZenFlow) -> Unit,
     val onStart: () -> Unit,
-    val onPause: () -> Unit,
-    val onResume: () -> Unit,
-    val onSkip: () -> Unit,
-    val onEnd: () -> Unit,
-    /** Plays the preset with this id (null: no music) in the running session's phase, the one given. */
-    val onMusic: (ZenPhase, Long?) -> Unit,
     val onStyle: (ZenStyle) -> Unit,
     val onClock: (ZenClockMode) -> Unit,
     val onChart: (XiaohanChart) -> Unit,
-    val onKeepScreenOn: (Boolean) -> Unit,
+    /** Those of the running session's panel, which the full player has too. */
+    val controls: ZenControls,
 )
 
 /**
@@ -135,15 +129,12 @@ fun ZenScreen(
     // A session has been on screen since Zen mode was opened: the setup then takes its place
     // rather than sliding in.
     var sessionSeen by remember { mutableStateOf(false) }
-    // Kept for the session's page on its way out, after the session is gone.
-    var lastState by remember { mutableStateOf(state) }
     SideEffect {
         if (!open) sessionSeen = false else if (state != null) sessionSeen = true
         if (!open) setupUnder = false else if (state == null) setupUnder = true
-        if (state != null) lastState = state
     }
-    // What the session's page shows: once the session is gone, how it was as it ended.
-    val shownState = state ?: remember(lastState) { lastState?.ended() }
+    // The session's page needs it on its way out, after the session is gone.
+    val shownState = rememberShownZen(state)
     // The page stays for a style still filling up: with no bell to ring and no music to fade, the
     // session is gone the moment it is ended.
     val filling = remember { ZenFilling() }
@@ -195,6 +186,14 @@ fun ZenScreen(
             }
         }
     }
+}
+
+/** What is shown of the session in [state] until it is out of sight: once it is gone, how it was as it ended. */
+@Composable
+internal fun rememberShownZen(state: ZenState?): ZenState? {
+    var last by remember { mutableStateOf(state) }
+    SideEffect { if (state != null) last = state }
+    return state ?: remember(last) { last?.ended() }
 }
 
 /**

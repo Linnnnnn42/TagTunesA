@@ -73,8 +73,10 @@ class ZenSetupTest {
                     isPlaying = false,
                     covered = false,
                     actions = ZenActions(
-                        onClose = {}, onUpdate = { flow = it(flow) }, onStart = {}, onPause = {}, onResume = {}, onSkip = {},
-                        onEnd = {}, onMusic = { _, _ -> }, onStyle = {}, onClock = {}, onChart = {}, onKeepScreenOn = {},
+                        onClose = {}, onUpdate = { flow = it(flow) }, onStart = {}, onStyle = {}, onClock = {}, onChart = {},
+                        controls = ZenControls(
+                            onPause = {}, onResume = {}, onSkip = {}, onEnd = {}, onMusic = { _, _ -> }, onKeepScreenOn = {},
+                        ),
                     ),
                 )
             }
