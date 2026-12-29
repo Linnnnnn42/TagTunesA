@@ -15,6 +15,10 @@ by kind.
 ### Songs
 - **Changed** The pencil for editing a song in Lyrico, in the panel of a long-pressed song, is there without Lyrico
   too: greyed out, and a tap says that it isn't installed.
+- **Fixed** Artists joined by an "&" without spaces are now told apart, as in "Rihanna&Calvin Harris", and so are those
+  with spaces if one of the two has Chinese characters in the name, as in "伍佰 & China Blue". Each can be tapped in the
+  player and is found by search, and finding duplicates and matching songs go by them too. Other names with spaces
+  around the "&" stay whole, such as Simon & Garfunkel, and so do short ones in capitals such as G&G.
 
 ### Player & lyrics
 - **Added** Comments: swipe up in the player to go to the song's comments, and write what you think of it, as often
