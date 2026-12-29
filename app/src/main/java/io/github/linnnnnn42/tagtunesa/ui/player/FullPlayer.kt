@@ -220,7 +220,7 @@ fun FullPlayer(
             .background(
                 Brush.verticalGradient(
                     0f to Color.Transparent,
-                    1f to Color.Black.copy(alpha = 0.22f),
+                    1f to Color.Black.copy(alpha = BACKGROUND_SHADE),
                 ),
             ),
         // Sideways the player stays until the screen has turned upright.

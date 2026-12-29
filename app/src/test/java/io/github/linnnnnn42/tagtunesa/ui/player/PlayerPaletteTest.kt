@@ -99,6 +99,32 @@ class PlayerPaletteTest {
         }
     }
 
+    /** The background at the top, in the middle and at the bottom of the player. */
+    private val PlayerPalette.grounds
+        get() = listOf(0f, 0.5f, 1f).map { Color.Black.copy(alpha = it * BACKGROUND_SHADE).compositeOver(background) }
+
+    @Test
+    fun `the playing song's row stands out and can be read on every cover`() = palettes.forEach { (name, palette) ->
+        val row = palette.markedRow()
+        palette.grounds.forEach { ground ->
+            val container = row.container.compositeOver(ground)
+            val step = abs(Hct.fromInt(container.toArgb()).tone - Hct.fromInt(ground.toArgb()).tone)
+            assertTrue("$name: $step tones", step >= 5)
+            val now = contrast(row.content, container)
+            // White on a light grey, say, can't be read well on the background either: there the row helps it.
+            assertTrue("$name: title has $now", now >= 4.5f || now > 1.3f * contrast(palette.title, ground))
+            val artist = contrast(row.content.copy(alpha = 0.8f).compositeOver(container), container)
+            assertTrue("$name: artist has $artist", artist >= 3f || now < 4.5f)
+        }
+    }
+
+    @Test
+    fun `the playing song's row keeps a title color that can be read`() {
+        for ((background, title) in listOf(0xFF0A0A0C to 0xFFFFD900, 0xFF0B1E5B to 0xFFFFFFFF, 0xFFF8F6F2 to 0xFF0B1E5B)) {
+            assertEquals(Color(title), PlayerPalette(Color(background), Color(title), Color(title)).markedRow().content)
+        }
+    }
+
     @Test
     fun `nothing the sheets use is left of the app's own colors`() {
         val own = Color(0xFFFF00FF)

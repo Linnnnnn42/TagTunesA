@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +51,7 @@ internal fun QueueList(
     onPlayAt: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val marked = remember(palette) { palette.markedRow() }
     // Created each time the page comes in, so it opens with the current song near the top.
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (queue.current - 2).coerceAtLeast(0))
     Box(modifier) {
@@ -67,6 +69,7 @@ internal fun QueueList(
                     played = queue.current >= 0 && i < queue.current,
                     playing = playing,
                     palette = palette,
+                    marked = marked,
                     onClick = { onPlayAt(entry.index) },
                 )
             }
@@ -90,14 +93,15 @@ private fun QueueRow(
     played: Boolean,
     playing: Boolean,
     palette: PlayerPalette,
+    marked: MarkedRow,
     onClick: () -> Unit,
 ) {
-    val content = palette.title.copy(alpha = if (played) 0.5f else 1f)
+    val content = if (current) marked.content else palette.title.copy(alpha = if (played) 0.5f else 1f)
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(if (current) palette.title.copy(alpha = 0.1f) else Color.Transparent)
+            .background(if (current) marked.container else Color.Transparent)
             .clickable(onClick = onClick)
             .semantics(mergeDescendants = true) { selected = current }
             .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -128,12 +132,13 @@ private fun QueueRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (current) {
                     // As tall as the artist's letters, not the song lists' larger bars.
-                    PlayingBars(playing = playing, color = palette.title, modifier = Modifier.size(11.dp))
+                    PlayingBars(playing = playing, color = content, modifier = Modifier.size(11.dp))
                     Spacer(Modifier.width(5.dp))
                 }
                 Text(
                     text = song.artist ?: stringResource(R.string.player_empty_artist),
-                    color = content.copy(alpha = content.alpha * 0.6f),
+                    // The container takes some of the contrast.
+                    color = content.copy(alpha = content.alpha * if (current) 0.8f else 0.6f),
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
                     maxLines = 1,

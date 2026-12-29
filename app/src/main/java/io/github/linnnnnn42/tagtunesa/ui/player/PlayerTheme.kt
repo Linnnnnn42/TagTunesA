@@ -72,7 +72,34 @@ data class PlayerPalette(
             error = levels.readable(if (levels.isTextLight) Color(0xFFFFB4AB) else Color(0xFFBA1A1A)),
         )
     }
+
+    /**
+     * What marks a row on the player's background, which gets darker towards the bottom, so the mark lets it
+     * through. It is a shade of the title color, unless the text could then not be read (on a color neither
+     * light nor dark): then it goes the other way. The title color gets lighter or darker where it has to.
+     */
+    fun markedRow(): MarkedRow {
+        val isTextLight = title.luminance() > background.luminance()
+        val (strongest, opposite) = if (isTextLight) Color.White to Color.Black else Color.Black to Color.White
+        val grounds = listOf(background, Color.Black.copy(alpha = BACKGROUND_SHADE).compositeOver(background))
+        fun hardest(mark: Color) = grounds.map { mark.compositeOver(it) }.minBy { contrast(strongest, it) }
+        val towards = strongest.copy(alpha = MARK_ALPHA)
+        val hasRoom = contrast(strongest, hardest(towards)) >= MIN_RATIO
+        val away = opposite.copy(alpha = MARK_ALPHA)
+        val content = title.readableOn(Hct.fromInt(hardest(if (hasRoom) towards else away).toArgb()).tone, isTextLight)
+        return MarkedRow(container = if (hasRoom) content.copy(alpha = MARK_ALPHA) else away, content = content)
+    }
 }
+
+/** The colors of a marked row: see [PlayerPalette.markedRow]. The [container] is translucent. */
+@Immutable
+data class MarkedRow(val container: Color, val content: Color)
+
+/** How much of its color a marked row has. */
+private const val MARK_ALPHA = 0.2f
+
+/** How much black lies over the player's background at the bottom; none at the top. */
+internal const val BACKGROUND_SHADE = 0.22f
 
 /** How far a container is from the one before it, in tones (0 is black, 100 is white). */
 private const val LEVEL_STEP = 3.0
@@ -106,12 +133,15 @@ private class SurfaceLevels(surface: Color, prefersLight: Boolean) {
     fun at(step: Double): Color = Color(color.withTone(color.tone + direction * step).toInt())
 
     /** [text], or the closest shade of it that can be read on the surface and on all levels. */
-    fun readable(text: Color): Color {
-        val hct = Hct.fromInt(text.toArgb())
-        val limit = if (isTextLight) Contrast.lighterUnsafe(worst, MIN_RATIO) else Contrast.darkerUnsafe(worst, MIN_RATIO)
-        val isReadable = if (isTextLight) hct.tone >= limit else hct.tone <= limit
-        return if (isReadable) text else Color(hct.withTone(limit).toInt())
-    }
+    fun readable(text: Color): Color = text.readableOn(worst, isTextLight)
+}
+
+/** This color, or the closest lighter ([isLight]) or darker shade of it that can be read on something of this [tone]. */
+private fun Color.readableOn(tone: Double, isLight: Boolean): Color {
+    val hct = Hct.fromInt(toArgb())
+    val limit = if (isLight) Contrast.lighterUnsafe(tone, MIN_RATIO) else Contrast.darkerUnsafe(tone, MIN_RATIO)
+    val isReadable = if (isLight) hct.tone >= limit else hct.tone <= limit
+    return if (isReadable) this else Color(hct.withTone(limit).toInt())
 }
 
 /** A little more than the 4.5:1 of WCAG, as colors are rounded. */
