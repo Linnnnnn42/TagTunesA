@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.ui.components.KeepBarsHidden
 
 /** What can be done with the web page of a matched song. */
 internal enum class PageAction(val icon: ImageVector, @param:StringRes val label: Int, @param:StringRes val confirmLabel: Int) {
@@ -130,6 +131,7 @@ internal fun PageLinkDialog(platform: String, action: PageAction, onConfirm: (St
     val confirm = { error = onConfirm(text) }
 
     BasicAlertDialog(onDismissRequest = onDismiss) {
+        KeepBarsHidden()
         Surface(shape = AlertDialogDefaults.shape, color = AlertDialogDefaults.containerColor) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,

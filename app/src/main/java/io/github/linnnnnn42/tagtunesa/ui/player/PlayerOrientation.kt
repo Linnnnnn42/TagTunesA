@@ -4,7 +4,6 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -12,10 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
+import io.github.linnnnnn42.tagtunesa.ui.components.HideBars
 import kotlinx.coroutines.delay
 
 /** How long to wait for the screen to turn upright before going on anyway. */
@@ -37,13 +34,12 @@ internal class Upright {
 
 /**
  * Lets the screen turn with the phone while the player is [open] (the user's rotation lock still
- * holds), and keeps the rest of the app upright. Sideways, the system bars are hidden for the room
- * (a swipe from the edge shows them for a moment).
+ * holds), and keeps the rest of the app upright. The status bar is hidden all the while, and sideways the
+ * other system bars too, for the room (a swipe from the edge shows them for a moment).
  */
 @Composable
 internal fun rememberPlayerOrientation(open: Boolean): Upright {
     val activity = LocalActivity.current
-    val view = LocalView.current
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val upright = remember { Upright() }
     val mayTurn = open && upright.pending == null
@@ -64,14 +60,12 @@ internal fun rememberPlayerOrientation(open: Boolean): Upright {
         upright.pending = null
         action()
     }
-    val immersive = open && landscape
-    DisposableEffect(immersive) {
-        val window = activity?.window
-        if (!immersive || window == null) return@DisposableEffect onDispose {}
-        val controller = WindowCompat.getInsetsController(window, view)
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { controller.show(WindowInsetsCompat.Type.systemBars()) }
-    }
+    HideBars(
+        when {
+            !open -> 0
+            landscape -> WindowInsetsCompat.Type.systemBars()
+            else -> WindowInsetsCompat.Type.statusBars()
+        },
+    )
     return upright
 }

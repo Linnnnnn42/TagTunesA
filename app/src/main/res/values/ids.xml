@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- On a window's decor view: what of its system bars is hidden, and for whom (HiddenBars) -->
+    <item name="hidden_bars" type="id" />
+</resources>

@@ -72,6 +72,7 @@ import io.github.linnnnnn42.tagtunesa.ui.SongMatchViewModel
 import io.github.linnnnnn42.tagtunesa.ui.SongToChoose
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 import io.github.linnnnnn42.tagtunesa.ui.components.InfoLabel
+import io.github.linnnnnn42.tagtunesa.ui.components.KeepBarsHidden
 import io.github.linnnnnn42.tagtunesa.ui.components.SegmentGap
 import io.github.linnnnnn42.tagtunesa.ui.components.segmentShape
 
@@ -108,6 +109,7 @@ internal fun MatchSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
+        KeepBarsHidden()
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), modifier = Modifier.fillMaxWidth()) {
             item(key = "song") {
                 Row(

@@ -101,6 +101,7 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformComment
 import io.github.linnnnnn42.tagtunesa.ui.components.SongActions
+import io.github.linnnnnn42.tagtunesa.ui.components.steadyStatusBarHeight
 import kotlinx.coroutines.flow.first
 import java.util.Locale
 
@@ -142,6 +143,8 @@ internal fun CommentsPage(
 ) {
     val paneName = stringResource(R.string.comments_title)
     val pullBack = remember(pager) { PullBack(pager) }
+    // Sideways the comments go up to the screen's edge: a pull from there is for the hidden status bar, not for the page.
+    val ignoredTop = if (landscape) steadyStatusBarHeight() else 0.dp
     // Colored like the player, as the sheet for picking words is.
     MaterialTheme(colorScheme = palette.dialogColorScheme(MaterialTheme.colorScheme)) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
@@ -162,9 +165,10 @@ internal fun CommentsPage(
                     )
                     .commentsFade(pager)
                     // Touches beside the comments stay off the main page too, which is still there.
-                    .pointerInput(pullBack) {
+                    .pointerInput(pullBack, ignoredTop) {
                         awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            if (down.position.y < ignoredTop.toPx()) return@awaitEachGesture
                             pullBack.touch {
                                 do {
                                     val event = awaitPointerEvent(PointerEventPass.Initial)

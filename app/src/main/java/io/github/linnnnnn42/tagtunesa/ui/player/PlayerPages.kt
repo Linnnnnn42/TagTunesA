@@ -14,12 +14,14 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -334,7 +336,7 @@ internal fun PlayerContent(
             if (hasSong && pager.current != PlayerPage.Comments) {
                 Box(
                     Modifier
-                        .statusBarsPadding()
+                        .windowInsetsPadding(playerInsets(landscape).only(WindowInsetsSides.Top))
                         .fillMaxWidth()
                         .height(TopBarHeight)
                         // From the comments there is no way sideways.

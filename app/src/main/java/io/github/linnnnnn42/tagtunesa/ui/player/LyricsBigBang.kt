@@ -61,6 +61,7 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.domain.LyricPiece
 import io.github.linnnnnn42.tagtunesa.domain.LyricWords
 import io.github.linnnnnn42.tagtunesa.domain.SongSearch
+import io.github.linnnnnn42.tagtunesa.ui.components.KeepBarsHidden
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -145,6 +146,7 @@ internal fun LyricsBigBangSheet(
             sheetState = sheetState,
             containerColor = colors.surface,
         ) {
+            KeepBarsHidden()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

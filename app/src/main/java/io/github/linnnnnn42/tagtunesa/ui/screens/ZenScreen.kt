@@ -161,7 +161,8 @@ fun ZenScreen(
         }
 
         var panelShown by rememberSaveable { mutableStateOf(false) }
-        HideStatusBar(hidden = sessionUp && !covered)
+        // Under the full player too, which hides it itself: it doesn't come back between the two.
+        HideStatusBar(hidden = sessionUp)
         RisingSheet(
             visible = sessionUp,
             onDismiss = actions.onClose,

@@ -1,10 +1,10 @@
 package io.github.linnnnnn42.tagtunesa.ui.player
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
@@ -49,16 +49,19 @@ internal class MorphAnchors {
     val commentsPlay: Rect? get() = mainPlay?.translate(0f, -seekBarHeight)
 }
 
-/**
- * Clear of the system's bars, and sideways of the camera's cutout. Not of the keyboard: only the
- * comments make room for that.
- */
+/** Clear of the system's bars and of the camera's cutout, see [playerInsets]. */
 @Composable
-internal fun Modifier.playerBars(landscape: Boolean): Modifier = if (landscape) {
-    windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
-} else {
-    statusBarsPadding().navigationBarsPadding()
-}
+internal fun Modifier.playerBars(landscape: Boolean): Modifier = windowInsetsPadding(playerInsets(landscape))
+
+/**
+ * The system's bars and the camera's cutout. Upright the bars count whether they show or not: the status bar
+ * is hidden while the player is open, and nothing moves as it comes and goes. Sideways, with all bars
+ * hidden, their room is used.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun playerInsets(landscape: Boolean): WindowInsets =
+    (if (landscape) WindowInsets.systemBars else WindowInsets.systemBarsIgnoringVisibility).union(WindowInsets.displayCutout)
 
 /** Reports this element's bounds within the player to [store]. */
 internal fun Modifier.anchor(anchors: MorphAnchors, store: (Rect) -> Unit): Modifier =

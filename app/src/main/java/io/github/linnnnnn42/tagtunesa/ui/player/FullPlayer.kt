@@ -120,6 +120,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
 import io.github.linnnnnn42.tagtunesa.ui.components.SheetPull
 import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 import io.github.linnnnnn42.tagtunesa.ui.components.formatDuration
+import io.github.linnnnnn42.tagtunesa.ui.components.steadyStatusBarHeight
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -228,6 +229,7 @@ fun FullPlayer(
             ),
         // Sideways the player stays until the screen has turned upright.
         dismissWaits = { upright.pending != null },
+        ignoredTop = steadyStatusBarHeight(),
     ) {
         PlayerContent(
             song = song,

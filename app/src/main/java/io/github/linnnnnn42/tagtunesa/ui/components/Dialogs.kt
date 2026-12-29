@@ -87,7 +87,10 @@ fun NameDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(icon, contentDescription = null) },
-        title = { Text(title) },
+        title = {
+            KeepBarsHidden()
+            Text(title)
+        },
         text = {
             // The buttons stay in sight however little room the keyboard leaves.
             Column(Modifier.verticalScroll(rememberScrollState())) {
