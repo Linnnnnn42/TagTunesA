@@ -195,7 +195,7 @@ internal object PluginAnswers {
 
     private fun comment(json: JSONObject, withReplies: Boolean): PlatformComment? = PlatformComment(
         user = json.name("nickName", 100).orEmpty(),
-        text = json.text("comment", MAX_TEXT) ?: return null,
+        text = (json.opt("comment") as? String)?.let { lines(withLineBreaks(it), MAX_TEXT) } ?: return null,
         pictureUrl = json.url("avatar"),
         likes = json.number("like")?.toLong()?.takeIf { it >= 0 },
         time = (json.number("createAt") ?: json.number("createdAt"))?.toLong()?.takeIf { it > 0 },
@@ -206,6 +206,10 @@ internal object PluginAnswers {
             emptyList()
         },
     )
+
+    /** Some platforms escape line breaks twice, which leaves a backslash and a letter in the text. */
+    private fun withLineBreaks(text: String): String =
+        text.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\r", "\n")
 
     // --- JSON
 
@@ -252,7 +256,10 @@ internal object PluginAnswers {
     fun line(text: String, max: Int = MAX_NAME): String? = clean(text, max).replace('\n', ' ').trim().ifEmpty { null }
 
     private fun JSONObject.text(key: String, max: Int): String? =
-        (opt(key) as? String)?.let { clean(it, max).trim() }?.ifEmpty { null }
+        (opt(key) as? String)?.let { lines(it, max) }
+
+    /** Text on as many lines as it has; null if nothing is left of it. */
+    private fun lines(text: String, max: Int): String? = clean(text, max).trim().ifEmpty { null }
 
     private fun JSONObject.number(key: String): Double? = when (val value = opt(key)) {
         is Number -> value.toDouble()
