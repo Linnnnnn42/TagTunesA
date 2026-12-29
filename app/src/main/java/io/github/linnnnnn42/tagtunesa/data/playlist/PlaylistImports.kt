@@ -126,7 +126,8 @@ class PlaylistImports(
         if (_state.value is ImportState.Idle) _state.value = ImportState.Idle()
     }
 
-    fun setTag(tag: TagChoice) = decide { it.copy(tag = tag) }
+    /** What was said of songs without the tag was said of the former one. */
+    fun setTag(tag: TagChoice) = decide { it.copy(tag = tag, restored = if (it.tag == null || it.tag == tag) it.restored else emptySet()) }
 
     /** The unsure song [itemId] is [songId] of the library. */
     fun pick(itemId: String, songId: Long) = decide { it.copy(picks = it.picks + (itemId to songId), rejected = it.rejected - itemId) }
@@ -144,6 +145,10 @@ class PlaylistImports(
         }
         decide { it.copy(picks = it.picks + picks) }
     }
+
+    /** Whether [songId], which the user took the tag off, gets it again. */
+    fun setRestored(songId: Long, isRestored: Boolean) =
+        decide { it.copy(restored = if (isRestored) it.restored + songId else it.restored - songId) }
 
     fun setRemoves(removes: Boolean) = decide { it.copy(removes = removes) }
 

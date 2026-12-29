@@ -72,8 +72,11 @@ data class PlaylistDecisions(
     val rejected: Set<String> = emptySet(),
     /** Whether songs that left the playlist lose the tag; null as long as the user hasn't said. */
     val removes: Boolean? = null,
+    /** The library's songs that the user took the tag off, and wants it on again. */
+    val restored: Set<Long> = emptySet(),
 ) {
-    fun renumbered(newIds: Map<Long, Long>) = copy(picks = picks.mapValues { newIds[it.value] ?: it.value })
+    fun renumbered(newIds: Map<Long, Long>) =
+        copy(picks = picks.mapValues { newIds[it.value] ?: it.value }, restored = restored.mapTo(HashSet()) { newIds[it] ?: it })
 }
 
 /** What comes of a preview and the user's decisions, as far as the user is shown it. */
@@ -81,6 +84,8 @@ class PlaylistOutcome(
     val plan: PlaylistPlan,
     /** The songs of [PlaylistPlan.remove] that are here. */
     val removed: List<LibrarySong>,
+    /** The songs of [PlaylistPlan.takenOff] that are here, in the order of the playlist. */
+    val takenOff: List<LibrarySong>,
     /** It may be that only a part of the playlist was read. */
     val looksCutShort: Boolean,
     /** See [PlaylistDecisions.removes]; unless they said so, not when it looks cut short. */
@@ -181,11 +186,12 @@ class PlaylistRepository(
         }
         val plan = plan(preview, decisions, tagId, imported)
         val removed = librarySongs(plan.remove).sortedBy { it.title }
+        val takenOff = librarySongs(plan.takenOff).associateBy { it.id }.let { songs -> plan.takenOff.mapNotNull(songs::get) }
         val isCutShort = preview.isTooLong || (
             imported != null &&
                 PlaylistPlan.looksCutShort(preview.songCountBefore, preview.items.size, plan.remove.size, plan.remove.size + plan.kept.size)
             )
-        PlaylistOutcome(plan, removed, isCutShort, removes = decisions.removes ?: !isCutShort)
+        PlaylistOutcome(plan, removed, takenOff, isCutShort, removes = decisions.removes ?: !isCutShort)
     }
 
     /**
@@ -207,6 +213,7 @@ class PlaylistRepository(
         val add = plan.add intersect shown.plan.add
         val remove = if (shown.removes) plan.remove intersect shown.plan.remove else emptySet()
         add.chunked(MAX_VALUES).forEach { tagDao.linkExistingSongs(tag.id, it) }
+        (add intersect plan.takenOff).chunked(MAX_VALUES).forEach { dao.putOnAgain(tag.id, it) }
         remove.forEach { tagDao.deleteLink(it, tag.id) }
 
         val playlist = (imported ?: ImportedPlaylist(
@@ -255,6 +262,7 @@ class PlaylistRepository(
             placedElsewhere = tagId?.let { dao.getPlacedElsewhere(it, imported?.id ?: 0) }.orEmpty().toHashSet(),
             takenOffElsewhere = tagId?.let { dao.getTakenOffElsewhere(it, imported?.id ?: 0) }.orEmpty().toHashSet(),
             undecided = undecided,
+            restored = decisions.restored,
             isOtherTag = tagId == null || tagId != imported?.tagId,
         )
     }

@@ -2,7 +2,7 @@ package io.github.linnnnnn42.tagtunesa.domain
 
 /** What an import or an update would change, by the ids of the library's songs. */
 class PlaylistPlan private constructor(
-    /** They get the tag. */
+    /** They get the tag, with those of [takenOff] that are to have it again. */
     val add: Set<Long>,
     /** They have left the playlist, which had put the tag on them. */
     val remove: Set<Long>,
@@ -19,7 +19,8 @@ class PlaylistPlan private constructor(
      * fewer than planned. The songs left out come up again with the next update.
      */
     fun known(added: Set<Long>, removed: Set<Long>): List<KnownItem> =
-        items.filter { it.songId == null || it.songId !in add || it.songId in added } +
+        items.map { if (it.songId in add && it.songId in added) it.copy(state = ImportedState.Placed) else it }
+            .filter { it.state != ImportedState.Open } +
             // What the user decided is kept: the song may come back into the playlist, or be there under another id.
             gone.filter {
                 it.state == ImportedState.TakenOff || it.state == ImportedState.Rejected || it.songId in undecided ||
@@ -33,7 +34,8 @@ class PlaylistPlan private constructor(
          * are the songs with the tag now, [placedElsewhere] those that other playlists have put it on, and
          * [takenOffElsewhere] those of other playlists that the user took it off. With [isOtherTag] it isn't the tag of
          * the last time: only what the user took off counts then. The songs that are [undecided] may be in the playlist,
-         * which the user hasn't said yet; so they haven't left it.
+         * which the user hasn't said yet; so they haven't left it. What the user took off is put on again where they
+         * want it [restored], and is the playlist's then.
          */
         fun of(
             present: Collection<String>,
@@ -44,15 +46,18 @@ class PlaylistPlan private constructor(
             placedElsewhere: Set<Long>,
             takenOffElsewhere: Set<Long> = emptySet(),
             undecided: Set<Long> = emptySet(),
+            restored: Set<Long> = emptySet(),
             isOtherTag: Boolean = false,
         ): PlaylistPlan {
             val before = known.filter { it.songId != null }.groupBy({ it.songId!! }, { it.state })
+            // The file is back, as another song.
+            val takenOffBefore = known.filter { it.songId == null && it.state == ImportedState.TakenOff }.mapNotNullTo(HashSet()) { songs[it.itemId] }
             fun stateOf(songId: Long): ImportedState {
                 val states = before[songId].orEmpty()
                 val hasTag = songId in tagged
                 val isPlacedElsewhere = songId in placedElsewhere
                 return when {
-                    !hasTag && (ImportedState.TakenOff in states || songId in takenOffElsewhere) -> ImportedState.TakenOff
+                    !hasTag && (ImportedState.TakenOff in states || songId in takenOffElsewhere || songId in takenOffBefore) -> ImportedState.TakenOff
                     !hasTag && !isOtherTag && states.any { it == ImportedState.Placed || it == ImportedState.Own } -> ImportedState.TakenOff
                     !hasTag -> ImportedState.Open
                     !isOtherTag && ImportedState.Own in states -> ImportedState.Own
@@ -80,10 +85,13 @@ class PlaylistPlan private constructor(
                 val state = stateOf(songId)
                 when (state) {
                     ImportedState.Open -> add += songId
-                    ImportedState.TakenOff -> takenOff += songId
+                    ImportedState.TakenOff -> {
+                        takenOff += songId
+                        if (songId in restored) add += songId
+                    }
                     else -> kept += songId
                 }
-                KnownItem(itemId, songId, if (state == ImportedState.Open) ImportedState.Placed else state)
+                KnownItem(itemId, songId, state)
             }
 
             val covered = songs.filterKeys { it in all }.values.toHashSet()

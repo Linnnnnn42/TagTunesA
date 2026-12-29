@@ -423,6 +423,13 @@ interface PlaylistDao {
     @Query("UPDATE imported_song SET state = ${ImportedCode.OWN} WHERE songId IN (:songIds) AND state = ${ImportedCode.TAKEN_OFF} AND $HAS_ITS_TAG")
     suspend fun noticePutOnAgain(songIds: List<Long>)
 
+    /** The user wants the tag [tagId] back on these songs: no playlist with it holds against it any more that they took it off. */
+    @Query(
+        "UPDATE imported_song SET state = ${ImportedCode.PLACED} WHERE songId IN (:songIds) AND state = ${ImportedCode.TAKEN_OFF} " +
+            "AND playlistId IN (SELECT id FROM imported_playlist WHERE tagId = :tagId)",
+    )
+    suspend fun putOnAgain(tagId: Long, songIds: List<Long>)
+
     /** The songs of the playlists with the tag [tagId] lost it, and are to get it again. */
     @Query(
         "UPDATE imported_song SET state = ${ImportedCode.OPEN} " +

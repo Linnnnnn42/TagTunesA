@@ -29,7 +29,7 @@ sealed interface Finding {
     /** The library doesn't have it. [waitingId] is the song of a restored backup it is, whose file isn't here. */
     data class Missing(val waitingId: Long? = null) : Finding
 
-    /** The user took the tag off it, and the song it was on is gone since. */
+    /** The user took the tag off it, the song it was on is gone since, and no other is certain to be it. */
     data object TakenOff : Finding
 }
 
@@ -89,7 +89,9 @@ class PlaylistMatching(
     private fun find(song: PlaylistSong, known: KnownItem?, knownSongs: Map<Long, LibrarySong>): Finding {
         val songId = known?.songId
         if (songId != null && songId > 0) knownSongs[songId]?.let { return Finding.Found(it) }
-        if (known?.state == ImportedState.TakenOff) return if (songId == null) Finding.TakenOff else Finding.Missing(songId)
+        if (known?.state == ImportedState.TakenOff) {
+            return if (songId == null) compare(song) as? Finding.Found ?: Finding.TakenOff else Finding.Missing(songId)
+        }
         val finding = compare(song)
         return when {
             finding is Finding.Found -> finding

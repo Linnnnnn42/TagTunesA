@@ -25,7 +25,8 @@ class PlaylistPlanTest {
         missing: List<String> = emptyList(),
         takenOffElsewhere: Set<Long> = emptySet(),
         undecided: Set<Long> = emptySet(),
-    ) = PlaylistPlan.of(songs.map(::itemOf) + missing, songs.associateBy(::itemOf), rejected, known, tagged, elsewhere, takenOffElsewhere, undecided, isOtherTag)
+        restored: Set<Long> = emptySet(),
+    ) = PlaylistPlan.of(songs.map(::itemOf) + missing, songs.associateBy(::itemOf), rejected, known, tagged, elsewhere, takenOffElsewhere, undecided, restored, isOtherTag)
 
     private fun PlaylistPlan.states(added: Set<Long> = add, removed: Set<Long> = remove) =
         known(added, removed).associate { it.itemId to it.state }
@@ -77,6 +78,29 @@ class PlaylistPlanTest {
         val back = plan(listOf(1), known(1L to TakenOff), tagged = setOf(1))
         assertEquals(setOf(1L), back.kept)
         assertEquals(mapOf("a" to Own), back.states())
+    }
+
+    @Test
+    fun `where the user wants it again, it is put on as the playlist's`() {
+        // 1 was taken off here, 2 through another playlist; 3 has it again by hand, 4 isn't in the playlist, 5 never had it.
+        val plan = plan(
+            listOf(1, 2, 3, 5, 6), known(1L to TakenOff, 3L to TakenOff, 4L to TakenOff, 6L to TakenOff), tagged = setOf(3),
+            takenOffElsewhere = setOf(2), restored = setOf(1, 2, 3, 4),
+        )
+        assertEquals(setOf(1L, 2L, 5L), plan.add)
+        assertEquals("they are still shown as such", setOf(1L, 2L, 6L), plan.takenOff)
+        val states = mapOf("a" to Placed, "b" to Placed, "c" to Own, "d" to TakenOff, "e" to Placed, "f" to TakenOff)
+        assertEquals(states, plan.states())
+        assertEquals("what isn't done isn't forgotten", states - "e" + ("a" to TakenOff) + ("b" to TakenOff), plan.states(added = emptySet()))
+    }
+
+    @Test
+    fun `taken off holds for a song whose file is back as another`() {
+        val before = listOf(KnownItem("a", null, TakenOff), KnownItem("b", null, Placed))
+        val plan = plan(listOf(1, 2), before)
+        assertEquals(setOf(2L) to setOf(1L), plan.add to plan.takenOff)
+        assertEquals(mapOf("a" to TakenOff, "b" to Placed), plan.states())
+        assertEquals(setOf(1L, 2L), plan(listOf(1, 2), before, restored = setOf(1)).add)
     }
 
     @Test

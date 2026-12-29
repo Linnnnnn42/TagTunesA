@@ -94,7 +94,9 @@ class PlaylistMatchingTest {
         val rejected = KnownItem("a", null, ImportedState.Rejected)
         assertTrue((find(library, item("a", "晴天", seconds = 290), known = rejected) as Finding.Unsure).isRejected)
         assertEquals("but this can only be it", 1L, find(library, item("a", "晴天"), known = rejected).found())
-        assertEquals(Finding.TakenOff, find(library, item("a", "晴天"), known = KnownItem("a", null, ImportedState.TakenOff)))
+        val takenOff = KnownItem("a", null, ImportedState.TakenOff)
+        assertEquals("downloaded again", 1L, find(library, item("a", "晴天"), known = takenOff).found())
+        assertEquals("it isn't asked", Finding.TakenOff, find(library, item("a", "晴天", seconds = 290), known = takenOff))
         // Its song was deleted, and another copy is here.
         assertEquals(1L, find(library, item("a", "晴天"), known = KnownItem("a", 7, ImportedState.Placed)).found())
     }

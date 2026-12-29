@@ -223,6 +223,7 @@ class PlaylistImportsTest {
         SongRemover(db, NoPlan).removeGone(setOf(1, 2))
         db.songDao().upsert(listOf(song(1).copy(id = 11), song(2).copy(id = 12)))
         assertEquals(setOf(12L), update().outcome.plan.add)
+        assertEquals("but it can be put on", listOf(11L), ready().outcome.takenOff.map { it.id })
         apply()
         assertEquals(setOf(3L, 12L), tagged())
         assertEquals(ImportedState.TakenOff, states()["i1"])
@@ -244,6 +245,114 @@ class PlaylistImportsTest {
         // Nor once the first isn't there any more.
         repository.remove(db.playlistDao().getByLink(LINK)!!.id)
         assertEquals(0, update().outcome.addCount)
+    }
+
+    @Test
+    fun `a tag that was taken off by mistake can be put on again`() = runBlocking {
+        answer(item(1), item(2), item(3))
+        import()
+        untag(3)
+        untag(1)
+        val ready = update()
+        assertEquals("in the playlist's order", listOf(1L, 3L), ready.outcome.takenOff.map { it.id })
+        assertEquals(emptySet<Long>() to 0, ready.decisions.restored to ready.outcome.addCount)
+        assertEquals(PlaylistApplied.Done("pop", 0, 0), apply())
+        assertEquals(setOf(2L), tagged())
+
+        update()
+        imports.setRestored(1, true)
+        imports.setRestored(3, true)
+        ready { it.outcome.addCount == 2 }
+        imports.setRestored(3, false)
+        ready { it.outcome.addCount == 1 }
+        // The page was left and opened again.
+        imports.refresh()
+        assertEquals(listOf(1L, 3L), ready { it.decisions.restored == setOf(1L) }.outcome.takenOff.map { it.id })
+        assertEquals(PlaylistApplied.Done("pop", 1, 0), apply())
+        assertEquals(setOf(1L, 2L), tagged())
+        assertEquals(mapOf("i1" to ImportedState.Placed, "i2" to ImportedState.Placed, "i3" to ImportedState.TakenOff), states())
+
+        // It is the playlist's: taken off by hand that is known again, and otherwise it goes with the song.
+        untag(1)
+        assertEquals(listOf(1L, 3L), update().outcome.takenOff.map { it.id })
+        imports.setRestored(1, true)
+        ready { it.outcome.addCount == 1 }
+        apply()
+        answer(item(2), item(3))
+        assertEquals(listOf(1L), update().outcome.removed.map { it.id })
+        assertEquals(PlaylistApplied.Done("pop", 0, 1), apply())
+        assertEquals(setOf(2L), tagged())
+    }
+
+    @Test
+    fun `put on again, no other playlist with the tag holds against it`() = runBlocking {
+        val second = "https://music.example.com/playlist?id=2"
+        answer(item(1), item(2))
+        import()
+        val first = importId()
+        untag(1)
+        untag(2)
+        answer(item(1), item(2), item(3))
+        imports.read(second)
+        assertEquals("not without a tag", 0, ready().outcome.takenOff.size)
+        imports.setTag(TagChoice.New("pop"))
+        assertEquals(1, ready { it.outcome.takenOff.size == 2 }.outcome.addCount)
+        imports.setRestored(1, true)
+        ready { it.outcome.addCount == 2 }
+        assertEquals(PlaylistApplied.Done("pop", 2, 0), apply())
+        assertEquals(setOf(1L, 3L), tagged())
+
+        suspend fun statesOf(id: Long) = db.playlistDao().getSongs(id).associate { it.itemId to ImportedState.of(it.state) }
+        assertEquals(mapOf("i1" to ImportedState.Placed, "i2" to ImportedState.TakenOff), statesOf(first))
+        // Gone from the second, it is still in the first.
+        answer(item(2), item(3))
+        imports.update(repository.getByLink(second).single().id)
+        assertEquals(0, ready().outcome.removeCount)
+        apply()
+        answer(item(1), item(2))
+        imports.update(first)
+        assertEquals(setOf(1L) to listOf(2L), ready().outcome.let { it.plan.kept to it.takenOff.map { song -> song.id } })
+        apply()
+        assertEquals(setOf(1L, 3L), tagged())
+    }
+
+    @Test
+    fun `putting on again follows new ids, and what has changed since is left alone`() = runBlocking {
+        answer(item(1), item(2), item(3))
+        import()
+        listOf(1L, 2L, 3L).forEach { untag(it) }
+        update()
+        (1L..3L).forEach { imports.setRestored(it, true) }
+        ready { it.outcome.addCount == 3 }
+        db.songDao().upsert(listOf(song(1).copy(id = 11, uri = "content://11")))
+        db.handOver(1, 11)
+        db.songDao().deleteByIds(listOf(1))
+        imports.renumber(mapOf(1L to 11L))
+        ready { it.decisions.restored == setOf(11L, 2L, 3L) && 11L in it.outcome.plan.add }
+        // Meanwhile 2 gets it by hand, and 3 is deleted.
+        put(2, tagId())
+        SongRemover(db, NoPlan).removeGone(setOf(3))
+        assertEquals(PlaylistApplied.Done("pop", 1, 0), apply())
+        assertEquals(setOf(2L, 11L), tagged())
+        assertEquals(mapOf("i1" to ImportedState.Placed, "i2" to ImportedState.Own, "i3" to ImportedState.TakenOff), states())
+    }
+
+    @Test
+    fun `what is to be put on again is said of one tag`() = runBlocking {
+        answer(item(1))
+        import()
+        untag(1)
+        import("https://example.com/2", "rock")
+        TagRepository(db).setTagOnSong(1, tagId("rock"), attached = false)
+        imports.read("https://example.com/3")
+        ready()
+        imports.setTag(TagChoice.New("pop"))
+        imports.setRestored(1, true)
+        ready { it.outcome.addCount == 1 }
+        imports.setTag(TagChoice.New("rock"))
+        val ready = ready { (it.decisions.tag as? TagChoice.New)?.name == "rock" && it.outcome.addCount == 0 }
+        assertEquals(listOf(1L), ready.outcome.takenOff.map { it.id })
+        assertEquals(emptySet<Long>(), ready.decisions.restored)
     }
 
     @Test
