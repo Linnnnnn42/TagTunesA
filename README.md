@@ -158,7 +158,8 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   access to your music or the app's data. They use https only, unless you allow http
 - Matching songs with platforms (in Settings → Plugins, or for one song in the player or its sheet): songs downloaded with
   MusicFree are known from their files, the others are searched for with your first plugin and compared by title,
-  artist, length and version. You confirm the results; they are kept in the app, never written into your files
+  artist, length and version. You confirm the results; they are kept in the app, never written into your files.
+  The web page of a matched song can be opened or shared, once you have pasted one link for its platform
 - English and Chinese, with the per-app language setting on Android 13+; light and dark theme
   (on Flyme, turn off the system's forced dark mode for third-party apps, otherwise the system
   color-inverts the app on top of its own dark theme)

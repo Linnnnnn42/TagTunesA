@@ -47,6 +47,11 @@ by kind.
   written into your files; they stay with the song and can be in backups.
 - **Added** Match a single song: long-press it and tap the icon next to Lyrico's, or swipe up in the player, to see,
   change or remove what it is matched with. You can tell from the icon or button whether it is matched.
+- **Added** Open the web page of a matched song in the browser, or share its link, with the two buttons under the match.
+  TagTunes knows no platform's addresses by itself: the first time, you paste a link to that song, and from then on it
+  works for all songs matched on the platform. What else is in the link, such as who shared it, is left out. The
+  address can be changed or cleared on the plugin's page, stays when the plugin is deleted, and is backed up with
+  the plugins.
 - **Added** Drag the plugins by their handles to put them in order. The first one is asked first.
 - **Added** When songs are from a platform you have no plugin for, the page for matching says how many. If a plugin only
   writes the platform's name differently, you can have it look them up: it is tried with a few songs first, and
