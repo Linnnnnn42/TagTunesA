@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -25,6 +26,8 @@ import io.github.linnnnnn42.tagtunesa.domain.XiaohanChart
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
+import io.github.linnnnnn42.tagtunesa.domain.ZenRingPlace
+import io.github.linnnnnn42.tagtunesa.domain.ZenRingStyle
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.domain.withoutPresets
 import kotlinx.coroutines.flow.Flow
@@ -288,6 +291,8 @@ data class AppSettings(
     val presetView: PresetView = PresetView.Cards,
     /** Plugins only connect by https: http addresses are asked by it instead. */
     val pluginsHttpsOnly: Boolean = true,
+    /** Full player: the ring that shows how far Zen mode is. */
+    val zenRing: ZenRingStyle = ZenRingStyle(),
 )
 
 /** Last playback queue, restored (paused) on the next launch. */
@@ -355,6 +360,14 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         val zenChart = stringPreferencesKey("zen_chart")
         val zenKeepScreenOn = booleanPreferencesKey("zen_keep_screen_on")
 
+        /** The player's Zen ring, see [ZenRingStyle]. Not in backups: another phone has its camera elsewhere. */
+        val zenRingPlace = stringPreferencesKey("zen_ring_place")
+        val zenRingStroke = floatPreferencesKey("zen_ring_stroke")
+        val zenRingCornerSize = floatPreferencesKey("zen_ring_corner_size")
+        val zenRingGrowth = floatPreferencesKey("zen_ring_growth")
+        val zenRingRight = floatPreferencesKey("zen_ring_right")
+        val zenRingDown = floatPreferencesKey("zen_ring_down")
+
         /** A Zen session runs: set at its start, cleared at its end (left set if the system kills it). */
         val zenLive = booleanPreferencesKey("zen_session_live")
 
@@ -377,6 +390,7 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
             roundedNotificationIcons, locateFallback, presetView, pluginsHttpsOnly,
             aiModel, aiSongFields, aiLibraryFields, aiHiddenFields, legacyTagiStyle, tagiShape, tagiMotion,
             aiAutoSuggest, aiAutoUntaggedOnly, aiMixCount,
+            zenRingPlace, zenRingStroke, zenRingCornerSize, zenRingGrowth, zenRingRight, zenRingDown,
         ) + AiTask.entries.map { aiSpeed(it) }
     }
 
@@ -455,7 +469,22 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
             ?.let { name -> PresetView.entries.firstOrNull { it.name == name } }
             ?: PresetView.Cards,
         pluginsHttpsOnly = this[Keys.pluginsHttpsOnly] ?: true,
+        zenRing = zenRing(),
     )
+
+    private fun Preferences.zenRing(): ZenRingStyle {
+        val default = ZenRingStyle()
+        return ZenRingStyle(
+            place = this[Keys.zenRingPlace]
+                ?.let { name -> ZenRingPlace.entries.firstOrNull { it.name == name } }
+                ?: default.place,
+            stroke = this[Keys.zenRingStroke] ?: default.stroke,
+            cornerSize = this[Keys.zenRingCornerSize] ?: default.cornerSize,
+            growth = this[Keys.zenRingGrowth] ?: default.growth,
+            right = this[Keys.zenRingRight] ?: default.right,
+            down = this[Keys.zenRingDown] ?: default.down,
+        )
+    }
 
     private fun Preferences.tagiStyle(): TagiStyle =
         TagiStyle.from(this[Keys.tagiShape], this[Keys.tagiMotion], this[Keys.legacyTagiStyle])
@@ -721,6 +750,16 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         context.dataStore.edit { it[Keys.locateFallback] = value.name }
     }
 
+    suspend fun setZenRing(value: ZenRingStyle) {
+        context.dataStore.edit {
+            it[Keys.zenRingPlace] = value.place.name
+            it[Keys.zenRingStroke] = value.stroke
+            it[Keys.zenRingCornerSize] = value.cornerSize
+            it[Keys.zenRingGrowth] = value.growth
+            it[Keys.zenRingRight] = value.right
+            it[Keys.zenRingDown] = value.down
+        }
+    }
 
     suspend fun setMiniLyricsMode(mode: MiniLyricsMode) {
         context.dataStore.edit { it[Keys.miniLyricsMode] = mode.name }

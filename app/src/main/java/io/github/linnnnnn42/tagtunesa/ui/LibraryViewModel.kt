@@ -20,6 +20,7 @@ import io.github.linnnnnn42.tagtunesa.domain.FolderNode
 import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
 import io.github.linnnnnn42.tagtunesa.domain.SongSearch
 import io.github.linnnnnn42.tagtunesa.domain.SortOrder
+import io.github.linnnnnn42.tagtunesa.domain.ZenRingStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -253,6 +254,9 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { settingsRepo.setLocateFallback(value) }
     }
 
+    fun setZenRing(value: ZenRingStyle) {
+        viewModelScope.launch { settingsRepo.setZenRing(value) }
+    }
 
     fun setLibraryScope(scope: LibraryScope) {
         viewModelScope.launch { settingsRepo.setLibraryScope(scope) }
