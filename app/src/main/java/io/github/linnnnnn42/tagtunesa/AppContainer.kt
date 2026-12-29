@@ -4,7 +4,6 @@ import android.app.Application
 import android.os.Build
 import android.os.Process
 import android.util.Log
-import io.github.linnnnnn42.tagtunesa.data.CommentRepository
 import io.github.linnnnnn42.tagtunesa.data.PlayStatsRepository
 import io.github.linnnnnn42.tagtunesa.data.PresetRepository
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
@@ -71,7 +70,6 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
     val tags = TagRepository(database)
     val presets = PresetRepository(database)
     val playStats = PlayStatsRepository(database)
-    val comments = CommentRepository(database)
     val player = PlayerController(app, settings, appScope)
     val zen = ZenHub(app, settings, appScope)
     val ai = AiTagHelper(

@@ -61,7 +61,7 @@
     <string name="songs_edit_tags">编辑标签</string>
     <string name="songs_more">更多操作</string>
     <string name="songs_edit_tags_empty">还没有标签，请先在“标签”页创建。</string>
-    <string name="song_trash_desc">标签、播放记录和评论会一起删除</string>
+    <string name="song_trash_desc">标签和播放记录会一起删除</string>
     <string name="song_trashed">已移到回收站</string>
     <string name="library_updated">音乐库已更新：新增 %1$d，修改 %2$d，移除 %3$d</string>
 
@@ -220,7 +220,7 @@
     </plurals>
     <string name="folder_tag_failed">修改歌曲标签失败</string>
     <string name="move_title">移动「%1$s」的歌</string>
-    <string name="move_hint">包括子标签的歌。标签、播放次数和评论都会保留。</string>
+    <string name="move_hint">包括子标签的歌。标签和播放次数都会保留。</string>
     <string name="move_target">移到哪里</string>
     <string name="move_target_new">新文件夹</string>
     <string name="move_target_existing">已有的文件夹</string>
@@ -362,7 +362,7 @@
     <plurals name="duplicates_ticked">
         <item quantity="other">已选 %1$d 首，共 %2$s</item>
     </plurals>
-    <string name="duplicates_handed_over">标签、播放记录和评论会转给留下的歌</string>
+    <string name="duplicates_handed_over">标签和播放记录会转给留下的歌</string>
     <string name="duplicates_trash">移到回收站</string>
     <plurals name="duplicates_trashed">
         <item quantity="other">已将 %d 首歌移到系统回收站</item>

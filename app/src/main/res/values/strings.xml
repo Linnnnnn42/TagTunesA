@@ -69,7 +69,7 @@
     <string name="songs_edit_tags">Edit tags</string>
     <string name="songs_more">More actions</string>
     <string name="songs_edit_tags_empty">No tags yet. Create some in the Tags tab first.</string>
-    <string name="song_trash_desc">Its tags, plays and comments go with it</string>
+    <string name="song_trash_desc">Its tags and plays go with it</string>
     <string name="song_trashed">Moved to the trash</string>
     <string name="library_updated" tools:ignore="PluralsCandidate">Library updated: %1$d added, %2$d changed, %3$d removed</string>
 
@@ -248,7 +248,7 @@
     </plurals>
     <string name="folder_tag_failed">Couldn\'t change the songs\' tags</string>
     <string name="move_title">Move the songs of \"%1$s\"</string>
-    <string name="move_hint">Those of its sub-tags too. Their tags, play counts and comments stay.</string>
+    <string name="move_hint">Those of its sub-tags too. Their tags and play counts stay.</string>
     <string name="move_target">Where to</string>
     <string name="move_target_new">A new folder</string>
     <string name="move_target_existing">A folder that is there</string>
@@ -411,7 +411,7 @@
         <item quantity="one">%1$d song, %2$s</item>
         <item quantity="other">%1$d songs, %2$s</item>
     </plurals>
-    <string name="duplicates_handed_over">Tags, plays and comments go to the song that stays</string>
+    <string name="duplicates_handed_over">Tags and plays go to the song that stays</string>
     <string name="duplicates_trash">Move to trash</string>
     <plurals name="duplicates_trashed">
         <item quantity="one">Moved %d song to the system\'s trash</item>

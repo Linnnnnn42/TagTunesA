@@ -190,7 +190,7 @@ class MigrationTest {
     }
 
     @Test
-    fun commentsJoinWithoutTouchingAnything() {
+    fun everythingFromVersion160Survives() {
         val helper = helper("from-11")
         helper.createDatabase(11).use { db ->
             db.insertSong(1, "Song A")
@@ -220,8 +220,6 @@ class MigrationTest {
             assertEquals(listOf("1:400:1", "-1:500:0"), db.rows("SELECT songId || ':' || startedAt || ':' || counted FROM play_history ORDER BY id"))
             assertEquals(listOf("1:1:k:7"), db.rows("SELECT songId || ':' || tagIds || ':' || libraryKey || ':' || createdAt FROM ai_suggestion"))
             assertEquals(listOf("1"), db.rows("SELECT songId FROM restored_song"))
-            assertEquals(emptyList<String>(), db.rows("SELECT id FROM song_comment"))
-            db.execSQL("INSERT INTO song_comment (songId, text, createdAt) VALUES (1, 'Mine', 800), (-1, 'Waiting', 900)")
         }
         assertRoomOpens("from-11")
     }
@@ -236,17 +234,12 @@ class MigrationTest {
             db.execSQL("INSERT INTO tags (id, name, filterState, createdAt, isGroup) VALUES (1, 'Calm', 1, 100, 0)")
             db.execSQL("INSERT INTO song_tag (songId, tagId) VALUES (1, 1), (-1, 1)")
             db.execSQL("INSERT INTO play_history (id, songId, startedAt, listenedMs, durationMs, counted) VALUES (1, 1, 400, 5, 6, 1)")
-            db.execSQL("INSERT INTO song_comment (id, songId, text, createdAt) VALUES (1, 1, 'Mine', 800), (2, -1, 'Waiting', 900)")
         }
 
         helper.runMigrationsAndValidate(latest).use { db ->
             assertEquals(listOf("-1:Song B", "1:Song A"), db.rows("SELECT id || ':' || title FROM songs ORDER BY id"))
             assertEquals(listOf("-1-1", "1-1"), db.rows("SELECT songId || '-' || tagId FROM song_tag ORDER BY songId"))
             assertEquals(listOf("1:400:1"), db.rows("SELECT songId || ':' || startedAt || ':' || counted FROM play_history"))
-            assertEquals(
-                listOf("1:1:Mine:800", "2:-1:Waiting:900"),
-                db.rows("SELECT id || ':' || songId || ':' || text || ':' || createdAt FROM song_comment ORDER BY id"),
-            )
             for (table in listOf("song_match", "match_proposal", "match_check", "match_miss")) {
                 assertEquals(emptyList<String>(), db.rows("SELECT songId FROM $table"))
             }
@@ -316,6 +309,52 @@ class MigrationTest {
     }
 
     @Test
+    fun onlyTheCommentsGo() {
+        val helper = helper("from-15")
+        val tables = listOf(
+            "songs", "tags", "song_tag", "tag_parent", "play_history", "ai_suggestion", "presets", "preset_tag", "restored_song",
+            "song_match", "match_proposal", "match_check", "match_miss", "imported_playlist", "imported_song",
+        )
+        val before = helper.createDatabase(15).use { db ->
+            db.insertSong(1, "Song A")
+            // One of a restored backup that waits for its file, and has nothing but a comment.
+            db.insertSong(-1, "Song B")
+            db.execSQL("INSERT INTO song_comment (id, songId, text, createdAt) VALUES (1, 1, 'Mine', 800), (2, -1, 'Waiting', 900)")
+            db.execSQL("INSERT INTO tags (id, name, filterState, createdAt, isGroup) VALUES (1, 'Calm', 1, 100, 0), (2, 'Mood', 0, 90, 1)")
+            db.execSQL("INSERT INTO song_tag (songId, tagId) VALUES (1, 1)")
+            db.execSQL("INSERT INTO tag_parent (parentId, childId) VALUES (2, 1)")
+            db.execSQL("INSERT INTO play_history (id, songId, startedAt, listenedMs, durationMs, counted) VALUES (1, 1, 400, 5, 6, 1)")
+            db.execSQL("INSERT INTO ai_suggestion (songId, tagIds, libraryKey, createdAt) VALUES (1, '1', 'k', 7)")
+            db.execSQL("INSERT INTO presets (id, name, createdAt, coverSongId, pinned) VALUES (1, 'Evening', 300, 1, 1)")
+            db.execSQL("INSERT INTO preset_tag (presetId, tagId, state) VALUES (1, 1, 2)")
+            db.execSQL("INSERT INTO restored_song (songId) VALUES (1)")
+            db.execSQL(
+                "INSERT INTO song_match (songId, platform, itemId, title, artist, album, createdAt, raw) " +
+                    "VALUES (1, 'P', '7', 'Song A', '', '', 1000, '{}')",
+            )
+            db.execSQL(
+                "INSERT INTO match_proposal (songId, platform, state, isTicked, words, itemId, title, artist, album, alias, candidates, " +
+                    "forTitle, forArtist, forAlbum, forDurationMs) VALUES (1, 'Q', 1, 1, 'w', 'x', 'X', '', '', '', '[{}]', 'Song A', NULL, 'B', 6)",
+            )
+            db.execSQL("INSERT INTO match_check (songId, dateModified) VALUES (1, 1)")
+            db.execSQL("INSERT INTO match_miss (songId, platform, forTitle, forArtist, forAlbum, forDurationMs) VALUES (1, 'R', 'Song A', 'A', NULL, 5)")
+            db.execSQL(
+                "INSERT INTO imported_playlist (id, link, platform, tagId, tagName, songCount, createdAt) VALUES (1, 'l', 'P', 1, 'Calm', 1, 1000)",
+            )
+            db.execSQL("INSERT INTO imported_song (playlistId, itemId, songId, state) VALUES (1, '7', 1, 1), (1, '8', NULL, 4)")
+            tables.associateWith { db.content(it) }
+        }
+        assertEquals("there is something in every table", emptySet<String>(), before.filterValues { it.isEmpty() }.keys)
+
+        helper.runMigrationsAndValidate(16).use { db ->
+            assertEquals(before, tables.associateWith { db.content(it) })
+            assertEquals(emptyList<String>(), db.rows("SELECT name FROM sqlite_master WHERE name LIKE '%song_comment%'"))
+            assertEquals(emptyList<String>(), db.rows("SELECT 'broken' FROM pragma_foreign_key_check"))
+        }
+        assertRoomOpens("from-15")
+    }
+
+    @Test
     fun missingAppTagRowsComeBackWhenTheDatabaseOpens() {
         // A database of the current version made from its schema alone has none of the rows.
         helper("reopen").createDatabase(latest).use { db -> db.insertSong(1, "Song A") }
@@ -359,6 +398,13 @@ class MigrationTest {
         "INSERT INTO songs (id, uri, path, filename, inMusicDir, title, durationMs, dateModified, dateAdded, size) " +
             "VALUES ($id, 'content://media/$id', '/music/$id.mp3', '$id.mp3', 1, '$title', 180000, 1, 1, 1000)",
     )
+
+    /** Every row of [table], whole. */
+    private fun SQLiteConnection.content(table: String): List<List<String?>> = prepare("SELECT * FROM $table ORDER BY rowid").use { statement ->
+        buildList {
+            while (statement.step()) add(List(statement.getColumnCount()) { if (statement.isNull(it)) null else statement.getText(it) })
+        }
+    }
 
     private fun SQLiteConnection.rows(sql: String): List<String> = prepare(sql).use { statement ->
         buildList { while (statement.step()) add(statement.getText(0)) }

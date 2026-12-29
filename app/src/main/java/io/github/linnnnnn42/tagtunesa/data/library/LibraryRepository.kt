@@ -338,7 +338,7 @@ class LibraryRepository(
 
     /**
      * As [startTrashing], for one song the user wants gone with all that is known of it: no other song
-     * takes over its tags, plays, comments and matches. Any copy it may have isn't looked for.
+     * takes over its tags, plays and matches. Any copy it may have isn't looked for.
      *
      * [path] is the file of the song the user was shown. It fails when [songId] has another one in the
      * library by now: a scan may have run since, and given the id to another song.
@@ -371,7 +371,7 @@ class LibraryRepository(
 
     /**
      * The request of [startTrashing] was answered, with a yes ([agreed]) or otherwise: takes the
-     * songs that are gone out of the library, their tags, plays and comments handed over to the copies
+     * songs that are gone out of the library, their tags and plays handed over to the copies
      * that stay. Null when it can't be told which are; the next scan sees to them.
      */
     suspend fun finishTrashing(agreed: Boolean): RemovalOutcome? = scanMutex.withLock {

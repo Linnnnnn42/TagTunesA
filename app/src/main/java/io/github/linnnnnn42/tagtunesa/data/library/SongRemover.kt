@@ -47,7 +47,7 @@ interface RemovalJournal {
  */
 data class RemovalOutcome(val removed: Set<Long>, val trashed: Int, val failed: Int)
 
-/** Gives one song the tags, plays, comments, matches, preset covers and places in playlists of another, whose row is to be deleted next. */
+/** Gives one song the tags, plays, matches, preset covers and places in playlists of another, whose row is to be deleted next. */
 internal suspend fun AppDatabase.handOver(fromSongId: Long, toSongId: Long) {
     // While it can still be told whose doing the tags are
     playlistDao().noticeTakenOff(listOf(fromSongId, toSongId))
@@ -56,7 +56,6 @@ internal suspend fun AppDatabase.handOver(fromSongId: Long, toSongId: Long) {
     playlistDao().move(fromSongId, toSongId)
     tagDao().copyLinks(fromSongId, toSongId)
     playDao().moveRecords(fromSongId, toSongId)
-    commentDao().move(fromSongId, toSongId)
     matchDao().move(fromSongId, toSongId)
     presetDao().moveCovers(fromSongId, toSongId)
     backupDao().moveRestored(fromSongId, toSongId)
@@ -72,8 +71,8 @@ internal suspend fun AppDatabase.keepPlaylistDecisions(songIds: Collection<Long>
 }
 
 /**
- * Takes songs whose files are gone out of the database. A song's row takes its tags, plays,
- * comments and matches with it (they cascade), so those of a deleted duplicate are handed to a copy that stays,
+ * Takes songs whose files are gone out of the database. A song's row takes its tags, plays
+ * and matches with it (they cascade), so those of a deleted duplicate are handed to a copy that stays,
  * in the same transaction. The same goes for a song that comes back under another id ([renumber]).
  *
  * Which copy that is gets written down ([begin]) before the system is asked to delete the files.

@@ -3,6 +3,7 @@ package io.github.linnnnnn42.tagtunesa.data.db
 import android.content.Context
 import androidx.room.AutoMigration
 import androidx.room.Database
+import androidx.room.DeleteTable
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
@@ -13,11 +14,11 @@ import io.github.linnnnnn42.tagtunesa.domain.AppTag
 @Database(
     entities = [
         Song::class, Tag::class, SongTag::class, TagParent::class, PlayRecord::class, AiSuggestionCache::class,
-        Preset::class, PresetTag::class, RestoredSong::class, SongComment::class,
+        Preset::class, PresetTag::class, RestoredSong::class,
         SongMatch::class, MatchProposal::class, MatchCheck::class, MatchMiss::class,
         ImportedPlaylist::class, ImportedSong::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = true,
     autoMigrations = [
         // 2: tag_parent (nested tags)
@@ -48,6 +49,8 @@ import io.github.linnnnnn42.tagtunesa.domain.AppTag
         AutoMigration(from = 13, to = 14, spec = AppDatabase.AddMisses::class),
         // 15: imported_playlist and imported_song (playlists of platforms, and which tag their songs got)
         AutoMigration(from = 14, to = 15),
+        // 16: song_comment is gone again, and what was in it
+        AutoMigration(from = 15, to = 16, spec = AppDatabase.DropComments::class),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -57,7 +60,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun aiSuggestionDao(): AiSuggestionDao
     abstract fun presetDao(): PresetDao
     abstract fun backupDao(): BackupDao
-    abstract fun commentDao(): CommentDao
     abstract fun matchDao(): MatchDao
     abstract fun playlistDao(): PlaylistDao
 
@@ -74,6 +76,10 @@ abstract class AppDatabase : RoomDatabase() {
                 "SELECT songId, platform, forTitle, forArtist, forAlbum, forDurationMs FROM match_proposal WHERE state = 2",
         )
     }
+
+    /** Users can't write comments on songs any more. */
+    @DeleteTable(tableName = "song_comment")
+    class DropComments : AutoMigrationSpec
 
     /**
      * Gives a new database the rows of the app's own tags, and puts back any that went missing each

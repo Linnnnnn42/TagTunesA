@@ -127,31 +127,6 @@ interface PlayDao {
     fun observeStats(): Flow<List<SongPlayStats>>
 }
 
-/** The user's comments, always those of one song: no list of songs reads them, or reloads when one changes. */
-@Dao
-interface CommentDao {
-    /** The newest first. */
-    @Query("SELECT * FROM song_comment WHERE songId = :songId ORDER BY createdAt DESC, id DESC")
-    fun observe(songId: Long): Flow<List<SongComment>>
-
-    @Query("SELECT EXISTS (SELECT 1 FROM song_comment WHERE createdAt = :createdAt)")
-    suspend fun isTaken(createdAt: Long): Boolean
-
-    @Insert
-    suspend fun insert(comment: SongComment): Long
-
-    /** Returns how many there were to change: one, or none. */
-    @Query("UPDATE song_comment SET text = :text WHERE id = :id")
-    suspend fun setText(id: Long, text: String): Int
-
-    @Query("DELETE FROM song_comment WHERE id = :id")
-    suspend fun delete(id: Long)
-
-    /** Hands the comments of one song to another, which adds them to its own. */
-    @Query("UPDATE song_comment SET songId = :toSongId WHERE songId = :fromSongId")
-    suspend fun move(fromSongId: Long, toSongId: Long)
-}
-
 /**
  * That the song of a proposal or miss `p` is still called and as long as when it was compared. Its tags may have been
  * corrected since, and then what was found says nothing about it any more.
@@ -646,12 +621,11 @@ interface TagDao {
     suspend fun deleteTagEdge(parentId: Long, childId: Long)
 }
 
-/** The songs that wait for their files and have anything to hand over: a tag, a play, a comment, a match, a preset's cover or a place in a playlist. */
+/** The songs that wait for their files and have anything to hand over: a tag, a play, a match, a preset's cover or a place in a playlist. */
 private const val WAITING_WITH_SOMETHING = """
     FROM songs s WHERE s.id < 0 AND (
         EXISTS (SELECT 1 FROM song_tag WHERE songId = s.id)
         OR EXISTS (SELECT 1 FROM play_history WHERE songId = s.id)
-        OR EXISTS (SELECT 1 FROM song_comment WHERE songId = s.id)
         OR EXISTS (SELECT 1 FROM song_match WHERE songId = s.id)
         OR EXISTS (SELECT 1 FROM imported_song WHERE songId = s.id)
         OR EXISTS (SELECT 1 FROM presets WHERE coverSongId = s.id)
@@ -681,7 +655,7 @@ interface BackupDao {
     @Query("SELECT s.id $WAITING_WITH_SOMETHING")
     suspend fun getWaitingWithSomething(): List<Long>
 
-    /** Their tags, plays, comments and matches go with them (cascade), but not the covers presets have from them. */
+    /** Their tags, plays and matches go with them (cascade), but not the covers presets have from them. */
     @Query("DELETE FROM songs WHERE id < 0")
     suspend fun deleteWaiting()
 
@@ -710,15 +684,6 @@ interface BackupDao {
 
     @Insert
     suspend fun insertPlays(plays: List<PlayRecord>)
-
-    @Query("SELECT * FROM song_comment ORDER BY createdAt, id")
-    suspend fun getComments(): List<SongComment>
-
-    @Query("SELECT createdAt FROM song_comment")
-    suspend fun getCommentTimes(): List<Long>
-
-    @Insert
-    suspend fun insertComments(comments: List<SongComment>)
 
     /** Also those of songs that wait for their files. */
     @Query("SELECT DISTINCT songId FROM song_match")
