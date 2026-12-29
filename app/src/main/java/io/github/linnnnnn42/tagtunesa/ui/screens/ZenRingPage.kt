@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -46,11 +50,16 @@ import io.github.linnnnnn42.tagtunesa.ui.player.cornerSizeInRange
 import io.github.linnnnnn42.tagtunesa.ui.player.rememberCamera
 import io.github.linnnnnn42.tagtunesa.ui.player.strokeInRange
 import java.text.NumberFormat
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** In dp: about two pixels of most screens, or fewer. */
 private const val SIZE_STEP = 0.5f
 private const val FINE_STEP = 0.25f
+
+/** A value this near a step, as a part of one, is on it. */
+private const val STEP_SLACK = 0.001f
 
 /** Where the ring is with [style], for the row that leads to its page. */
 @Composable
@@ -201,17 +210,59 @@ private fun RingSlider(
             Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Text(length, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        // A screen reader and the keyboard move by a part of the whole length, which may be less than half a step; a
+        // finger that hardly moves mustn't take one. What tells a finger is there from its first touch until the
+        // slider is done with its drag, which it may be only after the finger has gone.
+        val interactions = remember { MutableInteractionSource() }
+        val isDragged by interactions.collectIsDraggedAsState()
+        val touch = remember { SliderTouch() }
         Slider(
             value = now,
-            onValueChange = { onChange(((it / step).roundToInt() * step).coerceIn(limits)) },
+            onValueChange = { onChange(slidTo(it, now, step, limits, byFinger = touch.isOn || isDragged)) },
             onValueChangeFinished = onChanged,
             valueRange = limits,
             enabled = limits.endInclusive > limits.start,
-            modifier = Modifier.semantics {
-                contentDescription = label
-                stateDescription = length
-            },
+            interactionSource = interactions,
+            modifier = Modifier
+                .pointerInput(touch) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            if (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }) {
+                                touch.isOn = true
+                            } else {
+                                // A tap is the slider's in between.
+                                awaitPointerEvent(PointerEventPass.Final)
+                                touch.isOn = false
+                            }
+                        }
+                    }
+                }
+                .semantics {
+                    contentDescription = label
+                    stateDescription = length
+                },
         )
+    }
+}
+
+/** Whether a finger is on a slider; nothing is drawn from it. */
+private class SliderTouch {
+    var isOn = false
+}
+
+/**
+ * The value a slider at [now] goes to when it is moved to [raw]: the nearest one in steps of [step], within [limits].
+ * Unless it is moved [byFinger], it goes at least to the next one that way.
+ */
+internal fun slidTo(raw: Float, now: Float, step: Float, limits: ClosedFloatingPointRange<Float>, byFinger: Boolean): Float {
+    val nearest = ((raw / step).roundToInt() * step).coerceIn(limits)
+    // Now may be between two steps, where the room ends.
+    val steps = now / step
+    return when {
+        byFinger -> nearest
+        raw > now && nearest <= now -> ((floor(steps + STEP_SLACK) + 1f) * step).coerceIn(limits)
+        raw < now && nearest >= now -> ((ceil(steps - STEP_SLACK) - 1f) * step).coerceIn(limits)
+        else -> nearest
     }
 }
 

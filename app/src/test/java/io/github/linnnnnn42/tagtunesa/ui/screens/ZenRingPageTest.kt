@@ -3,7 +3,9 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 import android.graphics.Insets
 import android.graphics.Rect
 import android.os.Looper
+import android.os.SystemClock
 import android.view.DisplayCutout
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -95,6 +97,50 @@ class ZenRingPageTest {
         pass()
     }
 
+    private fun touch(action: Int, x: Float, y: Float) {
+        val event = MotionEvent.obtain(0, SystemClock.uptimeMillis(), action, x, y, 0)
+        activity.dispatchTouchEvent(event)
+        event.recycle()
+        pass()
+    }
+
+    private fun aFingerThatHardlyMovesTakesNoStep() {
+        val label = "Left and right"
+        set(label, 0f)
+        val bounds = slider(label)!!.boundsInRoot
+        val y = bounds.center.y
+        // A tap a pixel beside the thumb.
+        touch(MotionEvent.ACTION_DOWN, bounds.center.x + 1, y)
+        touch(MotionEvent.ACTION_UP, bounds.center.x + 1, y)
+        assertEquals("0 dp", says(label))
+        // A drag goes with the finger, to the nearest step and no further as it lifts.
+        val dp = activity.resources.displayMetrics.density
+        touch(MotionEvent.ACTION_DOWN, bounds.center.x, y)
+        for (i in 1..6) touch(MotionEvent.ACTION_MOVE, bounds.center.x + i * 10 * dp, y)
+        val there = style.right
+        assertTrue("it has moved: $there", there > 1f)
+        touch(MotionEvent.ACTION_MOVE, bounds.center.x + 60 * dp + 1, y)
+        touch(MotionEvent.ACTION_UP, bounds.center.x + 60 * dp + 1, y)
+        assertEquals("a pixel is no step", there, style.right, 0.26f)
+        assertEquals(style, kept.last())
+    }
+
+    @Test
+    fun whereASliderGoes() {
+        val limits = -1.1f..1.1f
+        fun to(raw: Float, now: Float, byFinger: Boolean = false) = slidTo(raw, now, 0.25f, limits, byFinger)
+        assertEquals("one step on", 0.25f, to(0.1f, now = 0f), 0f)
+        assertEquals("one step back", -0.25f, to(-0.01f, now = 0f), 0f)
+        assertEquals("no step for a finger", 0f, to(0.1f, now = 0f, byFinger = true), 0f)
+        assertEquals("further as far as it goes", 0.75f, to(0.8f, now = 0f), 0f)
+        assertEquals("it stays", 0.5f, to(0.5f, now = 0.5f), 0f)
+        assertEquals("to the end of the room", 1.1f, to(1.05f, now = 1f), 0f)
+        assertEquals("not beyond", 1.1f, to(1.2f, now = 1.1f), 0f)
+        assertEquals("back from the end", 1f, to(1.09f, now = 1.1f), 0f)
+        assertEquals("never the wrong way, from between two steps", 0.25f, to(0.11f, now = 0.1f), 0f)
+        assertEquals("nor back", 0f, to(0.19f, now = 0.2f), 0f)
+    }
+
     // One test for them all: Compose's main dispatcher keeps to the first test's frame clock.
     @Test
     fun theRingIsAdjusted() {
@@ -122,7 +168,18 @@ class ZenRingPageTest {
         set("Thickness", 3f)
         assertEquals("the hole stays as clear of it", "32 dp", says("Size"))
 
+        // As a screen reader does: a twentieth of the way is less than half a step here, and still goes on by one.
+        set("Thickness", 4f)
+        set("Up and down", 0f)
+        for (part in listOf(0.05f, 0.05f, -0.05f)) {
+            val before = style.down
+            set("Up and down", before + part)
+            assertEquals(before + if (part > 0) 0.25f else -0.25f, style.down, 0.001f)
+        }
+        aFingerThatHardlyMovesTakesNoStep()
+
         press("Align automatically again")
+        set("Thickness", 3f)
         assertEquals(ZenRingStyle(ZenRingPlace.Camera, stroke = 3f), kept.last())
         assertEquals("0 dp", says("Left and right"))
         set("Thickness", 2f)
