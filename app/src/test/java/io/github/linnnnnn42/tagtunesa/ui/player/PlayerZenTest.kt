@@ -253,6 +253,7 @@ class PlayerZenTest {
         theBarsStayHidden()
         nothingMovesWithTheStatusBar()
         theRingGoesAroundTheCamera()
+        aLargerRingStaysInTheMiddleSideways()
         theProgressOfTheRing()
     }
 
@@ -542,8 +543,40 @@ class PlayerZenTest {
         pass(100)
         assertTrue("on its way", nodes().first { it.says("A song") }.positionInRoot.y > dp(100))
         assertEquals(45f, center().y, 1.5f)
+        // A tap at the hole then doesn't open the panel, neither now nor the next time.
+        tap(530f, 45f)
+        isVisible = true
         pass(1_000)
+        assertEquals("no panel", 1, windows().size)
+
+        // The ring's middle is that of its square, which has the ripple, also where what can be touched is cut.
+        ringStyle = ZenRingStyle(ZenRingPlace.Camera, right = 4f, down = 3f)
+        pass(100)
+        assertEquals(530f + dp(4), center().x, 1f)
+        assertEquals("cut by the screen's edge and by the strip", 90f, ring()!!.size.height.toFloat(), 1f)
+        tap(center().x, 45f)
+        assertEquals("the panel", 2, windows().size)
+        back()
         ringStyle = ZenRingStyle()
+    }
+
+    private fun aLargerRingStaysInTheMiddleSideways() {
+        isTurned = true
+        pass(500)
+        fun box() = ring()!!.let { Rect(it.positionInRoot.x.toInt(), it.positionInRoot.y.toInt(), 0, 0) to it.size }
+        val (usual, size) = box()
+        ringStyle = ZenRingStyle(cornerSize = 12f)
+        pass(100)
+        assertEquals("a smaller one is where it was", usual, box().first)
+        ringStyle = ZenRingStyle(cornerSize = 28f)
+        pass(100)
+        // What can be touched goes out to the corner with the ring.
+        assertEquals(usual.left + dp(5), box().first.left.toFloat(), 1f)
+        assertEquals(usual.top - dp(5), box().first.top.toFloat(), 1f)
+        assertEquals(size, box().second)
+        ringStyle = ZenRingStyle()
+        isTurned = false
+        pass(500)
     }
 
     /** What the ring shows in the next [ms], each time it is drawn anew: its progress, and whether it empties. */

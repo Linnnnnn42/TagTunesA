@@ -7,6 +7,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -30,7 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -46,8 +49,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.toOffset
@@ -125,7 +128,7 @@ internal fun BoxScope.ZenRing(
         visible = session != null,
         enter = fadeIn(),
         exit = fadeOut(),
-        modifier = if (camera != null) Modifier.matchParentSize() else Modifier.align(Alignment.TopEnd).ringCorner(landscape),
+        modifier = if (camera != null) Modifier.matchParentSize() else Modifier.align(Alignment.TopEnd).ringCorner(landscape) { style },
     ) {
         if (shown == null) return@AnimatedVisibility
         val zen = rememberZenShown(shown, RING_UNITS, running, mostTickMs = Long.MAX_VALUE)
@@ -134,35 +137,49 @@ internal fun BoxScope.ZenRing(
         val alpha = animateFloatAsState(if (shown.paused && !shown.ending) PAUSED_ALPHA else 1f, label = "zen ring")
         val density = LocalDensity.current.density
         val touch = remember(camera, style, density) { camera?.touch(style, density)?.roundToIntRect() }
-        Canvas(
+        // The camera's strip may cut what can be touched on one side only. The ripple is that of this square around the
+        // ring's middle instead, whichever way the ring has been moved.
+        val ring = remember(camera, style, density, touch) {
+            if (touch == null) null else camera?.ring(style, density)?.let { it.copy(center = it.center - touch.topLeft.toOffset()) }
+        }
+        val square = remember(ring, density) { ring?.let { Rect(it.center, RingTouchSize.value * density / 2f).roundToIntRect() } }
+        val interactions = remember { MutableInteractionSource() }
+        Box(
             Modifier
                 .then(if (touch != null) Modifier.placedAt(touch) { -below().roundToInt() } else Modifier.size(RingTouchSize))
                 .clickable(
-                    interactionSource = null,
-                    indication = ripple(bounded = false, radius = 20.dp, color = { color.value }),
-                    enabled = session != null,
+                    interactionSource = interactions,
+                    indication = null,
+                    // Not on the player's way out: the panel would come with the player the next time.
+                    enabled = session != null && running,
                     onClickLabel = stringResource(R.string.zen_controls_show),
                     role = Role.Button,
                     onClick = onClick,
                 )
-                .semantics { contentDescription = description }
-                .graphicsLayer {
-                    this.alpha = alpha.value * if (touch != null) cameraRingAlpha(below(), CameraRingFade.toPx()) else 1f
-                },
+                .semantics { contentDescription = description },
         ) {
-            val ring = if (camera != null && touch != null) {
-                camera.ring(style, density).let { it.copy(center = it.center - touch.topLeft.toOffset()) }
-            } else {
-                cornerRing(style, landscape)
+            Canvas(
+                Modifier
+                    .then(if (square != null) Modifier.placedAt(square) else Modifier.matchParentSize())
+                    .indication(interactions, ripple(bounded = false, radius = 20.dp, color = { color.value }))
+                    .graphicsLayer {
+                        this.alpha = alpha.value * if (touch != null) cameraRingAlpha(below(), CameraRingFade.toPx()) else 1f
+                    },
+            ) {
+                val shape = if (ring != null && square != null) {
+                    ring.copy(center = ring.center - square.topLeft.toOffset())
+                } else {
+                    cornerRing(style)
+                }
+                drawRing(shape, color.value, zen.progress.value, zen.isClearing.value)
             }
-            drawRing(ring, color.value, zen.progress.value, zen.isClearing.value)
         }
     }
 }
 
 /**
  * The ring as the player has it, with a sample of a phase, on a page as large as the screen; [style] is read only as
- * it is drawn. The ring is around the camera where there is a hole for it ([camera]).
+ * it is placed and drawn. The ring is around the camera where there is a hole for it ([camera]).
  */
 @Composable
 internal fun BoxScope.ZenRingSample(style: () -> ZenRingStyle, camera: CameraOnScreen?, color: Color) {
@@ -171,31 +188,32 @@ internal fun BoxScope.ZenRingSample(style: () -> ZenRingStyle, camera: CameraOnS
     if (isAroundCamera && camera != null) {
         Canvas(Modifier.matchParentSize()) { drawRing(camera.ring(style(), density), color, SAMPLE_PROGRESS) }
     } else {
-        Canvas(Modifier.align(Alignment.TopEnd).ringCorner(landscape).size(RingTouchSize)) {
-            drawRing(cornerRing(style(), landscape), color, SAMPLE_PROGRESS)
+        Canvas(Modifier.align(Alignment.TopEnd).ringCorner(landscape, style).size(RingTouchSize)) {
+            drawRing(cornerRing(style()), color, SAMPLE_PROGRESS)
         }
     }
 }
 
-/** For what can be touched of the ring in the corner. */
+/** For what can be touched of the ring in the corner, which is in its middle; [style] is read only as it is placed. */
 @Composable
-private fun Modifier.ringCorner(landscape: Boolean): Modifier = this
+private fun Modifier.ringCorner(landscape: Boolean, style: () -> ZenRingStyle): Modifier = this
     .playerBars(landscape)
     .padding(end = PagePadding - RingMargin)
-    // Upright its middle is that of the top bar: what can be touched ends over the title, and begins in the
-    // status bar's place. Sideways it is as far from the screen's top as from its side.
-    .offset(y = if (landscape) PagePadding - RingMargin else (TopBarHeight - RingTouchSize) / 2)
+    .offset {
+        if (landscape) {
+            // As far from the screen's top as from its side. The title begins just below a ring of the usual size,
+            // so a larger one is further out in the corner.
+            val out = ((style().cornerSizeInRange - ZenRingStyle.CORNER_SIZE) / 2f).coerceAtLeast(0f).dp.roundToPx()
+            IntOffset(out, (PagePadding - RingMargin).roundToPx() - out)
+        } else {
+            // Its middle is that of the top bar: what can be touched ends over the title, and begins in the status
+            // bar's place.
+            IntOffset(0, ((TopBarHeight - RingTouchSize) / 2).roundToPx())
+        }
+    }
 
-/**
- * The ring in the corner, in the middle of what can be touched. Sideways, where the title begins just below it, a
- * larger one grows out to the corner.
- */
-private fun DrawScope.cornerRing(style: ZenRingStyle, landscape: Boolean): RingShape {
-    val diameter = style.cornerSizeInRange
-    val out = if (landscape) ((diameter - ZenRingStyle.CORNER_SIZE) / 2f).coerceAtLeast(0f).dp.toPx() else 0f
-    val toEnd = if (layoutDirection == LayoutDirection.Ltr) out else -out
-    return RingShape(center + Offset(toEnd, -out), diameter.dp.toPx() / 2f, style.strokeInRange.dp.toPx())
-}
+private fun DrawScope.cornerRing(style: ZenRingStyle) =
+    RingShape(center, style.cornerSizeInRange.dp.toPx() / 2f, style.strokeInRange.dp.toPx())
 
 private fun DrawScope.drawRing(ring: RingShape, color: Color, progress: Float, isClearing: Boolean = false) {
     val stroke = ring.stroke
@@ -209,7 +227,7 @@ private fun DrawScope.drawRing(ring: RingShape, color: Color, progress: Float, i
 }
 
 /** At [bounds] in a parent it takes all the room of, moved down by [down], which is read only as it is placed. */
-private fun Modifier.placedAt(bounds: IntRect, down: () -> Int): Modifier = layout { measurable, constraints ->
+private fun Modifier.placedAt(bounds: IntRect, down: () -> Int = { 0 }): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(Constraints.fixed(bounds.width, bounds.height))
     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(bounds.left, bounds.top + down()) }
 }
