@@ -16,6 +16,7 @@ by kind.
 - **Added** Delete a song: long-press it and tap "Move to trash" at the bottom of the panel. The system asks first and
   keeps the file in its trash; the song's tags, plays and comments are deleted right away, and don't come back
   with it. Needs Android 11 or later.
+- **Changed** Swiping a song left shows a round ⋯ button instead of "Edit tags"; it opens the same panel.
 - **Changed** The pencil for editing a song in Lyrico, in the panel of a long-pressed song, is there without Lyrico
   too: greyed out, and a tap says that it isn't installed.
 - **Fixed** Artists joined by an "&" without spaces are now told apart, as in "Rihanna&Calvin Harris", and so are those
