@@ -26,6 +26,8 @@ import io.github.linnnnnn42.tagtunesa.data.match.MatchRunner
 import io.github.linnnnnn42.tagtunesa.data.match.MatchScope
 import io.github.linnnnnn42.tagtunesa.data.match.SongSearch
 import io.github.linnnnnn42.tagtunesa.data.match.SongToMatch
+import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistImports
+import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistRepository
 import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
 import io.github.linnnnnn42.tagtunesa.playback.PlayerController
@@ -88,6 +90,10 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
     /** Which songs of platforms the library's are, for all that is looked up with plugins. */
     val matches = MatchRepository(database, { plugins.current() }, { artistNames.first() })
     val matchRunner = MatchRunner(appScope, matches, ::songsToMatch, ::songSearch)
+
+    /** The playlists of platforms whose songs carry a tag, and the import or update under way. */
+    val playlists = PlaylistRepository(database, library.songs, { plugins.current() }, { artistNames.first() })
+    val playlistImports = PlaylistImports(appScope, playlists, { plugins.current() }, { plugins.open(it) })
     val backups = Backups(
         appScope,
         BackupRepository(database, SettingsBackup(settings, ThisPhone(app)), lazyPlugins),
@@ -155,7 +161,10 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
         appScope.launch(Dispatchers.IO) { reorderMatches() }
         appScope.launch(Dispatchers.IO) { reorderByArtistNames() }
         appScope.launch {
-            library.renumbered.collect { if (!zen.renumber(it)) player.renumber(it) }
+            library.renumbered.collect {
+                if (!zen.renumber(it)) player.renumber(it)
+                playlistImports.renumber(it)
+            }
         }
         appScope.launch {
             library.trashed.collect {
