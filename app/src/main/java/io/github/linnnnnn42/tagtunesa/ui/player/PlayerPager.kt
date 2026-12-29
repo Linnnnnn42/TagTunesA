@@ -77,7 +77,7 @@ internal class PlayerPager(private val scope: CoroutineScope, start: PlayerPage 
     /** From the moment they come in until it is back at rest on the main page. */
     val areCommentsShown: Boolean get() = axis == Orientation.Vertical
 
-    /** Between [start] and [release]. */
+    /** Between [start] and [release], or until it is sent somewhere, should a drag end without a word. */
     private var isHeld by mutableStateOf(false)
 
     /** The comments are all the way in, and no finger is about to take them back. */
@@ -89,6 +89,7 @@ internal class PlayerPager(private val scope: CoroutineScope, start: PlayerPage 
     private var from = start
 
     fun goTo(page: PlayerPage) {
+        isHeld = false
         scope.launch {
             if (page != PlayerPage.Main && page.axis != axis) {
                 if (at.value != 0f) at.animateTo(0f, TURN)
@@ -101,6 +102,7 @@ internal class PlayerPager(private val scope: CoroutineScope, start: PlayerPage 
 
     /** At once, as when the player opens. */
     suspend fun jumpTo(page: PlayerPage) {
+        isHeld = false
         at.snapTo(page.place.toFloat())
         axis = page.axis
     }

@@ -84,6 +84,14 @@ class PlayerPagerTest {
         assertFalse("on the way", pager.areCommentsAtRest)
         pager.settled()
         assertTrue(pager.areCommentsAtRest)
+
+        // A drag that never ends, as when what it was on is gone.
+        pager.start()
+        pager.goTo(PlayerPage.Main)
+        pager.settled()
+        pager.goTo(PlayerPage.Comments)
+        pager.settled()
+        assertTrue(pager.areCommentsAtRest)
     }
 
     @Test

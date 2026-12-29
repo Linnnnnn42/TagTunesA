@@ -248,8 +248,9 @@ private class PullBack(private val pager: PlayerPager) : NestedScrollConnection 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (!isPulling || source != NestedScrollSource.UserInput) return Offset.Zero
         if (available.y < 0f && pager.up >= 1f) {
-            // Back in its place: the rest of the way up is for the comments again.
+            // Back in its place: the rest of the way up is for the comments again, and this drag is over for the page.
             isPulling = false
+            pager.release(0f, Orientation.Vertical)
             return Offset.Zero
         }
         pager.drag(available.y, Orientation.Vertical)

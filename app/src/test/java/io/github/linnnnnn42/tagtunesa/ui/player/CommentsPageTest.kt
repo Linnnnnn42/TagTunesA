@@ -245,11 +245,11 @@ class CommentsPageTest {
     private fun typed(song: Long = 1) = viewModel.draftOf(song).field.text.toString()
     private fun comments() = (viewModel.comments.value.own as CommentList.Loaded).comments
 
-    /** One finger from [x], [y] by [dx], [dy], a frame at a time. It rests before it lifts unless the page is [flung]. */
-    private fun drag(x: Float, y: Float, dx: Float = 0f, dy: Float = 0f, flung: Boolean = false, beforeLifting: () -> Unit = {}) {
+    /** One finger from [x], [y] by [dx], [dy], a frame at a time. It rests before it lifts unless the page is [flung], or goes on by [thenDy]. */
+    private fun drag(x: Float, y: Float, dx: Float = 0f, dy: Float = 0f, flung: Boolean = false, thenDy: Float = 0f, isCancelled: Boolean = false, beforeLifting: () -> Unit = {}) {
         val down = SystemClock.uptimeMillis()
-        fun touch(action: Int, part: Float) {
-            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x + dx * part, y + dy * part, 0)
+        fun touch(action: Int, part: Float, then: Float = 0f) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x + dx * part, y + dy * part + thenDy * then, 0)
             activity.dispatchTouchEvent(event)
             event.recycle()
             frame()
@@ -257,8 +257,9 @@ class CommentsPageTest {
         touch(MotionEvent.ACTION_DOWN, 0f)
         for (i in 1..20) touch(MotionEvent.ACTION_MOVE, i / 20f)
         if (!flung) repeat(15) { touch(MotionEvent.ACTION_MOVE, 1f) }
+        if (thenDy != 0f) for (i in 1..20) touch(MotionEvent.ACTION_MOVE, 1f, then = i / 20f)
         beforeLifting()
-        touch(MotionEvent.ACTION_UP, 1f)
+        touch(if (isCancelled) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, 1f, then = 1f)
         settle()
     }
 
@@ -740,8 +741,31 @@ class CommentsPageTest {
         waitFor("You haven't written anything on this song yet")
         back()
         assertOnMain()
+        pulledAndPushedBack()
         platforms.state.value = PluginsState()
         playing = songs[0]
         settle()
+    }
+
+    /** However a drag on the page ends, the next time it is opened, by a tap, it loads. */
+    private fun pulledAndPushedBack() {
+        platforms.answers["P"] = { FakePlatforms.page("again", 3, isEnd = true) }
+        swipeUp()
+        waitFor("again 1")
+        val x = width() / 2f
+        val drags = listOf<() -> Unit>(
+            { drag(x, height() * 0.4f, dy = height() * 0.1f, thenDy = -height() * 0.2f) },
+            { drag(x, height() * 0.4f, dy = height() * 0.1f, isCancelled = true) },
+        )
+        for (drag in drags) {
+            drag()
+            assertTrue("still there", shows("again 1"))
+            back()
+            assertOnMain()
+            press("Show comments")
+            waitFor("again 1")
+        }
+        back()
+        assertOnMain()
     }
 }
