@@ -181,7 +181,11 @@ internal fun FolderTagSheet(
         data?.let { FolderTagging.plan(chosen, it.songs, it.direct, it.viaSubTags) }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
         Column(Modifier.navigationBarsPadding()) {
             Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp)) {
                 Text(
@@ -219,7 +223,7 @@ internal fun FolderTagSheet(
                         Modifier
                             .padding(horizontal = 12.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
                             .verticalScroll(rememberScrollState()),
                     ) {
                         FolderTree(

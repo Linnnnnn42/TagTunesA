@@ -113,7 +113,7 @@ internal fun MoveSheet(tag: TagWithCount, viewModel: MoveViewModel, onDismiss: (
         }
     }
 
-    ModalBottomSheet(onDismissRequest = close, sheetState = sheetState) {
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface) {
         Column(
             Modifier
                 .navigationBarsPadding()
@@ -427,7 +427,7 @@ private fun SheetCard(content: @Composable ColumnScope.() -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+            .background(MaterialTheme.colorScheme.surfaceContainer),
         content = content,
     )
 }
