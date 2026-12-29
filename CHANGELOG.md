@@ -24,9 +24,13 @@ by kind.
 - **Added** Comments: swipe up in the player to go to the song's comments, and write what you think of it, as often
   as you like; you can edit or delete what you wrote. Matching the song and editing it in Lyrico are there too.
   With the phone on its side the comments take the cover's place, beside the controls. When the next song starts,
-  they stay with the song you are writing on until you tap to go to the one that plays. They are kept on your phone:
-  nothing is sent to a platform or to Tagi, or written into the music file. They belong to the song as its tags do,
-  also when its file is moved, and go to the copy you keep when you delete duplicates.
+  they stay with the song you are writing on until you tap to go to the one that plays. What you write is kept on
+  your phone: nothing is sent to a platform or to Tagi, or written into the music file. It belongs to the song as its
+  tags do, also when its file is moved, and goes to the copy you keep when you delete duplicates.
+- **Added** Comments from music platforms: with a plugin that has them, what others wrote on the song is on the
+  same page, with replies and likes, once the song is matched. It is only for reading, is loaded when you open the
+  page, and is not stored. Your own newest two are at random places among the first five, the rest further down;
+  "Only mine" hides the others. With several platforms, tap the platform's name to switch.
 - **Changed** Swiping up in the player, or tapping the arrow at the bottom, no longer opens "more" but goes to the
   comments. What was in "more", editing the song in Lyrico, is at the top of that page, or beside it with the phone on
   its side.
