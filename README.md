@@ -166,6 +166,8 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   MusicFree are known from their files, the others are searched for with your first plugin and compared by title,
   artist, length and version. You confirm the results; they are kept in the app, never written into your files.
   The web page of a matched song can be opened or shared, once you have pasted one link for its platform
+- Importing playlists (in Settings → Plugins): paste a link, and the songs of it that you have get a tag of your choice after
+  a preview; update it whenever you want to
 - English and Chinese, with the per-app language setting on Android 13+; light and dark theme
   (on Flyme, turn off the system's forced dark mode for third-party apps, otherwise the system
   color-inverts the app on top of its own dark theme)

@@ -81,6 +81,13 @@ by kind.
 - **Added** Backups can have your comments, to tick like the rest. Restoring only adds those you don't have, and
   comments on songs that aren't there wait for them as tags and play records do. Version 1.6.0 can restore
   everything else in such a file too.
+- **Added** Import a playlist: Settings → Plugins → Import playlists, paste its link, and a plugin that can reads it. Its
+  songs are compared with your library, and those you have get a tag you choose, once you have seen what changes and
+  confirmed. Where it isn't sure, you pick the song or none; the list of those you don't have can be copied.
+- **Added** Update an imported playlist: tap "Update" to read it again and tag what is new in it or in your library. Songs
+  that left the playlist lose the tag only if it came from the playlist, and one you took the tag off doesn't get it
+  back. If much less comes back than before, no tag is taken off unless you say so. Imported playlists can be part of a
+  backup.
 - **Changed** Parts are easier to tell apart where they had nearly one color: the cards in the settings, among duplicates
   and when moving a tag's songs to a folder or tagging by folder. In the panel of a long-pressed song the tags and
   "Move to trash" have a container each, and in the play queue the playing song stands out more.
