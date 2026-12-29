@@ -138,8 +138,11 @@ data class FullPlayerActions(
     val hasLyrico: Boolean = false,
     /** Opens the song in Lyrico, or says that it isn't installed. */
     val onEditInLyrico: (Song) -> Unit = {},
-    /** Opens what the song with this id is on platforms, in a sheet over the player. */
-    val onMatch: (Long) -> Unit = {},
+    /**
+     * Opens what the song with this id is on platforms, in a sheet over the player. With a platform it is looked
+     * for there at once.
+     */
+    val onMatch: (songId: Long, on: String?) -> Unit = { _, _ -> },
     /** The platform the song with this id is matched on, or null. */
     val matchedOn: (Long) -> Flow<String?> = { flowOf(null) },
     /** Plays the song at this index of the player's queue (see [QueueEntry.index]). */

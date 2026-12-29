@@ -149,7 +149,7 @@ class CommentsPageTest {
                             onPlayPause = {}, onPrevious = {}, onNext = {}, onSeek = {}, onCycleRepeat = {}, onToggleShuffle = {},
                             onToggleTag = {}, onCreateTag = { _, _, _ -> },
                             onEditInLyrico = { done += "Lyrico ${it.id}" },
-                            onMatch = { done += "match $it" },
+                            onMatch = { id, on -> done += "match $id" + on?.let { " on $it" }.orEmpty() },
                             matchedOn = { matchedOn },
                         ),
                     )
@@ -744,6 +744,18 @@ class CommentsPageTest {
         back()
         assertOnMain()
         pulledAndPushedBack()
+
+        // It has a match, on a platform without comments.
+        platforms.match(2, "elsewhere")
+        playing = songs[1]
+        settle()
+        swipeUp()
+        waitFor("Match this song on P first")
+        assertFalse(shows(first))
+        press("Match this song on P first")
+        assertEquals(listOf("match 2 on P"), done)
+        done.clear()
+        back()
         platforms.state.value = PluginsState()
         playing = songs[0]
         settle()

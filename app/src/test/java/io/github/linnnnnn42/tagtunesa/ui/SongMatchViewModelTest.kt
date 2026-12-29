@@ -258,6 +258,20 @@ class SongMatchViewModelTest {
     }
 
     @Test
+    fun `a song with a match is looked for at once on a platform it is wanted on`() = runBlocking {
+        matches.set(1, SongOnPlatform("P", item("a")))
+        viewModel.openDirect(1, on = "Q")
+        assertEquals("Q", found().platform)
+        assertEquals(listOf("Q: Song by"), asked)
+        viewModel.choose(found().songs.first())
+        waitFor { Unit.takeIf { runBlocking { platforms(1) }.size == 2 } }
+        assertEquals(listOf("P a", "Q b"), platforms(1).sorted())
+        viewModel.openDirect(1)
+        open { it.search == MatchSearch.None }
+        assertEquals("otherwise it isn't", 1, asked.size)
+    }
+
+    @Test
     fun `it is looked for on another platform with the words in the field`() = runBlocking {
         plugins.value = PluginsState(listOf(plugin("P"), plugin("Off").copy(isEnabled = false), plugin("Q")), aliases = mapOf("P Music" to "P"))
         assertEquals("not before it is open", emptyList<String>(), viewModel.finders.value)

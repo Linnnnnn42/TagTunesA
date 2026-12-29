@@ -143,7 +143,7 @@ internal fun SidewaysControls(
                 horizontalArrangement = Arrangement.spacedBy(32.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MatchIconButton(matchedOn(song, actions), palette.title, onClick = { actions.onMatch(song.id) })
+                MatchIconButton(matchedOn(song, actions), palette.title, onClick = { actions.onMatch(song.id, null) })
                 LyricoIconButton(actions.hasLyrico, palette.title, onClick = { actions.onEditInLyrico(song) })
             }
         }

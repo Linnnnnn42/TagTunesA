@@ -31,15 +31,17 @@ data class PlatformComments(
     val round: Int = 0,
     val comments: List<KeyedComment> = emptyList(),
     val progress: Progress = Progress.Unknown,
+    /** With [Progress.Unmatched]: where the song is to be matched, or null for anywhere. */
+    val matchOn: String? = null,
 ) {
     enum class Progress {
         /** It isn't known yet whether there is anything to ask. */
         Unknown,
 
-        /** No plugin can give comments. */
+        /** No plugin can give comments on the song, however it is matched. */
         NoPlugin,
 
-        /** One could, but the song has to be matched first. */
+        /** One could, but the song has to be matched first, see [matchOn]. */
         Unmatched,
 
         /** Also before the page has come to rest, when nothing has been asked yet. */
@@ -119,7 +121,7 @@ internal class PlatformCommentsLoader(private val scope: CoroutineScope, private
     private fun watch(songId: Long) {
         watching?.cancel()
         watching = scope.launch {
-            source.placesOf(songId).catch { emit(CommentPlaces(emptyList(), hasPlugin = false)) }.collect(::found)
+            source.placesOf(songId).catch { emit(CommentPlaces(emptyList())) }.collect(::found)
         }
     }
 
@@ -133,8 +135,8 @@ internal class PlatformCommentsLoader(private val scope: CoroutineScope, private
             next == null -> {
                 loading?.cancel()
                 place = null
-                val progress = if (found.hasPlugin) PlatformComments.Progress.Unmatched else PlatformComments.Progress.NoPlugin
-                _state.update { PlatformComments(round = it.round, progress = progress) }
+                val progress = if (found.missing != null) PlatformComments.Progress.Unmatched else PlatformComments.Progress.NoPlugin
+                _state.update { PlatformComments(round = it.round, progress = progress, matchOn = found.missing?.on) }
             }
 
             isSame -> {

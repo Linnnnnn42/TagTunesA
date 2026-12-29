@@ -123,9 +123,16 @@ class PlatformCommentsLoaderTest {
         platforms.match(1, "mute")
         open()
         waitFor(Progress.NoPlugin)
-        platforms.install("P")
+        platforms.install("no search", methods = setOf(PluginMethod.Comments))
+        waitAWhile()
+        assertEquals("it can't be matched there", Progress.NoPlugin, state.progress)
+        platforms.install("P", "R")
         waitFor(Progress.Unmatched)
+        assertEquals("it has a match, but none that helps", "P", state.matchOn)
         assertNull(state.current)
+        runBlocking { platforms.matches.remove(1, "mute") }
+        waitUntil("it has none") { state.matchOn == null }
+        assertEquals(Progress.Unmatched, state.progress)
         platforms.answers["P"] = { page("p", 1, isEnd = true) }
         platforms.match(1, "P", "a")
         waitUntil("they come") { texts() == listOf("p 1") }

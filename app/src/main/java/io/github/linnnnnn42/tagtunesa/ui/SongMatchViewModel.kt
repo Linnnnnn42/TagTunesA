@@ -161,10 +161,14 @@ class SongMatchViewModel(
         )
     }
 
-    /** For any one song: what is chosen is its match at once. Without any, one is looked for. */
-    fun openDirect(songId: Long) = begin(songId) { sought ->
+    /**
+     * For any one song: what is chosen is its match at once. Without any, one is looked for; with one only [on] a
+     * platform it is wanted on besides.
+     */
+    fun openDirect(songId: Long, on: String? = null) = begin(songId) { sought ->
         if (matches.isMatched(songId)) {
             open(sought, isDirect = true, MatchSearch.None)
+            if (on != null) find(on)
             return@begin
         }
         open(sought, isDirect = true, MatchSearch.Running)

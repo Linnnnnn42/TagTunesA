@@ -7,6 +7,7 @@ import io.github.linnnnnn42.tagtunesa.plugins.PlatformPlace
 import io.github.linnnnnn42.tagtunesa.plugins.PluginMethod
 import io.github.linnnnnn42.tagtunesa.plugins.PluginsState
 import io.github.linnnnnn42.tagtunesa.plugins.SongOnPlatform
+import io.github.linnnnnn42.tagtunesa.plugins.findsSongs
 import io.github.linnnnnn42.tagtunesa.plugins.placesOf
 import io.github.linnnnnn42.tagtunesa.plugins.supports
 import kotlinx.coroutines.Dispatchers
@@ -24,9 +25,12 @@ import kotlinx.coroutines.flow.map
 data class CommentPlaces(
     /** To be asked in this order, which is the user's. */
     val places: List<PlatformPlace>,
-    /** Whether any plugin can give comments; without [places] the song has to be matched for that. */
-    val hasPlugin: Boolean,
+    /** What would help if there are no [places]; null if nothing would. */
+    val missing: MissingMatch? = null,
 )
+
+/** A match the song needs: [on] this platform, or, for one without any, wherever it is found. */
+data class MissingMatch(val on: String?)
 
 /** Reads what others wrote on a song on the platforms it is matched on. Nothing of it is stored. */
 class PlatformCommentSource(
@@ -43,8 +47,15 @@ class PlatformCommentSource(
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
         return flow { emitAll(plugins()) }.filterNotNull().combine(matched) { state, on ->
-            CommentPlaces(state.placesOf(on, PluginMethod.Comments), state.plugins.any { it.supports(PluginMethod.Comments) })
+            val places = state.placesOf(on, PluginMethod.Comments)
+            CommentPlaces(places, if (places.isEmpty()) state.missingFor(isMatched = on.isNotEmpty()) else null)
         }.distinctUntilChanged()
+    }
+
+    private fun PluginsState.missingFor(isMatched: Boolean): MissingMatch? {
+        val able = plugins.filter { it.supports(PluginMethod.Comments) }
+        // It has a match, which doesn't help: only one on a platform with comments does.
+        return if (isMatched) able.find { it.findsSongs }?.let { MissingMatch(it.platform) } else MissingMatch(null).takeIf { able.isNotEmpty() }
     }
 
     /** One [page], counted from 1. Throws a `PluginException`. A plugin that was deleted meanwhile isn't run again. */

@@ -128,6 +128,7 @@
     <string name="comments_from">来自%1$s的评论</string>
     <string name="comments_platform">切换平台</string>
     <string name="comments_match_first">先匹配这首歌</string>
+    <string name="comments_match_on">先在「%1$s」上匹配这首歌</string>
     <string name="comments_loading">正在加载评论</string>
     <string name="comments_load_failed">加载失败</string>
     <string name="comments_someone">平台用户</string>

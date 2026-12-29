@@ -139,6 +139,7 @@
     <string name="comments_from">Comments from %1$s</string>
     <string name="comments_platform">Switch platform</string>
     <string name="comments_match_first">Match this song first</string>
+    <string name="comments_match_on">Match this song on %1$s first</string>
     <string name="comments_loading">Loading comments</string>
     <string name="comments_load_failed">Couldn\'t load</string>
     <string name="comments_someone">Platform user</string>

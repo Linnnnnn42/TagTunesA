@@ -392,8 +392,9 @@ private fun ColumnScope.Comments(
                 item(key = "end ${others.round}/${others.comments.size}", contentType = "end") {
                     PlatformEnd(
                         progress,
+                        matchOn = others.matchOn,
                         onRetry = viewModel::retry,
-                        onMatch = { open?.let { actions.onMatch(it.id) } },
+                        onMatch = { open?.let { actions.onMatch(it.id, others.matchOn) } },
                         modifier = Modifier.padding(horizontal = edge, vertical = if (isCompact) 0.dp else 8.dp),
                     )
                 }
@@ -467,7 +468,7 @@ private fun SongActionButtons(song: Song, platform: String?, actions: FullPlayer
             label = platform ?: stringResource(R.string.match_song_short),
             name = stringResource(R.string.match_song),
             state = SongActions.matchState(platform),
-            onClick = { actions.onMatch(song.id) },
+            onClick = { actions.onMatch(song.id, null) },
         )
         ActionButton(
             icon = SongActions.LyricoIcon,
@@ -662,7 +663,14 @@ private fun PlatformName(current: CommentPlatform, platforms: List<CommentPlatfo
 
 /** What stands after the comments while there may be more of a platform: that they are coming, or what to do for that. */
 @Composable
-private fun PlatformEnd(progress: PlatformComments.Progress, onRetry: () -> Unit, onMatch: () -> Unit, modifier: Modifier = Modifier) {
+private fun PlatformEnd(
+    progress: PlatformComments.Progress,
+    /** See [PlatformComments.matchOn]. */
+    matchOn: String?,
+    onRetry: () -> Unit,
+    onMatch: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Box(modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
         when (progress) {
             PlatformComments.Progress.Loading, PlatformComments.Progress.More -> {
@@ -686,7 +694,9 @@ private fun PlatformEnd(progress: PlatformComments.Progress, onRetry: () -> Unit
             PlatformComments.Progress.Unmatched -> TextButton(onClick = onMatch) {
                 Icon(SongActions.MatchIcon, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.comments_match_first))
+                Text(
+                    if (matchOn == null) stringResource(R.string.comments_match_first) else stringResource(R.string.comments_match_on, matchOn),
+                )
             }
 
             PlatformComments.Progress.Unknown, PlatformComments.Progress.NoPlugin, PlatformComments.Progress.End -> Unit
