@@ -7,6 +7,7 @@ import io.github.linnnnnn42.tagtunesa.plugins.PlatformPlace
 import io.github.linnnnnn42.tagtunesa.plugins.PluginException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -185,6 +186,8 @@ internal class PlatformCommentsLoader(private val scope: CoroutineScope, private
             try {
                 loadNext(from)
             } catch (_: PluginException) {
+                // One that was on its way already comes even when this has been cancelled.
+                ensureActive()
                 _state.update { it.copy(progress = PlatformComments.Progress.Failed) }
             }
         }

@@ -222,6 +222,28 @@ class PlatformCommentsLoaderTest {
     }
 
     @Test
+    fun `a failure that comes too late is dropped`() {
+        platforms.install("P", "Q")
+        platforms.match(1, "P")
+        platforms.match(1, "Q")
+        platforms.answers["Q"] = { page("q", 1, isEnd = true) }
+        val gates = listOf("P", "Q").associateWith { CompletableDeferred<Unit>() }
+        platforms.gates += gates
+        open()
+        waitUntil("P is asked") { platforms.asked.size == 1 }
+        // P fails, but this thread, which is the main one, hasn't heard of it when Q is chosen.
+        gates.getValue("P").complete(Unit)
+        Thread.sleep(200)
+        loader.choose("id-Q")
+        waitUntil("Q is asked") { platforms.asked.size == 2 }
+        waitAWhile()
+        assertEquals("P's failure isn't Q's", Progress.Loading, state.progress)
+        gates.getValue("Q").complete(Unit)
+        waitFor(Progress.End)
+        assertEquals(listOf("q 1"), texts())
+    }
+
+    @Test
     fun `a song under a new id keeps what was loaded`() {
         platforms.install("P")
         platforms.match(1, "P", "x")
