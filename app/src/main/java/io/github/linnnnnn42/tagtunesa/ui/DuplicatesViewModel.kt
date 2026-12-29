@@ -2,20 +2,17 @@ package io.github.linnnnnn42.tagtunesa.ui
 
 import android.content.IntentSender
 import android.os.Build
-import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.AppContainer
-import io.github.linnnnnn42.tagtunesa.data.library.FileJob
-import io.github.linnnnnn42.tagtunesa.data.library.MediaStoreSource
+import io.github.linnnnnn42.tagtunesa.data.library.SongTrash
+import io.github.linnnnnn42.tagtunesa.data.library.TrashEvent
 import io.github.linnnnnn42.tagtunesa.domain.DuplicateTicks
 import io.github.linnnnnn42.tagtunesa.domain.Duplicates
 import io.github.linnnnnn42.tagtunesa.domain.NotDuplicates
 import io.github.linnnnnn42.tagtunesa.domain.RatedGroup
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,7 +22,6 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -37,13 +33,6 @@ data class DuplicatesState(
     /** The songs ticked to be deleted; at least one of each group isn't. */
     val ticked: Set<Long> = emptySet(),
 )
-
-sealed interface DuplicatesEvent {
-    /** Songs went to the system's trash; [failed] more couldn't be moved. */
-    data class Trashed(val count: Int, val failed: Int) : DuplicatesEvent
-    data object TooMany : DuplicatesEvent
-    data object Failed : DuplicatesEvent
-}
 
 /**
  * Songs that are in the library more than once. They are looked for whenever the library changes
@@ -81,11 +70,8 @@ class DuplicatesViewModel(private val container: AppContainer) : ViewModel() {
      */
     val busy: Flow<Boolean> = jobs.current.map { it != null }
 
-    /** The system's dialog shows, or is about to. */
-    private var isAsking = false
-
-    private val _events = Channel<DuplicatesEvent>(Channel.BUFFERED)
-    val events: Flow<DuplicatesEvent> = _events.receiveAsFlow()
+    private val trash = SongTrash(library, jobs, viewModelScope, container.appScope) { removed -> ticks.update { it - removed } }
+    val events: Flow<TrashEvent> = trash.events
 
     /** Ticks or unticks a song; false when it has to stay as the last one of its group. */
     fun toggle(songId: Long): Boolean {
@@ -127,67 +113,11 @@ class DuplicatesViewModel(private val container: AppContainer) : ViewModel() {
         // From the state as it is shown: what the user sees is what goes.
         val removals = DuplicateTicks.removals(current.ticked, current.groups)
         if (removals.isEmpty()) return
-        if (removals.size > MediaStoreSource.MAX_PER_REQUEST) {
-            _events.trySend(DuplicatesEvent.TooMany)
-            return
-        }
-        if (!jobs.begin(FileJob.Trash)) return
-        isAsking = true
-        viewModelScope.launch {
-            var prepared = false
-            try {
-                val request = library.startTrashing(removals)
-                prepared = true
-                onRequest(request.intentSender)
-            } catch (e: Exception) {
-                stopAsking()
-                if (e is CancellationException) throw e
-                Log.e(TAG, "Can't ask to move ${removals.size} songs to the trash", e)
-                if (prepared) library.cancelTrashing()
-                _events.send(DuplicatesEvent.Failed)
-            }
-        }
+        trash.ask(removals.size, onRequest) { library.startTrashing(removals) }
     }
 
-    /**
-     * The system's dialog is closed. Songs may be gone even without a yes ([agreed]), when the dialog
-     * was cut short at its work. Outlives this page: the files are gone already.
-     */
-    fun onAnswer(agreed: Boolean) {
-        isAsking = false
-        // It runs already, unless the app was closed behind the dialog.
-        jobs.begin(FileJob.Trash)
-        container.appScope.launch {
-            try {
-                val outcome = library.finishTrashing(agreed)
-                if (outcome == null) {
-                    if (agreed) _events.send(DuplicatesEvent.Failed)
-                    return@launch
-                }
-                ticks.update { it - outcome.removed }
-                // The user said no, and that was it.
-                if (!agreed && outcome.trashed == 0) return@launch
-                _events.send(DuplicatesEvent.Trashed(outcome.trashed, outcome.failed))
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                // The plan is still written down, so the next scan does what is left.
-                Log.e(TAG, "Couldn't finish moving songs to the trash", e)
-                _events.send(DuplicatesEvent.Failed)
-            } finally {
-                jobs.end(FileJob.Trash)
-            }
-        }
-    }
+    /** The system's dialog is closed, with a yes ([agreed]) or otherwise. */
+    fun onAnswer(agreed: Boolean) = trash.onAnswer(agreed)
 
-    /** No answer will come any more: the next scan sees to what the system's dialog may have done. */
-    override fun onCleared() = stopAsking()
-
-    private fun stopAsking() {
-        if (isAsking) jobs.end(FileJob.Trash)
-        isAsking = false
-    }
-
-    private companion object {
-        const val TAG = "DuplicatesViewModel"
-    }
+    override fun onCleared() = trash.stopAsking()
 }

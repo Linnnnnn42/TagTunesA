@@ -69,12 +69,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.library.MediaStoreSource
+import io.github.linnnnnn42.tagtunesa.data.library.TrashEvent
 import io.github.linnnnnn42.tagtunesa.domain.DuplicateKind
 import io.github.linnnnnn42.tagtunesa.domain.DuplicateRanking
 import io.github.linnnnnn42.tagtunesa.domain.KeepReason
 import io.github.linnnnnn42.tagtunesa.domain.RatedGroup
 import io.github.linnnnnn42.tagtunesa.domain.SongCopy
-import io.github.linnnnnn42.tagtunesa.ui.DuplicatesEvent
 import io.github.linnnnnn42.tagtunesa.ui.DuplicatesState
 import io.github.linnnnnn42.tagtunesa.ui.DuplicatesViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
@@ -118,13 +118,13 @@ internal fun DuplicatesPage(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             val message = when (event) {
-                is DuplicatesEvent.Trashed -> listOfNotNull(
+                is TrashEvent.Trashed -> listOfNotNull(
                     event.count.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.duplicates_trashed, it, it) },
                     event.failed.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.duplicates_trash_failed, it, it) },
                 ).joinToString("\n").ifEmpty { resources.getString(R.string.duplicates_failed) }
 
-                DuplicatesEvent.TooMany -> resources.getString(R.string.duplicates_too_many, MediaStoreSource.MAX_PER_REQUEST)
-                DuplicatesEvent.Failed -> resources.getString(R.string.duplicates_failed)
+                TrashEvent.TooMany -> resources.getString(R.string.duplicates_too_many, MediaStoreSource.MAX_PER_REQUEST)
+                TrashEvent.Failed -> resources.getString(R.string.duplicates_failed)
             }
             snackbar.showSnackbar(message, duration = SnackbarDuration.Long)
         }
