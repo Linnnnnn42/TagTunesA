@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -454,34 +453,42 @@ fun SongTagsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .padding(bottom = 12.dp),
         ) {
-            // Takes what the row below leaves, so that many tags scroll rather than push that out.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+            ) {
+                CoverArt(song.coverPath, Modifier.size(56.dp))
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        song.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    SongArtistLine(song, onArtist)
+                }
+                MatchIconButton(matchedOn, MaterialTheme.colorScheme.primary, onMatch)
+                LyricoIconButton(hasLyrico, MaterialTheme.colorScheme.primary, onEditInLyrico)
+            }
+            // Takes what the rest leaves, so that many tags scroll rather than push the container below out.
             Column(
                 Modifier
                     .weight(1f, fill = false)
-                    .padding(start = 24.dp, end = 24.dp, bottom = if (canTrash) 16.dp else 24.dp),
+                    .padding(horizontal = 12.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CoverArt(song.coverPath, Modifier.size(56.dp))
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            song.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        SongArtistLine(song, onArtist)
-                    }
-                    MatchIconButton(matchedOn, MaterialTheme.colorScheme.primary, onMatch)
-                    LyricoIconButton(hasLyrico, MaterialTheme.colorScheme.primary, onEditInLyrico)
-                }
-                Spacer(Modifier.padding(top = 12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 40.dp)) {
                     Text(
                         stringResource(R.string.songs_edit_tags),
@@ -521,6 +528,11 @@ fun SongTagsSheet(
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
                             },
                             shape = RoundedCornerShape(50),
+                            // As strong as that of the tags beside it.
+                            border = AssistChipDefaults.assistChipBorder(
+                                enabled = true,
+                                borderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                            ),
                         )
                     },
                 ) { tag ->
@@ -534,17 +546,19 @@ fun SongTagsSheet(
                 }
             }
             if (canTrash) {
-                HorizontalDivider(
-                    Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-                PanelAction(
-                    Icons.Rounded.Delete,
-                    stringResource(R.string.duplicates_trash),
-                    stringResource(R.string.song_trash_desc),
-                    onTrash,
-                )
-                Spacer(Modifier.height(12.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
+                ) {
+                    PanelAction(
+                        Icons.Rounded.Delete,
+                        stringResource(R.string.duplicates_trash),
+                        stringResource(R.string.song_trash_desc),
+                        onTrash,
+                        sidePadding = 12.dp,
+                    )
+                }
             }
         }
     }

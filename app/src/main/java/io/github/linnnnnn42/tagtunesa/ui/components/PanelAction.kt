@@ -20,17 +20,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** A thing to do in a panel from below. Without [onClick] it only tells of the action, which can't be used here or now. */
+/**
+ * A thing to do in a panel from below. Without [onClick] it only tells of the action, which can't be used here or now.
+ * [sidePadding] is less where it lies in a container.
+ */
 @Composable
-internal fun PanelAction(icon: ImageVector, title: String, description: String, onClick: (() -> Unit)?) {
+internal fun PanelAction(icon: ImageVector, title: String, description: String, onClick: (() -> Unit)?, sidePadding: Dp = 24.dp) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = onClick != null, role = Role.Button, onClick = onClick ?: {})
             .alpha(if (onClick != null) 1f else 0.6f)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .padding(horizontal = sidePadding, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
