@@ -1071,11 +1071,11 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="zen_minutes_dialog_title">%1$s length</string>
     <string name="zen_minutes_hint">1 to 180 minutes</string>
     <string name="zen_music">Music</string>
-    <string name="zen_music_off">No music, just the timer</string>
+    <string name="zen_music_keep">Keep the current music</string>
+    <string name="zen_music_keep_note">Goes on with what is playing, or stays quiet</string>
     <string name="zen_music_none">No music</string>
+    <string name="zen_music_none_note">Just the timer</string>
     <string name="zen_music_change">Change this phase\'s music</string>
-    <string name="zen_preset_pick">Choose a preset</string>
-    <string name="zen_preset_missing">No preset chosen: this phase will be quiet</string>
     <string name="zen_preset_empty">This preset has no songs: this phase will be quiet</string>
     <string name="zen_bell_off">No bell</string>
     <string name="zen_bell_builtin_start">Built-in · clear</string>
@@ -1098,7 +1098,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="zen_block_place_loop">Block %1$d of %2$d, in a loop</string>
     <string name="zen_block_summary">%1$d min · %2$s</string>
     <string name="zen_block_no_music">no music</string>
-    <string name="zen_block_no_preset">no preset chosen</string>
+    <string name="zen_block_keep_music">keeps the current music</string>
     <string name="zen_block_left_out">left out at the end</string>
     <string name="zen_block_left_out_note">This break is left out: a session ends with its last focus.</string>
     <string name="zen_block_deleted">Deleted: %1$s</string>

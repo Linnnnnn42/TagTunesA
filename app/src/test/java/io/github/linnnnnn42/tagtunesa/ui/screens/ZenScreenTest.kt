@@ -447,7 +447,7 @@ class ZenScreenTest {
         openMenu()
         val items = menuItems()
         assertEquals(61, items.size)
-        assertEquals("No music", items[0].text())
+        assertEquals("No music, Just the timer", items[0].text())
         assertEquals(listOf("Preset 2, 1 song"), items.filter { it.config.getOrNull(SemanticsProperties.Selected) == true }.map { it.text() })
         // It fits on the screen, and scrolls.
         assertTrue(menu()!!.height <= height)

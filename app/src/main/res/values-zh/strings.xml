@@ -974,11 +974,11 @@
     <string name="zen_minutes_dialog_title">%1$s时长</string>
     <string name="zen_minutes_hint">1 到 180 分钟</string>
     <string name="zen_music">音乐</string>
-    <string name="zen_music_off">不放音乐，只计时</string>
+    <string name="zen_music_keep">继续放当前的歌</string>
+    <string name="zen_music_keep_note">正在放的不停，没在放就保持安静</string>
     <string name="zen_music_none">不放音乐</string>
+    <string name="zen_music_none_note">只计时</string>
     <string name="zen_music_change">更换本阶段的音乐</string>
-    <string name="zen_preset_pick">选择预设</string>
-    <string name="zen_preset_missing">还没选预设：这一阶段会保持安静</string>
     <string name="zen_preset_empty">这个预设没有歌曲：这一阶段会保持安静</string>
     <string name="zen_bell_off">不响铃</string>
     <string name="zen_bell_builtin_start">内置 · 清亮</string>
@@ -1001,7 +1001,7 @@
     <string name="zen_block_place_loop">第 %1$d 块，共 %2$d 块，在循环里</string>
     <string name="zen_block_summary">%1$d 分钟 · %2$s</string>
     <string name="zen_block_no_music">不放音乐</string>
-    <string name="zen_block_no_preset">还没选预设</string>
+    <string name="zen_block_keep_music">继续放当前的歌</string>
     <string name="zen_block_left_out">结尾省去</string>
     <string name="zen_block_left_out_note">这段休息会省去：最后一段专注结束，禅模式就结束了。</string>
     <string name="zen_block_deleted">已删除：%1$s</string>

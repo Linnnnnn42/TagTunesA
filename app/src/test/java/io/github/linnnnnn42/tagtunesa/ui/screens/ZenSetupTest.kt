@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.ZenBellBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenBellKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
@@ -26,6 +27,7 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenLoop
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenStage
+import io.github.linnnnnn42.tagtunesa.ui.PresetCard
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,6 +58,7 @@ class ZenSetupTest {
     private val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
     private var flow by mutableStateOf(ZenFlow())
     private var totalMs by mutableStateOf(0L)
+    private var presets by mutableStateOf(emptyList<PresetCard>())
 
     // ---- Tools ---------------------------------------------------------------------------------
 
@@ -68,7 +71,7 @@ class ZenSetupTest {
                     totalMs = totalMs,
                     state = null,
                     display = ZenDisplay(),
-                    presets = emptyList(),
+                    presets = presets,
                     song = null,
                     isPlaying = false,
                     covered = false,
@@ -194,6 +197,7 @@ class ZenSetupTest {
             ::startWaitsForAFocus,
             ::aBreakThatNeverComesSaysSo,
             ::screenReadersMoveBlocks,
+            ::theMusicIsPickedFromOneMenu,
         )) {
             check()
         }
@@ -421,7 +425,58 @@ class ZenSetupTest {
         set(focus(1, 11), rest(2, 12), repeats = 1)
         assertTrue(shows("12 min · left out at the end"))
         set(focus(1, 11), rest(2, 12), repeats = 2)
-        assertTrue(shows("12 min · no preset chosen"))
+        assertTrue(shows("12 min · keeps the current music"))
+    }
+
+    private fun preset(id: Long, name: String, songs: Int) = PresetCard(
+        id, name, letter = "P", rule = emptyMap(), ruleTags = emptyList(),
+        songs = List(songs) { Song(id = it + 1L, uri = "content://$it", title = "$it") }, coverSongId = null, pinned = false,
+    )
+
+    /** The rows of the open menu, a window of its own. */
+    private fun menuItems(): List<SemanticsNode> {
+        val global = Class.forName("android.view.WindowManagerGlobal")
+        val views = global.getDeclaredField("mViews").apply { isAccessible = true }
+            .get(global.getMethod("getInstance").invoke(null)) as List<*>
+        val menu = views.filterIsInstance<View>().single { it !== activity.window.decorView }
+        fun compose(view: View): ViewRootForTest? = view as? ViewRootForTest
+            ?: (view as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { compose(g.getChildAt(it)) } }
+        fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
+        return all(compose(menu)!!.semanticsOwner.rootSemanticsNode).filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+    }
+
+    private fun theMusicIsPickedFromOneMenu() {
+        fun SemanticsNode.text() = config[SemanticsProperties.Text].first().text
+        presets = listOf(preset(3, "Piano", 2), preset(4, "Empty", 0))
+        set(focus(1, 11))
+        press("11 min")
+        fun choose(name: String, ticked: String) {
+            press("Music")
+            val items = menuItems()
+            assertEquals(listOf("Keep the current music", "No music", "Piano", "Empty"), items.map { it.text() })
+            assertEquals(listOf(ticked), items.filter { it.config.getOrNull(SemanticsProperties.Selected) == true }.map { it.text() })
+            items.single { it.text() == name }.config[SemanticsActions.OnClick].action!!()
+            pass(600)
+        }
+        fun stage() = (flow.items.single() as ZenPhaseBlock).stage
+        assertTrue(shows("11 min · keeps the current music"))
+        assertTrue(shows("Goes on with what is playing"))
+        choose("Piano", ticked = "Keep the current music")
+        assertEquals(ZenStage(11, presetId = 3), stage())
+        assertTrue(shows("11 min · Piano"))
+        assertTrue(shows("2 songs"))
+        choose("Empty", ticked = "Piano")
+        assertTrue(shows("This preset has no songs"))
+        choose("No music", ticked = "Empty")
+        assertEquals(ZenStage(11, music = false), stage())
+        assertTrue(shows("11 min · no music"))
+        assertFalse(shows("This preset has no songs"))
+        choose("Piano", ticked = "No music")
+        // Deleted: it keeps what plays, and says so.
+        presets = presets.drop(1)
+        pass(600)
+        assertTrue(shows("11 min · keeps the current music"))
+        presets = emptyList()
     }
 
     private fun screenReadersMoveBlocks() {

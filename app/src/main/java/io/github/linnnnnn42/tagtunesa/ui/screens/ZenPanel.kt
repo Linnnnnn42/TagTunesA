@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.domain.ZenMusicChoice
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
 import io.github.linnnnnn42.tagtunesa.domain.zenClock
 import io.github.linnnnnn42.tagtunesa.playback.ZenService
@@ -276,13 +277,13 @@ private fun ZenPanelMusic(state: ZenState, presets: List<PresetCard>, onMusic: (
             }
             Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        PresetMenu(
+        MusicMenu(
             open = open && !busy,
             onDismiss = { open = false },
-            presetId = preset?.id,
+            choice = preset?.let { ZenMusicChoice.Preset(it.id) } ?: ZenMusicChoice.None,
             presets = presets,
-            onPick = { onMusic(state.phase, it) },
-            onNone = { onMusic(state.phase, null) },
+            onPick = { onMusic(state.phase, (it as? ZenMusicChoice.Preset)?.id) },
+            canKeep = false,
         )
     }
 }

@@ -118,6 +118,7 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
 import io.github.linnnnnn42.tagtunesa.domain.ZenItem
 import io.github.linnnnnn42.tagtunesa.domain.ZenLoop
 import io.github.linnnnnn42.tagtunesa.domain.ZenLoops
+import io.github.linnnnnn42.tagtunesa.domain.ZenMusicChoice
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenRounds
@@ -128,10 +129,12 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenWalk
 import io.github.linnnnnn42.tagtunesa.domain.addBell
 import io.github.linnnnnn42.tagtunesa.domain.addLoop
 import io.github.linnnnnn42.tagtunesa.domain.addPhase
+import io.github.linnnnnn42.tagtunesa.domain.choice
 import io.github.linnnnnn42.tagtunesa.domain.room
 import io.github.linnnnnn42.tagtunesa.domain.setTimes
 import io.github.linnnnnn42.tagtunesa.domain.unwrap
 import io.github.linnnnnn42.tagtunesa.domain.updateBlock
+import io.github.linnnnnn42.tagtunesa.domain.with
 import io.github.linnnnnn42.tagtunesa.playback.ZenBellPlayer
 import io.github.linnnnnn42.tagtunesa.ui.PresetCard
 import kotlinx.coroutines.delay
@@ -531,10 +534,12 @@ private fun PhaseStage(
     var typing by rememberSaveable { mutableStateOf(false) }
     // Read by the held buttons, which keep stepping from the latest value.
     val current by rememberUpdatedState(stage)
+    val choice = stage.choice(presets.map { it.id })
     val music = when {
         leftOut -> stringResource(R.string.zen_block_left_out)
-        !stage.music -> stringResource(R.string.zen_block_no_music)
-        else -> presets.firstOrNull { it.id == stage.presetId }?.name ?: stringResource(R.string.zen_block_no_preset)
+        choice is ZenMusicChoice.Preset -> presets.first { it.id == choice.id }.name
+        choice == ZenMusicChoice.None -> stringResource(R.string.zen_block_no_music)
+        else -> stringResource(R.string.zen_block_keep_music)
     }
     TimelineRow(block.kind.icon) {
         StageCard(
@@ -579,16 +584,7 @@ private fun PhaseStage(
                 }
             }
             HorizontalDivider(Modifier.padding(top = 10.dp, end = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            StageSwitch(Icons.Rounded.MusicNote, stringResource(R.string.zen_music), stage.music) { onChange(stage.copy(music = it)) }
-            if (stage.music) {
-                PresetPicker(stage.presetId, presets) { onChange(stage.copy(presetId = it)) }
-            } else {
-                Text(
-                    stringResource(R.string.zen_music_off),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            MusicPicker(choice, presets) { onChange(stage.with(it)) }
             DeleteButton(onDelete)
         }
     }
@@ -741,95 +737,102 @@ private fun AddStage(flow: ZenFlow, onUpdate: ((ZenFlow) -> ZenFlow) -> Unit) {
     }
 }
 
-/** The preset a phase plays, picked from a menu; a word when it is missing or has no songs. */
+/** The music of a phase, picked from a menu; a word when it is a preset without songs. */
 @Composable
-private fun PresetPicker(presetId: Long?, presets: List<PresetCard>, onPick: (Long) -> Unit) {
-    val preset = presets.firstOrNull { it.id == presetId }
+private fun MusicPicker(choice: ZenMusicChoice, presets: List<PresetCard>, onPick: (ZenMusicChoice) -> Unit) {
+    val preset = (choice as? ZenMusicChoice.Preset)?.let { chosen -> presets.firstOrNull { it.id == chosen.id } }
     var open by remember { mutableStateOf(false) }
-    Box {
+    Box(Modifier.padding(top = 12.dp, end = 8.dp)) {
         Surface(
-            onClick = { open = true },
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(end = 8.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
-                Modifier.padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                Modifier
+                    .clickable(
+                        onClickLabel = stringResource(R.string.zen_music_change),
+                        role = Role.DropdownList,
+                    ) { open = true }
+                    .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Icon(
+                    Icons.Rounded.MusicNote,
+                    contentDescription = stringResource(R.string.zen_music),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        preset?.name ?: stringResource(R.string.zen_preset_pick),
+                        preset?.name ?: stringResource(choice.title),
                         style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (preset != null) FontWeight.Bold else FontWeight.Normal,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (preset != null) {
-                        Text(
-                            pluralStringResource(R.plurals.songs_count, preset.songs.size, preset.songs.size),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    MusicChoiceNote(choice, preset)
                 }
                 Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
             }
         }
-        PresetMenu(open, { open = false }, presetId, presets, onPick)
+        MusicMenu(open, { open = false }, choice, presets, onPick)
     }
-    val warning = when {
-        preset == null -> R.string.zen_preset_missing
-        preset.songs.isEmpty() -> R.string.zen_preset_empty
-        else -> null
-    }
-    if (warning != null) {
+    if (preset != null && preset.songs.isEmpty()) {
         Spacer(Modifier.height(8.dp))
-        InfoLine(stringResource(warning))
+        InfoLine(stringResource(R.string.zen_preset_empty))
     }
 }
 
+/** What a choice of music is called; a preset has a name of its own. */
+private val ZenMusicChoice.title: Int
+    get() = if (this == ZenMusicChoice.None) R.string.zen_music_none else R.string.zen_music_keep
+
+/** The small line under a choice of music: how many songs [preset] has, or what the choice does. */
+@Composable
+private fun MusicChoiceNote(choice: ZenMusicChoice, preset: PresetCard?) = Text(
+    when {
+        preset != null -> pluralStringResource(R.plurals.songs_count, preset.songs.size, preset.songs.size)
+        choice == ZenMusicChoice.None -> stringResource(R.string.zen_music_none_note)
+        else -> stringResource(R.string.zen_music_keep_note)
+    },
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
 /**
- * The menu a phase's preset is picked from, the one it has ([presetId]) ticked. With [onNone] it leads
- * with no music, ticked when there is no [presetId].
+ * The menu a phase's music is picked from, the one it has ([choice]) ticked: to keep what plays (with
+ * [canKeep]), no music, then the presets.
  */
 @Composable
-internal fun PresetMenu(
+internal fun MusicMenu(
     open: Boolean,
     onDismiss: () -> Unit,
-    presetId: Long?,
+    choice: ZenMusicChoice,
     presets: List<PresetCard>,
-    onPick: (Long) -> Unit,
-    onNone: (() -> Unit)? = null,
+    onPick: (ZenMusicChoice) -> Unit,
+    canKeep: Boolean = true,
 ) {
     DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
         @Composable
-        fun item(chosen: Boolean, onClick: () -> Unit, text: @Composable () -> Unit) = DropdownMenuItem(
-            text = text,
-            leadingIcon = { if (chosen) Icon(Icons.Rounded.Check, contentDescription = null) },
+        fun item(item: ZenMusicChoice, preset: PresetCard? = null) = DropdownMenuItem(
+            text = {
+                Column {
+                    Text(preset?.name ?: stringResource(item.title), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    MusicChoiceNote(item, preset)
+                }
+            },
+            leadingIcon = { if (item == choice) Icon(Icons.Rounded.Check, contentDescription = null) },
             onClick = {
                 onDismiss()
-                onClick()
+                onPick(item)
             },
-            modifier = Modifier.semantics { if (chosen) selected = true },
+            modifier = Modifier.semantics { if (item == choice) selected = true },
         )
-        if (onNone != null) {
-            item(chosen = presetId == null, onClick = onNone) { Text(stringResource(R.string.zen_music_none)) }
-        }
-        presets.forEach { preset ->
-            item(chosen = preset.id == presetId, onClick = { onPick(preset.id) }) {
-                Column {
-                    Text(preset.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        pluralStringResource(R.plurals.songs_count, preset.songs.size, preset.songs.size),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
+        if (canKeep) item(ZenMusicChoice.Keep)
+        item(ZenMusicChoice.None)
+        presets.forEach { item(ZenMusicChoice.Preset(it.id), it) }
     }
 }
 
