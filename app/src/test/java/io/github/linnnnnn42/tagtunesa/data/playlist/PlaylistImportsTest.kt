@@ -228,6 +228,65 @@ class PlaylistImportsTest {
     }
 
     @Test
+    fun `a tag that was taken off doesn't come back with another playlist`() = runBlocking {
+        val second = "https://music.example.com/playlist?id=2"
+        answer(item(1), item(2))
+        import()
+        untag(1)
+        answer(item(1), item(3))
+        imports.read(second)
+        ready()
+        imports.setTag(TagChoice.Existing(tagId(), "pop"))
+        assertEquals(setOf(1L), ready { it.outcome.addCount == 1 }.outcome.plan.takenOff)
+        assertEquals(PlaylistApplied.Done("pop", 1, 0), apply())
+        assertEquals(setOf(2L, 3L), tagged())
+        // Nor once the first isn't there any more.
+        repository.remove(db.playlistDao().getByLink(LINK)!!.id)
+        assertEquals(0, update().outcome.addCount)
+    }
+
+    @Test
+    fun `a song with another id that the user has to say something of keeps the tag`() = runBlocking {
+        answer(item(1), item(2))
+        import()
+        fun changed(id: Long) = item(id, seconds = null).put("id", "new$id")
+        answer(item(2), changed(1))
+        assertEquals(1 to 0, update().let { it.lackingLength().size to it.outcome.removeCount })
+        assertEquals(PlaylistApplied.Done("pop", 0, 0), apply())
+        assertEquals(mapOf("i1" to ImportedState.Placed, "i2" to ImportedState.Placed), states())
+
+        // Said to be none of them, it has left.
+        update()
+        imports.reject("new1")
+        ready { it.outcome.removeCount == 1 }
+        imports.pick("new1", 1)
+        ready { it.outcome.removeCount == 0 }
+        apply()
+        assertEquals(setOf(1L, 2L), tagged())
+        assertEquals(mapOf("new1" to ImportedState.Placed, "i2" to ImportedState.Placed), states())
+    }
+
+    @Test
+    fun `none of them is remembered while there is nothing to choose from`() = runBlocking {
+        answer(item(1), item(2, seconds = null))
+        imports.read(LINK)
+        ready()
+        imports.reject("i2")
+        imports.setTag(TagChoice.New("pop"))
+        apply()
+        SongRemover(db, NoPlan).removeGone(setOf(2))
+        assertTrue(update().preview.items[1].finding is Finding.Missing)
+        apply()
+        db.songDao().upsert(listOf(song(2)))
+        assertEquals(setOf("i2"), update().decisions.rejected)
+        // Until the user takes it back.
+        imports.clearPick("i2")
+        ready { it.decisions.rejected.isEmpty() }
+        apply()
+        assertEquals(emptySet<String>(), update().decisions.rejected)
+    }
+
+    @Test
     fun `the same link pasted again is an update`() = runBlocking {
         answer(item(1))
         import()

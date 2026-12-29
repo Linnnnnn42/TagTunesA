@@ -169,6 +169,7 @@ class PlaylistRepository(
      * become necessary since is left for the next update, as they haven't seen it.
      */
     suspend fun apply(preview: PlaylistPreview, decisions: PlaylistDecisions, shown: PlaylistOutcome): PlaylistApplied = db.withTransaction {
+        dao.noticeTakenOff()
         val imported = preview.importId?.let { dao.get(it) ?: return@withTransaction PlaylistApplied.PlaylistGone }
             // It may have been imported from a backup meanwhile.
             ?: dao.getByLink(preview.link)
@@ -206,19 +207,29 @@ class PlaylistRepository(
         // An id may belong to another file by now.
         val here = librarySongs(chosen.values.mapTo(HashSet()) { it.id }).associateBy { it.id }
         val songs = HashMap<String, Long>()
+        val rejected = HashSet(decisions.rejected)
+        val undecided = HashSet<Long>()
         for ((song, finding) in preview.items) {
             val sought = chosen[song.id]
             val found = sought?.takeIf { here[it.id]?.isSameAs(it) == true }?.id
             val waiting = if (sought != null || (finding as? Finding.Missing)?.waitingId != null) byItem[song.id]?.songId else null
             (found ?: waiting)?.let { songs[song.id] = it }
+            if (finding is Finding.Unsure) {
+                if (song.id !in decisions.picks && song.id !in rejected) finding.candidates.mapTo(undecided) { it.id }
+            } else if (byItem[song.id]?.state == ImportedState.Rejected) {
+                // There was nothing to choose from this time, so it holds.
+                rejected += song.id
+            }
         }
         return PlaylistPlan.of(
             present = preview.items.map { it.song.id },
             songs = songs,
-            rejected = decisions.rejected,
+            rejected = rejected,
             known = known,
             tagged = tagId?.let { tagDao.getSongIdsOfTag(it) }.orEmpty().toHashSet(),
             placedElsewhere = tagId?.let { dao.getPlacedElsewhere(it, imported?.id ?: 0) }.orEmpty().toHashSet(),
+            takenOffElsewhere = tagId?.let { dao.getTakenOffElsewhere(it, imported?.id ?: 0) }.orEmpty().toHashSet(),
+            undecided = undecided,
             isOtherTag = tagId == null || tagId != imported?.tagId,
         )
     }

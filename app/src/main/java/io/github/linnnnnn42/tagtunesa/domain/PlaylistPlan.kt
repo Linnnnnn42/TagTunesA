@@ -12,6 +12,7 @@ class PlaylistPlan private constructor(
     val takenOff: Set<Long>,
     private val items: List<KnownItem>,
     private val gone: List<KnownItem>,
+    private val undecided: Set<Long>,
 ) {
     /**
      * What is to be known of the playlist once the tag was put on [added] and taken off [removed], which may be
@@ -19,17 +20,20 @@ class PlaylistPlan private constructor(
      */
     fun known(added: Set<Long>, removed: Set<Long>): List<KnownItem> =
         items.filter { it.songId == null || it.songId !in add || it.songId in added } +
-            // What the user decided is kept: the song may come back into the playlist.
+            // What the user decided is kept: the song may come back into the playlist, or be there under another id.
             gone.filter {
-                it.state == ImportedState.TakenOff || it.state == ImportedState.Rejected || (it.songId in remove && it.songId !in removed)
+                it.state == ImportedState.TakenOff || it.state == ImportedState.Rejected || it.songId in undecided ||
+                    (it.songId in remove && it.songId !in removed)
             }
 
     companion object {
         /**
          * [present] are the plugin's ids of the playlist's songs as it is now, [songs] which of the library's they are,
          * as far as there is one, and [rejected] those the user wanted none for. [known] is from the last time, [tagged]
-         * are the songs with the tag now, and [placedElsewhere] those that other playlists have put it on. With
-         * [isOtherTag] it isn't the tag of the last time: only what the user took off counts then.
+         * are the songs with the tag now, [placedElsewhere] those that other playlists have put it on, and
+         * [takenOffElsewhere] those of other playlists that the user took it off. With [isOtherTag] it isn't the tag of
+         * the last time: only what the user took off counts then. The songs that are [undecided] may be in the playlist,
+         * which the user hasn't said yet; so they haven't left it.
          */
         fun of(
             present: Collection<String>,
@@ -38,6 +42,8 @@ class PlaylistPlan private constructor(
             known: List<KnownItem>,
             tagged: Set<Long>,
             placedElsewhere: Set<Long>,
+            takenOffElsewhere: Set<Long> = emptySet(),
+            undecided: Set<Long> = emptySet(),
             isOtherTag: Boolean = false,
         ): PlaylistPlan {
             val before = known.filter { it.songId != null }.groupBy({ it.songId!! }, { it.state })
@@ -46,7 +52,7 @@ class PlaylistPlan private constructor(
                 val hasTag = songId in tagged
                 val isPlacedElsewhere = songId in placedElsewhere
                 return when {
-                    !hasTag && ImportedState.TakenOff in states -> ImportedState.TakenOff
+                    !hasTag && (ImportedState.TakenOff in states || songId in takenOffElsewhere) -> ImportedState.TakenOff
                     !hasTag && !isOtherTag && states.any { it == ImportedState.Placed || it == ImportedState.Own } -> ImportedState.TakenOff
                     !hasTag -> ImportedState.Open
                     !isOtherTag && ImportedState.Own in states -> ImportedState.Own
@@ -87,18 +93,20 @@ class PlaylistPlan private constructor(
             val remove = if (isOtherTag) {
                 emptySet()
             } else {
-                gone.filter { it.state == ImportedState.Placed && it.songId !in placedElsewhere }.mapNotNullTo(LinkedHashSet()) { it.songId }
+                gone.filter { it.state == ImportedState.Placed && it.songId !in placedElsewhere && it.songId !in undecided }
+                    .mapNotNullTo(LinkedHashSet()) { it.songId }
             }
-            return PlaylistPlan(add, remove, kept, takenOff, items, gone)
+            return PlaylistPlan(add, remove, kept, takenOff, items, gone, undecided)
         }
 
         /**
          * Whether it looks as if only a part of a playlist was read: it has far fewer songs [now] than [before], or many
-         * would lose the tag at once, [removed] of the [had] that have it.
+         * would lose the tag at once, [removed] of the [had] that have it. In a long playlist a small part is many too.
          */
         fun looksCutShort(before: Int, now: Int, removed: Int, had: Int): Boolean =
-            (before - now >= FEW && now * 5 < before * 4) || (removed >= FEW && removed * 5 > had)
+            (before - now >= FEW && now * 5 < before * 4) || (removed >= FEW && removed * 5 > had) || removed > MANY
 
         private const val FEW = 3
+        private const val MANY = 20
     }
 }

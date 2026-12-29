@@ -369,6 +369,17 @@ interface PlaylistDao {
     )
     suspend fun getPlacedElsewhere(tagId: Long, playlistId: Long): List<Long>
 
+    /** The songs of other playlists than [playlistId] that the user took their tag off. */
+    @Query(
+        """
+        SELECT DISTINCT s.songId FROM imported_song s JOIN imported_playlist p ON p.id = s.playlistId
+        WHERE p.tagId = :tagId AND p.id != :playlistId AND s.songId IS NOT NULL
+        AND s.state IN (${ImportedCode.PLACED}, ${ImportedCode.OWN}, ${ImportedCode.TAKEN_OFF})
+        AND NOT EXISTS (SELECT 1 FROM song_tag st WHERE st.songId = s.songId AND st.tagId = :tagId)
+        """,
+    )
+    suspend fun getTakenOffElsewhere(tagId: Long, playlistId: Long): List<Long>
+
     /** The library's songs that are matched on [platforms] (see [SongMatch]), with their ids there. */
     @Query("SELECT songId, itemId FROM song_match WHERE platform IN (:platforms) AND songId > 0 ORDER BY songId")
     suspend fun getMatched(platforms: List<String>): List<MatchedItem>

@@ -23,7 +23,9 @@ class PlaylistPlanTest {
         rejected: Set<String> = emptySet(),
         isOtherTag: Boolean = false,
         missing: List<String> = emptyList(),
-    ) = PlaylistPlan.of(songs.map(::itemOf) + missing, songs.associateBy(::itemOf), rejected, known, tagged, elsewhere, isOtherTag)
+        takenOffElsewhere: Set<Long> = emptySet(),
+        undecided: Set<Long> = emptySet(),
+    ) = PlaylistPlan.of(songs.map(::itemOf) + missing, songs.associateBy(::itemOf), rejected, known, tagged, elsewhere, takenOffElsewhere, undecided, isOtherTag)
 
     private fun PlaylistPlan.states(added: Set<Long> = add, removed: Set<Long> = remove) =
         known(added, removed).associate { it.itemId to it.state }
@@ -102,6 +104,23 @@ class PlaylistPlanTest {
     }
 
     @Test
+    fun `what the user took off a song of another playlist with the tag holds here too`() {
+        val plan = plan(listOf(1, 2, 3), known(2L to Open), tagged = setOf(3), takenOffElsewhere = setOf(1, 2, 3))
+        assertEquals(emptySet<Long>(), plan.add)
+        assertEquals(setOf(1L, 2L), plan.takenOff)
+        assertEquals("put on again since", setOf(3L), plan.kept)
+        assertEquals(mapOf("a" to TakenOff, "b" to TakenOff, "c" to Own), plan.states())
+    }
+
+    @Test
+    fun `a song that may be in the playlist under another id hasn't left it`() {
+        val before = known(1L to Placed, 2L to Placed, 3L to Own)
+        val plan = plan(emptyList(), before, tagged = setOf(1, 2, 3), missing = listOf("z"), undecided = setOf(1, 3))
+        assertEquals(setOf(2L), plan.remove)
+        assertEquals("so it is known the next time", known(1L to Placed, 3L to Own), plan.known(emptySet(), setOf(2)))
+    }
+
+    @Test
     fun `one song that is two in the playlist goes with the last of them`() {
         val both = listOf(KnownItem("a", 1, Placed), KnownItem("b", 1, Placed))
         fun plan(vararg present: String) = PlaylistPlan.of(present.toList(), present.associateWith { 1L }, emptySet(), both, setOf(1), emptySet())
@@ -132,6 +151,9 @@ class PlaylistPlanTest {
         assertTrue("as many, but others", PlaylistPlan.looksCutShort(before = 100, now = 100, removed = 13, had = 60))
         assertFalse("a short one", PlaylistPlan.looksCutShort(before = 4, now = 2, removed = 2, had = 4))
         assertTrue(PlaylistPlan.looksCutShort(before = 4, now = 1, removed = 0, had = 1))
+        assertTrue("a part of a long one", PlaylistPlan.looksCutShort(before = 1000, now = 850, removed = 150, had = 1000))
+        assertTrue(PlaylistPlan.looksCutShort(before = 1000, now = 1000, removed = 21, had = 1000))
+        assertFalse(PlaylistPlan.looksCutShort(before = 1000, now = 980, removed = 20, had = 1000))
         assertFalse(PlaylistPlan.looksCutShort(before = 10, now = 20, removed = 0, had = 10))
     }
 }
