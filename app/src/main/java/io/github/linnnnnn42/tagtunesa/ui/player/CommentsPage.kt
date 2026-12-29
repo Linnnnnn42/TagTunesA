@@ -93,6 +93,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -118,6 +119,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -141,6 +143,15 @@ private const val FOLDED_LINES = 8
 
 /** Replies to a comment that are shown before the others are asked for. */
 private const val FIRST_REPLIES = 2
+
+/** Over and under who wrote a comment: around the badge on the user's own, and as much for a name, to have all lines alike. */
+private val AuthorPadding = 2.dp
+
+/** Half the height of who wrote a comment. The time may be on a line under it, and with large fonts no line is as high as its style says. */
+private val MiddleOfAuthor = HorizontalAlignmentLine(::minOf)
+
+/** What can be tapped of an icon button. */
+private val MenuButtonSize = 48.dp
 
 /** The next page is asked for when no more than this many comments are left below. */
 private const val LOAD_AHEAD = 6
@@ -383,7 +394,8 @@ private fun ColumnScope.Comments(
                         item.comment,
                         onEdit = { viewModel.draftOf(item.comment.songId).edit(item.comment) },
                         onDelete = { viewModel.delete(item.comment) },
-                        modifier.padding(start = edge, end = edge / 2),
+                        menuOverhang = edge / 2,
+                        modifier.padding(horizontal = edge),
                     )
 
                     is CommentItem.OfPlatform -> PlatformCommentRow(item.comment, modifier.padding(horizontal = edge))
@@ -749,19 +761,31 @@ private fun NoComments(message: String, isCompact: Boolean) {
 }
 
 @Composable
-private fun OwnComment(comment: SongComment, onEdit: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+internal fun OwnComment(
+    comment: SongComment,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    /** How far the button at the end reaches over it, so that its icon isn't far from there. */
+    menuOverhang: Dp,
+    modifier: Modifier = Modifier,
+) {
     CommentRow(
         author = { OwnBadge() },
         text = comment.text,
         time = comment.createdAt,
-        trailing = { OwnCommentMenu(onEdit, onDelete) },
+        trailing = {
+            // Higher than the line, the button reaches over the text a little instead of keeping it away.
+            Box(Modifier.width(MenuButtonSize - menuOverhang).wrapContentWidth(Alignment.Start, unbounded = true)) {
+                OwnCommentMenu(onEdit, onDelete)
+            }
+        },
         modifier = modifier,
     )
 }
 
 /** A stranger's comment, or a reply to one: only to be read, with nothing in it to tap but what unfolds it. */
 @Composable
-private fun PlatformCommentRow(comment: PlatformComment, modifier: Modifier = Modifier, isReply: Boolean = false) {
+internal fun PlatformCommentRow(comment: PlatformComment, modifier: Modifier = Modifier, isReply: Boolean = false) {
     CommentRow(
         author = {
             Text(
@@ -770,6 +794,7 @@ private fun PlatformCommentRow(comment: PlatformComment, modifier: Modifier = Mo
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(vertical = AuthorPadding),
             )
         },
         text = comment.text,
@@ -803,7 +828,7 @@ private fun Likes(count: Long) {
     val spoken = pluralStringResource(R.plurals.comments_likes, count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), short)
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        Modifier.padding(start = 12.dp, top = 4.dp).clearAndSetSemantics { contentDescription = spoken },
+        Modifier.padding(start = 12.dp).clearAndSetSemantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.ThumbUp, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
@@ -816,13 +841,17 @@ private fun Likes(count: Long) {
 internal fun shortNumber(count: Long, locale: Locale): String =
     CompactDecimalFormat.getInstance(locale, CompactDecimalFormat.CompactStyle.SHORT).format(count)
 
-/** A comment of anybody: who wrote it and when, the text, and at its end what can be done with it. */
+/**
+ * A comment of anybody: who wrote it and when, with [trailing] at the end of that line, and under it the text, as
+ * wide as all of it.
+ */
 @Composable
 private fun CommentRow(
     author: @Composable () -> Unit,
     text: String,
     /** Null when it isn't known. */
     time: Long?,
+    /** Beside [author], however high it is itself. */
     trailing: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     /** Quieter, as part of another. */
@@ -835,19 +864,35 @@ private fun CommentRow(
         val format = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH
         time?.let { DateUtils.formatDateTime(context, it, format) }
     }
-    Row(modifier.fillMaxWidth().padding(top = if (isReply) 4.dp else 8.dp, bottom = 4.dp)) {
-        Column(Modifier.weight(1f).padding(top = 4.dp)) {
+    // What is between two comments is over the lower one, where its button has room in it.
+    Column(modifier.fillMaxWidth().padding(top = if (isReply) 6.dp else 14.dp, bottom = if (isReply) 4.dp else 0.dp)) {
+        Row {
             // The time goes under a long name.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                author()
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f).alignBy(MiddleOfAuthor),
+            ) {
+                Box(
+                    Modifier.layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        layout(placeable.width, placeable.height, mapOf(MiddleOfAuthor to placeable.height / 2)) { placeable.place(0, 0) }
+                    },
+                ) { author() }
                 if (written != null) {
                     Text(written, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            FoldingText(text, isQuiet = isReply, modifier = Modifier.padding(top = if (isReply) 2.dp else 6.dp))
-            below()
+            Box(
+                Modifier.alignBy(MiddleOfAuthor).layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+                    // Without a height, so that the line gets no higher.
+                    layout(placeable.width, 0, mapOf(MiddleOfAuthor to 0)) { placeable.place(0, -placeable.height / 2) }
+                },
+            ) { trailing() }
         }
-        trailing()
+        FoldingText(text, isQuiet = isReply, modifier = Modifier.padding(top = if (isReply) 0.dp else 4.dp))
+        below()
     }
 }
 
@@ -886,7 +931,7 @@ private fun OwnBadge() {
         Text(
             stringResource(R.string.comments_me),
             style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = AuthorPadding),
         )
     }
 }

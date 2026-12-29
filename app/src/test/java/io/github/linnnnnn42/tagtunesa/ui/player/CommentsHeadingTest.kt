@@ -7,13 +7,17 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
@@ -26,6 +30,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.data.db.SongComment
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformComment
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
 import org.junit.Assert.assertEquals
@@ -41,7 +46,7 @@ import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 import java.util.Locale
 
-/** That the row over the comments has room for all that is on it, whatever the width, the font and the language. */
+/** That the row over the comments and the comments have room for all that is in them, whatever the width, the font and the language. */
 @RunWith(AndroidJUnit4::class)
 // Text is as wide as on a phone, not a pixel for each character.
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -61,16 +66,19 @@ class CommentsHeadingTest {
 
     private data class Case(val width: Int, val font: Float, val song: String? = null, val platforms: List<String>, val hasPart: Boolean = true)
 
+    /** A comment of the user, or one of a platform by [user]. */
+    private data class Row(val width: Int, val font: Float, val user: String? = null)
+
     private var case by mutableStateOf(Case(360, 1f, platforms = listOf("P")))
     private lateinit var activity: ComponentActivity
 
-    private fun show() {
+    private var row by mutableStateOf(Row(360, 1f))
+
+    private fun show(content: @Composable () -> Unit = { key(case) { Box(Modifier.width(case.width.dp)) { Heading(case.song, shown(case), {}, {}) } } }) {
         activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
             TagTunesTheme(darkTheme = false) {
-                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, case.font)) {
-                    key(case) { Box(Modifier.width(case.width.dp)) { Heading(case.song, shown(case), {}, {}) } }
-                }
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, case.font), content = content)
             }
         }
     }
@@ -159,6 +167,77 @@ class CommentsHeadingTest {
         show()
         assertEquals("只看我的", activity.getString(R.string.comments_only_mine))
         checkAll()
+    }
+
+    @Composable
+    private fun Comment(row: Row) {
+        // As on the page: away from the edges, as the menu's button reaches over the end, and as high as it likes.
+        Box(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).padding(horizontal = 24.dp).width(row.width.dp)) {
+            if (row.user == null) {
+                OwnComment(SongComment(1, 1, text, 1_700_000_000_000), {}, {}, menuOverhang = 12.dp)
+            } else {
+                val reply = PlatformComment(row.user, text, null, 12_345, 1_700_000_000_000, null, emptyList())
+                PlatformCommentRow(reply.copy(replies = listOf(reply, reply, reply)))
+            }
+        }
+    }
+
+    /** Longer than what is shown of it at first, on lines as wide as there is room for. */
+    private val text = "字".repeat(600)
+
+    private fun texts(isIt: (String) -> Boolean) = nodes().filter { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { isIt(it.text) } == true }
+
+    /** Checks a comment, and gives where its text begins, from the top. */
+    private fun textTop(row: Row): Float {
+        this.row = row
+        case = case.copy(font = row.font)
+        frames()
+        val start = dp(24f)
+        val end = dp(24f + row.width)
+        val bodies = texts { it == text }
+        assertEquals("$row", if (row.user == null) 1 else 3, bodies.size)
+        for ((i, body) in bodies.withIndex()) {
+            assertEquals("$row: from the start", start + (if (i > 0) dp(16f) else 0f), left(body), 1f)
+            assertTrue("$row: to the end, ${right(body)} of $end", right(body) <= end + 1 && right(body) > end - dp(16.5f * row.font))
+        }
+        val folds = texts { it == "展开" }
+        assertEquals("$row", bodies.map { left(it) }, folds.map { left(it) })
+        val button = nodes().first { SemanticsActions.OnClick in it.config && it.children.any { child -> child.id == folds[0].id } }
+        assertTrue("$row: ${button.touchBoundsInRoot}", button.touchBoundsInRoot.height >= dp(48f) - 1 && button.touchBoundsInRoot.width >= dp(58f) - 1)
+        assertEquals("$row", if (row.user == null) 0 else 1, texts { it == "展开 1 条回复" }.size)
+        if (row.user == null) {
+            val icon = nodes().single { it.config.getOrNull(SemanticsProperties.ContentDescription) != null }
+            val touch = checkNotNull(icon.parent).touchBoundsInRoot
+            assertEquals("$row: $touch", dp(48f), touch.width, 1f)
+            assertEquals("$row: $touch", dp(48f), touch.height, 1f)
+            assertEquals("$row: as far as it may", end + dp(12f), touch.right, 1f)
+            assertTrue("$row: within the comment", touch.top >= -1)
+            val me = texts { it == "我" }.single()
+            assertEquals("$row: on the line", (top(me) + bottom(me)) / 2, (touch.top + touch.bottom) / 2, 1f)
+        } else {
+            val likes = nodes().filter { it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { said -> "1.2万" in said } == true }
+            val names = texts { it == row.user }
+            assertEquals("$row", listOf(3, 3), listOf(likes.size, names.size))
+            for ((like, name) in likes.zip(names)) {
+                assertEquals("$row: at the end", end, right(like), 1f)
+                assertTrue("$row: ${left(name)}..${right(name)} next to ${left(like)}", right(name) <= left(like) && name.size.width > dp(12f))
+                assertEquals("$row: on the line", (top(name) + bottom(name)) / 2, (top(like) + bottom(like)) / 2, 1.5f)
+            }
+        }
+        return top(bodies[0])
+    }
+
+    @Test
+    fun `a comment is as wide as there is room for`() {
+        RuntimeEnvironment.setQualifiers("+zh-rCN")
+        show { key(row) { Comment(row) } }
+        for (width in listOf(312, 363)) for (font in listOf(1f, 1.3f, 2f)) {
+            val own = textTop(Row(width, font))
+            val other = textTop(Row(width, font, "某人"))
+            // With the largest font the time is under any name that has likes beside it.
+            if (font < 2f) assertEquals("$width $font: all alike", own, other, 1f)
+            assertTrue("the time is under it", textTop(Row(width, font, "很长的名字".repeat(12))) > own)
+        }
     }
 
     @Test

@@ -526,8 +526,13 @@ class CommentsPageTest {
         swipeUp()
     }
 
-    /** The first of the old comments in sight. */
-    private fun firstOld() = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.first()?.text }.first { it.startsWith("old ") }
+    /** The first of the old comments in sight, below where the list fades out at its top. */
+    private fun firstOld(): String {
+        fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.first()?.text.orEmpty()
+        val old = nodes().filter { text(it).startsWith("old ") }
+        val list = generateSequence(old.first()) { it.parent }.first { SemanticsActions.ScrollBy in it.config }
+        return text(old.first { top(it) >= top(list) + dp(24) })
+    }
 
     private fun turningThePhone() {
         type("a draft")
