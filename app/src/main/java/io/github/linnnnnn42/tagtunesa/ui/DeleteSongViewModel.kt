@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.AppContainer
+import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.library.FileJob
 import io.github.linnnnnn42.tagtunesa.data.library.ScanState
 import io.github.linnnnnn42.tagtunesa.data.library.SongTrash
@@ -44,9 +45,10 @@ class DeleteSongViewModel(container: AppContainer) : ViewModel() {
 
     private fun isBusy(job: FileJob?, scan: ScanState) = job != null || scan is ScanState.Scanning
 
-    fun delete(songId: Long) {
+    /** [song] as the user sees it: when its id has become another song's, nothing is deleted. */
+    fun delete(song: Song) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        trash.ask(1, onRequest = { _requests.trySend(it) }) { library.startTrashingWithTags(songId) }
+        trash.ask(1, onRequest = { _requests.trySend(it) }) { library.startTrashingWithTags(song.id, song.path) }
     }
 
     /** The user answered the system's dialog. */

@@ -327,7 +327,7 @@ internal fun EditedSongTags(
             canTrash = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
             onTrash = {
                 nav.editingSong = null
-                vms.deleteSong.delete(song.id)
+                vms.deleteSong.delete(song)
             }.takeUnless { isTrashBusy },
         )
     }

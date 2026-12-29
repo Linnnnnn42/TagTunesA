@@ -355,7 +355,7 @@ class LibraryScanTest {
         val told = mutableListOf<Set<Long>>()
         val listening = launch(start = CoroutineStart.UNDISPATCHED) { library.trashed.collect { told += it } }
         val shown = CompletableDeferred<Unit>()
-        trash.ask(1, { shown.complete(Unit) }) { library.startTrashingWithTags(10) }
+        trash.ask(1, { shown.complete(Unit) }) { library.startTrashingWithTags(10, path = "") }
         withTimeout(10_000) { shown.await() }
         assertEquals(FileJob.Trash, jobs.current.value)
         assertEquals("nothing goes while the user is asked", setOf(10L, 20L), songs().keys)
@@ -373,10 +373,34 @@ class LibraryScanTest {
 
         // The file was replaced since: the user isn't even asked, and other jobs can run.
         mediaStore.rows = listOf(row(20, "B").copy(size = 1))
-        trash.ask(1, { error("asked") }) { library.startTrashingWithTags(20) }
+        trash.ask(1, { error("asked") }) { library.startTrashingWithTags(20, path("B")) }
         assertEquals(TrashEvent.Failed, withTimeout(10_000) { trash.events.first() })
         assertNull(jobs.current.value)
         assertNull(settings.removalPlan())
+        main.cancel()
+    }
+
+    @Test
+    fun `a song isn't deleted for another one that had its id when the user saw it`() = runBlocking {
+        give(10L to "B")
+        mediaStore.rows = listOf(row(10, "B"))
+        mediaStore.attachInfo(context, ProviderInfo().apply { authority = "media" })
+        val jobs = FileJobs()
+        val main = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        val trash = SongTrash(library, jobs, main, main)
+        var asked = 0
+        // The panel still shows A, whose id is B's since the last scan, in the library and MediaStore alike.
+        trash.ask(1, { asked++ }) { library.startTrashingWithTags(10, path("A")) }
+        assertEquals(TrashEvent.Failed, withTimeout(10_000) { trash.events.first() })
+        assertEquals(0, asked)
+        assertNull(settings.removalPlan())
+        assertNull(jobs.current.value)
+        assertEquals(mapOf(10L to song("B")), songs())
+
+        // The song that is shown can be, whatever the capitals.
+        val shown = CompletableDeferred<Unit>()
+        trash.ask(1, { shown.complete(Unit) }) { library.startTrashingWithTags(10, path("B").uppercase()) }
+        withTimeout(10_000) { shown.await() }
         main.cancel()
     }
 

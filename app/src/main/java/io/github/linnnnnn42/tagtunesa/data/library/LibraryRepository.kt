@@ -339,10 +339,14 @@ class LibraryRepository(
     /**
      * As [startTrashing], for one song the user wants gone with all that is known of it: no other song
      * takes over its tags, plays, comments and matches. Any copy it may have isn't looked for.
+     *
+     * [path] is the file of the song the user was shown. It fails when [songId] has another one in the
+     * library by now: a scan may have run since, and given the id to another song.
      */
     @RequiresApi(Build.VERSION_CODES.R)
-    suspend fun startTrashingWithTags(songId: Long): PendingIntent =
+    suspend fun startTrashingWithTags(songId: Long, path: String): PendingIntent =
         requestTrash(listOf(SongRemoval(songId, keepers = emptyList()))) { stamps, listed ->
+            check(stamps[songId]?.path.equals(path, ignoreCase = true)) { "The song's id is another one's now" }
             storage.verifyFiles(listOf(songId), stamps, listed)
         }
 
