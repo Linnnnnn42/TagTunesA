@@ -169,8 +169,8 @@ class ZenRingPageTest {
         assertEquals("the hole stays as clear of it", "32 dp", says("Size"))
 
         // As a screen reader does: a twentieth of the way is less than half a step here, and still goes on by one.
+        press("Align automatically again")
         set("Thickness", 4f)
-        set("Up and down", 0f)
         for (part in listOf(0.05f, 0.05f, -0.05f)) {
             val before = style.down
             set("Up and down", before + part)
