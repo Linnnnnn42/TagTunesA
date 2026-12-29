@@ -181,16 +181,17 @@ internal fun SettingsPage(container: AppContainer, vms: AppViewModels, nav: AppN
 @Composable
 internal fun ZenPage(vms: AppViewModels, nav: AppNavigation) {
     val zenState by vms.zen.state.collectAsStateWithLifecycle()
-    val presets by vms.presets.presets.collectAsStateWithLifecycle()
+    val presets by vms.presets.loaded.collectAsStateWithLifecycle()
     val currentSong by vms.player.currentSong.collectAsStateWithLifecycle()
     val nowPlaying by vms.nowPlaying()
+    val flow by vms.zen.flow.collectAsStateWithLifecycle()
     ZenScreen(
         open = nav.zenOpen,
-        flow = vms.zen.flow.collectAsStateWithLifecycle().value,
+        flow = flow?.takeIf { it.isReady(presets) },
         totalMs = vms.zen.totalMs.collectAsStateWithLifecycle().value,
         state = zenState,
         display = vms.zen.display.collectAsStateWithLifecycle().value,
-        presets = presets,
+        presets = presets.orEmpty(),
         song = currentSong,
         isPlaying = nowPlaying.isPlaying,
         covered = nav.playerOpen,
@@ -198,7 +199,7 @@ internal fun ZenPage(vms: AppViewModels, nav: AppNavigation) {
             ZenActions(
                 onClose = { nav.zenOpen = false },
                 onUpdate = vms.zen::update,
-                onStart = { vms.zen.start(vms.presets.presets.value) },
+                onStart = { vms.zen.start(vms.presets.loaded) },
                 onStyle = vms.zen::setStyle,
                 onClock = vms.zen::setClock,
                 onChart = vms.zen::setChart,
@@ -213,7 +214,7 @@ private fun AppViewModels.zenControls() = ZenControls(
     onResume = zen::resume,
     onSkip = zen::skip,
     onEnd = zen::end,
-    onMusic = { phase, choice -> zen.changeMusic(phase, choice, presets.presets.value) },
+    onMusic = { phase, choice -> zen.changeMusic(phase, choice, presets.loaded.value.orEmpty()) },
     onKeepScreenOn = zen::setKeepScreenOn,
 )
 

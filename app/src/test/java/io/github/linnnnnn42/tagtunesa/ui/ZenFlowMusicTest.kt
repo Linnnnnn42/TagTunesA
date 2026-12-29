@@ -45,6 +45,15 @@ class ZenFlowMusicTest {
     }
 
     @Test
+    fun aFlowWaitsForThePresetsOnlyWhenItHasSome() {
+        fun flow(stage: ZenStage) = ZenFlow(listOf(ZenPhaseBlock(1, ZenPhaseKind.Focus, stage)))
+        assertTrue(ZenFlow().isReady(null))
+        assertTrue(flow(ZenStage(5, music = false, presetId = 3)).isReady(null))
+        assertFalse(flow(ZenStage(5, presetId = 3)).isReady(null))
+        assertTrue("read, and deleted", flow(ZenStage(5, presetId = 3)).isReady(emptyList()))
+    }
+
+    @Test
     fun aRunningPhaseIsGivenWhatWasPicked() {
         val presets = listOf(preset(3, listOf(song)))
         assertEquals(ZenPick.Keep, ZenMusicChoice.Keep.pick(presets))

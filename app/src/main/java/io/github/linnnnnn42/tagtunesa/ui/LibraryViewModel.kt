@@ -87,10 +87,11 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
 
     /**
      * All visible songs, sorted by the user's sort order. Play counts are only followed when
-     * sorting by them, so other orders don't re-sort after every play.
+     * sorting by them, so other orders don't re-sort after every play. Null until they are read, to
+     * tell that from an empty library.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val songs: StateFlow<List<Song>> = settingsRepo.settings.map { it.sortOrder }
+    val loadedSongs: StateFlow<List<Song>?> = settingsRepo.settings.map { it.sortOrder }
         .combine(shuffleSeed) { order, seed -> order to seed }
         .distinctUntilChanged()
         .flatMapLatest { (order, seed) ->
@@ -106,7 +107,11 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
         }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** [loadedSongs], empty until they are read. */
+    val songs: StateFlow<List<Song>> =
+        loadedSongs.map { it.orEmpty() }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Every folder holding scanned songs, for choosing the library's folders. */
     val folderTree: StateFlow<List<FolderNode>> = library.allPaths

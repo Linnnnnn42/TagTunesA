@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.random.Random
@@ -55,20 +56,22 @@ sealed interface PresetEvent {
 /**
  * Presets: saved tag combinations that work like playlists filling themselves. They are sorted
  * A to Z, Chinese names by pinyin, and each one's songs are worked out from its rule like the
- * Mix tab's list.
+ * Mix tab's list, [songs] being null until the library is read.
  */
-class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewModel() {
+class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>?>) : ViewModel() {
     private val repo = container.presets
     private val tags = container.tags
 
     /** Drawn once per run of the app, so the covers change between runs but not meanwhile. */
     val coverSeed = Random.nextLong()
 
-    val presets: StateFlow<List<PresetCard>> =
+    private class Cards(val list: List<PresetCard>, val isLoaded: Boolean)
+
+    private val cards: StateFlow<Cards> =
         combine(repo.presets, songs, tags.songIdsByAnyTag, tags.tags, tags.graph) { presets, songList, byTag, tagList, graph ->
             val tagsById = tagList.associateBy { it.id }
             val treeOrder = (graph.preorder() + tagList.map { it.id }).distinct()
-            presets.map { preset ->
+            val list = presets.map { preset ->
                 PresetCard(
                     id = preset.id,
                     name = preset.name,
@@ -81,13 +84,21 @@ class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>>) : ViewM
                             val tag = tagsById[id] ?: return@mapNotNull null
                             FilterTag(id, tag.name, state, tag.isGroup)
                         },
-                    songs = TagFilter.apply(songList, { it.id }, byTag, preset.rule, graph),
+                    songs = TagFilter.apply(songList.orEmpty(), { it.id }, byTag, preset.rule, graph),
                     coverSongId = preset.coverSongId,
                     pinned = preset.pinned,
                 )
             }.sortedWith(PresetAlphabet.order)
+            Cards(list, isLoaded = songList != null)
         }.flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+            .stateIn(viewModelScope, SharingStarted.Eagerly, Cards(emptyList(), isLoaded = false))
+
+    val presets: StateFlow<List<PresetCard>> =
+        cards.map { it.list }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** [presets] with their songs, null until both are read: a preset not in it is really gone. */
+    val loaded: StateFlow<List<PresetCard>?> =
+        cards.map { it.list.takeIf { _ -> it.isLoaded } }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** A preset to bring into view, e.g. one just created or renamed (it may have moved). */
     private val _focus = MutableStateFlow<Long?>(null)

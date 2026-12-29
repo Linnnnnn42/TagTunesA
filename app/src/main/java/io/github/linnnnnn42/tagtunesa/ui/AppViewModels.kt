@@ -46,7 +46,7 @@ internal fun rememberAppViewModels(container: AppContainer, libraryVm: LibraryVi
         CommentsViewModel(platforms, container.library.renumbered, createSavedStateHandle())
     }
     val aiVm: AiViewModel = viewModel { AiViewModel(container, libraryVm.songs) }
-    val presetsVm: PresetsViewModel = viewModel { PresetsViewModel(container, libraryVm.songs) }
+    val presetsVm: PresetsViewModel = viewModel { PresetsViewModel(container, libraryVm.loadedSongs) }
     val mixSuggestVm: MixSuggestViewModel = viewModel { MixSuggestViewModel(container, libraryVm.songs) }
     val zenVm: ZenViewModel = viewModel { ZenViewModel(container) }
     val duplicatesVm: DuplicatesViewModel = viewModel { DuplicatesViewModel(container) }

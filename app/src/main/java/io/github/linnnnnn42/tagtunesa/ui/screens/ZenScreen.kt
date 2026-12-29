@@ -108,7 +108,7 @@ class ZenActions(
 @Composable
 fun ZenScreen(
     open: Boolean,
-    /** The setup; null until it is loaded. */
+    /** The setup; null until it is loaded, and the presets chosen in it too. */
     flow: ZenFlow?,
     /** How long Zen mode has run in all, for the setup page. */
     totalMs: Long,

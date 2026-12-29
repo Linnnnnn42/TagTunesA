@@ -90,11 +90,11 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
 
     /**
      * Starts a session with each phase block's songs as [presets] give them now: in the app's sort order
-     * (shuffled when that is the order).
+     * (shuffled when that is the order). It waits for them to be read if the flow needs them.
      */
-    fun start(presets: List<PresetCard>) {
+    fun start(presets: StateFlow<List<PresetCard>?>) {
         val flow = _flow.value ?: return
-        hub.start(flow, flow.music(presets))
+        viewModelScope.launch { hub.start(flow, flow.music(presets.first { flow.isReady(it) }.orEmpty())) }
     }
 
     /**
@@ -114,6 +114,13 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
 
     fun end() = hub.end()
 }
+
+/**
+ * Whether it can be told what the phases play, with [presets] null until they are read: before that, a preset
+ * chosen for one would look as if it had been deleted.
+ */
+internal fun ZenFlow.isReady(presets: List<PresetCard>?): Boolean =
+    presets != null || blocks.none { it is ZenPhaseBlock && it.stage.music && it.stage.presetId != null }
 
 /**
  * What each phase block plays, with the songs [presets] have now. One whose preset is gone keeps what
