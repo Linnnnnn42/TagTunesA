@@ -319,7 +319,7 @@ private fun ImportedRow(line: ImportedPlaylistLine, canUpdate: Boolean, onUpdate
             )
             if (line.tagId == null) {
                 Text(
-                    stringResource(R.string.playlists_tag_gone),
+                    stringResource(if (line.isGroup) R.string.playlists_tag_grouped else R.string.playlists_tag_gone),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                 )

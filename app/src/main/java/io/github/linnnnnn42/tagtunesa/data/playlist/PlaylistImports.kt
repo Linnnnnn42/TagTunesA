@@ -34,8 +34,8 @@ sealed interface ImportState {
         val decisions: PlaylistDecisions,
         val outcome: PlaylistOutcome,
         val isSaving: Boolean = false,
-        /** The tag is gone since it was chosen. */
-        val isTagGone: Boolean = false,
+        /** What became of the tag since it was chosen, if songs can't carry it any more. */
+        val lostTag: PlaylistApplied.TagGone? = null,
     ) : ImportState
 }
 
@@ -143,7 +143,7 @@ class PlaylistImports(
     fun apply() {
         val ready = _state.value as? ImportState.Ready ?: return
         if (ready.isSaving || ready.decisions.tag == null) return
-        _state.value = ready.copy(isSaving = true, isTagGone = false)
+        _state.value = ready.copy(isSaving = true, lostTag = null)
         scope.launch {
             // A song picked a moment ago is among them.
             counting?.join()
@@ -152,9 +152,9 @@ class PlaylistImports(
                 when (val result = repository.apply(ready.preview, ready.decisions, outcome)) {
                     is PlaylistApplied.Done -> ImportState.Idle(ImportEnd.Applied(result))
                     PlaylistApplied.PlaylistGone -> ImportState.Idle(ImportEnd.Unforeseen)
-                    PlaylistApplied.TagGone -> {
+                    is PlaylistApplied.TagGone -> {
                         val decisions = ready.decisions.copy(tag = null)
-                        ImportState.Ready(ready.preview, decisions, repository.outcome(ready.preview, decisions), isTagGone = true)
+                        ImportState.Ready(ready.preview, decisions, repository.outcome(ready.preview, decisions), lostTag = result)
                     }
                 }
             }
@@ -177,7 +177,7 @@ class PlaylistImports(
         val mine = ++turn
         counting?.cancel()
         // What was chosen shows at once, what comes of it a moment later.
-        _state.value = ready.copy(decisions = decisions, isTagGone = ready.isTagGone && decisions.tag == null)
+        _state.value = ready.copy(decisions = decisions, lostTag = ready.lostTag.takeIf { decisions.tag == null })
         counting = scope.launch {
             val outcome = try {
                 repository.outcome(ready.preview, decisions)

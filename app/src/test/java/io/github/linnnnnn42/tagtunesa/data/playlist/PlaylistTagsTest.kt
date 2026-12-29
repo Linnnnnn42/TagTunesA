@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -106,8 +108,10 @@ class PlaylistTagsTest {
 
     @Test
     fun `a tag made a group and back is put on again, but not where it was taken off`() = runBlocking {
+        assertFalse(dao.observe().first().single().isGroup)
         tags.setGroup(pop, true)
-        assertEquals(listOf("t:null:4"), lines())
+        assertEquals(listOf("pop:null:4"), lines())
+        assertTrue(dao.observe().first().single().isGroup)
         tags.setGroup(pop, false)
         assertEquals(mapOf<Long?, ImportedState>(1L to Open, 2L to Open, 3L to Open, 4L to TakenOff), states())
         // Once more changes nothing.

@@ -284,6 +284,8 @@ data class ImportedPlaylistLine(
     val songCount: Int,
     /** How many different songs of the library are in it. */
     val foundCount: Int,
+    /** The tag is a group now, which is why songs can't carry it. */
+    val isGroup: Boolean,
 )
 
 /** How many songs of the library have a match on a platform. */

@@ -67,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.data.playlist.ImportState
+import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistApplied
 import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistDecisions
 import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistImports
 import io.github.linnnnnn42.tagtunesa.data.playlist.PreviewItem
@@ -151,7 +152,7 @@ internal fun PlaylistPreviewPage(imports: PlaylistImports, tags: List<TagWithCou
                 // An update keeps its tag, if it still has one.
                 val isFixed = isUpdate && ready.preview.tag != null && ready.decisions.tag == ready.preview.tag
                 Column(Modifier.padding(top = 4.dp)) {
-                    SettingsSection(title = null) { TagRow(ready.decisions.tag, isFixed, ready.isTagGone, onClick = { isChoosingTag = true }) }
+                    SettingsSection(title = null) { TagRow(ready.decisions.tag, isFixed, ready.lostTag, onClick = { isChoosingTag = true }) }
                 }
             }
             if (ready.outcome.looksCutShort) item(key = "cut short") { CutShort(ready, Modifier.animateItem()) }
@@ -222,7 +223,7 @@ private fun LazyListScope.notes(groups: Groups) {
 }
 
 @Composable
-private fun TagRow(tag: TagChoice?, isFixed: Boolean, isGone: Boolean, onClick: () -> Unit) {
+private fun TagRow(tag: TagChoice?, isFixed: Boolean, lost: PlaylistApplied.TagGone?, onClick: () -> Unit) {
     SettingsRow(
         icon = Icons.AutoMirrored.Rounded.Label,
         title = when (tag) {
@@ -231,7 +232,7 @@ private fun TagRow(tag: TagChoice?, isFixed: Boolean, isGone: Boolean, onClick: 
             null -> stringResource(R.string.playlist_tag_choose)
         },
         subtitle = when {
-            isGone -> stringResource(R.string.playlist_tag_gone)
+            lost != null -> stringResource(if (lost.isGroup) R.string.playlist_tag_grouped else R.string.playlist_tag_gone)
             tag is TagChoice.New -> stringResource(R.string.playlist_tag_new)
             tag == null -> stringResource(R.string.playlist_tag_desc)
             else -> null
@@ -314,6 +315,7 @@ private fun RemovesSwitch(removes: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .toggleable(value = removes, role = Role.Switch, onValueChange = onChange)
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

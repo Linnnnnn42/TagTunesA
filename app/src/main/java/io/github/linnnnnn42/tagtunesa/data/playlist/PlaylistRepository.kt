@@ -94,8 +94,8 @@ class PlaylistOutcome(
 sealed interface PlaylistApplied {
     data class Done(val tagName: String, val added: Int, val removed: Int) : PlaylistApplied
 
-    /** The tag was deleted or made a group meanwhile, so nothing was changed. */
-    data object TagGone : PlaylistApplied
+    /** The tag was deleted meanwhile, or made a group ([isGroup]), so nothing was changed. */
+    data class TagGone(val isGroup: Boolean) : PlaylistApplied
 
     /** The playlist was taken off the list meanwhile, so nothing was changed. */
     data object PlaylistGone : PlaylistApplied
@@ -189,7 +189,7 @@ class PlaylistRepository(
             is TagChoice.Existing -> usableTag(choice.id)
             is TagChoice.New -> tagNamed(choice.name)
             null -> null
-        } ?: return@withTransaction PlaylistApplied.TagGone
+        } ?: return@withTransaction PlaylistApplied.TagGone(isGroup = isGroup(decisions.tag))
 
         val plan = plan(preview, decisions, tag.id, imported)
         val add = plan.add intersect shown.plan.add
@@ -258,6 +258,12 @@ class PlaylistRepository(
             (SongCandidates.haveSameTitle(title, other.title) && !SongCandidates.areLengthsApart(durationMs, other.durationMs))
 
     private suspend fun usableTag(id: Long): Tag? = tagDao.getTag(id)?.takeIf { !it.isGroup }
+
+    private suspend fun isGroup(tag: TagChoice?): Boolean = when (tag) {
+        is TagChoice.Existing -> tagDao.getTag(tag.id)
+        is TagChoice.New -> findTag(tag.name)
+        null -> null
+    }?.isGroup == true
 
     private suspend fun findTag(name: String): Tag? = tagDao.getAllTags().find { it.name.equals(name.trim(), ignoreCase = true) }
 

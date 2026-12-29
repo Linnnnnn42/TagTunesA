@@ -1497,6 +1497,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="playlists_discard">Discard</string>
     <string name="playlists_imported">Imported</string>
     <string name="playlists_tag_gone">The tag was deleted. You choose another when you update.</string>
+    <string name="playlists_tag_grouped">The tag is a group now. You choose another when you update.</string>
     <string name="playlists_update">Update</string>
     <string name="playlists_remove">Remove %1$s from the list</string>
     <string name="playlists_remove_title">Remove this playlist?</string>
@@ -1517,10 +1518,11 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="playlist_tag_desc">For the songs that are in your library</string>
     <string name="playlist_tag_new">New tag</string>
     <string name="playlist_tag_gone">The tag was deleted. Choose another.</string>
+    <string name="playlist_tag_grouped">The tag is a group now. Choose another.</string>
     <string name="playlist_tag_placeholder">New name, or find a tag</string>
     <string name="playlist_tag_use">Use</string>
     <string name="playlist_tag_is_group">This is a group, which can\'t be put on songs</string>
-    <string name="playlist_cut_short" tools:ignore="PluralsCandidate">Only %1$d songs were read, far fewer than the %2$d of last time. Some may be missing.</string>
+    <string name="playlist_cut_short" tools:ignore="PluralsCandidate">Only %1$d songs were read, and %2$d the last time. Some may be missing.</string>
     <string name="playlist_changed_much">The playlist has changed a lot. Some songs may not have been read.</string>
     <string name="playlist_too_long" tools:ignore="PluralsCandidate">The playlist is too long: only the first %1$d songs were read.</string>
     <string name="playlist_unsure_desc">Tick a song if it is the same one. Open it to choose another.</string>

@@ -326,9 +326,10 @@ interface PlaylistDao {
     /** The latest first. */
     @Query(
         """
-        SELECT p.id, p.platform, t.id AS tagId, ifnull(t.name, p.tagName) AS tagName, p.songCount,
+        SELECT p.id, p.platform, CASE WHEN t.isGroup = 0 THEN t.id END AS tagId, ifnull(t.name, p.tagName) AS tagName, p.songCount,
+            ifnull(t.isGroup, 0) AS isGroup,
             (SELECT COUNT(DISTINCT s.songId) FROM imported_song s WHERE s.playlistId = p.id AND s.songId > 0) AS foundCount
-        FROM imported_playlist p LEFT JOIN tags t ON t.id = p.tagId AND t.isGroup = 0
+        FROM imported_playlist p LEFT JOIN tags t ON t.id = p.tagId
         ORDER BY p.createdAt DESC, p.id DESC
         """,
     )

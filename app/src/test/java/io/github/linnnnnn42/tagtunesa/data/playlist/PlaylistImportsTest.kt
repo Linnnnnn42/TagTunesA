@@ -437,7 +437,14 @@ class PlaylistImportsTest {
         imports.setTag(TagChoice.Existing(tag, "pop"))
         db.tagDao().deleteTag(tag)
         imports.apply()
-        assertNull(ready { it.isTagGone }.decisions.tag)
+        assertNull(ready { it.lostTag == PlaylistApplied.TagGone(isGroup = false) }.decisions.tag)
+
+        val group = db.tagDao().insertTag(Tag(name = "rock"))
+        imports.setTag(TagChoice.Existing(group, "rock"))
+        ready { it.lostTag == null }
+        TagRepository(db).setGroup(group, true)
+        imports.apply()
+        assertNull(ready { it.lostTag == PlaylistApplied.TagGone(isGroup = true) }.decisions.tag)
         assertEquals(0, db.playlistDao().getAll().size)
     }
 

@@ -1376,6 +1376,7 @@
     <string name="playlists_discard">放弃</string>
     <string name="playlists_imported">导入过的歌单</string>
     <string name="playlists_tag_gone">标签已删除，更新时再选一个</string>
+    <string name="playlists_tag_grouped">标签现在是分组，更新时再选一个</string>
     <string name="playlists_update">更新</string>
     <string name="playlists_remove">从列表移除「%1$s」</string>
     <string name="playlists_remove_title">移除这个歌单？</string>
@@ -1396,10 +1397,11 @@
     <string name="playlist_tag_desc">贴到曲库里有的歌上</string>
     <string name="playlist_tag_new">新标签</string>
     <string name="playlist_tag_gone">标签已被删除，请重新选择</string>
+    <string name="playlist_tag_grouped">标签现在是分组，请重新选择</string>
     <string name="playlist_tag_placeholder">输入新名称，或查找标签</string>
     <string name="playlist_tag_use">使用</string>
     <string name="playlist_tag_is_group">这是分组，不能贴到歌上</string>
-    <string name="playlist_cut_short">只读到 %1$d 首，比上次的 %2$d 首少很多，可能没有读全。</string>
+    <string name="playlist_cut_short">只读到 %1$d 首，上次是 %2$d 首，可能没有读全。</string>
     <string name="playlist_changed_much">歌单变化很大，可能没有读全。</string>
     <string name="playlist_too_long">歌单太长，只读到前 %1$d 首。</string>
     <string name="playlist_unsure_desc">是同一首就勾选，点开可以换一首。</string>
