@@ -90,7 +90,8 @@ by kind.
   unless you say so. Imported playlists can be part of a backup.
 - **Changed** Parts are easier to tell apart where they had nearly one color: the cards in the settings, among duplicates
   and when moving a tag's songs to a folder or tagging by folder. In the panel of a long-pressed song the tags and
-  "Move to trash" have a container each, and in the play queue the playing song stands out more.
+  "Move to trash" have a container each, and so do parent tags and sub-tags where a tag is nested. The actions of a tag
+  and what a backup has to restore are lists in segments. In the play queue the playing song stands out more.
 
 ## [1.6.0] - 2026-12-28
 
