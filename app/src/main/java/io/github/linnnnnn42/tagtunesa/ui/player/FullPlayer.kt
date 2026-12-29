@@ -182,11 +182,12 @@ fun FullPlayer(
     ai: PlayerAi? = null,
 ) {
     val upright = rememberPlayerOrientation(open = visible)
-    // What leaves the player (closing it, showing songs found from it) waits for the screen to
-    // turn upright first, so the app under it never shows sideways.
+    // What leaves the player (closing it, showing songs found from it, going to the plugins) waits for the
+    // screen to turn upright first, so the app under it never shows sideways.
     val playerActions = remember(actions, upright) {
         actions.copy(
             onDismiss = { upright.then(actions.onDismiss) },
+            onOpenPlugins = { upright.then(actions.onOpenPlugins) },
             onArtist = { name -> upright.then { actions.onArtist(name) } },
             onSearchLyrics = { query -> upright.then { actions.onSearchLyrics(query) } },
         )
