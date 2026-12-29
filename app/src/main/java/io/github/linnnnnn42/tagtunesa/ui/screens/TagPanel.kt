@@ -1,5 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -42,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,7 +58,9 @@ import io.github.linnnnnn42.tagtunesa.ui.FolderTagData
 import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverStack
 import io.github.linnnnnn42.tagtunesa.ui.components.PanelAction
+import io.github.linnnnnn42.tagtunesa.ui.components.SegmentGap
 import io.github.linnnnnn42.tagtunesa.ui.components.icon
+import io.github.linnnnnn42.tagtunesa.ui.components.segmentShape
 
 /**
  * The panel a tap on a tag opens: the tag with its song count and covers, then what can be done
@@ -78,16 +83,21 @@ internal fun TagPanelSheet(
     onViewSongs: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 16.dp),
+                .padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
         ) {
             Row(
-                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+                // Starts above what is in the containers.
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -119,42 +129,59 @@ internal fun TagPanelSheet(
                     }
                 }
             }
-            if (onByFolder != null) {
-                PanelAction(
-                    Icons.Rounded.FolderCopy,
-                    stringResource(R.string.tag_panel_by_folder),
-                    stringResource(R.string.tag_panel_by_folder_desc),
-                    onByFolder,
-                )
-            }
-            PanelAction(
-                Icons.AutoMirrored.Rounded.DriveFileMove,
-                stringResource(R.string.tag_panel_move),
-                stringResource(if (onMove != null) R.string.tag_panel_move_desc else R.string.tag_panel_move_needs_android_11),
-                onMove,
+            // What is done with folders, what is done to the tag, and the way to its songs.
+            val groups = listOf(
+                listOfNotNull(
+                    onByFolder?.let {
+                        TagAction(Icons.Rounded.FolderCopy, R.string.tag_panel_by_folder, R.string.tag_panel_by_folder_desc, it)
+                    },
+                    TagAction(
+                        Icons.AutoMirrored.Rounded.DriveFileMove,
+                        R.string.tag_panel_move,
+                        if (onMove != null) R.string.tag_panel_move_desc else R.string.tag_panel_move_needs_android_11,
+                        onMove,
+                    ),
+                ),
+                listOfNotNull(
+                    onFindSongs?.let {
+                        TagAction(Icons.Rounded.AutoAwesome, R.string.ai_sweep_action, R.string.tag_panel_find_desc, it)
+                    },
+                    onNest?.let { TagAction(Icons.Rounded.AccountTree, R.string.tags_hierarchy, R.string.tag_panel_nest_desc, it) },
+                ),
+                listOf(
+                    TagAction(
+                        Icons.AutoMirrored.Rounded.QueueMusic,
+                        R.string.tag_panel_view_songs,
+                        R.string.tag_panel_view_songs_desc,
+                        onViewSongs,
+                    ),
+                ),
             )
-            if (onFindSongs != null) {
-                PanelAction(
-                    Icons.Rounded.AutoAwesome,
-                    stringResource(R.string.ai_sweep_action),
-                    stringResource(R.string.tag_panel_find_desc),
-                    onFindSongs,
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                groups.filter { it.isNotEmpty() }.forEach { ActionList(it) }
             }
-            if (onNest != null) {
-                PanelAction(
-                    Icons.Rounded.AccountTree,
-                    stringResource(R.string.tags_hierarchy),
-                    stringResource(R.string.tag_panel_nest_desc),
-                    onNest,
-                )
+        }
+    }
+}
+
+/** What a [PanelAction] shows and does. */
+private class TagAction(
+    val icon: ImageVector,
+    @param:StringRes val title: Int,
+    @param:StringRes val description: Int,
+    val onClick: (() -> Unit)?,
+)
+
+@Composable
+private fun ActionList(actions: List<TagAction>) {
+    Column(verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
+        actions.forEachIndexed { i, action ->
+            Surface(
+                shape = segmentShape(isFirst = i == 0, isLast = i == actions.lastIndex),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                PanelAction(action.icon, stringResource(action.title), stringResource(action.description), action.onClick)
             }
-            PanelAction(
-                Icons.AutoMirrored.Rounded.QueueMusic,
-                stringResource(R.string.tag_panel_view_songs),
-                stringResource(R.string.tag_panel_view_songs_desc),
-                onViewSongs,
-            )
         }
     }
 }

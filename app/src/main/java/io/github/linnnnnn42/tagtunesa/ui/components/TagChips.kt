@@ -558,7 +558,6 @@ fun SongTagsSheet(
                         stringResource(R.string.duplicates_trash),
                         stringResource(R.string.song_trash_desc),
                         onTrash,
-                        sidePadding = 16.dp,
                     )
                 }
             }
