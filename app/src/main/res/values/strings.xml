@@ -1532,6 +1532,8 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="playlist_new">Get the tag</string>
     <string name="playlist_removed">No longer in the playlist</string>
     <string name="playlist_removes">Take the tag off them</string>
+    <string name="playlist_taken_off">Taken off by you</string>
+    <string name="playlist_restore">Put the tag on %1$s again</string>
     <string name="playlist_missing">Not in your library</string>
     <string name="playlist_copy">Copy the list</string>
     <string name="playlist_fold">Collapse</string>
@@ -1561,10 +1563,6 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <plurals name="playlist_kept">
         <item quantity="one">%1$d song has the tag already.</item>
         <item quantity="other">%1$d songs have the tag already.</item>
-    </plurals>
-    <plurals name="playlist_taken_off">
-        <item quantity="one">You took the tag off %1$d song. It isn\'t put on again.</item>
-        <item quantity="other">You took the tag off %1$d songs. It isn\'t put on again.</item>
     </plurals>
     <plurals name="playlist_lacking_length">
         <item quantity="one">For %1$d, only the length isn\'t known. All else agrees.</item>

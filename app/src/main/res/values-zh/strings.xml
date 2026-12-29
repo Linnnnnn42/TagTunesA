@@ -1411,6 +1411,8 @@
     <string name="playlist_new">贴上标签</string>
     <string name="playlist_removed">歌单里已经没有</string>
     <string name="playlist_removes">去掉它们的标签</string>
+    <string name="playlist_taken_off">你取下过</string>
+    <string name="playlist_restore">重新给「%1$s」贴上标签</string>
     <string name="playlist_missing">缺</string>
     <string name="playlist_copy">复制清单</string>
     <string name="playlist_fold">收起</string>
@@ -1435,9 +1437,6 @@
     </plurals>
     <plurals name="playlist_kept">
         <item quantity="other">%1$d 首已经有这个标签。</item>
-    </plurals>
-    <plurals name="playlist_taken_off">
-        <item quantity="other">%1$d 首你去掉过标签，不会再贴上。</item>
     </plurals>
     <plurals name="playlist_lacking_length">
         <item quantity="other">%1$d 首只是不知道时长，其余都一致。</item>

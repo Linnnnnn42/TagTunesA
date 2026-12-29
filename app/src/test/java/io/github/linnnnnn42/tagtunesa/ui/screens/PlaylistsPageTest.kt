@@ -37,6 +37,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -196,6 +197,23 @@ class PlaylistsPageTest {
         waitFor("1 song loses the tag")
         press("Confirm")
         waitFor("1 song got the tag pop. 1 song lost the tag pop.")
+        assertEquals(listOf(3L, 4L), tagged("pop"))
+
+        // Taken off by hand it stays off, unless it is ticked.
+        runBlocking { container.tags.setTagOnSong(3, db.tagDao().getAllTags().single { it.name == "pop" }.id, attached = false) }
+        press("Update")
+        waitFor("Taken off by you · 1")
+        waitFor("Nothing to change")
+        assertTrue(shows("Done") && !shows("Put the tag on Song 3 again"))
+        press("Taken off by you · 1")
+        press("Put the tag on Song 3 again")
+        waitFor("1 song gets the tag")
+        press("Put the tag on Song 3 again")
+        waitFor("Nothing to change")
+        press("Put the tag on Song 3 again")
+        waitFor("1 song gets the tag")
+        press("Confirm")
+        waitFor("1 song got the tag pop")
         assertEquals(listOf(3L, 4L), tagged("pop"))
 
         press("Update")

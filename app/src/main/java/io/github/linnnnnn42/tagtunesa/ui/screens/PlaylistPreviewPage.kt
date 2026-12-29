@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -88,13 +87,14 @@ private class Groups(ready: ImportState.Ready) {
 
     /** For an update only those that are to get the tag; the others are as they were. */
     val sure: List<Pair<String, LibrarySong>> = items.mapNotNull { (song, finding) -> (finding as? Finding.Found)?.let { song.id to it.song } }
-        .filter { ready.preview.importId == null || it.second.id in plan.add }
+        .filter { ready.preview.importId == null || (it.second.id in plan.add && it.second.id !in plan.takenOff) }
     val sureCount = items.count { it.finding is Finding.Found }
     val unsure: List<PreviewItem> = items.filter { (it.finding as? Finding.Unsure)?.isRejected == false }
 
     /** With those the user wanted none for the last time, who may still think otherwise. */
-    val missing: List<PreviewItem> = items.filter { it.finding is Finding.Missing || (it.finding as? Finding.Unsure)?.isRejected == true }
-    val takenOffCount = plan.takenOff.count { it > 0 } + items.count { it.finding == Finding.TakenOff }
+    val missing: List<PreviewItem> = items.filter {
+        it.finding is Finding.Missing || it.finding == Finding.TakenOff || (it.finding as? Finding.Unsure)?.isRejected == true
+    }
     val keptCount = plan.kept.count { it > 0 }
 }
 
@@ -118,6 +118,7 @@ internal fun PlaylistPreviewPage(imports: PlaylistImports, tags: List<TagWithCou
     var isSureOpen by rememberSaveable { mutableStateOf(isUpdate) }
     var isRemovedOpen by rememberSaveable { mutableStateOf(true) }
     var isUnsureOpen by rememberSaveable { mutableStateOf(true) }
+    var isTakenOffOpen by rememberSaveable { mutableStateOf(false) }
     var isMissingOpen by rememberSaveable { mutableStateOf(false) }
 
     if (isChoosingTag) {
@@ -156,7 +157,12 @@ internal fun PlaylistPreviewPage(imports: PlaylistImports, tags: List<TagWithCou
                 }
             }
             if (ready.outcome.looksCutShort) item(key = "cut short") { CutShort(ready, Modifier.animateItem()) }
-            notes(groups)
+            if (groups.keptCount > 0) {
+                // Why songs that are in the playlist don't change
+                item(key = "kept") {
+                    Note(pluralStringResource(R.plurals.playlist_kept, groups.keptCount, groups.keptCount), Modifier.padding(top = 8.dp))
+                }
+            }
             if (groups.unsure.isNotEmpty()) {
                 item(key = "unsure") {
                     GroupHeading(stringResource(R.string.match_unsure), groups.unsure.size, isUnsureOpen, { isUnsureOpen = it }, Modifier.animateItem()) {
@@ -189,6 +195,17 @@ internal fun PlaylistPreviewPage(imports: PlaylistImports, tags: List<TagWithCou
                     items(ready.outcome.removed, key = { "removed ${it.id}" }, contentType = { "song" }) { SongRow(it, Modifier.animateItem()) }
                 }
             }
+            val takenOff = ready.outcome.takenOff
+            if (takenOff.isNotEmpty()) {
+                item(key = "taken off") {
+                    GroupHeading(stringResource(R.string.playlist_taken_off), takenOff.size, isTakenOffOpen, { isTakenOffOpen = it }, Modifier.animateItem())
+                }
+                if (isTakenOffOpen) {
+                    items(takenOff, key = { "taken off ${it.id}" }, contentType = { "taken off" }) { song ->
+                        TakenOffRow(song, isRestored = song.id in ready.decisions.restored, onRestore = { imports.setRestored(song.id, it) }, Modifier.animateItem())
+                    }
+                }
+            }
             if (groups.missing.isNotEmpty()) {
                 item(key = "missing") {
                     GroupHeading(stringResource(R.string.playlist_missing), groups.missing.size, isMissingOpen, { isMissingOpen = it }, Modifier.animateItem()) {
@@ -207,18 +224,6 @@ internal fun PlaylistPreviewPage(imports: PlaylistImports, tags: List<TagWithCou
             }
         }
         ConfirmBar(ready, isUpdate, onChooseTag = { isChoosingTag = true }, onConfirm = imports::apply)
-    }
-}
-
-/** Why songs that are in the playlist don't change. */
-private fun LazyListScope.notes(groups: Groups) {
-    if (groups.keptCount > 0) {
-        item(key = "kept") { Note(pluralStringResource(R.plurals.playlist_kept, groups.keptCount, groups.keptCount), Modifier.padding(top = 8.dp)) }
-    }
-    if (groups.takenOffCount > 0) {
-        item(key = "taken off") {
-            Note(pluralStringResource(R.plurals.playlist_taken_off, groups.takenOffCount, groups.takenOffCount), Modifier.padding(top = 8.dp))
-        }
     }
 }
 
@@ -417,6 +422,18 @@ private fun UnsureRow(item: PreviewItem, decisions: PlaylistDecisions, imports: 
                 onCheckedChange = { if (it) imports.pick(id, offered.id) else imports.clearPick(id) },
                 modifier = Modifier.semantics { contentDescription = label },
             )
+        }
+    }
+}
+
+/** A song the user took the tag off, which the tick puts it on again. */
+@Composable
+private fun TakenOffRow(song: LibrarySong, isRestored: Boolean, onRestore: (Boolean) -> Unit, modifier: Modifier) {
+    Card(modifier) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            LibraryVersion(song, Modifier.weight(1f))
+            val label = stringResource(R.string.playlist_restore, song.title)
+            Checkbox(checked = isRestored, onCheckedChange = onRestore, modifier = Modifier.semantics { contentDescription = label })
         }
     }
 }
