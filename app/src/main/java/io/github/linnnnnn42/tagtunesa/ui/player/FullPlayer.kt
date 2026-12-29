@@ -105,9 +105,9 @@ import androidx.compose.ui.unit.sp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.TagResult
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
-import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
 import io.github.linnnnnn42.tagtunesa.domain.QueueEntry
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
