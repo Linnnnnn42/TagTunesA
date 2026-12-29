@@ -57,6 +57,9 @@ class ZenEngineMusicTest {
     /** Whether anything sounded since this was last set to false. */
     private var heard = false
 
+    /** Whether the player began to play by being made ready, as it does when it still means to play. */
+    private var startedItself = false
+
     private val player = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Player::class.java)) { _, method, args ->
         when (method.name) {
             "getMediaItemCount" -> items.size
@@ -80,12 +83,16 @@ class ZenEngineMusicTest {
                 playbackState = Player.STATE_READY
             }
             "pause" -> playing = false
-            "prepare" -> playbackState = if (items.isEmpty()) Player.STATE_ENDED else Player.STATE_READY
+            "prepare" -> {
+                if (playbackState == Player.STATE_IDLE && playing && items.isNotEmpty()) startedItself = true
+                playbackState = if (items.isEmpty()) Player.STATE_ENDED else Player.STATE_READY
+            }
             "setMediaItems" -> {
                 @Suppress("UNCHECKED_CAST")
                 items = args[0] as List<MediaItem>
                 index = args[1] as Int
                 position = args[2] as Long
+                if (playbackState != Player.STATE_IDLE && playing && items.isNotEmpty()) startedItself = true
                 timesSet++
             }
             "release" -> Unit
@@ -783,6 +790,23 @@ class ZenEngineMusicTest {
         pass(100)
         assertPlays(a)
         assertTrue(state!!.keeps)
+    }
+
+    /** As after an error: the player stopped, but still means to play once it is made ready. */
+    @Test
+    fun aPlayerThatFailedOrWasEmptiedDoesNotStartByItself() {
+        for (emptied in listOf(false, true)) for (next in listOf(ZenPick.Keep, r)) {
+            userPlays()
+            if (emptied) items = emptyList()
+            playbackState = if (emptied) Player.STATE_ENDED else Player.STATE_IDLE
+            start(ZenPick.Keep, next)
+            assertFalse(startedItself)
+            assertEquals(0, timesPlayed)
+            // A player left without songs has nothing to play, whatever it means to do.
+            if (items.isNotEmpty()) assertStill()
+            scope.cancel()
+            pass(100)
+        }
     }
 
     @Test

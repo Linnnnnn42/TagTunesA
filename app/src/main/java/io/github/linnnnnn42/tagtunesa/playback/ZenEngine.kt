@@ -221,15 +221,22 @@ internal class ZenEngine(
      * on screen: an empty player gets the songs of the first phase with music. Otherwise a session
      * that starts quiet would start its first music from the background, which Android 12+ may not
      * let the player's service do in the foreground.
+     *
+     * A player that stopped on an error, or whose queue was emptied, may still mean to play and would
+     * start on its own as it is made ready: it is paused first.
      */
     private fun prepareForNotification(c: Player) {
         if (c.mediaItemCount == 0) {
             val list = flow.blocks.firstNotNullOfOrNull { block ->
                 (block as? ZenPhaseBlock)?.let { music.of(it.id) }
             } ?: return
+            c.pause()
             c.setMediaItems(list.songs.map { it.toMediaItem() }, 0, 0L)
         }
-        if (c.playbackState == Player.STATE_IDLE) c.prepare()
+        if (c.playbackState == Player.STATE_IDLE) {
+            c.pause()
+            c.prepare()
+        }
     }
 
     private suspend fun perform(change: ZenChange) {
