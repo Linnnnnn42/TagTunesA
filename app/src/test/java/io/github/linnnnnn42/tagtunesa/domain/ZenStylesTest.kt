@@ -72,6 +72,10 @@ class ZenProgressTest {
         assertEquals(104L, ZenProgress.tickMsForUnits(25 * min, 112))
         assertEquals(209L, ZenProgress.tickMsForUnits(50 * min, 112))
         assertEquals(753L, ZenProgress.tickMsForUnits(180 * min, 112))
+        // A small ring, once in half a pixel or so.
+        assertEquals(5_859L, ZenProgress.tickMsForUnits(25 * min, 2, most = Long.MAX_VALUE))
+        assertEquals(234L, ZenProgress.tickMsForUnits(min, 2, most = Long.MAX_VALUE))
+        assertFalse(ZenProgress.everyFrame(min, 2))
         // Before the style has told how many units it draws.
         assertEquals(1_000L, ZenProgress.tickMsForUnits(25 * min, 0))
     }

@@ -101,6 +101,10 @@ internal fun PlayerContent(
     ai: PlayerAi?,
     pager: PlayerPager,
     comments: CommentsViewModel,
+    zen: PlayerZen?,
+    /** The player is open, and not on its way out. */
+    isUp: Boolean,
+    onOpenZen: () -> Unit,
     actions: FullPlayerActions,
 ) {
     // Sideways the main page has two lyrics views: in the cover's place (beside the controls) or in
@@ -355,6 +359,8 @@ internal fun PlayerContent(
                     )
                 }
             }
+            // On every page: they all leave that corner free.
+            if (zen != null) ZenRing(zen.state, palette, landscape, running = isUp, onClick = onOpenZen, Modifier.align(Alignment.TopEnd))
         }
     }
 }

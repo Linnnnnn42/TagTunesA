@@ -1,5 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.ui.player
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -95,6 +96,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
@@ -163,7 +165,7 @@ data class FullPlayerActions(
  * Full-screen player sliding over the app. Drag it down (or press back) to close.
  * Tap the cover to switch to the scrolling lyrics view. Swipe left for the song's tags, right
  * for the play queue, up for its comments (see [PlayerContent]). The player turns sideways
- * with the phone (see [rememberPlayerOrientation]).
+ * with the phone (see [rememberPlayerOrientation]). While Zen mode runs, a ring in the corner opens its panel.
  */
 @Composable
 fun FullPlayer(
@@ -181,6 +183,8 @@ fun FullPlayer(
     actions: FullPlayerActions,
     /** The AI's suggestion for the song, or null to leave the AI out. */
     ai: PlayerAi? = null,
+    /** Zen mode, or null to leave it out. */
+    zen: PlayerZen? = null,
 ) {
     val upright = rememberPlayerOrientation(open = visible)
     // What leaves the player (closing it, showing songs found from it, going to the plugins) waits for the
@@ -211,6 +215,12 @@ fun FullPlayer(
             }
             if (areAtRest) comments.arrive()
         }
+    }
+    var isZenOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(visible) { if (!visible) isZenOpen = false }
+    if (zen != null && isZenOpen && visible) {
+        val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        ZenSheet(zen, palette, wide = landscape, onDismiss = { isZenOpen = false })
     }
     val pull = remember(pager) { CommentsPull(pager) { playing != null } }
     RisingSheet(
@@ -244,6 +254,9 @@ fun FullPlayer(
             ai = ai,
             pager = pager,
             comments = comments,
+            zen = zen,
+            isUp = visible,
+            onOpenZen = { isZenOpen = true },
             actions = playerActions,
         )
     }

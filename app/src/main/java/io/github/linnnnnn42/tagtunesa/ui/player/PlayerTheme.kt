@@ -6,6 +6,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -94,6 +95,13 @@ data class PlayerPalette(
         val away = opposite.copy(alpha = MARK_ALPHA)
         val content = title.readableOn(Hct.fromInt(hardest(if (hasRoom) towards else away).toArgb()).tone, isTextLight)
         return MarkedRow(container = if (hasRoom) content.copy(alpha = MARK_ALPHA) else away, content = content)
+    }
+
+    /** A thin line at the top of the player's background: the title color, lighter or darker where it couldn't be seen well. */
+    fun line(): Color {
+        val prefersLight = title.luminance() > background.luminance()
+        val hasRoom = contrast(if (prefersLight) Color.White else Color.Black, background) >= MIN_RATIO
+        return title.readableOn(Hct.fromInt(background.toArgb()).tone, isLight = if (hasRoom) prefersLight else !prefersLight)
     }
 
     /** The player's background at the top and at the bottom. */
@@ -234,6 +242,11 @@ internal fun animatedCardColors(palette: PlayerPalette): CardColors {
     val muted by animateColorAsState(target.muted, SongFade, label = "card secondary text")
     return CardColors(container, content, muted)
 }
+
+/** [PlayerPalette.line], fading along with the [palette] in the same way. */
+@Composable
+internal fun animatedLineColor(palette: PlayerPalette): State<Color> =
+    animateColorAsState(remember(palette.settled) { palette.settled.line() }, SongFade, label = "line")
 
 /** From one song's colors to the next one's. */
 private val SongFade = tween<Color>(durationMillis = 600)

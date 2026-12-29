@@ -27,6 +27,7 @@ import io.github.linnnnnn42.tagtunesa.ui.player.FullPlayerActions
 import io.github.linnnnnn42.tagtunesa.ui.player.LyricsStyle
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerAi
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerPalette
+import io.github.linnnnnn42.tagtunesa.ui.player.PlayerZen
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiAssistantScreen
 import io.github.linnnnnn42.tagtunesa.ui.screens.AiSettingsActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.ArtistNamesPage
@@ -234,6 +235,10 @@ internal fun PlayerPage(
     val playQueue by vms.player.queue.collectAsStateWithLifecycle()
     val playingSuggestion by vms.ai.playingSuggestion.collectAsStateWithLifecycle()
     val artistNames by vms.artistNames.names.collectAsStateWithLifecycle()
+    val zenState by vms.zen.state.collectAsStateWithLifecycle()
+    val zenDisplay by vms.zen.display.collectAsStateWithLifecycle()
+    val presets by vms.presets.presets.collectAsStateWithLifecycle()
+    val zenControls = remember(vms) { vms.zenControls() }
     FullPlayer(
         visible = nav.playerOpen,
         song = currentSong,
@@ -279,6 +284,9 @@ internal fun PlayerPage(
                 onArtist = { jumps.searchSongs(SongSearch.quoted(it), SearchField.Artist) },
                 onSearchLyrics = { jumps.searchSongs(it, SearchField.Lyrics) },
             )
+        },
+        zen = remember(zenState, zenDisplay, presets, zenControls) {
+            PlayerZen(zenState, keepScreenOn = zenDisplay?.keepScreenOn == true, presets, zenControls)
         },
     )
 }

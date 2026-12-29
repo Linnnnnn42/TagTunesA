@@ -113,10 +113,10 @@ object ZenProgress {
 
     /**
      * How often a style's picture should be redrawn for a phase of [phaseMs]: often enough that
-     * [steps] redraws span the phase (so a unit deepens smoothly), between [MIN_TICK_MS] and [MAX_TICK_MS].
+     * [steps] redraws span the phase (so a unit deepens smoothly), between [MIN_TICK_MS] and [most].
      */
-    fun tickMs(phaseMs: Long, steps: Int): Long =
-        if (steps <= 0) MAX_TICK_MS else (phaseMs / steps).coerceIn(MIN_TICK_MS, MAX_TICK_MS)
+    fun tickMs(phaseMs: Long, steps: Int, most: Long = MAX_TICK_MS): Long =
+        if (steps <= 0) MAX_TICK_MS else (phaseMs / steps).coerceIn(MIN_TICK_MS, most)
 
     /**
      * The steps each unit of a style gets as it fills: each changes its colour by a 128th of the
@@ -138,7 +138,7 @@ object ZenProgress {
      * How often a style of [units] units should be redrawn in a phase of [phaseMs]: [STEPS_PER_UNIT]
      * times per unit, within the bounds of [tickMs]; once a second while the units aren't known yet.
      */
-    fun tickMsForUnits(phaseMs: Long, units: Int): Long = tickMs(phaseMs, units * STEPS_PER_UNIT)
+    fun tickMsForUnits(phaseMs: Long, units: Int, most: Long = MAX_TICK_MS): Long = tickMs(phaseMs, units * STEPS_PER_UNIT, most)
 
     /**
      * How long a phase cut short (skipped, or left as the session is ended) takes to fill the rest

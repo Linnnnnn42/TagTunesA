@@ -119,6 +119,19 @@ class PlayerPaletteTest {
     }
 
     @Test
+    fun `a thin line can be seen on every cover`() {
+        palettes.forEach { (name, palette) ->
+            val line = palette.line()
+            assertTrue("$name: ${contrast(line, palette.background)}", contrast(line, palette.background) >= 4.5f)
+            // What a ring has gone of its way, and what is left.
+            val track = line.copy(alpha = 0.25f).compositeOver(palette.background)
+            assertTrue("$name: ${contrast(line, track)}", contrast(line, track) >= 2.5f)
+        }
+        val gold = Color(0xFFFFD900)
+        assertEquals("a title that can be seen stays", gold, PlayerPalette(Color(0xFF0A0A0C), gold, gold).line())
+    }
+
+    @Test
     fun `cards and the blocks in them stand out and can be read on every cover`() = palettes.forEach { (name, palette) -> checkCards(name, palette) }
 
     @Test

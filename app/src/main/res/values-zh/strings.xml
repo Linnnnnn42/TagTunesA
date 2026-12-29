@@ -960,6 +960,7 @@
     <string name="zen_round_of">第 %1$d / %2$d 轮</string>
     <string name="zen_round">第 %1$d 轮</string>
     <string name="zen_status">%1$s · %2$s</string>
+    <string name="zen_left">还剩 %1$s</string>
     <string name="zen_paused_left">已暂停 · 还剩 %1$s</string>
     <string name="zen_until_break">%s 后休息</string>
     <string name="zen_until_focus">%s 后专注</string>

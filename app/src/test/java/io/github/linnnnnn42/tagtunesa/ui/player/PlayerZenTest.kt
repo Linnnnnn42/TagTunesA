@@ -1,0 +1,464 @@
+package io.github.linnnnnn42.tagtunesa.ui.player
+
+import android.content.res.Configuration
+import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsCompat.Type.statusBars
+import androidx.core.view.WindowInsetsCompat.Type.systemBars
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.Lyrics
+import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
+import io.github.linnnnnn42.tagtunesa.domain.ZenPhase
+import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
+import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
+import io.github.linnnnnn42.tagtunesa.playback.ZenState
+import io.github.linnnnnn42.tagtunesa.ui.components.HiddenBars
+import io.github.linnnnnn42.tagtunesa.ui.screens.ZenControls
+import io.github.linnnnnn42.tagtunesa.ui.screens.ZenShown
+import io.github.linnnnnn42.tagtunesa.ui.screens.rememberZenShown
+import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.emptyFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
+import java.time.Duration
+
+/** Zen mode in the full player, in a real (Robolectric) window: the ring, its panel, and the system's bars. */
+@RunWith(AndroidJUnit4::class)
+// A sandbox of its own, as CommentsPageTest has.
+@Config(qualifiers = "w411dp-h891dp-420dpi", instrumentedPackages = ["io.github.linnnnnn42.tagtunesa.playerzen"])
+class PlayerZenTest {
+    init {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    }
+
+    private val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
+        .allowMainThreadQueries()
+        .build()
+    private val comments = CommentsViewModel(FakePlatforms(db).source, emptyFlow(), SavedStateHandle())
+    private val activity = Robolectric.buildActivity(ComponentActivity::class.java).also {
+        // As the app's own activity: no bar with a title, which would take its height from the player.
+        it.get().setTheme(android.R.style.Theme_Material_Light_NoActionBar)
+    }.setup().get()
+
+    private var session by mutableStateOf<ZenState?>(null)
+    private var keepScreenOn by mutableStateOf(false)
+    private var isVisible by mutableStateOf(true)
+    private var isTurned by mutableStateOf(false)
+    private val done = mutableListOf<String>()
+
+    private lateinit var shown: ZenShown
+
+    private val focus = ZenPhase(ZenPhaseKind.Focus, 2, index = 0)
+    private val rest = ZenPhase(ZenPhaseKind.Rest, 2, index = 1)
+
+    private fun session(phase: ZenPhase = focus, left: Long = 10 * MINUTE, paused: Boolean = false) = ZenState(
+        phase = phase,
+        rounds = 4,
+        phaseMs = 25 * MINUTE,
+        remainingMs = left,
+        atElapsed = SystemClock.elapsedRealtime(),
+        paused = paused,
+        changing = false,
+        ending = false,
+        silent = false,
+    )
+
+    @After
+    fun tearDown() {
+        comments.viewModelScope.cancel()
+        db.close()
+    }
+
+    private fun show() {
+        activity.enableEdgeToEdge()
+        activity.setContent {
+            val configuration = Configuration(LocalConfiguration.current)
+            if (isTurned) configuration.orientation = Configuration.ORIENTATION_LANDSCAPE
+            CompositionLocalProvider(LocalConfiguration provides configuration) {
+                TagTunesTheme(darkTheme = false) {
+                    FullPlayer(
+                        visible = isVisible,
+                        song = Song(id = 1, uri = "content://1", title = "A song"),
+                        playback = PlaybackState(),
+                        lyrics = Lyrics.None,
+                        lyricsStyle = LyricsStyle(),
+                        palette = PlayerPalette(Color.DarkGray, Color.White, Color.LightGray),
+                        tagSections = emptyList(),
+                        attachedTagIds = emptySet(),
+                        inheritedTagIds = emptySet(),
+                        queue = PlayQueue(),
+                        comments = comments,
+                        actions = FullPlayerActions(
+                            onDismiss = {
+                                done += "closed"
+                                isVisible = false
+                            },
+                            onPlayPause = {}, onPrevious = {}, onNext = {}, onSeek = {}, onCycleRepeat = {}, onToggleShuffle = {},
+                            onToggleTag = {}, onCreateTag = { _, _, _ -> },
+                        ),
+                        zen = PlayerZen(
+                            state = session,
+                            keepScreenOn = keepScreenOn,
+                            presets = emptyList(),
+                            controls = ZenControls(
+                                onPause = { done += "pause" },
+                                onResume = { done += "resume" },
+                                onSkip = { done += "skip" },
+                                onEnd = { done += "end" },
+                                onMusic = { _, _ -> },
+                                onKeepScreenOn = { keepScreenOn = it },
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        pass(1_000)
+    }
+
+    // ---- Tools ---------------------------------------------------------------------------------
+
+    private fun pass(ms: Long) = repeat((ms / 16).toInt().coerceAtLeast(1)) {
+        Snapshot.sendApplyNotifications()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+        windows().forEach { composeIn(it)?.measureAndLayoutForTest() }
+    }
+
+    /** The app's window and those over it, the one in front last; no popups, such as the tip on the panel's handle. */
+    private fun windows(): List<View> {
+        val global = Class.forName("android.view.WindowManagerGlobal")
+        val views = global.getDeclaredField("mViews").apply { isAccessible = true }
+            .get(global.getMethod("getInstance").invoke(null)) as List<*>
+        return views.filterIsInstance<View>().filter { it.javaClass.simpleName == "DecorView" }
+    }
+
+    private fun composeIn(view: View): ViewRootForTest? = view as? ViewRootForTest
+        ?: (view as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { composeIn(g.getChildAt(it)) } }
+
+    private fun nodes(window: View = windows().last()): List<SemanticsNode> {
+        fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
+        return composeIn(window)?.let { all(it.semanticsOwner.unmergedRootSemanticsNode) }.orEmpty()
+    }
+
+    private fun SemanticsNode.says(text: String) =
+        config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true ||
+            config.getOrNull(SemanticsProperties.ContentDescription)?.any { it == text } == true
+
+    /** In the window in front. */
+    private fun shows(text: String) = nodes().any { it.says(text) }
+
+    private fun press(text: String) {
+        val button = generateSequence(checkNotNull(nodes().firstOrNull { it.says(text) }) { "No \"$text\"" }) { it.parent }
+            .first { SemanticsActions.OnClick in it.config }
+        button.config[SemanticsActions.OnClick].action!!()
+        pass(1_000)
+    }
+
+    private fun ring() = nodes(windows().first())
+        .firstOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Show the controls" }
+
+    private fun ringText() = ring()?.config?.getOrNull(SemanticsProperties.ContentDescription)?.single()
+
+    /** Sent to the window in front, as the system does. */
+    private fun back() {
+        val window = windows().last()
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            window.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_BACK))
+        }
+        pass(1_000)
+    }
+
+    private fun tap(x: Float, y: Float, dy: Float = 0f) {
+        val down = SystemClock.uptimeMillis()
+        fun touch(action: Int, part: Float) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y + dy * part, 0)
+            activity.dispatchTouchEvent(event)
+            event.recycle()
+            pass(16)
+        }
+        touch(MotionEvent.ACTION_DOWN, 0f)
+        if (dy != 0f) for (i in 1..30) touch(MotionEvent.ACTION_MOVE, (i / 15f).coerceAtMost(1f))
+        touch(MotionEvent.ACTION_UP, 1f)
+        pass(1_000)
+    }
+
+    private fun dp(dp: Int) = dp * activity.resources.displayMetrics.density
+
+    // ---- Checks --------------------------------------------------------------------------------
+
+    // One test for them all: Compose's main dispatcher keeps to the first test's frame clock.
+    @Test
+    fun zenInThePlayer() {
+        show()
+        theRingIsThereWhileASessionRuns()
+        theRingTakesTapsOnly()
+        backClosesThePanelFirst()
+        thePanelStaysOpenAsThePhoneIsTurned()
+        thePanelGoesWithTheSession()
+        theBarsStayHidden()
+        nothingMovesWithTheStatusBar()
+        theProgressOfTheRing()
+    }
+
+    private fun theRingIsThereWhileASessionRuns() {
+        assertNull(ring())
+        session = session()
+        pass(500)
+        assertEquals("Zen mode, Focus · round 2 of 4, 10 minutes left", ringText())
+        session = session(paused = true)
+        pass(100)
+        assertEquals("Zen mode, Focus · round 2 of 4, Paused · 10 minutes left", ringText())
+        session = session().copy(changing = true, remainingMs = 0)
+        pass(2_000)
+        assertEquals("Zen mode, Focus · round 2 of 4", ringText())
+        session = session(rest, left = 25 * MINUTE)
+        pass(500)
+        assertEquals("Zen mode, Break · round 2 of 4, 25 minutes left", ringText())
+        session = session(rest).copy(ending = true)
+        pass(100)
+        assertEquals("Zen mode, Break · round 2 of 4, Ending…", ringText())
+        session = null
+        pass(1_000)
+        assertNull(ring())
+    }
+
+    private fun theRingTakesTapsOnly() {
+        session = session()
+        pass(500)
+        val bounds = ring()!!.boundsInRoot
+        val width = activity.window.decorView.width
+        assertEquals(dp(48), bounds.width, 1f)
+        assertEquals("in the top bar's middle", dp(16), bounds.center.y, 1f)
+        assertEquals("the ring ends where the page does", width - dp(24) - dp(9), bounds.center.x, 1f)
+        tap(bounds.center.x, bounds.center.y)
+        assertEquals("the panel", 2, windows().size)
+        back()
+        assertEquals(1, windows().size)
+        // A drag from it is for the player, up for the comments and down to close it.
+        tap(bounds.center.x, bounds.center.y, dy = dp(500))
+        assertEquals(1, windows().size)
+        assertEquals(listOf("closed"), done)
+        done.clear()
+        isVisible = true
+        pass(1_000)
+    }
+
+    private fun openPanel() {
+        press(ringText()!!)
+        assertTrue(shows("Pause the timer"))
+    }
+
+    private fun backClosesThePanelFirst() {
+        session = session()
+        press("Show comments")
+        assertTrue(shows("Comments"))
+        openPanel()
+        press("End")
+        assertTrue(shows("End Zen mode?"))
+        back()
+        assertFalse(shows("End Zen mode?"))
+        assertTrue("the panel is still there", shows("Pause the timer"))
+        back()
+        assertEquals(1, windows().size)
+        assertTrue("and the comments", shows("Comments"))
+        back()
+        assertFalse(shows("Comments"))
+        assertEquals("nothing else has happened", emptyList<String>(), done)
+    }
+
+    private fun thePanelStaysOpenAsThePhoneIsTurned() {
+        openPanel()
+        fun place(text: String) = nodes().first { it.says(text) }.boundsInRoot
+        assertTrue("one under the other", place("Keep the screen on").bottom <= place("Pause the timer").top)
+        isTurned = true
+        pass(1_000)
+        assertTrue("side by side", place("Pause the timer").right < place("Keep the screen on").left)
+        // Below the handle, on a phone that is 366 dp high on its side; here the columns are narrower still.
+        val height = place("End").bottom - nodes().first { it.says("Focus · round 2 of 4") }.boundsInRoot.top
+        assertTrue("all in sight: $height", height + dp(48 + 16 + 12) < dp(366))
+        press("End")
+        isTurned = false
+        pass(1_000)
+        assertTrue(shows("End Zen mode?"))
+        press("Cancel")
+        assertTrue(shows("Pause the timer"))
+        assertEquals(emptyList<String>(), done)
+        back()
+    }
+
+    private fun thePanelGoesWithTheSession() {
+        openPanel()
+        press("End")
+        press("End")
+        assertEquals(listOf("end"), done)
+        done.clear()
+        session = session().copy(ending = true)
+        pass(500)
+        assertTrue("until it is over", shows("Ending…"))
+        session = null
+        pass(1_000)
+        assertEquals(1, windows().size)
+        session = session()
+        pass(1_000)
+        assertEquals("it doesn't come back with the next one", 1, windows().size)
+        openPanel()
+        // As when another page is opened from a notification.
+        isVisible = false
+        pass(1_000)
+        assertEquals(1, windows().size)
+        isVisible = true
+        pass(1_000)
+        assertEquals(1, windows().size)
+    }
+
+    private fun theBarsStayHidden() {
+        val bars = HiddenBars.of(activity.window)
+        fun inFront(): Int {
+            var view: View? = composeIn(windows().last()) as View
+            while (view != null && view !is androidx.compose.ui.window.DialogWindowProvider) view = view.parent as? View
+            return HiddenBars.of((view as androidx.compose.ui.window.DialogWindowProvider).window).types
+        }
+        assertEquals(statusBars(), bars.types)
+        openPanel()
+        assertEquals("in the panel's window", statusBars(), inFront())
+        isTurned = true
+        pass(500)
+        assertEquals(systemBars(), bars.types)
+        assertEquals(systemBars(), inFront())
+        press("End")
+        assertEquals("in the dialog's", systemBars(), inFront())
+        back()
+        isTurned = false
+        pass(500)
+        assertEquals(statusBars(), inFront())
+        back()
+        assertEquals(statusBars(), bars.types)
+        isVisible = false
+        pass(1_000)
+        assertEquals(0, bars.types)
+        isVisible = true
+        pass(1_000)
+        assertEquals(statusBars(), bars.types)
+    }
+
+    private fun nothingMovesWithTheStatusBar() {
+        val root = (composeIn(windows().first()) as View).parent as View
+        fun setBar(isShown: Boolean) {
+            val bar = Insets.of(0, 90, 0, 0)
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(statusBars(), if (isShown) bar else Insets.NONE)
+                .setInsetsIgnoringVisibility(statusBars(), bar)
+                .setVisible(statusBars(), isShown)
+                .build()
+            ViewCompat.setOnApplyWindowInsetsListener(root) { _, _ -> insets }
+            ViewCompat.dispatchApplyWindowInsets(root, insets)
+            pass(100)
+        }
+        fun places() = nodes().map { it.config.getOrNull(SemanticsProperties.ContentDescription) to it.boundsInRoot }
+        setBar(true)
+        val shown = places()
+        assertEquals(90 + dp(16), ring()!!.boundsInRoot.center.y, 1f)
+        setBar(false)
+        assertEquals(shown, places())
+        // Pulling it in leaves the player alone; from below it the player follows.
+        val x = activity.window.decorView.width / 2f
+        tap(x, 40f, dy = dp(500))
+        assertEquals(emptyList<String>(), done)
+        tap(x, 140f, dy = dp(500))
+        assertEquals(listOf("closed"), done)
+        done.clear()
+    }
+
+    /** What the ring shows in the next [ms], each time it is drawn anew: its progress, and whether it empties. */
+    private fun progressFor(ms: Long): List<Pair<Float, Boolean>> = List((ms / 16).toInt()) {
+        pass(16)
+        shown.progress.value to shown.isClearing.value
+    }.fold(emptyList()) { all, now -> if (all.lastOrNull() == now) all else all + now }
+
+    private fun theProgressOfTheRing() {
+        session = session()
+        activity.setContent {
+            val state = session ?: return@setContent
+            shown = rememberZenShown(state, units = 2, running = true, mostTickMs = Long.MAX_VALUE)
+        }
+        pass(100)
+        assertEquals(0.6f, shown.progress.value, 0.001f)
+        // The waiting between two looks at the clock goes by real time here; how long it is, ZenStylesTest checks.
+        assertTrue("it isn't drawn at every frame", progressFor(2_000).size <= 2)
+
+        val left = 9 * MINUTE
+        session = session(left = left, paused = true)
+        assertTrue("it stands still", progressFor(10_000).size == 1)
+        session = session(left = left)
+        pass(100)
+
+        // Skipped with a bell: it fills up, empties, and waits.
+        session = session(left = 0).copy(changing = true)
+        val change = progressFor(2_000)
+        val filling = change.takeWhile { !it.second }.map { it.first }
+        val clearing = change.drop(filling.size).map { it.first }
+        assertEquals("no way back while it fills", filling.sorted(), filling)
+        assertEquals(1f, filling.last(), 0.05f)
+        assertEquals(clearing.sortedDescending(), clearing)
+        assertEquals(0f, clearing.last(), 0f)
+        session = session(rest, left = 25 * MINUTE)
+        val next = progressFor(1_000)
+        assertTrue("$next", next.all { it.first < 0.01f && !it.second })
+
+        // With nothing to wait for, the next phase is there at once.
+        session = session(focus.copy(index = 2), left = 25 * MINUTE)
+        val silent = progressFor(2_000)
+        val full = silent.indexOfFirst { it.second }
+        assertTrue("it fills up first: $silent", full > 10 && silent[full - 1].first > 0.95f)
+        assertEquals(0f, silent.last().first, 0.01f)
+        assertFalse(silent.last().second)
+
+        session = session(focus.copy(index = 2)).copy(ending = true)
+        val end = progressFor(2_000).map { it.first }
+        assertEquals("it fills up", end.sorted(), end)
+        assertEquals(1f, end.last(), 0f)
+    }
+
+    private companion object {
+        const val MINUTE = 60_000L
+    }
+}

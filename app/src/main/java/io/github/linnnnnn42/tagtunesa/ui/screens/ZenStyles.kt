@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -183,8 +184,11 @@ internal class ZenLeaving {
 /** A style catching up with [phase], which was [gap] through when it began to show it, at [start]. */
 private class ZenCatchUp(val phase: ZenPhase, val gap: Float, val start: Long, val lengthMs: Float)
 
-/** What a style shows of the session: its [state], maybe a phase behind the session's own, and the phase's [progress]. */
-internal class ZenShown(val state: ZenState, val progress: State<Float>)
+/**
+ * What a style shows of the session: its [state], maybe a phase behind the session's own, and the phase's [progress].
+ * While that goes back to 0 for the next phase, [isClearing].
+ */
+internal class ZenShown(val state: ZenState, val progress: State<Float>, val isClearing: State<Boolean>)
 
 /**
  * What a style of [units] units shows of a session in [state]: see [rememberZenProgress] for its
@@ -192,16 +196,22 @@ internal class ZenShown(val state: ZenState, val progress: State<Float>)
  * no bell and no music to fade: then the phase left stays, its colour and all, until it has filled up
  * and cleared as in any other change, and the style goes over to the session's phase in one moment
  * (see [ZenLeaving]). That is skipped when the page is covered (not [running]) or off screen, and
- * with the system's animations off.
+ * with the system's animations off. It is looked at no less often than every [mostTickMs].
  */
 @Composable
-internal fun rememberZenShown(state: ZenState, units: Int, running: Boolean): ZenShown {
+internal fun rememberZenShown(
+    state: ZenState,
+    units: Int,
+    running: Boolean,
+    mostTickMs: Long = ZenProgress.MAX_TICK_MS,
+): ZenShown {
     val context = LocalContext.current
     val leaving = remember { ZenLeaving() }
     val shown = if (running && context.animationScale() > 0f) leaving.shownFor(state) else state
     SideEffect { leaving.show(state, shown) }
     LifecycleStartEffect(leaving) { onStopOrDispose { leaving.forget() } }
-    return ZenShown(shown, rememberZenProgress(shown, units, running, leaving))
+    val isClearing = remember { mutableStateOf(false) }
+    return ZenShown(shown, rememberZenProgress(shown, units, running, mostTickMs, leaving, isClearing), isClearing)
 }
 
 /** The system's setting for how long animations take: 1 as designed, 0 for none. */
@@ -222,7 +232,14 @@ internal fun Context.animationScale(): Float =
  * while covered, for a phase it wasn't showing, and with the system's animations off.
  */
 @Composable
-private fun rememberZenProgress(state: ZenState, units: Int, running: Boolean, leaving: ZenLeaving): State<Float> {
+private fun rememberZenProgress(
+    state: ZenState,
+    units: Int,
+    running: Boolean,
+    mostTickMs: Long,
+    leaving: ZenLeaving,
+    isClearing: MutableState<Boolean>,
+): State<Float> {
     val context = LocalContext.current
     val hold = remember { ZenProgressHold() }
     val shown = remember { mutableFloatStateOf(0f) }
@@ -241,6 +258,7 @@ private fun rememberZenProgress(state: ZenState, units: Int, running: Boolean, l
         val catchUp = changes.catchUp
             ?.takeIf { running && !state.ending && it.phase == state.phase && now - it.start < it.lengthMs }
         changes.catchUp = catchUp
+        isClearing.value = false
         shown.floatValue = hold.show(
             state.phase,
             if (catchUp == null) progress
@@ -289,6 +307,8 @@ private fun rememberZenProgress(state: ZenState, units: Int, running: Boolean, l
                     val elapsed = frame - (change.start ?: frame.also { change.start = it })
                     change.elapsed = elapsed
                     val progress = ZenProgress.change(change.from, elapsed, change.clears, scale)
+                    // Ended meanwhile, it fills again from what is left of it.
+                    if (change.clears) isClearing.value = elapsed >= ZenProgress.changeMs(change.from, clears = false, scale = scale)
                     // Only clearing goes back: once ended, full (covered for a moment, say) stays full.
                     shown.floatValue =
                         if (change.clears) hold.place(change.phase, progress) else hold.show(change.phase, progress)
@@ -303,7 +323,7 @@ private fun rememberZenProgress(state: ZenState, units: Int, running: Boolean, l
         val still = state.paused || state.ending || state.changing
         if (!running || (still && changes.catchUp == null)) return@LaunchedEffect
         val everyFrame = ZenProgress.everyFrame(state.phaseMs, units)
-        val tick = ZenProgress.tickMsForUnits(state.phaseMs, units)
+        val tick = ZenProgress.tickMsForUnits(state.phaseMs, units, mostTickMs)
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 val left = look()
