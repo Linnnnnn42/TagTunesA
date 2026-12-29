@@ -103,9 +103,9 @@ internal fun ZenRing(
         modifier = modifier
             .playerBars(landscape)
             .padding(end = PagePadding - RingMargin)
-            // Its middle is that of the top bar. Upright what can be touched ends over the title, and begins in
-            // the status bar's place; sideways there is only the screen's edge above.
-            .offset(y = if (landscape) 0.dp else (TopBarHeight - RingTouchSize) / 2),
+            // Upright its middle is that of the top bar: what can be touched ends over the title, and begins in the
+            // status bar's place. Sideways it is as far from the screen's top as from its side.
+            .offset(y = if (landscape) PagePadding - RingMargin else (TopBarHeight - RingTouchSize) / 2),
     ) {
         if (shown == null) return@AnimatedVisibility
         val zen = rememberZenShown(shown, RING_UNITS, running, mostTickMs = Long.MAX_VALUE)
@@ -124,11 +124,10 @@ internal fun ZenRing(
                     onClick = onClick,
                 )
                 .semantics { contentDescription = description },
-            contentAlignment = Alignment.TopCenter,
+            contentAlignment = Alignment.Center,
         ) {
             Canvas(
                 Modifier
-                    .padding(top = if (landscape) (TopBarHeight - RingSize) / 2 else RingMargin)
                     .size(RingSize)
                     .graphicsLayer { this.alpha = alpha.value },
             ) {
