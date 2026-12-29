@@ -16,6 +16,11 @@ by kind.
 - **Added** Delete a song: long-press it and tap "Move to trash" at the bottom of the panel. The system asks first and
   keeps the file in its trash; the song's tags, plays and comments are deleted right away, and don't come back
   with it. Needs Android 11 or later.
+- **Added** Say yourself whether an artist name is one artist or several: Settings → Artist names lists those TagTunes
+  isn't sure about, such as "VISUAL ARTS / Key", and finds any other. Tap what stands between two parts to join or
+  split them. It counts for that name in all songs, also in longer artist tags, in the player, in search, for
+  duplicates and for matching. A tap on the artist in the panel of a long-pressed song opens the same. It is only
+  kept in TagTunes, never written into your files, and is part of a backup of the settings.
 - **Changed** Swiping a song left far enough and letting go opens its panel, without a button to tap.
 - **Changed** The pencil for editing a song in Lyrico, in the panel of a long-pressed song, is there without Lyrico
   too: greyed out, and a tap says that it isn't installed.

@@ -38,6 +38,9 @@ Other languages: [English](README.md), [中文](README-zh.md).
   The two mix
 - Tap the artist in the full player to search for that artist's songs; with several artists
   (separated by `/`, `、`, `;`, `feat.` and the like), the one tapped
+- Artist names (in Settings, or a tap on the artist in a song's sheet) says whether a name with a separator in it is one
+  artist or several, where the general rules get it wrong. It is remembered by the name, for all songs, and kept in
+  the app only
 - Long-press a lyric line in the full player ("big bang"): the line and its translations are split
   into words with the system's ICU word breaker; pick some to search all lyrics for them, or copy
   them. Words picked side by side make one phrase; the others are separate words that must all
@@ -150,7 +153,7 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   a cover with only a faint hue gives a soft low-color theme, a black-and-white one a grey theme; songs without a cover use a fallback color), or a fixed color
   (eight to choose from), or the wallpaper on Android 12+; the player
   keeps its own cover colors
-- Settings page (gear on the Songs tab): library scope, rescan, duplicate songs; Appearance (system / light / dark,
+- Settings page (gear on the Songs tab): library scope, rescan, duplicate songs, artist names; Appearance (system / light / dark,
   theme color, how presets are shown, app language); Playback and lyrics (player lyrics, floating player, notification);
   AI tag helper; plugins; back up and restore, reset to defaults (which keeps the library, tags and API key); about (version,
   source code, license, open source libraries with their license texts)
