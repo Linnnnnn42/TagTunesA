@@ -46,6 +46,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -190,7 +191,7 @@ internal fun MatchPage(viewModel: MatchViewModel, listening: MatchListening, onO
         val count = state?.ticked?.size ?: 0
         AnimatedVisibility(visible = count > 0, enter = expandVertically(), exit = shrinkVertically()) {
             // The number stays while the bar folds away.
-            var shown by remember { mutableStateOf(count) }
+            var shown by remember { mutableIntStateOf(count) }
             LaunchedEffect(count) { if (count > 0) shown = count }
             ConfirmBar(shown, enabled = !isConfirming && count > 0, onConfirm = viewModel::confirm)
         }

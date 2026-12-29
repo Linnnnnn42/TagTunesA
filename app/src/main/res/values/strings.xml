@@ -1301,7 +1301,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="backup_plugins_replacing">Replacing yours: %1$s</string>
     <string name="backup_plugins_change">%1$s %2$s → %3$s</string>
     <string name="backup_plugins_kept">Already here, yours stay: %1$s</string>
-    <string name="backup_result_plugins">Plugins: %1$d added, %2$d updated; new sources: %3$d</string>
+    <string name="backup_result_plugins" tools:ignore="PluralsCandidate">Plugins: %1$d added, %2$d updated; new sources: %3$d</string>
     <string name="backup_result_plugins_failed">Plugins and sources that couldn\'t be restored: %1$s</string>
     <plurals name="plugins_entry">
         <item quantity="one">%1$d plugin, %2$d on</item>
@@ -1359,9 +1359,9 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="match_end_stopped">Stopped. The next time it goes on from here.</string>
     <string name="match_end_no_plugin">No plugin can search for songs, so only the files were read.</string>
     <string name="match_end_failed">Stopped: %1$s. You can go on later.</string>
-    <string name="match_end_empty">Stopped: the platform had no results at all for %1$d songs in a row, so it may not be answering properly right now. These songs don\'t count as not found; you can go on later.</string>
+    <string name="match_end_empty" tools:ignore="PluralsCandidate">Stopped: the platform had no results at all for %1$d songs in a row, so it may not be answering properly right now. These songs don\'t count as not found; you can go on later.</string>
     <string name="match_end_stopped_retry">Stopped. What was found is kept.</string>
-    <string name="match_end_empty_retry">Stopped: the platform had no results at all for %1$d songs in a row. It may not be answering properly right now, or not have these songs. You can try again later or on another platform.</string>
+    <string name="match_end_empty_retry" tools:ignore="PluralsCandidate">Stopped: the platform had no results at all for %1$d songs in a row. It may not be answering properly right now, or not have these songs. You can try again later or on another platform.</string>
     <string name="match_end_unforeseen">Something unforeseen stopped it. What was found is kept.</string>
     <string name="match_error_time">the plugin took too long to answer</string>
     <string name="match_error_off">the plugin is switched off</string>

@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -93,6 +94,7 @@ internal fun MatchSheet(
     val current by viewModel.current.collectAsStateWithLifecycle()
     val finders by viewModel.finders.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val resources = LocalResources.current
     // The song and the platform whose link is asked for, and what to do once it is known. If the app was ended
     // meanwhile, another song may be open by the time this is restored.
     var asked by rememberSaveable { mutableStateOf<Triple<Long, String, PageAction>?>(null) }
@@ -100,7 +102,7 @@ internal fun MatchSheet(
         val platform = shown.match.platform
         when {
             shown.page != null -> context.goToPage(action, shown.page, nameOf(shown.match))
-            shown.isPageKnown -> Toast.makeText(context, context.getString(R.string.match_page_none, platform), Toast.LENGTH_LONG).show()
+            shown.isPageKnown -> Toast.makeText(context, resources.getString(R.string.match_page_none, platform), Toast.LENGTH_LONG).show()
             else -> asked = Triple(open.sought.id, platform, action)
         }
     }

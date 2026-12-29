@@ -181,13 +181,13 @@ internal fun rememberListArranger(list: LazyListState, onArranged: (List<String>
     return arranger
 }
 
-/** For the row of [key]: it shows where it is dragged to, or slides to its place. */
+/** For the row of [key], an item of the list in [scope]: it shows where it is dragged to, or slides to its place. */
 @Composable
-internal fun LazyItemScope.arranged(arranger: ListArranger, key: String): Modifier =
+internal fun Modifier.arranged(scope: LazyItemScope, arranger: ListArranger, key: String): Modifier =
     if (key == arranger.dragged || key == arranger.settling) {
-        Modifier.zIndex(1f).graphicsLayer { translationY = arranger.offset(key) }
+        zIndex(1f).graphicsLayer { translationY = arranger.offset(key) }
     } else {
-        Modifier.animateItem()
+        with(scope) { animateItem() }
     }
 
 /** What a finger drags the row of [key] by. */

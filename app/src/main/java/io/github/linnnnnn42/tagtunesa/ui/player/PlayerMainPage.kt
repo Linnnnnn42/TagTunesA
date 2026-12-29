@@ -212,6 +212,8 @@ internal fun MainPage(
 }
 
 /** The song's title (a stand-in: the real one is drawn on top) and its artists, each a link. */
+// fade goes on the artists only, so it isn't the composable's `modifier`.
+@Suppress("ModifierParameter")
 @Composable
 private fun TitleAndArtist(
     song: Song?,
@@ -318,6 +320,8 @@ private fun CoverOrLyrics(
  * The lyric line being sung, under the cover, swept word by word with [wordByWord] when it is
  * word-timed (the sweep moves only while the line [isShown]).
  */
+// fade goes on the line inside, so it isn't the composable's `modifier`.
+@Suppress("ModifierParameter")
 @Composable
 private fun CurrentLyricLine(
     visible: Boolean,

@@ -237,7 +237,7 @@ internal fun PluginsPage(
                     onMove = { by -> plugins.setOrder(own.toMutableList().apply { add(index + by, removeAt(index)) }) },
                     onEnabled = { plugins.setEnabled(plugin.id, it) },
                     onClick = { onOpen(plugin.id) },
-                    modifier = arranged(arranger, plugin.id),
+                    modifier = Modifier.arranged(this, arranger, plugin.id),
                 )
             }
         }
@@ -327,6 +327,8 @@ internal fun WorkProgress(work: PluginWork.Running, onCancel: () -> Unit) {
 }
 
 /** A plugin of the list, whose rows look like one card together. */
+// The handle's modifier isn't the row's own, which it has too.
+@Suppress("ModifierParameter")
 @Composable
 private fun PluginRow(
     plugin: InstalledPlugin,
