@@ -204,7 +204,8 @@ private fun FolderRow(
             .fillMaxWidth()
             .triStateToggleable(state = state, role = Role.Checkbox, onClick = onToggle)
             // Indents stop deepening after a few levels, so deep folders keep room for their names.
-            .padding(start = 8.dp + 16.dp * node.depth.coerceAtMost(MAX_INDENT), end = 8.dp, top = 2.dp, bottom = 2.dp),
+            // The checkbox has some space of its own.
+            .padding(start = 8.dp + 16.dp * node.depth.coerceAtMost(MAX_INDENT), end = 14.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (node.hasChildren) {

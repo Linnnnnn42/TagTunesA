@@ -187,7 +187,7 @@ internal fun FolderTagSheet(
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.navigationBarsPadding()) {
-            Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp)) {
+            Column(Modifier.padding(start = 28.dp, end = 28.dp, bottom = 8.dp)) {
                 Text(
                     stringResource(R.string.folder_tag_title, tag.name),
                     style = MaterialTheme.typography.titleLarge,
@@ -216,7 +216,7 @@ internal fun FolderTagSheet(
                         stringResource(R.string.library_folders_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(24.dp),
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 24.dp),
                     )
 
                     else -> Column(
@@ -224,7 +224,9 @@ internal fun FolderTagSheet(
                             .padding(horizontal = 12.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .verticalScroll(rememberScrollState()),
+                            .verticalScroll(rememberScrollState())
+                            // Scrolls with the folders, so that they are only cut off by the container's edge.
+                            .padding(vertical = 8.dp),
                     ) {
                         FolderTree(
                             tree = data.tree,
@@ -240,7 +242,7 @@ internal fun FolderTagSheet(
                     }
                 }
             }
-            Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 16.dp)) {
+            Column(Modifier.padding(start = 28.dp, end = 28.dp, top = 12.dp, bottom = 16.dp)) {
                 Text(
                     if (plan == null || chosen.isEmpty()) {
                         stringResource(R.string.folder_tag_none)
