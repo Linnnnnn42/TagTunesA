@@ -387,7 +387,9 @@ private fun ColumnScope.Comments(
                 }
             }
             if (hasEnd) {
-                item(key = "end") {
+                // Another one after each page: the list keeps to the first item in sight, and if that is this one, as
+                // over the keyboard, it would stay at the end and load page after page.
+                item(key = "end ${others.round}/${others.comments.size}", contentType = "end") {
                     PlatformEnd(
                         progress,
                         onRetry = viewModel::retry,

@@ -41,6 +41,7 @@ import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import io.github.linnnnnn42.tagtunesa.plugins.PluginsState
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -329,6 +330,7 @@ class CommentsPageTest {
         RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
         show()
         sideways()
+        aLowListLoadsNoMoreByItself()
     }
 
     private fun aDragTurnsThePage() {
@@ -767,5 +769,37 @@ class CommentsPageTest {
         }
         back()
         assertOnMain()
+    }
+
+    /** Over the keyboard, where only what stands at the end is in sight: a page that comes goes before that. */
+    private fun aLowListLoadsNoMoreByItself() {
+        platforms.install("P")
+        platforms.answers["P"] = { FakePlatforms.page("page $it", 20, isEnd = false) }
+        platforms.asked.clear()
+        playing = songs[2]
+        swipeUp()
+        waitFor("page 1 1")
+        focusInput()
+        keyboard(height() * 7 / 10)
+        val gate = CompletableDeferred<Unit>()
+        platforms.gates["P"] = gate
+        fun toTheEnd() {
+            nodes().first { SemanticsActions.ScrollBy in it.config }.config[SemanticsActions.ScrollBy].action!!(0f, 100_000f)
+            settle()
+        }
+        toTheEnd()
+        waitUntil("the second page is asked for") { platforms.asked.size == 2 }
+        toTheEnd()
+        assertTrue(shows("Loading comments"))
+        gate.complete(Unit)
+        waitUntil("it is there") { viewModel.comments.value.items.size >= 40 }
+        settle()
+        repeat(60) { frame() }
+        assertEquals("the third waits for a finger", listOf("P s3 1", "P s3 2"), platforms.asked)
+        assertTrue("the first new one is in sight", shows("page 2 1"))
+        toTheEnd()
+        waitUntil("the third page is asked for") { platforms.asked.size == 3 }
+        keyboard(0)
+        back()
     }
 }
