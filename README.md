@@ -44,7 +44,8 @@ Other languages: [English](README.md), [中文](README-zh.md).
   cover in it from the song sheet, or by swiping up in the full player ([external edit](https://replica0110.github.io/Lyrico/guide/external-edit.html)). The system
   first asks to allow modifying the file; once Lyrico saved, the song is read again
 - Comments: write your own on the playing song on the page a swipe up in the full player goes to, and edit
-  or delete them later. They are kept in the app only, go with the song as its tags do, and can be part of a backup
+  or delete them later. They are kept in the app only, go with the song as its tags do, and can be part of a backup.
+  With a plugin that has them, the comments of the platform a song is matched on are shown among them, only to read
 
 ### Tags
 - Create tags with the **+** button (optionally as a group tag right away). Nest, rename and
