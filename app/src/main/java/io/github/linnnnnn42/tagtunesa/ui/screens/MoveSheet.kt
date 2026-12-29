@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +38,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -152,7 +155,9 @@ private fun ColumnScope.Choosing(
     val sources = preview?.sources.orEmpty().filter { it.folder !in unticked }
     val moving = remember(sources) { sources.flatMapTo(HashSet()) { it.songIds } }
 
-    Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp)) {
+    val scroll = rememberScrollState()
+
+    Column(Modifier.padding(start = TextMargin, end = TextMargin, bottom = 8.dp)) {
         Text(
             stringResource(R.string.move_title, tag.name),
             style = MaterialTheme.typography.titleLarge,
@@ -169,8 +174,8 @@ private fun ColumnScope.Choosing(
         Modifier
             .weight(1f, fill = false)
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp),
+            .verticalScroll(scroll)
+            .padding(horizontal = CardMargin),
     ) {
         if (lastMove != null) LastMoveCard(lastMove, enabled = !busy, onUndo = viewModel::undo)
         if (data == null) {
@@ -269,7 +274,12 @@ private fun ColumnScope.Choosing(
             }
         }
     }
-    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 16.dp)) {
+    // Only while there is more below; its place stays, so that nothing moves.
+    HorizontalDivider(
+        Modifier.graphicsLayer { alpha = if (scroll.canScrollForward) 1f else 0f },
+        color = MaterialTheme.colorScheme.outlineVariant,
+    )
+    Column(Modifier.padding(start = TextMargin, end = TextMargin, top = 12.dp, bottom = 16.dp)) {
         when (error) {
             MoveResult.TargetHidden -> ErrorText(stringResource(R.string.move_target_hidden))
             MoveResult.Failed -> ErrorText(stringResource(R.string.move_error))
@@ -310,7 +320,7 @@ private fun ColumnScope.Choosing(
 
 @Composable
 private fun Running(progress: MoveProgress) {
-    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 32.dp)) {
+    Column(Modifier.padding(start = TextMargin, end = TextMargin, top = 8.dp, bottom = 32.dp)) {
         Text(
             stringResource(if (progress.undo) R.string.move_undoing else R.string.move_running, progress.done, progress.total),
             style = MaterialTheme.typography.titleLarge,
@@ -333,7 +343,7 @@ private fun Running(progress: MoveProgress) {
 private fun ColumnScope.Done(outcome: MoveOutcome, lastMove: LastMove?, busy: Boolean, onUndo: () -> Unit, onClose: () -> Unit) {
     // Of this move, or of what is left after an undo; not of the move before one that did nothing.
     val canUndo = lastMove != null && (outcome.undo || outcome.moved > 0)
-    Column(Modifier.padding(horizontal = 24.dp)) {
+    Column(Modifier.padding(horizontal = TextMargin)) {
         Text(moveOutcomeText(LocalResources.current, outcome), style = MaterialTheme.typography.titleLarge)
         if (!outcome.undo && canUndo) {
             Text(
@@ -345,14 +355,15 @@ private fun ColumnScope.Done(outcome: MoveOutcome, lastMove: LastMove?, busy: Bo
         }
     }
     if (outcome.hasProblems) {
-        ProblemSongs(
-            outcome,
+        SheetCard(
             Modifier
                 .weight(1f, fill = false)
-                .padding(start = 24.dp, end = 24.dp, top = 16.dp),
-        )
+                .padding(start = CardMargin, end = CardMargin, top = 16.dp),
+        ) {
+            ProblemSongs(outcome, PaddingValues(horizontal = 16.dp, vertical = 12.dp))
+        }
     }
-    Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(horizontal = TextMargin, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.weight(1f))
         // After an undo, for the songs that couldn't be put back.
         if (canUndo) {
@@ -377,8 +388,8 @@ internal val MoveOutcome.hasProblems: Boolean get() = failed.isNotEmpty() || mis
 
 /** The songs of [outcome] that stayed where they were, and those whose files have other names now. */
 @Composable
-private fun ProblemSongs(outcome: MoveOutcome, modifier: Modifier = Modifier) {
-    LazyColumn(modifier.heightIn(max = 320.dp)) {
+private fun ProblemSongs(outcome: MoveOutcome, contentPadding: PaddingValues = PaddingValues()) {
+    LazyColumn(Modifier.heightIn(max = 320.dp), contentPadding = contentPadding) {
         problems(if (outcome.undo) R.plurals.move_undo_failed else R.plurals.move_failed, outcome.failed)
         problems(R.plurals.move_misnamed, outcome.misnamed)
     }
@@ -421,10 +432,16 @@ private fun LastMoveCard(move: LastMove, enabled: Boolean, onUndo: () -> Unit) {
     }
 }
 
+/** Of the cards from the sides of the sheet. */
+private val CardMargin = 12.dp
+
+/** Of texts from the sides of the sheet, in a card or not. */
+private val TextMargin = CardMargin + 16.dp
+
 @Composable
-private fun SheetCard(content: @Composable ColumnScope.() -> Unit) {
+private fun SheetCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer),
@@ -438,7 +455,7 @@ private fun SectionLabel(text: String) {
         text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
     )
 }
 
@@ -513,7 +530,7 @@ private fun SmallText(text: String) {
 
 @Composable
 private fun SideNote(text: String) {
-    Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) { SmallText(text) }
+    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) { SmallText(text) }
 }
 
 @Composable
