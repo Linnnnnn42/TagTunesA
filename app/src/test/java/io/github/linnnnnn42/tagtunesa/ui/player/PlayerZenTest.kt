@@ -384,11 +384,12 @@ class PlayerZenTest {
 
     private fun theBarsStayHidden() {
         val bars = HiddenBars.of(activity.window)
-        fun inFront(): Int {
+        fun barsInFront(): HiddenBars {
             var view: View? = composeIn(windows().last()) as View
             while (view != null && view !is androidx.compose.ui.window.DialogWindowProvider) view = view.parent as? View
-            return HiddenBars.of((view as androidx.compose.ui.window.DialogWindowProvider).window).types
+            return HiddenBars.of((view as androidx.compose.ui.window.DialogWindowProvider).window)
         }
+        fun inFront(): Int = barsInFront().types
         assertEquals(statusBars(), bars.types)
         openPanel()
         assertEquals("in the panel's window", statusBars(), inFront())
@@ -402,7 +403,10 @@ class PlayerZenTest {
         isTurned = false
         pass(500)
         assertEquals(statusBars(), inFront())
+        val panel = barsInFront()
         back()
+        assertEquals("the panel is gone", 1, windows().size)
+        assertEquals("its window doesn't show them on its way out", statusBars(), panel.types)
         assertEquals(statusBars(), bars.types)
         isVisible = false
         pass(1_000)
