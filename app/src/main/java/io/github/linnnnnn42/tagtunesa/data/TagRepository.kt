@@ -276,8 +276,25 @@ class TagRepository(private val db: AppDatabase) {
             return
         }
         db.withTransaction {
-            if (dao.takesSongs(tagId)) dao.insertLink(SongTag(songId, tagId))
+            if (!dao.takesSongs(tagId)) return@withTransaction
+            playlistDao.noticeTakenOff(tagId, listOf(songId))
+            dao.insertLink(SongTag(songId, tagId))
         }
+    }
+
+    /**
+     * To be called before the user's tags are put on songs (tagId -> songs), in the same transaction: a tag the
+     * user took off and puts on again is their own from then on, and no playlist's.
+     */
+    private suspend fun noticeTakenOff(songsByTag: Map<Long, Collection<Long>>) = songsByTag.forEach { (tagId, songIds) ->
+        songIds.chunked(500).forEach { playlistDao.noticeTakenOff(tagId, it) }
+    }
+
+    /** For each tag the songs that have it in this map of songs to tags. */
+    private fun songsByTag(tagsBySong: Map<Long, Set<Long>>): Map<Long, List<Long>> {
+        val songs = HashMap<Long, MutableList<Long>>()
+        tagsBySong.forEach { (songId, tags) -> tags.forEach { songs.getOrPut(it, ::ArrayList) += songId } }
+        return songs
     }
 
     /**
@@ -291,7 +308,9 @@ class TagRepository(private val db: AppDatabase) {
             val before = dao.getSongIdsOfTag(tagId).toSet()
             if (attached) {
                 if (!dao.takesSongs(tagId)) return@withTransaction emptySet()
-                songIds.filter { it !in before }.chunked(500).forEach { dao.linkExistingSongs(tagId, it) }
+                val adding = songIds.filter { it !in before }
+                noticeTakenOff(mapOf(tagId to adding))
+                adding.chunked(500).forEach { dao.linkExistingSongs(tagId, it) }
                 dao.getSongIdsOfTag(tagId).toSet() - before
             } else {
                 val removing = songIds.filterTo(HashSet()) { it in before }
@@ -308,6 +327,7 @@ class TagRepository(private val db: AppDatabase) {
     suspend fun replaceSongTags(tagsBySong: Map<Long, Set<Long>>): Map<Long, Set<Long>> = db.withTransaction {
         val groups = dao.getGroupIds().toSet()
         val tagIds = dao.getAllTagIds().toSet()
+        noticeTakenOff(songsByTag(tagsBySong).filterKeys { it in tagIds && it !in groups })
         tagsBySong.mapValues { (songId, ids) ->
             val previous = dao.getTagIdsOfSong(songId).toSet()
             dao.deleteLinksOfSong(songId)
@@ -329,10 +349,12 @@ class TagRepository(private val db: AppDatabase) {
         added.forEach { (songId, tags) ->
             val valid = tags.filterTo(LinkedHashSet()) { it in graph && it !in groups }
             val delta = TagFinding.delta(dao.getTagIdsOfSong(songId).toSet(), valid, graph)
-            if (delta.isEmpty) return@forEach
+            if (!delta.isEmpty) result[songId] = delta
+        }
+        noticeTakenOff(songsByTag(result.mapValues { it.value.added }))
+        result.forEach { (songId, delta) ->
             delta.removed.forEach { dao.deleteLink(songId, it) }
             delta.added.forEach { dao.linkExistingSongs(it, listOf(songId)) }
-            result[songId] = delta
         }
         result
     }
@@ -344,6 +366,7 @@ class TagRepository(private val db: AppDatabase) {
     suspend fun undoAddedTags(deltas: Map<Long, TagDelta>) = db.withTransaction {
         val tagIds = dao.getAllTagIds().toSet()
         val groups = dao.getGroupIds().toSet()
+        noticeTakenOff(songsByTag(deltas.mapValues { it.value.removed }).filterKeys { it in tagIds && it !in groups })
         deltas.forEach { (songId, delta) ->
             delta.added.forEach { dao.deleteLink(songId, it) }
             delta.removed.filter { it in tagIds && it !in groups }.forEach { dao.linkExistingSongs(it, listOf(songId)) }

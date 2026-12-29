@@ -50,8 +50,7 @@ data class RemovalOutcome(val removed: Set<Long>, val trashed: Int, val failed: 
 /** Gives one song the tags, plays, comments, matches, preset covers and places in playlists of another, whose row is to be deleted next. */
 internal suspend fun AppDatabase.handOver(fromSongId: Long, toSongId: Long) {
     // While it can still be told whose doing the tags are
-    playlistDao().noticeTakenOff(fromSongId)
-    playlistDao().noticeTakenOff(toSongId)
+    playlistDao().noticeTakenOff(listOf(fromSongId, toSongId))
     playlistDao().yieldToOwn(fromSongId, toSongId)
     playlistDao().yieldToOwn(toSongId, fromSongId)
     playlistDao().move(fromSongId, toSongId)
@@ -61,6 +60,15 @@ internal suspend fun AppDatabase.handOver(fromSongId: Long, toSongId: Long) {
     matchDao().move(fromSongId, toSongId)
     presetDao().moveCovers(fromSongId, toSongId)
     backupDao().moveRestored(fromSongId, toSongId)
+}
+
+/**
+ * For songs whose rows are to be deleted with all that is known of them: what the user decided about their tags
+ * is kept with the playlists they are in. To be called in the same transaction.
+ */
+internal suspend fun AppDatabase.keepPlaylistDecisions(songIds: Collection<Long>) = songIds.chunked(500).forEach {
+    playlistDao().noticeTakenOff(it)
+    playlistDao().noticePutOnAgain(it)
 }
 
 /**
@@ -198,6 +206,7 @@ class SongRemover(
     private suspend fun removeRows(ids: Set<Long>, plan: RemovalPlan?, hasFile: (Long) -> Boolean = { true }) {
         if (ids.isEmpty()) return
         db.withTransaction {
+            db.keepPlaylistDecisions(ids)
             // One without keepers was meant to go with its tags.
             plan?.removals?.filter { it.songId in ids && it.keepers.isNotEmpty() }?.forEach { removal ->
                 val keepers = removal.keepers.filter { it !in ids && db.songDao().exists(it) }

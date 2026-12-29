@@ -319,6 +319,7 @@ private const val SAYS_TAGGED = "imported_song.state IN (${ImportedCode.PLACED},
  * Nothing is told here when the user takes a tag off a song: that the song is without it says so. So whatever
  * else takes tags off many songs at once has to see to it that this isn't mistaken for the user's wish: first
  * [noticeTakenOff], for what they really took off until then, and [reopen] or [reopenUntagged] afterwards.
+ * And whoever puts a tag on songs or deletes songs has to call it for them before, as it can't be told after.
  */
 @Dao
 interface PlaylistDao {
@@ -386,12 +387,29 @@ interface PlaylistDao {
     )
     suspend fun noticeTakenOff()
 
-    /** The same for the song [songId] alone. */
+    /** The same for a few songs alone. */
     @Query(
         "UPDATE imported_song SET state = ${ImportedCode.TAKEN_OFF} " +
-            "WHERE songId = :songId AND $SAYS_TAGGED AND $ITS_TAG_IS_THERE AND NOT $HAS_ITS_TAG",
+            "WHERE songId IN (:songIds) AND $SAYS_TAGGED AND $ITS_TAG_IS_THERE AND NOT $HAS_ITS_TAG",
     )
-    suspend fun noticeTakenOff(songId: Long)
+    suspend fun noticeTakenOff(songIds: List<Long>)
+
+    /** The same for a few songs and the tag [tagId], which songs can carry, alone. */
+    @Query(
+        """
+        UPDATE imported_song SET state = ${ImportedCode.TAKEN_OFF}
+        WHERE songId IN (:songIds) AND $SAYS_TAGGED AND playlistId IN (SELECT id FROM imported_playlist WHERE tagId = :tagId)
+        AND NOT EXISTS (SELECT 1 FROM song_tag st WHERE st.songId = imported_song.songId AND st.tagId = :tagId)
+        """,
+    )
+    suspend fun noticeTakenOff(tagId: Long, songIds: List<Long>)
+
+    /**
+     * Where the user took the tag off and has put it on again, it is their own. That shows by the song having the
+     * tag, so it only has to be written down for songs that are about to go.
+     */
+    @Query("UPDATE imported_song SET state = ${ImportedCode.OWN} WHERE songId IN (:songIds) AND state = ${ImportedCode.TAKEN_OFF} AND $HAS_ITS_TAG")
+    suspend fun noticePutOnAgain(songIds: List<Long>)
 
     /** The songs of the playlists with the tag [tagId] lost it, and are to get it again. */
     @Query(

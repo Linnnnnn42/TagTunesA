@@ -384,9 +384,15 @@ class BackupRepositoryTest {
         val file = export(old)
         assertFalse("playlists" in file)
         new.songDao().upsert(listOf(song(1, "A")))
-        new.playlist("l", new.tag("pop", 1), 1L to Placed)
+        val pop = new.tag("pop", 1)
+        new.playlist("l", pop, 1L to Placed)
         assertNull(restore(new, file, BackupSection.entries.toSet() - BackupSection.Settings).playlists)
         assertEquals(mapOf("i0" to "A:Placed"), new.playlistSongs("l"))
+
+        // Taken off here, and back from the backup: not the playlist's doing any more.
+        new.tagDao().deleteLink(1, pop)
+        assertEquals(1, restore(new, file).tags?.songs)
+        assertEquals(mapOf("i0" to "A:TakenOff"), new.playlistSongs("l"))
     }
 
     @Test

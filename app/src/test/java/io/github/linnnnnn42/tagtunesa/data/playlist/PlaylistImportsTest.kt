@@ -7,8 +7,10 @@ import io.github.linnnnnn42.tagtunesa.data.TagRepository
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
-import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
+import io.github.linnnnnn42.tagtunesa.data.library.RemovalJournal
+import io.github.linnnnnn42.tagtunesa.data.library.RemovalPlan
+import io.github.linnnnnn42.tagtunesa.data.library.SongRemover
 import io.github.linnnnnn42.tagtunesa.data.library.handOver
 import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.Finding
@@ -132,8 +134,8 @@ class PlaylistImportsTest {
 
     private suspend fun tagId(name: String = "pop") = db.tagDao().getAllTags().single { it.name == name }.id
     private suspend fun tagged(name: String = "pop") = db.tagDao().getSongIdsOfTag(tagId(name)).toSet()
-    private suspend fun untag(songId: Long) = db.tagDao().deleteLink(songId, tagId())
-    private suspend fun put(songId: Long, tag: Long) = db.tagDao().insertLink(SongTag(songId, tag))
+    private suspend fun untag(songId: Long) = TagRepository(db).setTagOnSong(songId, tagId(), attached = false)
+    private suspend fun put(songId: Long, tag: Long) = TagRepository(db).setTagOnSong(songId, tag, attached = true)
     private suspend fun importId() = db.playlistDao().getAll().single().id
     private suspend fun states() = db.playlistDao().getSongs(importId()).associate { it.itemId to ImportedState.of(it.state) }
 
@@ -198,6 +200,31 @@ class PlaylistImportsTest {
         // Once more there is nothing to do.
         val again = update()
         assertEquals(0 to 0, again.outcome.addCount to again.outcome.removeCount)
+    }
+
+    @Test
+    fun `a tag the user took off and put on again stays when the song leaves the playlist`() = runBlocking {
+        answer(item(1), item(2), item(3))
+        import()
+        untag(1)
+        put(1, tagId())
+        answer(item(3))
+        assertEquals(listOf(2L), update().outcome.removed.map { it.id })
+        assertEquals(PlaylistApplied.Done("pop", 0, 1), apply())
+        assertEquals(setOf(1L, 3L), tagged())
+    }
+
+    @Test
+    fun `a song that is downloaded again doesn't get the tag back that the user took off`() = runBlocking {
+        answer(item(1), item(2), item(3))
+        import()
+        untag(1)
+        SongRemover(db, NoPlan).removeGone(setOf(1, 2))
+        db.songDao().upsert(listOf(song(1).copy(id = 11), song(2).copy(id = 12)))
+        assertEquals(setOf(12L), update().outcome.plan.add)
+        apply()
+        assertEquals(setOf(3L, 12L), tagged())
+        assertEquals(ImportedState.TakenOff, states()["i1"])
     }
 
     @Test
@@ -398,6 +425,12 @@ class PlaylistImportsTest {
         assertEquals("example.com", PlaylistImports.siteOf("look: https://y.music.example.com/m/list?id=1 (from it)"))
         assertEquals("example.com", PlaylistImports.siteOf("https://example.com/song/{id}"))
         assertNull(PlaylistImports.siteOf("12345"))
+    }
+
+    private object NoPlan : RemovalJournal {
+        override suspend fun removalPlan(): RemovalPlan? = null
+        override suspend fun setRemovalPlan(plan: RemovalPlan?) = Unit
+        override suspend fun renumberSongs(newIds: Map<Long, Long>) = Unit
     }
 
     private companion object {

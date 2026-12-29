@@ -260,6 +260,8 @@ class BackupRepository(
             .mapValues { (_, matches) -> matches.takeLast(MatchRepository.MAX_PLATFORMS) }
 
         suspend fun run(): RestoreReport {
+            // The tags this puts on mustn't hide what the user took off.
+            db.playlistDao().noticeTakenOff()
             val restoredTags = tags?.let { restoreTags(it) }
             val restoredPresets = presets?.let { restorePresets(it) }
             val addedPlays = plays?.let { selectPlays(it) }
@@ -390,8 +392,6 @@ class BackupRepository(
         /** Leaves out those whose link is here already. Without its tag, one waits for the user to choose another. */
         private suspend fun addPlaylists(playlists: List<BackupPlaylist>) {
             val playlistDao = db.playlistDao()
-            // The tags this restores mustn't hide what the user took off.
-            playlistDao.noticeTakenOff()
             val tags = tagsByName()
             playlists.filter { playlistDao.getByLink(it.link) == null }.forEach { playlist ->
                 val tag = tags[playlist.tag]?.takeIf { !it.isGroup }

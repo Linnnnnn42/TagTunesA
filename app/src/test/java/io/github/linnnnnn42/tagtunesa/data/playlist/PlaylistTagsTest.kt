@@ -10,6 +10,10 @@ import io.github.linnnnnn42.tagtunesa.data.db.ImportedSong
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
+import io.github.linnnnnn42.tagtunesa.data.library.RemovalJournal
+import io.github.linnnnnn42.tagtunesa.data.library.RemovalPlan
+import io.github.linnnnnn42.tagtunesa.data.library.SongRemover
+import io.github.linnnnnn42.tagtunesa.data.library.WaitingSongs
 import io.github.linnnnnn42.tagtunesa.data.library.handOver
 import io.github.linnnnnn42.tagtunesa.domain.AiTagRef
 import io.github.linnnnnn42.tagtunesa.domain.ImportedState
@@ -18,11 +22,11 @@ import io.github.linnnnnn42.tagtunesa.domain.ImportedState.Own
 import io.github.linnnnnn42.tagtunesa.domain.ImportedState.Placed
 import io.github.linnnnnn42.tagtunesa.domain.ImportedState.TakenOff
 import io.github.linnnnnn42.tagtunesa.domain.LibraryStep
+import io.github.linnnnnn42.tagtunesa.domain.TagDelta
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,6 +70,14 @@ class PlaylistTagsTest {
 
     private suspend fun states(id: Long = playlist) =
         dao.getSongs(id).associate { it.songId to ImportedState.of(it.state) }
+
+    private suspend fun items(id: Long = playlist) = dao.getSongs(id).associate { it.itemId to ImportedState.of(it.state) }
+
+    private object NoPlan : RemovalJournal {
+        override suspend fun removalPlan(): RemovalPlan? = null
+        override suspend fun setRemovalPlan(plan: RemovalPlan?) = Unit
+        override suspend fun renumberSongs(newIds: Map<Long, Long>) = Unit
+    }
 
     private suspend fun lines() = dao.observe().first().map { "${it.tagName}:${it.tagId}:${it.foundCount}" }
 
@@ -155,14 +167,54 @@ class PlaylistTagsTest {
     }
 
     @Test
-    fun `a song that is gone leaves the user's decision`() = runBlocking {
+    fun `a song whose file is gone leaves the user's decision`() = runBlocking {
+        // 2 was taken off too, but is the user's own by now.
+        tags.setTagOnSong(2, pop, false)
+        tags.setTagOnSong(2, pop, true)
+        SongRemover(db, NoPlan).removeGone(setOf(1, 2, 4))
+        assertEquals(mapOf("i1" to Placed, "i2" to Own, "i3" to Own, "i4" to TakenOff), items())
+        assertEquals(listOf(3L), dao.getSongs(playlist).mapNotNull { it.songId })
         dao.noticeTakenOff()
-        db.songDao().deleteByIds(listOf(4))
-        val left = dao.getSongs(playlist).single { it.itemId == "i4" }
-        assertNull(left.songId)
-        assertEquals(TakenOff.code, left.state)
+        assertEquals(TakenOff, items()["i4"])
+    }
+
+    @Test
+    fun `so does one of a backup that isn't waited for any more`() = runBlocking {
+        db.songDao().upsert(listOf(Song(id = -1, uri = "", title = "waits"), Song(id = -2, uri = "", title = "waits too")))
+        val other = playlist("two", pop, -1L to Placed, -2L to Placed)
+        put(pop, -1)
+        WaitingSongs(db).forget()
+        assertEquals(mapOf("i-1" to Placed, "i-2" to TakenOff), items(other))
+    }
+
+    @Test
+    fun `a tag the user took off and put on again is their own, however they did it`() = runBlocking {
+        fun ways(tag: Long): List<suspend () -> Unit> = listOf(
+            { tags.setTagOnSong(1, tag, true) },
+            { tags.setTagOnSongs(tag, listOf(1, 2), true) },
+            { tags.replaceSongTags(mapOf(1L to setOf(tag, rock))) },
+            { tags.addTagsReplacingAncestors(mapOf(1L to setOf(tag))) },
+            { tags.undoAddedTags(mapOf(1L to TagDelta(added = emptySet(), removed = setOf(tag)))) },
+        )
+        for (i in ways(pop).indices) {
+            val tag = db.tagDao().insertTag(Tag(name = "way $i"))
+            val imported = playlist("way $i", tag, 1L to Placed, 2L to Placed)
+            put(tag, 1, 2)
+            tags.setTagOnSong(1, tag, false)
+            ways(tag)[i]()
+            assertEquals("$i", setOf(1L, 2L), db.tagDao().getSongIdsOfTag(tag).toSet())
+            // That the song has the tag tells that it is the user's own.
+            assertEquals("$i", mapOf<Long?, ImportedState>(1L to TakenOff, 2L to Placed), states(imported))
+        }
+    }
+
+    @Test
+    fun `changing a song's other tags leaves the playlist's its own`() = runBlocking {
+        tags.replaceSongTags(mapOf(1L to setOf(pop, rock), 2L to setOf(rock)))
+        tags.setTagOnSongs(pop, listOf(1, 3), true)
+        assertEquals(setOf(1L, 3L), db.tagDao().getSongIdsOfTag(pop).toSet())
         dao.noticeTakenOff()
-        assertEquals(TakenOff.code, dao.getSongs(playlist).single { it.itemId == "i4" }.state)
+        assertEquals(asSetUp + (2L to TakenOff), states())
     }
 
     @Test

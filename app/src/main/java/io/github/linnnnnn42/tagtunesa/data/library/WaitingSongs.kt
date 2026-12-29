@@ -64,6 +64,7 @@ class WaitingSongs(private val db: AppDatabase) {
 
 /** Deletes the songs that wait, with all that is kept for them. To be called in a transaction. */
 private suspend fun AppDatabase.forgetWaiting() {
+    keepPlaylistDecisions(backupDao().getWaitingWithSomething())
     presetDao().clearWaitingCovers()
     backupDao().deleteWaiting()
     // The marks only matter as long as songs wait.
