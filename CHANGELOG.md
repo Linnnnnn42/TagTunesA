@@ -10,7 +10,11 @@ changes: Songs, Tags, Mix & presets, Player & lyrics, Floating player, Tagi, Zen
 Each entry starts with its kind: **Added**, **Changed** or **Fixed**. Versions before 1.4.0 are grouped
 by kind.
 
-## [Unreleased]
+## [1.7.0] - 2026-12-29
+
+Plugins made for MusicFree can look up information about your music: match songs with those on a platform, read
+comments in the player, and import playlists as tags. Move songs to the trash, and say whether an artist name is one
+artist or several. Zen mode can keep the music you are playing, and shows its progress and controls in the player.
 
 ### Songs
 - **Added** Delete a song: long-press it and tap "Move to trash" at the bottom of the panel. The system asks first and
