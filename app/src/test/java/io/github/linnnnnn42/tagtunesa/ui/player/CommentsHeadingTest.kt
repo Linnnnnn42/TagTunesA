@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.R
-import io.github.linnnnnn42.tagtunesa.data.db.SongComment
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformComment
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
 import org.junit.Assert.assertEquals
@@ -65,17 +64,17 @@ class CommentsHeadingTest {
 
     private val long = "A platform with a name that is far too long"
 
-    private data class Case(val width: Int, val font: Float, val song: String? = null, val platforms: List<String>, val hasPart: Boolean = true)
+    private data class Case(val width: Int, val font: Float, val song: String? = null, val platforms: List<String>)
 
-    /** A comment of the user, or one of a platform by [user]. */
-    private data class Row(val width: Int, val font: Float, val user: String? = null)
+    /** A comment by [user]. */
+    private data class Row(val width: Int, val font: Float, val user: String = "某人")
 
     private var case by mutableStateOf(Case(360, 1f, platforms = listOf("P")))
     private lateinit var activity: ComponentActivity
 
     private var row by mutableStateOf(Row(360, 1f))
 
-    private fun show(content: @Composable () -> Unit = { key(case) { Box(Modifier.width(case.width.dp)) { Heading(case.song, shown(case), {}, {}) } } }) {
+    private fun show(content: @Composable () -> Unit = { key(case) { Box(Modifier.width(case.width.dp)) { Heading(case.song, shown(case), {}) } } }) {
         activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
             TagTunesTheme(darkTheme = false) {
@@ -84,10 +83,9 @@ class CommentsHeadingTest {
         }
     }
 
-    private fun shown(case: Case): ShownComments {
+    private fun shown(case: Case): PlatformComments {
         val platforms = case.platforms.map { CommentPlatform(it, it) }
-        val comments = if (case.hasPart) listOf(KeyedComment("1", PlatformComment("", "x", null, null, null, null, emptyList()))) else emptyList()
-        return ShownComments(platform = PlatformComments(platforms, platforms.firstOrNull(), 1, comments, PlatformComments.Progress.End))
+        return PlatformComments(platforms, platforms.firstOrNull(), 1, emptyList(), PlatformComments.Progress.End)
     }
 
     private fun frames() = repeat(4) {
@@ -118,9 +116,7 @@ class CommentsHeadingTest {
         this.case = case
         frames()
         val title = nodes().single { SemanticsProperties.Heading in it.config }
-        val switch = nodes().singleOrNull { SemanticsProperties.ToggleableState in it.config }
         val name = nodes().singleOrNull { it.config.getOrNull(SemanticsProperties.ContentDescription) != null }
-        assertEquals("$case", case.hasPart, switch != null)
         assertEquals("$case", case.platforms.isNotEmpty(), name != null)
         val text = mutableListOf<TextLayoutResult>().also { title.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single()
         if (case.song == null) assertEquals("$case: the title is on one line", 1, text.lineCount)
@@ -128,20 +124,12 @@ class CommentsHeadingTest {
             val end = text.getLineEnd(line)
             assertTrue("$case: no word is broken", !text.layoutInput.text[end - 1].isLetter() || !text.layoutInput.text[end].isLowerCase())
         }
-        if (switch != null) {
-            val label = mutableListOf<TextLayoutResult>()
-            val texts = generateSequence(listOf(switch)) { all -> all.flatMap { it.children }.ifEmpty { null } }.flatten()
-            texts.firstNotNullOf { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) }.action!!(label)
-            assertTrue("$case: the switch is whole", !label.single().isLineEllipsized(0))
-        }
-        val ends = listOfNotNull(switch, name)
-        for (part in ends + title) assertTrue("$case: ${left(part)}..${right(part)}", left(part) >= 0 && right(part) <= dp(case.width + 0.5f))
-        for ((a, b) in ends.zipWithNext()) assertTrue("$case: next to each other", right(a) <= left(b))
-        if (name != null) assertTrue("$case: something of the name", name.size.width >= dp(if (case.platforms[0].length > 1) 48f else 4f))
-        if (ends.isEmpty()) return 1
-        assertEquals("$case: at the end", dp(case.width.toFloat()), right(ends.last()), 1f)
-        if (right(title) <= left(ends[0])) return 1
-        assertTrue("$case: under it", ends.all { top(it) >= bottom(title) - 1 })
+        for (part in listOfNotNull(title, name)) assertTrue("$case: ${left(part)}..${right(part)}", left(part) >= 0 && right(part) <= dp(case.width + 0.5f))
+        if (name == null) return 1
+        assertTrue("$case: something of the name", name.size.width >= dp(if (case.platforms[0].length > 1) 48f else 4f))
+        assertEquals("$case: at the end", dp(case.width.toFloat()), right(name), 1f)
+        if (right(title) <= left(name)) return 1
+        assertTrue("$case: under it", top(name) >= bottom(title) - 1)
         return 2
     }
 
@@ -152,11 +140,9 @@ class CommentsHeadingTest {
                 for (song in listOf(null, "A song with a rather long title by somebody", "很长很长很长很长很长很长很长很长的歌名")) {
                     val rows = rows(Case(width, font, song, platforms))
                     if (font == 1f) assertEquals("$width $platforms $song: on one row", 1, rows)
-                    rows(Case(width, font, song, platforms, hasPart = false))
                 }
             }
-            rows(Case(width, font, platforms = emptyList()))
-            assertEquals(1, rows(Case(width, font, platforms = emptyList(), hasPart = false)))
+            assertEquals(1, rows(Case(width, font, platforms = emptyList())))
         }
     }
 
@@ -166,20 +152,16 @@ class CommentsHeadingTest {
         checkAll()
         RuntimeEnvironment.setQualifiers("+zh-rCN")
         show()
-        assertEquals("只看我的", activity.getString(R.string.comments_only_mine))
+        assertEquals("评论", activity.getString(R.string.comments_title))
         checkAll()
     }
 
     @Composable
     private fun Comment(row: Row) {
-        // As on the page: away from the edges, as the menu's button reaches over the end, and as high as it likes.
+        // As on the page: away from the edges, and as high as it likes.
         Box(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).padding(horizontal = 24.dp).width(row.width.dp)) {
-            if (row.user == null) {
-                OwnComment(SongComment(1, 1, text, 1_700_000_000_000), {}, {}, menuOverhang = 12.dp)
-            } else {
-                val reply = PlatformComment(row.user, text, null, 12_345, 1_700_000_000_000, null, emptyList())
-                PlatformCommentRow(reply.copy(replies = listOf(reply, reply, reply)))
-            }
+            val reply = PlatformComment(row.user, text, null, 12_345, 1_700_000_000_000, null, emptyList())
+            PlatformCommentRow(reply.copy(replies = listOf(reply, reply, reply)))
         }
     }
 
@@ -196,7 +178,7 @@ class CommentsHeadingTest {
         val start = dp(24f)
         val end = dp(24f + row.width)
         val bodies = texts { it == text }
-        assertEquals("$row", if (row.user == null) 1 else 3, bodies.size)
+        assertEquals("$row", 3, bodies.size)
         for ((i, body) in bodies.withIndex()) {
             assertEquals("$row: from the start", start + (if (i > 0) dp(16f) else 0f), left(body), 1f)
             assertTrue("$row: to the end, ${right(body)} of $end", right(body) <= end + 1 && right(body) > end - dp(16.5f * row.font))
@@ -204,7 +186,7 @@ class CommentsHeadingTest {
         val folds = texts { it == "展开" }
         assertEquals("$row", bodies.size, folds.size)
         val replies = texts { it == "展开 1 条回复" }
-        assertEquals("$row", if (row.user == null) 0 else 1, replies.size)
+        assertEquals("$row", 1, replies.size)
         for (label in folds + replies) {
             val button = checkNotNull(label.parent)
             assertTrue("$row: ${left(button)}", bodies.any { abs(left(it) - left(button)) <= 1 })
@@ -212,24 +194,13 @@ class CommentsHeadingTest {
             assertEquals("$row: as much on both sides", left(label) - left(button), right(button) - right(label), 1.5f)
             assertTrue("$row: ${button.touchBoundsInRoot}", button.touchBoundsInRoot.height >= dp(48f) - 1 && button.touchBoundsInRoot.width >= dp(58f) - 1)
         }
-        if (row.user == null) {
-            val icon = nodes().single { it.config.getOrNull(SemanticsProperties.ContentDescription) != null }
-            val touch = checkNotNull(icon.parent).touchBoundsInRoot
-            assertEquals("$row: $touch", dp(48f), touch.width, 1f)
-            assertEquals("$row: $touch", dp(48f), touch.height, 1f)
-            assertEquals("$row: as far as it may", end + dp(12f), touch.right, 1f)
-            assertTrue("$row: within the comment", touch.top >= -1)
-            val me = texts { it == "我" }.single()
-            assertEquals("$row: on the line", (top(me) + bottom(me)) / 2, (touch.top + touch.bottom) / 2, 1f)
-        } else {
-            val likes = nodes().filter { it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { said -> "1.2万" in said } == true }
-            val names = texts { it == row.user }
-            assertEquals("$row", listOf(3, 3), listOf(likes.size, names.size))
-            for ((like, name) in likes.zip(names)) {
-                assertEquals("$row: at the end", end, right(like), 1f)
-                assertTrue("$row: ${left(name)}..${right(name)} next to ${left(like)}", right(name) <= left(like) && name.size.width > dp(12f))
-                assertEquals("$row: on the line", (top(name) + bottom(name)) / 2, (top(like) + bottom(like)) / 2, 1.5f)
-            }
+        val likes = nodes().filter { it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { said -> "1.2万" in said } == true }
+        val names = texts { it == row.user }
+        assertEquals("$row", listOf(3, 3), listOf(likes.size, names.size))
+        for ((like, name) in likes.zip(names)) {
+            assertEquals("$row: at the end", end, right(like), 1f)
+            assertTrue("$row: ${left(name)}..${right(name)} next to ${left(like)}", right(name) <= left(like) && name.size.width > dp(12f))
+            assertEquals("$row: on the line", (top(name) + bottom(name)) / 2, (top(like) + bottom(like)) / 2, 1.5f)
         }
         return top(bodies[0])
     }
@@ -239,11 +210,10 @@ class CommentsHeadingTest {
         RuntimeEnvironment.setQualifiers("+zh-rCN")
         show { key(row) { Comment(row) } }
         for (width in listOf(312, 363)) for (font in listOf(1f, 1.3f, 2f)) {
-            val own = textTop(Row(width, font))
-            val other = textTop(Row(width, font, "某人"))
+            val short = textTop(Row(width, font))
+            val long = textTop(Row(width, font, "很长的名字".repeat(12)))
             // With the largest font the time is under any name that has likes beside it.
-            if (font < 2f) assertEquals("$width $font: all alike", own, other, 1f)
-            assertTrue("the time is under it", textTop(Row(width, font, "很长的名字".repeat(12))) > own)
+            if (font < 2f) assertTrue("the time is under it", long > short)
         }
     }
 

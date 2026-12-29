@@ -2,7 +2,6 @@ package io.github.linnnnnn42.tagtunesa.ui.player
 
 import android.icu.text.CompactDecimalFormat
 import android.text.format.DateUtils
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -12,18 +11,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,43 +29,25 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Comment
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarData
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -82,9 +59,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -96,12 +70,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -115,26 +85,19 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
-import io.github.linnnnnn42.tagtunesa.data.db.SongComment
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformComment
 import io.github.linnnnnn42.tagtunesa.ui.components.SongActions
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import java.util.Locale
-
-/** With less height than this, as over the keyboard of a phone on its side, only the needed is shown. */
-private val CompactHeight = 260.dp
 
 /** Sideways there is no header to scroll under, only the edge of the screen: [HeaderFadeHeight] would be a waste of height. */
 private val SidewaysFadeHeight = 12.dp
@@ -144,29 +107,21 @@ private const val FOLDED_LINES = 8
 /** Replies to a comment that are shown before the others are asked for. */
 private const val FIRST_REPLIES = 2
 
-/** Over and under who wrote a comment: around the badge on the user's own, and as much for a name, to have all lines alike. */
+/** Over and under who wrote a comment. */
 private val AuthorPadding = 2.dp
 
 /** Half the height of who wrote a comment. The time may be on a line under it, and with large fonts no line is as high as its style says. */
 private val MiddleOfAuthor = HorizontalAlignmentLine(::minOf)
 
-/** What can be tapped of an icon button. */
-private val MenuButtonSize = 48.dp
-
 /** The next page is asked for when no more than this many comments are left below. */
 private const val LOAD_AHEAD = 6
 
-/** From this length on the input shows how much of [CommentsViewModel.MAX_LENGTH] is used. */
-private const val COUNT_FROM = 900
-
-private const val AFTER_EDIT_MS = 500L
-
 /**
- * The page below the player's main one: the comments on the song [viewModel] has open, and the input
- * at its foot, over the keyboard. Upright it is under the header the cover, title and play button
- * land in (see [SidePages]), and begins with what else can be done with the song. Sideways it takes
- * the cover's place and the height of the top bar above it, whose lines are gone by the time it glides
- * up there, and those actions are under the play buttons (see [MainPage]).
+ * The page below the player's main one: what is said on platforms about the song [viewModel] has open.
+ * Upright it is under the header the cover, title and play button land in (see [SidePages]), and begins
+ * with what else can be done with the song. Sideways it takes the cover's place and the height of the top
+ * bar above it, whose lines are gone by the time it glides up there, and those actions are under the play
+ * buttons (see [MainPage]).
  *
  * The comments stay with their song when the next one plays; everything else here is about the one
  * that is [playing].
@@ -182,8 +137,6 @@ internal fun CommentsPage(
 ) {
     val paneName = stringResource(R.string.comments_title)
     val pullBack = remember(pager) { PullBack(pager) }
-    var isCompact by remember { mutableStateOf(false) }
-    val compactHeight = with(LocalDensity.current) { CompactHeight.roundToPx() }
     // Colored like the player, as the sheet for picking words is.
     MaterialTheme(colorScheme = palette.dialogColorScheme(MaterialTheme.colorScheme)) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
@@ -191,7 +144,6 @@ internal fun CommentsPage(
                 Modifier
                     .fillMaxSize()
                     .playerBars(landscape)
-                    .imePadding()
                     .then(
                         if (landscape) {
                             Modifier.padding(horizontal = 24.dp).startHalf()
@@ -204,7 +156,7 @@ internal fun CommentsPage(
                         },
                     )
                     .commentsFade(pager)
-                    // Touches between the comments and the input stay off the main page too, which is still there.
+                    // Touches beside the comments stay off the main page too, which is still there.
                     .pointerInput(pullBack) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -216,10 +168,9 @@ internal fun CommentsPage(
                         }
                     }
                     .nestedScroll(pullBack)
-                    .onSizeChanged { isCompact = it.height < compactHeight }
                     .semantics { paneTitle = paneName },
             ) {
-                Comments(viewModel, playing, pager, landscape, isCompact, actions)
+                Comments(viewModel, playing, landscape, actions)
             }
         }
     }
@@ -290,57 +241,20 @@ private class PullBack(private val pager: PlayerPager) : NestedScrollConnection 
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColumnScope.Comments(
-    viewModel: CommentsViewModel,
-    playing: Song?,
-    pager: PlayerPager,
-    landscape: Boolean,
-    isCompact: Boolean,
-    actions: FullPlayerActions,
-) {
+private fun ColumnScope.Comments(viewModel: CommentsViewModel, playing: Song?, landscape: Boolean, actions: FullPlayerActions) {
     val song by viewModel.song.collectAsStateWithLifecycle()
     val latest by viewModel.comments.collectAsStateWithLifecycle()
     // One value for all of the page: the list reads what is in it once more while it is laid out, and if a page of
     // comments came just then, it would have the new ones with the old key at the end.
     val comments = latest
-    val notice by viewModel.notice.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
-    val resources = LocalResources.current
-    val focusManager = LocalFocusManager.current
-    LaunchedEffect(notice) {
-        val shown = notice ?: return@LaunchedEffect
-        val message = when (shown) {
-            is CommentNotice.Deleted -> if (shown.undoFailed) {
-                resources.getString(R.string.comments_undo_failed)
-            } else {
-                resources.getQuantityString(R.plurals.comments_deleted, shown.comments.size, shown.comments.size)
-            }
-
-            CommentNotice.SongGone -> resources.getString(R.string.comments_song_gone)
-        }
-        val undo = if (shown is CommentNotice.Deleted) resources.getString(R.string.alert_undo) else null
-        val answer = snackbar.showSnackbar(message, actionLabel = undo, duration = SnackbarDuration.Long)
-        if (answer == SnackbarResult.ActionPerformed) viewModel.undoDelete() else viewModel.forget(shown)
-    }
-
-    var isWriting by remember { mutableStateOf(false) }
-    // The keyboard takes Back itself as a rule; where it doesn't, it goes before the page does.
-    BackHandler(enabled = isWriting && WindowInsets.isImeVisible) { focusManager.clearFocus() }
-    val isLeaving = pager.current != PlayerPage.Comments
-    LaunchedEffect(isLeaving) { if (isLeaving) focusManager.clearFocus() }
-
     val open = song
     val isOther = open != null && open.id != playing?.id
     // Sideways the page is no wider than the cover was, with its margins outside.
     val edge = if (landscape) 0.dp else 24.dp
-    AnimatedVisibility(visible = isOther && playing != null && !isCompact) {
+    AnimatedVisibility(visible = isOther && playing != null) {
         Button(
-            onClick = {
-                focusManager.clearFocus()
-                playing?.let(viewModel::open)
-            },
+            onClick = { playing?.let(viewModel::open) },
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -354,108 +268,44 @@ private fun ColumnScope.Comments(
     Box(Modifier.weight(1f).fillMaxWidth()) {
         // Another song's comments begin at their top.
         val listState = key(open?.id) { rememberLazyListState() }
-        ScrollToNewest(open?.id, comments, listState, isCompact)
-        val others = comments.platform
-        val progress = others.progress.takeIf { others.hasPart && !comments.isOnlyMine }
-        val message = when {
-            comments.own == CommentList.Unreadable -> R.string.comments_unreadable
-            comments.items.isNotEmpty() -> null
-            others.hasPart -> R.string.comments_none_mine.takeIf { comments.isOnlyMine }
-            others.progress == PlatformComments.Progress.Unknown -> null
-            else -> R.string.comments_empty
-        }
-        val hasEnd = progress != null && progress != PlatformComments.Progress.End
+        val progress = comments.progress
+        val isEmpty = !comments.hasPart && progress != PlatformComments.Progress.Unknown
+        val hasEnd = comments.hasPart && progress != PlatformComments.Progress.End
         val platform = if (landscape || playing == null) null else matchedOn(playing, actions)
-        val top = @Composable {
-            Column(Modifier.fillMaxWidth().padding(horizontal = edge)) {
-                if (!landscape && playing != null) SongActionButtons(playing, platform, actions)
-                Heading(open?.title?.takeIf { isOther }, comments, viewModel::showOnlyMine, viewModel::choosePlatform)
-            }
-        }
         val fade = if (landscape) SidewaysFadeHeight else HeaderFadeHeight
-        // The list comes with the comments: without them it would lose its place, when the app was ended
-        // meanwhile. What is above them is there from the start.
-        if (comments.own == CommentList.Loading) {
-            Box(Modifier.fillMaxSize().headerFade(fade).padding(top = fade)) { top() }
-            return@Box
-        }
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = fade, bottom = 12.dp),
             modifier = Modifier.fillMaxSize().headerFade(fade),
         ) {
             // One item, with or without the actions, so that turning the phone keeps the place in the list.
-            item(key = "top") { top() }
-            if (message != null) item(key = "message") { NoComments(stringResource(message), isCompact) }
-            items(comments.items, key = { it.key }, contentType = { it::class }) { item ->
-                val modifier = Modifier.animateItem()
-                when (item) {
-                    is CommentItem.Own -> OwnComment(
-                        item.comment,
-                        onEdit = { viewModel.draftOf(item.comment.songId).edit(item.comment) },
-                        onDelete = { viewModel.delete(item.comment) },
-                        menuOverhang = edge / 2,
-                        modifier.padding(horizontal = edge),
-                    )
-
-                    is CommentItem.OfPlatform -> PlatformCommentRow(item.comment, modifier.padding(horizontal = edge))
+            item(key = "top") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = edge)) {
+                    if (!landscape && playing != null) SongActionButtons(playing, platform, actions)
+                    Heading(open?.title?.takeIf { isOther }, comments, viewModel::choosePlatform)
                 }
+            }
+            if (isEmpty) item(key = "message") { NoComments(stringResource(R.string.comments_empty)) }
+            items(comments.comments, key = { it.key }, contentType = { "comment" }) {
+                PlatformCommentRow(it.comment, Modifier.animateItem().padding(horizontal = edge))
             }
             if (hasEnd) {
                 // Another one after each page: the list keeps to the first item in sight, and if that is this one, as
-                // over the keyboard, it would stay at the end and load page after page.
-                item(key = "end ${others.round}/${others.comments.size}", contentType = "end") {
+                // in a low window, it would stay at the end and load page after page.
+                item(key = "end ${comments.round}/${comments.comments.size}", contentType = "end") {
                     PlatformEnd(
                         progress,
-                        matchOn = others.matchOn,
+                        matchOn = comments.matchOn,
                         onRetry = viewModel::retry,
-                        onMatch = { open?.let { actions.onMatch(it.id, others.matchOn) } },
-                        modifier = Modifier.padding(horizontal = edge, vertical = if (isCompact) 0.dp else 8.dp),
+                        onMatch = { open?.let { actions.onMatch(it.id, comments.matchOn) } },
+                        modifier = Modifier.padding(horizontal = edge, vertical = 8.dp),
                     )
                 }
             }
         }
         if (progress == PlatformComments.Progress.More) {
             // The heading is an item too, and so is what stands at the end.
-            LoadAhead(listState, count = comments.items.size + 2 + (if (message != null) 1 else 0), onLoad = viewModel::loadMore)
-        }
-        if (!isCompact) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) { Notice(it) }
-    }
-    // Over the keyboard of a phone on its side the list has hardly any height to show it in.
-    if (isCompact) SnackbarHost(snackbar) { Notice(it, Modifier.padding(horizontal = 16.dp)) }
-    if (open != null) {
-        CommentInput(
-            draft = remember(open.id) { viewModel.draftOf(open.id) },
-            isCompact = isCompact,
-            // Nor is there room for that and the line about editing.
-            saysEditing = !isCompact || notice == null,
-            // An edit that was left unfinished is taken up once the page is there, not while it is pulled in.
-            awaitPage = { snapshotFlow { pager.up }.first { it >= 1f } },
-            onFocus = { isWriting = it },
-            onSubmit = viewModel::submit,
-            modifier = Modifier.padding(horizontal = if (landscape) 0.dp else 16.dp),
-        )
-    }
-}
-
-/** An own comment that joins the others, just written or brought back, is shown at once. */
-@Composable
-private fun ScrollToNewest(songId: Long?, comments: ShownComments, listState: LazyListState, isCompact: Boolean) {
-    val newest = (comments.own as? CommentList.Loaded)?.let { it.comments.firstOrNull()?.createdAt ?: 0L }
-    val place by rememberUpdatedState(comments.items.indexOfFirst { it is CommentItem.Own })
-    var shownNewest by remember(songId) { mutableStateOf<Long?>(null) }
-    LaunchedEffect(songId, newest) {
-        if (newest == null) return@LaunchedEffect
-        val isNew = shownNewest?.let { newest > it } == true
-        shownNewest = newest
-        if (!isNew) return@LaunchedEffect
-        // The heading comes before them.
-        val index = place + 1
-        when {
-            // With hardly any height the heading would be all there is to see.
-            index <= 1 -> listState.animateScrollToItem(if (isCompact) 1 else 0)
-            // Brought back to where it was among the platform's.
-            listState.layoutInfo.visibleItemsInfo.none { it.index == index } -> listState.animateScrollToItem(index)
+            LoadAhead(listState, count = comments.comments.size + 2, onLoad = viewModel::loadMore)
         }
     }
 }
@@ -538,13 +388,9 @@ private fun RowScope.ActionButton(
     }
 }
 
-/**
- * Says whose comments these are when they aren't those of the song that plays; and at its end, which platform's
- * are among them, and whether they are.
- */
+/** Says whose comments these are when they aren't those of the song that plays; and at its end, which platform they are from. */
 @Composable
-internal fun Heading(otherSong: String?, comments: ShownComments, onOnlyMine: (Boolean) -> Unit, onChoose: (id: String) -> Unit) {
-    val platform = comments.platform
+internal fun Heading(otherSong: String?, comments: PlatformComments, onChoose: (id: String) -> Unit) {
     HeadingRow(
         title = {
             Text(
@@ -555,71 +401,42 @@ internal fun Heading(otherSong: String?, comments: ShownComments, onOnlyMine: (B
                 modifier = Modifier.semantics { heading() },
             )
         },
-        onlyMine = { if (platform.hasPart) OnlyMineSwitch(comments.isOnlyMine, onOnlyMine) },
-        platform = { platform.current?.let { PlatformName(it, platform.platforms, onChoose) } },
+        platform = { comments.current?.let { PlatformName(it, comments.platforms, onChoose) } },
     )
 }
 
 /**
- * All on one row. When that is narrow or the font large, the platform's name is cut first, then the title takes
- * two lines; and before a word of it would be cut, the other two go under it.
+ * Both on one row. When that is narrow or the font large, the platform's name is cut first, then the title takes
+ * two lines; and before a word of it would be cut, the name goes under it.
  */
 @Composable
-private fun HeadingRow(title: @Composable () -> Unit, onlyMine: @Composable () -> Unit, platform: @Composable () -> Unit) {
-    Layout(contents = listOf(title, onlyMine, platform), modifier = Modifier.fillMaxWidth()) { (titles, switches, names), constraints ->
+private fun HeadingRow(title: @Composable () -> Unit, platform: @Composable () -> Unit) {
+    Layout(contents = listOf(title, platform), modifier = Modifier.fillMaxWidth()) { (titles, names), constraints ->
         val width = constraints.maxWidth
         val gap = 8.dp.roundToPx()
-        val switch = switches.firstOrNull()?.measure(Constraints(maxWidth = width))
         val name = names.firstOrNull()
-        val besideName = if (switch == null) 0 else switch.width + gap
         val nameWhole = name?.maxIntrinsicWidth(Constraints.Infinity) ?: 0
         // The arrow and a few letters.
         val nameLeast = minOf(nameWhole, 32.dp.roundToPx() + 32.sp.roundToPx())
         val titleWhole = titles.single().maxIntrinsicWidth(Constraints.Infinity)
         val longestWord = titles.single().minIntrinsicWidth(Constraints.Infinity).coerceAtMost(width * 3 / 5)
         val titleLeast = minOf(titleWhole, maxOf(longestWord, width * 2 / 5))
-        val left = width - besideName - (if (name == null) 0 else gap)
+        val left = width - (if (name == null) 0 else gap)
         val isOneRow = titleLeast + nameLeast <= left
 
-        val nameWidth = if (isOneRow) (left - titleWhole).coerceIn(nameLeast, nameWhole) else minOf(nameWhole, width - besideName).coerceAtLeast(0)
+        val nameWidth = if (isOneRow) (left - titleWhole).coerceIn(nameLeast, nameWhole) else minOf(nameWhole, width)
         val placedName = name?.measure(Constraints(maxWidth = nameWidth))
         val placedTitle = titles.single().measure(Constraints(maxWidth = if (isOneRow) left - nameWidth else width))
-        val row = 48.dp.roundToPx()
-        val endHeight = maxOf(switch?.height ?: 0, placedName?.height ?: 0)
-        val titleHeight = maxOf(row, placedTitle.height, if (isOneRow) endHeight else 0)
-        layout(width, if (isOneRow) titleHeight else titleHeight + endHeight) {
-            fun centered(height: Int) = if (isOneRow) (titleHeight - height) / 2 else titleHeight + (endHeight - height) / 2
+        val nameHeight = placedName?.height ?: 0
+        val titleHeight = maxOf(48.dp.roundToPx(), placedTitle.height, if (isOneRow) nameHeight else 0)
+        layout(width, if (isOneRow) titleHeight else titleHeight + nameHeight) {
             placedTitle.placeRelative(0, (titleHeight - placedTitle.height) / 2)
-            val nameAt = width - (placedName?.width ?: 0)
-            placedName?.placeRelative(nameAt, centered(placedName.height))
-            switch?.placeRelative(nameAt - (if (placedName == null) 0 else gap) - switch.width, centered(switch.height))
+            placedName?.placeRelative(width - placedName.width, if (isOneRow) (titleHeight - nameHeight) / 2 else titleHeight)
         }
     }
 }
 
-/** Leaves out the platform's comments. */
-@Composable
-private fun OnlyMineSwitch(isOn: Boolean, onChange: (Boolean) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        checked = isOn,
-        onCheckedChange = onChange,
-        shape = RoundedCornerShape(50),
-        color = if (isOn) colors.primary else colors.onSurface.copy(alpha = 0.08f),
-        contentColor = if (isOn) colors.onPrimary else colors.onSurface,
-        modifier = Modifier.semantics { role = Role.Switch },
-    ) {
-        Text(
-            stringResource(R.string.comments_only_mine),
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-        )
-    }
-}
-
-/** Where the comments that aren't the user's are from. With several platforms a tap switches between them. */
+/** Where the comments are from. With several platforms a tap switches between them. */
 @Composable
 private fun PlatformName(current: CommentPlatform, platforms: List<CommentPlatform>, onChoose: (id: String) -> Unit) {
     val name = @Composable { modifier: Modifier ->
@@ -719,38 +536,16 @@ private fun PlatformEnd(
     }
 }
 
-/** As Material's own snackbar, but in the player's colors, and with no more room around it than [modifier] gives it. */
-@Composable
-private fun Notice(data: SnackbarData, modifier: Modifier = Modifier.padding(12.dp)) {
-    val colors = MaterialTheme.colorScheme
-    Snackbar(
-        modifier = modifier,
-        containerColor = colors.onSurface,
-        contentColor = colors.surface,
-        action = data.visuals.actionLabel?.let { label ->
-            {
-                TextButton(onClick = data::performAction, colors = ButtonDefaults.textButtonColors(contentColor = colors.surface)) {
-                    Text(label)
-                }
-            }
-        },
-    ) {
-        Text(data.visuals.message)
-    }
-}
-
 /** The [message] in the place of the comments. */
 @Composable
-private fun NoComments(message: String, isCompact: Boolean) {
+private fun NoComments(message: String) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = if (isCompact) 0.dp else 40.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp),
     ) {
         val color = MaterialTheme.colorScheme.onSurfaceVariant
-        if (!isCompact) {
-            Icon(Icons.AutoMirrored.Rounded.Comment, contentDescription = null, tint = color, modifier = Modifier.size(40.dp))
-        }
+        Icon(Icons.AutoMirrored.Rounded.Comment, contentDescription = null, tint = color, modifier = Modifier.size(40.dp))
         Text(
             message,
             style = MaterialTheme.typography.bodyLarge,
@@ -758,29 +553,6 @@ private fun NoComments(message: String, isCompact: Boolean) {
             textAlign = TextAlign.Center,
         )
     }
-}
-
-@Composable
-internal fun OwnComment(
-    comment: SongComment,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    /** How far the button at the end reaches over it, so that its icon isn't far from there. */
-    menuOverhang: Dp,
-    modifier: Modifier = Modifier,
-) {
-    CommentRow(
-        author = { OwnBadge() },
-        text = comment.text,
-        time = comment.createdAt,
-        trailing = {
-            // Higher than the line, the button reaches over the text a little instead of keeping it away.
-            Box(Modifier.width(MenuButtonSize - menuOverhang).wrapContentWidth(Alignment.Start, unbounded = true)) {
-                OwnCommentMenu(onEdit, onDelete)
-            }
-        },
-        modifier = modifier,
-    )
 }
 
 /** A stranger's comment, or a reply to one: only to be read, with nothing in it to tap but what unfolds it. */
@@ -920,150 +692,4 @@ private fun FoldingText(text: String, isQuiet: Boolean, modifier: Modifier = Mod
 @Composable
 private fun FoldButton(label: String, onClick: () -> Unit) {
     TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 12.dp)) { Text(label) }
-}
-
-@Composable
-private fun OwnBadge() {
-    Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary) {
-        Text(
-            stringResource(R.string.comments_me),
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = AuthorPadding),
-        )
-    }
-}
-
-@Composable
-private fun OwnCommentMenu(onEdit: () -> Unit, onDelete: () -> Unit) {
-    var isOpen by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { isOpen = true }) {
-            Icon(
-                Icons.Rounded.MoreVert,
-                contentDescription = stringResource(R.string.comments_more),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        DropdownMenu(
-            expanded = isOpen,
-            onDismissRequest = { isOpen = false },
-            // Told apart from the page.
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        ) {
-            listOf(
-                Triple(R.string.comments_edit, Icons.Rounded.Edit, onEdit),
-                Triple(R.string.alert_delete, Icons.Rounded.Delete, onDelete),
-            ).forEach { (label, icon, action) ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(label)) },
-                    leadingIcon = { Icon(icon, contentDescription = null) },
-                    onClick = {
-                        isOpen = false
-                        action()
-                    },
-                )
-            }
-        }
-    }
-}
-
-/** For a new comment, or the one being edited. */
-@Composable
-private fun CommentInput(
-    draft: CommentDraft,
-    isCompact: Boolean,
-    saysEditing: Boolean,
-    /** Waits until the page has come in. */
-    awaitPage: suspend () -> Unit,
-    onFocus: (Boolean) -> Unit,
-    onSubmit: (editing: Long?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val focus = remember { FocusRequester() }
-    val focusManager = LocalFocusManager.current
-    val editing = draft.editing
-    val isEditing = editing != null
-    // After an edit the button posts the new comment that was kept meanwhile. It waits a moment with
-    // that: the second tap of a double tap on "Save" isn't meant for it.
-    var buttonIsFor by remember(draft) { mutableStateOf(editing) }
-    LaunchedEffect(draft, editing) {
-        if (editing == null && buttonIsFor != null) delay(AFTER_EDIT_MS)
-        buttonIsFor = editing
-    }
-    val length by remember(draft) { derivedStateOf { CommentsViewModel.lengthOf(draft.field.text) } }
-    val isTooLong = length > CommentsViewModel.MAX_LENGTH
-    LaunchedEffect(draft, editing) {
-        if (editing == null) return@LaunchedEffect
-        awaitPage()
-        focus.requestFocus()
-    }
-    Column(modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp)) {
-        if (isEditing && saysEditing) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.comments_editing),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f).padding(start = 8.dp),
-                )
-                IconButton(
-                    onClick = {
-                        draft.stopEditing()
-                        focusManager.clearFocus()
-                    },
-                ) {
-                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.comments_stop_editing))
-                }
-            }
-        }
-        Row(verticalAlignment = Alignment.Bottom) {
-            TextField(
-                state = draft.field,
-                placeholder = { Text(stringResource(R.string.comments_hint)) },
-                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = if (isCompact) 2 else 5),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                shape = RoundedCornerShape(24.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(focus)
-                    .onFocusChanged { onFocus(it.isFocused) },
-            )
-            Spacer(Modifier.width(8.dp))
-            FilledIconButton(
-                enabled = length > 0 && !isTooLong && buttonIsFor == editing,
-                onClick = {
-                    onSubmit(editing)
-                    focusManager.clearFocus()
-                },
-                modifier = Modifier.padding(bottom = 4.dp).size(48.dp),
-            ) {
-                if (isEditing) {
-                    Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.alert_save))
-                } else {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = stringResource(R.string.comments_send))
-                }
-            }
-        }
-        val note = when {
-            isTooLong -> stringResource(R.string.comments_too_long, length, CommentsViewModel.MAX_LENGTH)
-            draft.failed -> stringResource(R.string.comments_failed)
-            length >= COUNT_FROM -> stringResource(R.string.comments_length, length, CommentsViewModel.MAX_LENGTH)
-            else -> null
-        }
-        if (note != null) {
-            val isProblem = isTooLong || draft.failed
-            Text(
-                note,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (isProblem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(start = 16.dp, top = 4.dp)
-                    .semantics { if (isProblem) liveRegion = LiveRegionMode.Polite },
-            )
-        }
-    }
 }

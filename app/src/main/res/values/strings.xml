@@ -117,28 +117,13 @@
     <string name="player_page_tags">Tags</string>
     <string name="player_page_queue">Queue</string>
 
-    <!-- The user's comments on a song -->
+    <!-- What is said about a song on platforms -->
     <string name="comments_title">Comments</string>
     <string name="comments_title_of">Comments on “%1$s”</string>
     <string name="comments_to_playing">Back to the comments on the playing song</string>
-    <string name="comments_empty">Nothing written on this song yet. Leave the first comment!</string>
-    <string name="comments_hint">Write a comment, kept only on this phone</string>
-    <string name="comments_send">Post</string>
-    <string name="comments_me">Me</string>
-    <string name="comments_more">Edit or delete this comment</string>
-    <string name="comments_edit">Edit</string>
-    <string name="comments_editing">Editing a comment</string>
-    <string name="comments_stop_editing">Stop editing</string>
+    <string name="comments_empty">No comments yet</string>
     <string name="comments_unfold">Show all</string>
     <string name="comments_fold">Show less</string>
-    <string name="comments_length">%1$d of %2$d characters</string>
-    <string name="comments_too_long">Too long: %1$d of at most %2$d characters</string>
-    <string name="comments_failed">Couldn\'t save the comment. Your text is still here.</string>
-    <string name="comments_unreadable">Couldn\'t read the comments</string>
-    <string name="comments_undo_failed">Couldn\'t bring back what you deleted</string>
-    <string name="comments_song_gone">Can\'t be undone: the song isn\'t in the library any more</string>
-    <string name="comments_only_mine">Only mine</string>
-    <string name="comments_none_mine">You haven\'t written anything on this song yet</string>
     <string name="comments_from">Comments from %1$s</string>
     <string name="comments_platform">Switch platform</string>
     <string name="comments_match_first">Match this song first</string>
@@ -153,10 +138,6 @@
     <plurals name="comments_likes">
         <item quantity="one">%1$s like</item>
         <item quantity="other">%1$s likes</item>
-    </plurals>
-    <plurals name="comments_deleted">
-        <item quantity="one">%d comment deleted</item>
-        <item quantity="other">%d comments deleted</item>
     </plurals>
 
     <!-- Startup -->

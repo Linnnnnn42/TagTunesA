@@ -9,7 +9,6 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,28 +23,20 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.state.ToggleableState
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.github.linnnnnn42.tagtunesa.data.CommentRepository
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.Song
-import io.github.linnnnnn42.tagtunesa.data.db.SongComment
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
-import io.github.linnnnnn42.tagtunesa.plugins.PluginsState
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -61,12 +52,10 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
-import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.Executors
 
 /**
  * The page with the comments, in the player and in a real (Robolectric) window, turned to by finger: when a drag
- * is for the page and when for the comments on it, and that the input stays on the screen, over the keyboard too.
+ * is for the page and when for the comments on it, and what is on it whatever the platform answers.
  */
 @RunWith(AndroidJUnit4::class)
 // A sandbox of its own, as ZenSetupTest has: Compose's main dispatcher keeps to the frame clock of the first class to use it.
@@ -77,22 +66,15 @@ class CommentsPageTest {
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
     }
 
-    private val threads = Executors.newFixedThreadPool(2)
-    private val waiting = ConcurrentLinkedQueue<Runnable>()
-
-    /** While false, what is asked of the database waits. */
-    @Volatile
-    private var isReading = true
-
     private val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
         .allowMainThreadQueries()
-        .setQueryExecutor { if (isReading) threads.execute(it) else waiting += it }
         .build()
     private var savedState = SavedStateHandle()
     private val platforms = FakePlatforms(db)
-    private var viewModel = CommentsViewModel(CommentRepository(db), platforms.source, emptyFlow(), savedState)
-    private val songs = listOf(1L to "A song", 2L to "Another", 3L to "A third").map { (id, title) -> Song(id = id, uri = "content://$id", title = title) }
-    private val nothing = "Nothing written on this song yet. Leave the first comment!"
+    private var viewModel = CommentsViewModel(platforms.source, emptyFlow(), savedState)
+    private val songs = listOf(1L to "A song", 2L to "Another", 3L to "A third", 4L to "A fourth")
+        .map { (id, title) -> Song(id = id, uri = "content://$id", title = title) }
+    private val nothing = "No comments yet"
     private val toPlaying = "Back to the comments on the playing song"
     private val match = "Match this song"
     private val lyrico = "Edit in Lyrico"
@@ -111,7 +93,6 @@ class CommentsPageTest {
         controller?.close()
         viewModel.viewModelScope.cancel()
         db.close()
-        threads.shutdown()
     }
 
     /** With what was [restored], the activity is one that was recreated. */
@@ -215,7 +196,9 @@ class CommentsPageTest {
 
     private fun shows(text: String) = nodes().any { it.says(text) }
     private fun find(text: String) = checkNotNull(nodes().firstOrNull { it.says(text) }) { "No \"$text\"" }
-    private fun input() = nodes().single { it.config.getOrNull(SemanticsActions.SetText) != null }
+
+    /** What the comments and their heading scroll in. */
+    private fun list() = nodes().single { SemanticsActions.ScrollToIndex in it.config }
 
     private fun top(node: SemanticsNode) = node.positionInRoot.y
     private fun bottom(node: SemanticsNode) = node.positionInRoot.y + node.size.height
@@ -242,9 +225,7 @@ class CommentsPageTest {
         settle()
     }
 
-    private fun type(text: String, song: Long = 1) = viewModel.draftOf(song).field.setTextAndPlaceCursorAtEnd(text)
-    private fun typed(song: Long = 1) = viewModel.draftOf(song).field.text.toString()
-    private fun comments() = (viewModel.comments.value.own as CommentList.Loaded).comments
+    private fun comments() = viewModel.comments.value.comments
 
     /** One finger from [x], [y] by [dx], [dy], a frame at a time. It rests before it lifts unless the page is [flung], or goes on by [thenDy]. */
     private fun drag(x: Float, y: Float, dx: Float = 0f, dy: Float = 0f, flung: Boolean = false, thenDy: Float = 0f, isCancelled: Boolean = false, beforeLifting: () -> Unit = {}) {
@@ -267,7 +248,8 @@ class CommentsPageTest {
     /** From the controls at the foot of the main page. */
     private fun swipeUp() {
         drag(width() * 0.75f, height() * 0.9f, dy = -height() * 0.4f)
-        waitUntil("the comments are read") { viewModel.song.value != null && viewModel.comments.value.own != CommentList.Loading }
+        val before = setOf(PlatformComments.Progress.Unknown, PlatformComments.Progress.Loading)
+        waitUntil("the comments are read") { viewModel.song.value != null && viewModel.comments.value.progress !in before }
         settle()
     }
 
@@ -275,13 +257,6 @@ class CommentsPageTest {
         isVisible = true
         waitFor("Play")
     }
-
-    private fun focusInput() {
-        input().config[SemanticsActions.RequestFocus].action!!()
-        settle()
-    }
-
-    private fun isFocused() = input().config[SemanticsProperties.Focused]
 
     private fun back() {
         activity.onBackPressedDispatcher.onBackPressed()
@@ -295,32 +270,18 @@ class CommentsPageTest {
         assertEquals("the player is still open", emptyList<String>(), done)
     }
 
-    private fun keyboard(height: Int) {
-        val insets = WindowInsetsCompat.Builder()
-            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, height))
-            .setVisible(WindowInsetsCompat.Type.ime(), height > 0)
-            .build()
-        ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, insets)
-        settle()
-    }
-
-    private fun assertInputAbove(limit: Int) {
-        assertTrue("${top(input())}..${bottom(input())} above $limit", bottom(input()) <= limit)
-        assertTrue("as high as a line", input().size.height > dp(40))
-        assertTrue(top(input()) > 0)
-        assertTrue("near the bottom", bottom(input()) > limit - dp(60))
-    }
-
     // ---- Tests ---------------------------------------------------------------------------------
 
-    // One test for all, for the reason above.
+    // One test for all, for the reason above. The first song is on P and the second on Q, which has nothing on any song.
     @Test
     fun theCommentsPage() {
         runBlocking { db.songDao().upsert(songs) }
+        platforms.install("P", "Q")
+        platforms.match(1, "P")
+        platforms.match(2, "Q")
+        for (platform in listOf("P", "Q")) platforms.answers[platform] = { FakePlatforms.page(isEnd = true) }
         show()
         aDragTurnsThePage()
-        writing()
-        anEditIsTakenUpAgain()
         whatElseCanBeDone()
         theSongChanges()
         theCommentsScrollFirst()
@@ -330,6 +291,8 @@ class CommentsPageTest {
         RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
         show()
         sideways()
+        RuntimeEnvironment.setQualifiers("w891dp-h200dp-land")
+        show()
         aLowListLoadsNoMoreByItself()
     }
 
@@ -389,60 +352,10 @@ class CommentsPageTest {
         assertEquals(place, top(find("Play")), 1f)
     }
 
-    private fun writing() {
-        swipeUp()
-        assertInputAbove(height())
-        focusInput()
-        keyboard(900)
-        assertInputAbove(height() - 900)
-        assertTrue("the header stays", top(find("Comments")) > dp(100))
-        type("Mine")
-        press("Post")
-        waitFor("Mine")
-        assertTrue(shows("Me"))
-        assertFalse(shows(nothing))
-
-        // Back is for the keyboard first.
-        focusInput()
-        assertTrue(isFocused())
-        back()
-        assertTrue("still there", shows("Mine"))
-        assertFalse(isFocused())
-        keyboard(0)
-        back()
-        assertOnMain()
-    }
-
-    private fun anEditIsTakenUpAgain() {
-        swipeUp()
-        type("half")
-        viewModel.draftOf(1).edit(comments().single())
-        settle()
-        assertTrue(isFocused())
-        back()
-        assertOnMain()
-        // The input has the focus once the page is there.
-        drag(width() * 0.75f, height() * 0.9f, dy = -height() * 0.4f) { assertFalse("not while it is pulled in", isFocused()) }
-        waitFor("Editing a comment")
-        waitUntil("it can be typed on") { isFocused() }
-
-        type("MINE")
-        press("Save")
-        waitUntil("the edit is saved") { viewModel.draftOf(1).editing == null }
-        waitFor("Post")
-        // About a fifth of a second: when the second tap of a double tap comes.
-        repeat(12) {
-            assertFalse("the second tap on \"Save\" posts nothing", isEnabled("Post"))
-            frame()
-        }
-        waitUntil("then it can be posted") { isEnabled("Post") }
-        assertEquals("half", typed())
-        assertEquals(listOf("MINE"), comments().map { it.text })
-        type("")
-        settle()
-    }
-
     private fun whatElseCanBeDone() {
+        platforms.answers["P"] = { FakePlatforms.page("old", 40, isEnd = true) }
+        swipeUp()
+        assertTrue("down to the foot of the page", bottom(list()) > height() - dp(60))
         assertEquals("Not matched yet", state(match))
         assertTrue(shows("Match"))
         press(match)
@@ -461,10 +374,9 @@ class CommentsPageTest {
     }
 
     private fun theSongChanges() {
-        type("for the first")
         playing = songs[1]
         waitFor("Comments on “A song”")
-        assertTrue(shows("MINE"))
+        assertTrue(shows("old 1"))
         press(match)
         assertEquals("the buttons are for the song that plays", listOf("match 2"), done)
         done.clear()
@@ -473,23 +385,16 @@ class CommentsPageTest {
         settle()
         assertTrue(shows("Comments"))
         assertFalse(shows(toPlaying))
-        assertEquals("", typed(2))
-        assertEquals("for the first", typed(1))
         playing = songs[0]
         waitFor(toPlaying)
         back()
         assertOnMain()
         swipeUp()
-        assertTrue("anew it is the playing song's", shows("MINE"))
+        assertTrue("anew it is the playing song's", shows("old 1"))
         assertFalse(shows(toPlaying))
-        assertEquals("for the first", typed())
-        type("")
     }
 
     private fun theCommentsScrollFirst() {
-        runBlocking { for (i in 1L..40L) db.commentDao().insert(SongComment(songId = 1, text = "old $i", createdAt = i)) }
-        waitUntil("they are read") { comments().size == 41 }
-        settle()
         val x = width() / 2f
         aScreenReaderScrolls()
         drag(x, height() * 0.7f, dy = -height() * 0.4f)
@@ -506,20 +411,19 @@ class CommentsPageTest {
 
     /** That looks like a finger to nested scrolling, but nothing says when it is over. */
     private fun aScreenReaderScrolls() {
-        val place = top(input())
+        val place = top(list())
         val x = width() / 2f
         fun scrollBack() {
-            val list = generateSequence(find("Comments")) { it.parent }.first { SemanticsActions.ScrollBy in it.config }
-            list.config[SemanticsActions.ScrollBy].action!!(0f, -height().toFloat())
+            list().config[SemanticsActions.ScrollBy].action!!(0f, -height().toFloat())
             settle()
         }
         drag(x, height() * 0.6f, dy = -height() * 0.1f)
         val scrolled = top(find("Comments"))
         scrollBack()
         assertTrue("back at the top", top(find("Comments")) > scrolled)
-        assertEquals("the page stays where it is", place, top(input()), 0f)
+        assertEquals("the page stays where it is", place, top(list()), 0f)
         scrollBack()
-        assertEquals("also with nothing left to scroll", place, top(input()), 0f)
+        assertEquals("also with nothing left to scroll", place, top(list()), 0f)
         // Nor does it take anything from the next pull, a short and fast one.
         drag(x, height() * 0.3f, dy = height() * 0.12f, flung = true)
         assertOnMain()
@@ -529,58 +433,54 @@ class CommentsPageTest {
     /** The first of the old comments in sight, below where the list fades out at its top. */
     private fun firstOld(): String {
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.first()?.text.orEmpty()
-        val old = nodes().filter { text(it).startsWith("old ") }
-        val list = generateSequence(old.first()) { it.parent }.first { SemanticsActions.ScrollBy in it.config }
-        return text(old.first { top(it) >= top(list) + dp(24) })
+        val top = top(list()) + dp(24)
+        return text(nodes().first { text(it).startsWith("old ") && top(it) >= top })
     }
 
     private fun turningThePhone() {
-        type("a draft")
         drag(width() / 4f, height() * 0.7f, dy = -height() * 0.5f)
         val first = firstOld()
         isTurned = true
         settle()
         assertTrue("$first is still in sight", shows(first))
-        assertTrue("on the left half", right(input()) < width() / 2f)
-        assertEquals("a draft", typed())
+        assertTrue("on the left half", right(list()) < width() / 2f)
         isTurned = false
         settle()
         assertTrue("$first is still in sight", shows(first))
-        type("")
     }
 
     private fun theActivityIsRecreated() {
         playing = songs[1]
-        waitFor(toPlaying.takeIf { shows(it) } ?: "Me")
-        type("unsaved")
+        waitFor(toPlaying)
         val first = firstOld()
         // Under the button at the top of the page: the new window has no status bar here.
         fun place() = top(find(first)) - top(find(toPlaying))
         val place = place()
-        // The app was ended with it: the comments are read anew.
+        val asked = platforms.asked.size
+        show(saved.performSave())
+        assertEquals("$first is where it was", place, place(), 1f)
+        assertEquals("nothing is read again", asked, platforms.asked.size)
+
+        // The app was ended with it: the comments are read anew, and the page is there before them.
         val bundle = savedState.savedStateProvider().saveState()
         viewModel.viewModelScope.cancel()
         savedState = SavedStateHandle.createHandle(bundle, null)
-        isReading = false
-        viewModel = CommentsViewModel(CommentRepository(db), platforms.source, emptyFlow(), savedState)
+        viewModel = CommentsViewModel(platforms.source, emptyFlow(), savedState)
+        val gate = CompletableDeferred<Unit>()
+        platforms.gates["P"] = gate
         show(saved.performSave())
-        assertEquals("the page is there before them", CommentList.Loading, viewModel.comments.value.own)
-        assertTrue(shows(match))
-        isReading = true
-        generateSequence { waiting.poll() }.forEach(threads::execute)
-        waitFor(first)
-        assertEquals("$first is where it was", place, place(), 1f)
+        waitUntil("they are asked for") { platforms.asked.size == asked + 1 }
+        assertTrue(shows(match) && shows("Loading comments"))
+        gate.complete(Unit)
+        waitFor("old 1")
         assertEquals("still those of the song it was opened for", 1L, viewModel.song.value?.id)
-        waitFor(toPlaying)
-        assertEquals("unsaved", typed())
-        type("")
+        assertTrue(shows(toPlaying) && shows("Comments on “A song”"))
         // Closed with them open, it opens on its main page.
         isVisible = false
         waitUntil("they are closed") { viewModel.song.value == null }
         playing = songs[0]
         reopen()
         assertOnMain()
-        db.openHelper.writableDatabase.execSQL("DELETE FROM song_comment WHERE text LIKE 'old %'")
     }
 
     private fun sideways() {
@@ -595,7 +495,7 @@ class CommentsPageTest {
         }
         assertOnMain()
         swipeUp()
-        assertTrue(shows("MINE"))
+        assertTrue(shows("again 1"))
         // The row of the heading is 48 dp high.
         assertTrue("no room for the top bar: ${top(find("Comments"))}", top(find("Comments")) < dp(12 + 24))
         playing = songs[1]
@@ -605,8 +505,7 @@ class CommentsPageTest {
         playing = songs[0]
         waitUntil("the button is gone") { !shows(toPlaying) }
         settle()
-        assertInputAbove(height)
-        assertTrue("in the cover's place", right(input()) < width() / 2f)
+        assertTrue("in the cover's place", right(list()) < width() / 2f && bottom(list()) > height - dp(60))
         assertTrue("the play button has moved up for them", top(find("Play")) < play - dp(40))
         for (action in listOf(match, lyrico)) {
             assertTrue("under the play button", top(button(action)) >= bottom(find("Play").parent!!))
@@ -617,44 +516,16 @@ class CommentsPageTest {
         press(lyrico)
         assertEquals(listOf("Lyrico 1"), done)
         done.clear()
-
-        focusInput()
-        val title = top(find("A song"))
-        val keyboard = height * 7 / 10
-        keyboard(keyboard)
-        assertInputAbove(height - keyboard)
-        assertEquals("the other half doesn't make room for the keyboard", title, top(find("A song")))
-
-        // There is hardly any list left, but what was deleted can be brought back.
-        viewModel.delete(comments().single())
-        waitFor("1 comment deleted")
-        settle()
-        val undo = button("Undo")
-        assertTrue("high enough to tap: ${undo.size.height}", undo.size.height >= dp(48))
-        assertTrue("on the page: ${top(undo)}", top(undo) >= 0)
-        assertTrue("${bottom(undo)} above the input's ${top(input())}", bottom(undo) <= top(input()))
-        assertInputAbove(height - keyboard)
-        press("Undo")
-        waitUntil("it is back") { comments().map { it.text } == listOf("MINE") }
-        waitUntil("the message is gone") { !shows("Undo") }
-
-        type("one\ntwo\nthree\nfour")
-        settle()
-        assertInputAbove(height - keyboard)
-        back()
-        keyboard(0)
         drag(width() * 0.25f, height * 0.4f, dy = height * 0.4f)
         assertOnMain()
-        assertEquals("one\ntwo\nthree\nfour", typed())
         assertEquals("the play button is back in its place", play, top(find("Play")), 1f)
     }
-
-    private fun isOn(text: String) = button(text).config.getOrNull(SemanticsProperties.ToggleableState) == ToggleableState.On
 
     private fun aPlatformsComments() {
         val first = "Match this song first"
         playing = songs[2]
-        platforms.install("P", "Q")
+        platforms.asked.clear()
+        platforms.answers.remove("Q")
         platforms.answers["P"] = { page ->
             when (page) {
                 1 -> FakePlatforms.page(
@@ -686,7 +557,7 @@ class CommentsPageTest {
         drag(width() * 0.75f, height() * 0.9f, dy = -height() * 0.1f)
         assertOnMain()
         drag(width() * 0.75f, height() * 0.9f, dy = -height() * 0.7f) {
-            waitUntil("they are all the way in") { viewModel.comments.value.platform.progress == PlatformComments.Progress.Loading }
+            waitUntil("they are all the way in") { viewModel.comments.value.progress == PlatformComments.Progress.Loading }
             repeat(20) { frame() }
             assertEquals("nothing is asked while it is held", 1, platforms.asked.size)
         }
@@ -697,17 +568,6 @@ class CommentsPageTest {
         assertTrue(shows("reply 2") && !shows("reply 3"))
         press("Show 2 more replies")
         waitFor("reply 4")
-        type("Mine", song = 3)
-        press("Post")
-        waitFor("Mine")
-        assertTrue("at the top", top(find("Mine")) < top(find("with replies")))
-        assertFalse(isOn("Only mine"))
-        press("Only mine")
-        waitUntil("the others are gone") { !shows("with replies") }
-        settle()
-        assertTrue(isOn("Only mine") && shows("Mine"))
-        press("Only mine")
-        waitFor("with replies")
 
         // Down to the second page, and to the third, which fails.
         fun scroll() = drag(width() / 2f, height() * 0.7f, dy = -height() * 0.4f)
@@ -724,19 +584,17 @@ class CommentsPageTest {
         assertFalse(shows("Couldn't load") || shows("Retry"))
 
         // Turning the phone recreates the activity, and nothing else.
-        val items = viewModel.comments.value.items
+        val items = comments()
         show(saved.performSave())
         assertTrue("where it was", shows("last 1"))
-        assertEquals(items, viewModel.comments.value.items)
+        assertEquals(items, comments())
         assertEquals(asked + 1, platforms.asked.size)
 
         back()
         platforms.answers["P"] = { FakePlatforms.page(isEnd = true) }
-        runBlocking { db.commentDao().delete(db.commentDao().observe(3).first().single().id) }
         swipeUp()
         waitFor(nothing)
         assertTrue("the platform is still named", shows("Comments from P"))
-        assertFalse("there is nothing to hide", shows("Only mine"))
         platforms.match(3, "Q")
         waitFor("Switch platform")
         assertEquals("P", state("Switch platform"))
@@ -744,24 +602,21 @@ class CommentsPageTest {
         waitFor("Couldn't load")
         assertEquals("Q", state("Switch platform"))
         assertFalse(shows(nothing))
-        press("Only mine")
-        waitFor("You haven't written anything on this song yet")
         back()
         assertOnMain()
         pulledAndPushedBack()
 
         // It has a match, on a platform without comments.
-        platforms.match(2, "elsewhere")
-        playing = songs[1]
+        platforms.match(4, "elsewhere")
+        playing = songs[3]
         settle()
         swipeUp()
         waitFor("Match this song on P first")
         assertFalse(shows(first))
         press("Match this song on P first")
-        assertEquals(listOf("match 2 on P"), done)
+        assertEquals(listOf("match 4 on P"), done)
         done.clear()
         back()
-        platforms.state.value = PluginsState()
         playing = songs[0]
         settle()
     }
@@ -788,23 +643,19 @@ class CommentsPageTest {
         assertOnMain()
     }
 
-    /** Over the keyboard, where only what stands at the end is in sight: a page that comes goes before that. */
+    /** In a low window, where hardly more than what stands at the end is in sight: a page that comes goes before that. */
     private fun aLowListLoadsNoMoreByItself() {
-        platforms.install("P")
         platforms.answers["P"] = { FakePlatforms.page("page $it", 20, isEnd = false) }
         platforms.asked.clear()
-        playing = songs[2]
         swipeUp()
         waitFor("page 1 1")
-        focusInput()
-        keyboard(height() * 7 / 10)
         val gate = CompletableDeferred<Unit>()
         platforms.gates["P"] = gate
         fun toTheEnd() {
             // Straight there, as an animation would go on for a while and take what comes then along. Before the comments
             // stands the heading, and after them the end.
-            val end = viewModel.comments.value.items.size + 1
-            nodes().first { SemanticsActions.ScrollToIndex in it.config }.config[SemanticsActions.ScrollToIndex].action!!(end)
+            val end = comments().size + 1
+            list().config[SemanticsActions.ScrollToIndex].action!!(end)
             settle()
         }
         toTheEnd()
@@ -812,14 +663,13 @@ class CommentsPageTest {
         toTheEnd()
         assertTrue(shows("Loading comments"))
         gate.complete(Unit)
-        waitUntil("it is there") { viewModel.comments.value.items.size >= 40 }
+        waitUntil("it is there") { comments().size >= 40 }
         settle()
         repeat(60) { frame() }
-        assertEquals("the third waits for a finger", listOf("P s3 1", "P s3 2"), platforms.asked)
+        assertEquals("the third waits for a finger", listOf("P s1 1", "P s1 2"), platforms.asked)
         assertTrue("the first new one is in sight", shows("page 2 1"))
         toTheEnd()
         waitUntil("the third page is asked for") { platforms.asked.size == 3 }
-        keyboard(0)
         back()
     }
 }

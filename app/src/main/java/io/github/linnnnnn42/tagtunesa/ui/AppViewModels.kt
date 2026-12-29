@@ -43,7 +43,7 @@ internal fun rememberAppViewModels(container: AppContainer, libraryVm: LibraryVi
     val playerVm: PlayerViewModel = viewModel { PlayerViewModel(container, libraryVm.songsById) }
     val commentsVm: CommentsViewModel = viewModel {
         val platforms = PlatformCommentSource(container.matches, { container.plugins.state }, { container.plugins.open(it) })
-        CommentsViewModel(container.comments, platforms, container.library.renumbered, createSavedStateHandle())
+        CommentsViewModel(platforms,container.library.renumbered, createSavedStateHandle())
     }
     val aiVm: AiViewModel = viewModel { AiViewModel(container, libraryVm.songs) }
     val presetsVm: PresetsViewModel = viewModel { PresetsViewModel(container, libraryVm.songs) }

@@ -106,28 +106,13 @@
     <string name="player_page_queue">队列</string>
     <string name="player_cover">专辑封面</string>
 
-    <!-- 自己在歌曲下写的评论 -->
+    <!-- 平台上关于歌曲的评论 -->
     <string name="comments_title">评论</string>
     <string name="comments_title_of">《%1$s》的评论</string>
     <string name="comments_to_playing">回到当前播放的评论区</string>
-    <string name="comments_empty">这首歌还没有评论，来写第一条吧</string>
-    <string name="comments_hint">写条评论，只留在这部手机上</string>
-    <string name="comments_send">发表</string>
-    <string name="comments_me">我</string>
-    <string name="comments_more">编辑或删除这条评论</string>
-    <string name="comments_edit">编辑</string>
-    <string name="comments_editing">正在编辑评论</string>
-    <string name="comments_stop_editing">取消编辑</string>
+    <string name="comments_empty">还没有评论</string>
     <string name="comments_unfold">展开</string>
     <string name="comments_fold">收起</string>
-    <string name="comments_length">%1$d / %2$d 字</string>
-    <string name="comments_too_long">太长了：%1$d 字，最多 %2$d 字</string>
-    <string name="comments_failed">评论没能保存，写的内容还在这里</string>
-    <string name="comments_unreadable">评论读取失败</string>
-    <string name="comments_undo_failed">没能恢复删除的评论</string>
-    <string name="comments_song_gone">无法撤销：这首歌已经不在音乐库里</string>
-    <string name="comments_only_mine">只看我的</string>
-    <string name="comments_none_mine">你还没有给这首歌写过评论</string>
     <string name="comments_from">来自%1$s的评论</string>
     <string name="comments_platform">切换平台</string>
     <string name="comments_match_first">先匹配这首歌</string>
@@ -140,9 +125,6 @@
     </plurals>
     <plurals name="comments_likes">
         <item quantity="other">%1$s 个赞</item>
-    </plurals>
-    <plurals name="comments_deleted">
-        <item quantity="other">已删除 %d 条评论</item>
     </plurals>
 
     <string name="splash_loading">加载中…</string>
