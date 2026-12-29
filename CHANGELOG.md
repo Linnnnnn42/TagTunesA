@@ -86,8 +86,8 @@ by kind.
   confirmed. Where it isn't sure, you pick the song or none; the list of those you don't have can be copied.
 - **Added** Update an imported playlist: tap "Update" to read it again and tag what is new in it or in your library. Songs
   that left the playlist lose the tag only if it came from the playlist, and one you took the tag off doesn't get it
-  back. If much less comes back than before, no tag is taken off unless you say so. Imported playlists can be part of a
-  backup.
+  back. If many would lose it at once, or much less was read than before, none does unless you say so. Imported playlists
+  can be part of a backup.
 - **Changed** Parts are easier to tell apart where they had nearly one color: the cards in the settings, among duplicates
   and when moving a tag's songs to a folder or tagging by folder. In the panel of a long-pressed song the tags and
   "Move to trash" have a container each, and in the play queue the playing song stands out more.
