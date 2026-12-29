@@ -24,14 +24,14 @@ object SongSearch {
      * instead: the whole title, one of the artists (see [ArtistNames]) or the artist tag as a
      * whole, or a whole word of the lyrics.
      */
-    fun filter(songs: List<Song>, query: String, fields: Set<SearchField>): List<Song> {
+    fun filter(songs: List<Song>, query: String, fields: Set<SearchField>, artistNames: ArtistNames): List<Song> {
         val terms = terms(query)
         if (terms.isEmpty()) return songs
         val effectiveFields = fields.ifEmpty { setOf(SearchField.Title) }
         return songs.filter { song ->
             terms.all { term ->
                 effectiveFields.any { field ->
-                    if (term.exact) matchesExactly(song, field, term.text) else matches(song, field, term.text)
+                    if (term.exact) matchesExactly(song, field, term.text, artistNames) else matches(song, field, term.text)
                 }
             }
         }
@@ -86,11 +86,11 @@ object SongSearch {
         SearchField.Lyrics -> song.lyricsSearchText?.contains(q, ignoreCase = true) == true
     }
 
-    private fun matchesExactly(song: Song, field: SearchField, q: String): Boolean = when (field) {
+    private fun matchesExactly(song: Song, field: SearchField, q: String, artistNames: ArtistNames): Boolean = when (field) {
         SearchField.Title -> song.title.trim().equals(q, ignoreCase = true)
         SearchField.Artist ->
             song.artist?.trim().equals(q, ignoreCase = true) ||
-                ArtistNames.of(song).any { it.equals(q, ignoreCase = true) }
+                artistNames.of(song).any { it.equals(q, ignoreCase = true) }
 
         SearchField.Lyrics -> song.lyricsSearchText?.let { containsWord(it, q) } == true
     }

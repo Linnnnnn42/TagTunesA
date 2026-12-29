@@ -3,7 +3,6 @@ package io.github.linnnnnn42.tagtunesa.data.match
 import android.util.Log
 import io.github.linnnnnn42.tagtunesa.data.db.MatchCheck
 import io.github.linnnnnn42.tagtunesa.data.db.SongSought
-import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
 import io.github.linnnnnn42.tagtunesa.domain.SongFacts
 import io.github.linnnnnn42.tagtunesa.plugins.PluginException
 import io.github.linnnnnn42.tagtunesa.plugins.SongOnPlatform
@@ -245,7 +244,7 @@ class MatchRunner(
     private suspend fun searchFor(id: Long, search: SongSearch, what: MatchScope, counts: Counts, streaks: Streaks) {
         // As it is now: its tags or id may have changed since the run began.
         val sought = matches.sought(id) ?: return
-        val words = SongCandidates.words(sought.facts)
+        val words = search.wordsFor(sought.facts)
         if (words.isEmpty()) return
         try {
             val found = search.find(words, sought.facts, what.searchedOn, isOnly = what.searchedOn != null)

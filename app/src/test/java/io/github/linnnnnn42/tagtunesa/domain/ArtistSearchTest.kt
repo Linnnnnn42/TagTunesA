@@ -1,40 +1,41 @@
 package io.github.linnnnnn42.tagtunesa.domain
 
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.ArtistNames.Companion.Automatic
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ArtistSearchTest {
     @Test
     fun `artists are split on slashes, enumeration commas, semicolons and feat`() {
-        assertEquals(listOf("周杰伦", "费玉清"), ArtistNames.split("周杰伦/费玉清"))
-        assertEquals(listOf("A", "B", "C"), ArtistNames.split("A ／ B、C"))
-        assertEquals(listOf("A", "B"), ArtistNames.split("A; B"))
-        assertEquals(listOf("Drake", "Rihanna"), ArtistNames.split("Drake feat. Rihanna"))
-        assertEquals(listOf("Drake", "Rihanna"), ArtistNames.split("Drake (ft. Rihanna)"))
-        assertEquals(listOf("A", "B"), ArtistNames.split("A featuring B"))
-        assertEquals(listOf("A", "B"), ArtistNames.split("A\u0000B"))
+        assertEquals(listOf("周杰伦", "费玉清"), Automatic.split("周杰伦/费玉清"))
+        assertEquals(listOf("A", "B", "C"), Automatic.split("A ／ B、C"))
+        assertEquals(listOf("A", "B"), Automatic.split("A; B"))
+        assertEquals(listOf("Drake", "Rihanna"), Automatic.split("Drake feat. Rihanna"))
+        assertEquals(listOf("Drake", "Rihanna"), Automatic.split("Drake (ft. Rihanna)"))
+        assertEquals(listOf("A", "B"), Automatic.split("A featuring B"))
+        assertEquals(listOf("A", "B"), Automatic.split("A\u0000B"))
     }
 
     @Test
     fun `names with ampersands, commas or a tight slash stay whole`() {
-        assertEquals(listOf("Simon & Garfunkel"), ArtistNames.split("Simon & Garfunkel"))
-        assertEquals(listOf("Earth, Wind & Fire"), ArtistNames.split("Earth, Wind & Fire"))
-        assertEquals(listOf("AC/DC"), ArtistNames.split("AC/DC"))
-        assertEquals(listOf("AC/DC", "王菲"), ArtistNames.split("AC/DC / 王菲"))
-        assertEquals(listOf("Taylor Swift"), ArtistNames.split("Taylor Swift"))
+        assertEquals(listOf("Simon & Garfunkel"), Automatic.split("Simon & Garfunkel"))
+        assertEquals(listOf("Earth, Wind & Fire"), Automatic.split("Earth, Wind & Fire"))
+        assertEquals(listOf("AC/DC"), Automatic.split("AC/DC"))
+        assertEquals(listOf("AC/DC", "王菲"), Automatic.split("AC/DC / 王菲"))
+        assertEquals(listOf("Taylor Swift"), Automatic.split("Taylor Swift"))
     }
 
     @Test
     fun `artists are split on commas`() {
-        assertEquals(listOf("Taylor Swift", "Ed Sheeran"), ArtistNames.split("Taylor Swift, Ed Sheeran"))
-        assertEquals(listOf("A", "B", "C"), ArtistNames.split("A,B ， C"))
-        assertEquals(listOf("刘力扬", "Tank吕建忠"), ArtistNames.split("刘力扬, Tank吕建忠"))
-        assertEquals(listOf("刘力扬", "Tank吕建忠"), ArtistNames.split("刘力扬，Tank吕建忠"))
-        assertEquals(listOf("Theo", "Anderson"), ArtistNames.split("Theo, Anderson"))
-        assertEquals(listOf("Simon & Garfunkel", "Sting"), ArtistNames.split("Simon & Garfunkel, Sting"))
-        assertEquals(listOf("A", "B", "C"), ArtistNames.split("A (feat. B, C)"))
-        assertEquals(listOf("A", "B"), ArtistNames.split("A,, B, "))
+        assertEquals(listOf("Taylor Swift", "Ed Sheeran"), Automatic.split("Taylor Swift, Ed Sheeran"))
+        assertEquals(listOf("A", "B", "C"), Automatic.split("A,B ， C"))
+        assertEquals(listOf("刘力扬", "Tank吕建忠"), Automatic.split("刘力扬, Tank吕建忠"))
+        assertEquals(listOf("刘力扬", "Tank吕建忠"), Automatic.split("刘力扬，Tank吕建忠"))
+        assertEquals(listOf("Theo", "Anderson"), Automatic.split("Theo, Anderson"))
+        assertEquals(listOf("Simon & Garfunkel", "Sting"), Automatic.split("Simon & Garfunkel, Sting"))
+        assertEquals(listOf("A", "B", "C"), Automatic.split("A (feat. B, C)"))
+        assertEquals(listOf("A", "B"), Automatic.split("A,, B, "))
     }
 
     @Test
@@ -43,24 +44,24 @@ class ArtistSearchTest {
             "Earth, Wind & Fire", "Crosby, Stills & Nash", "Crosby, Stills, Nash & Young", "Peter, Paul and Mary",
             "Peter, Paul, and Mary", "Tyler, The Creator", "Sammy Davis, Jr.", "Sammy Davis, Jr", "10,000 Maniacs",
         )
-        for (name in names) assertEquals(listOf(name), ArtistNames.split(name))
-        assertEquals(listOf("Tyler, The Creator", "王菲"), ArtistNames.split("Tyler, The Creator / 王菲"))
-        assertEquals(listOf("Earth, Wind & Fire", "A", "B"), ArtistNames.split("Earth, Wind & Fire feat. A, B"))
-        assertEquals(listOf("Earth, Wind & Fire", "Sting"), ArtistNames.split("Earth, Wind & Fire, Sting"))
-        assertEquals(listOf("10,000 Maniacs", "Sting"), ArtistNames.split("10,000 Maniacs, Sting"))
+        for (name in names) assertEquals(listOf(name), Automatic.split(name))
+        assertEquals(listOf("Tyler, The Creator", "王菲"), Automatic.split("Tyler, The Creator / 王菲"))
+        assertEquals(listOf("Earth, Wind & Fire", "A", "B"), Automatic.split("Earth, Wind & Fire feat. A, B"))
+        assertEquals(listOf("Earth, Wind & Fire", "Sting"), Automatic.split("Earth, Wind & Fire, Sting"))
+        assertEquals(listOf("10,000 Maniacs", "Sting"), Automatic.split("10,000 Maniacs, Sting"))
     }
 
     @Test
     fun `a comma next to a Chinese, Japanese or Korean name always splits`() {
-        assertEquals(listOf("周杰伦", "林俊杰", "蔡依林"), ArtistNames.split("周杰伦, 林俊杰 & 蔡依林"))
-        assertEquals(listOf("周杰伦", "The Weeknd"), ArtistNames.split("周杰伦, The Weeknd"))
-        assertEquals(listOf("あいみょん", "ミク"), ArtistNames.split("あいみょん, ミク"))
-        assertEquals(listOf("아이유", "Suga"), ArtistNames.split("아이유, Suga"))
-        assertEquals(listOf("A", "B", "周杰伦", "C"), ArtistNames.split("A, B, 周杰伦 & C"))
-        assertEquals(listOf("周杰伦", "Earth, Wind & Fire"), ArtistNames.split("周杰伦, Earth, Wind & Fire"))
+        assertEquals(listOf("周杰伦", "林俊杰", "蔡依林"), Automatic.split("周杰伦, 林俊杰 & 蔡依林"))
+        assertEquals(listOf("周杰伦", "The Weeknd"), Automatic.split("周杰伦, The Weeknd"))
+        assertEquals(listOf("あいみょん", "ミク"), Automatic.split("あいみょん, ミク"))
+        assertEquals(listOf("아이유", "Suga"), Automatic.split("아이유, Suga"))
+        assertEquals(listOf("A", "B", "周杰伦", "C"), Automatic.split("A, B, 周杰伦 & C"))
+        assertEquals(listOf("周杰伦", "Earth, Wind & Fire"), Automatic.split("周杰伦, Earth, Wind & Fire"))
     }
 
-    private fun assertSplit(text: String, vararg names: String) = assertEquals(text, names.toList(), ArtistNames.split(text))
+    private fun assertSplit(text: String, vararg names: String) = assertEquals(text, names.toList(), Automatic.split(text))
 
     @Test
     fun `an ampersand without spaces separates artists`() {
@@ -130,8 +131,8 @@ class ArtistSearchTest {
 
     @Test
     fun `repeats and blanks are dropped`() {
-        assertEquals(listOf("A", "B"), ArtistNames.split("A / B / b / a /  "))
-        assertEquals(emptyList<String>(), ArtistNames.split(null))
+        assertEquals(listOf("A", "B"), Automatic.split("A / B / b / a /  "))
+        assertEquals(emptyList<String>(), Automatic.split(null))
     }
 
     @Test
@@ -139,17 +140,17 @@ class ArtistSearchTest {
         val line = "周杰伦/费玉清"
         assertEquals(
             listOf("周杰伦" to 0..2, "费玉清" to 4..6),
-            ArtistNames.ranges(line, ArtistNames.split(line)),
+            ArtistNames.ranges(line, Automatic.split(line)),
         )
         val commas = "刘力扬, Tank吕建忠，Tyler, The Creator"
         assertEquals(
             listOf("刘力扬" to 0..2, "Tank吕建忠" to 5..11, "Tyler, The Creator" to 13..30),
-            ArtistNames.ranges(commas, ArtistNames.split(commas)),
+            ArtistNames.ranges(commas, Automatic.split(commas)),
         )
         val ampersands = "Gson & Abley&Amasi＆M&K & 周杰伦"
         assertEquals(
             listOf("Gson & Abley" to 0..11, "Amasi" to 13..17, "M&K" to 19..21, "周杰伦" to 25..27),
-            ArtistNames.ranges(ampersands, ArtistNames.split(ampersands)),
+            ArtistNames.ranges(ampersands, Automatic.split(ampersands)),
         )
     }
 
@@ -179,7 +180,7 @@ class ArtistSearchTest {
     )
 
     private fun ids(query: String, vararg fields: SearchField) =
-        SongSearch.filter(songs, query, fields.toSet()).map { it.id }
+        SongSearch.filter(songs, query, fields.toSet(), Automatic).map { it.id }
 
     @Test
     fun `exact search matches whole artists, titles and lyric words`() {
@@ -196,7 +197,7 @@ class ArtistSearchTest {
     fun `exact search finds each artist of a comma list, and the whole line`() {
         val duet = listOf(Song(id = 1, uri = "", title = "t", artist = "刘力扬, Tank吕建忠"))
         fun found(name: String) =
-            SongSearch.filter(duet, SongSearch.quoted(name), setOf(SearchField.Artist)).isNotEmpty()
+            SongSearch.filter(duet, SongSearch.quoted(name), setOf(SearchField.Artist), Automatic).isNotEmpty()
         assertEquals(true, found("刘力扬"))
         assertEquals(true, found("Tank吕建忠"))
         assertEquals(true, found("刘力扬, Tank吕建忠"))
@@ -207,7 +208,7 @@ class ArtistSearchTest {
     fun `exact search finds each artist around an ampersand, and the whole line`() {
         val songs = listOf(Song(id = 1, uri = "", title = "t", artist = "Gson & Abley&Amasi"))
         fun found(name: String) =
-            SongSearch.filter(songs, SongSearch.quoted(name), setOf(SearchField.Artist)).isNotEmpty()
+            SongSearch.filter(songs, SongSearch.quoted(name), setOf(SearchField.Artist), Automatic).isNotEmpty()
         assertEquals(true, found("Gson & Abley"))
         assertEquals(true, found("Amasi"))
         assertEquals(true, found("Gson & Abley&Amasi"))

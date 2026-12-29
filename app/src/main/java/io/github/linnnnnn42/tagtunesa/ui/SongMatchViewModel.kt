@@ -18,7 +18,6 @@ import io.github.linnnnnn42.tagtunesa.data.match.facts
 import io.github.linnnnnn42.tagtunesa.data.match.isRejected
 import io.github.linnnnnn42.tagtunesa.data.match.song
 import io.github.linnnnnn42.tagtunesa.data.match.songs
-import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
 import io.github.linnnnnn42.tagtunesa.plugins.PageFormat
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformSong
 import io.github.linnnnnn42.tagtunesa.plugins.PluginException
@@ -198,9 +197,10 @@ class SongMatchViewModel(
         job = viewModelScope.launch { matches.sought(songId)?.let { open(it) } }
     }
 
-    private fun open(sought: SongSought, isDirect: Boolean, first: MatchSearch) {
-        words.setTextAndPlaceCursorAtEnd(SongCandidates.words(sought.facts))
-        search = newSearch()
+    private suspend fun open(sought: SongSought, isDirect: Boolean, first: MatchSearch) {
+        val opened = newSearch()
+        words.setTextAndPlaceCursorAtEnd(opened.wordsFor(sought.facts))
+        search = opened
         _song.value = SongToChoose(sought, isDirect, first)
     }
 

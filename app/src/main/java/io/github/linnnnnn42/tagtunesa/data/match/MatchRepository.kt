@@ -9,6 +9,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.MatchProposalLine
 import io.github.linnnnnn42.tagtunesa.data.db.PlatformCount
 import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
 import io.github.linnnnnn42.tagtunesa.data.db.SongSought
+import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.Likeness
 import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
 import io.github.linnnnnn42.tagtunesa.domain.SongFacts
@@ -75,6 +76,7 @@ fun SongMatch.song(): PlatformSong {
 class MatchRepository(
     private val db: AppDatabase,
     private val plugins: suspend () -> PluginsState,
+    private val artistNames: suspend () -> ArtistNames,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val dao = db.matchDao()
@@ -156,7 +158,8 @@ class MatchRepository(
      * there. If nothing of that is known, a few songs that other platforms have, of which it may well have one.
      */
     suspend fun wordsToTry(platform: String): List<String> {
-        fun words(match: SongMatch) = SongCandidates.words(match.song().facts)
+        val names = artistNames()
+        fun words(match: SongMatch) = SongCandidates.words(match.song().facts, names)
         val known = dao.getWordsWithResults(platform, MatchGroup.NotFound.code) ?: someOn(platform, 1).firstOrNull()?.let(::words)
         if (known != null) return listOf(known)
         val others = dao.getAnyWordsWithResults(MatchGroup.NotFound.code, MAX_TRIES) + dao.getAny(MAX_TRIES).map(::words)
@@ -316,23 +319,24 @@ class MatchRepository(
      * ticked stays, and so does what the user chose. It can be cut short at any time and done again.
      */
     suspend fun reorderUnsure() {
+        val names = artistNames()
         val seen = HashSet<Long>()
         while (true) {
             // Again at the end: songs may have got new ids meanwhile.
             val ids = dao.getUntickedIds(MatchGroup.Unsure.code).filter(seen::add)
             if (ids.isEmpty()) return
             // A few at a time, so that nothing else waits for long, and lists aren't read again for each.
-            ids.chunked(20).forEach { part -> db.withTransaction { part.forEach { reorder(it) } } }
+            ids.chunked(20).forEach { part -> db.withTransaction { part.forEach { reorder(it, names) } } }
         }
     }
 
-    private suspend fun reorder(songId: Long) {
+    private suspend fun reorder(songId: Long, artistNames: ArtistNames) {
         val before = dao.getProposal(songId)?.takeIf { it.state == MatchGroup.Unsure.code && !it.isTicked } ?: return
         val sought = dao.getSought(songId) ?: return
         val songs = before.songs
         // Another than the first was chosen by the user, and unticked again.
         if (songs.firstOrNull()?.id != before.itemId) return
-        val ranked = SongCandidates.rank(sought.facts, songs, PlatformSong::facts).map { it.first }
+        val ranked = SongCandidates.rank(sought.facts, songs, artistNames, PlatformSong::facts).map { it.first }
         if (ranked == songs) return
         dao.upsertProposal(proposal(sought, before.platform, before.words, MatchGroup.Unsure, ranked, ranked.first(), isTicked = false))
     }

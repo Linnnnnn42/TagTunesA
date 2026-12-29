@@ -37,12 +37,12 @@ object Duplicates {
     /** Whether [artist] only says that there is none. */
     internal fun isNoArtist(artist: String): Boolean = TitleText.key(artist).let { it.isEmpty() || it in noArtist }
 
-    private class Entry(val song: Song, val title: String, names: List<String>) {
+    private class Entry(val song: Song, val title: String, names: List<String>, artistNames: ArtistNames) {
         val artists: Set<String> = names.mapTo(HashSet(), TitleText::key)
 
-        /** The names around the "&" of each artist that has one. */
+        /** What others may write as several artists, see [ArtistNames.apart]: "Simon" and "Garfunkel". */
         private val joined: List<Set<String>> =
-            names.map { ArtistNames.aroundAmpersands(it).mapTo(HashSet(), TitleText::key) }.filter { it.size > 1 }
+            names.map { artistNames.apart(it).mapTo(HashSet(), TitleText::key) }.filter { it.size > 1 }
         private val singleArtists: Set<String> = if (joined.isEmpty()) artists else artists + joined.flatten()
 
         fun hasArtistOf(other: Entry): Boolean =
@@ -59,10 +59,10 @@ object Duplicates {
         val shortestMs: Long = entries.minOf { it.song.durationMs }
     }
 
-    fun find(songs: List<Song>, locale: Locale = Locale.getDefault()): List<DuplicateGroup> {
+    fun find(songs: List<Song>, artistNames: ArtistNames, locale: Locale = Locale.getDefault()): List<DuplicateGroup> {
         val entries = songs.mapNotNull { song ->
-            val artists = ArtistNames.of(song).filter { TitleText.key(it) !in noArtist }
-            if (song.durationMs <= 0 || artists.isEmpty()) null else Entry(song, TitleText.key(song.title), artists)
+            val artists = artistNames.of(song).filter { TitleText.key(it) !in noArtist }
+            if (song.durationMs <= 0 || artists.isEmpty()) null else Entry(song, TitleText.key(song.title), artists, artistNames)
         }
         // Only songs whose names agree are compared with each other, never every pair.
         val recordings = entries.groupBy { it.title }.values.flatMap { sameTitle ->

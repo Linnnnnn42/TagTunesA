@@ -44,15 +44,15 @@ object SongCandidates {
         RegexOption.IGNORE_CASE,
     )
 
-    private class Entry(facts: SongFacts) {
+    private class Entry(facts: SongFacts, artistNames: ArtistNames) {
+        private val names: List<String> = artistNames.split(facts.artist) + guestsOf(facts.title, artistNames)
         val title: String = TitleText.key(withoutGuests(facts.title))
         val baseTitle: String by lazy(LazyThreadSafetyMode.NONE) { SongVersions.baseTitle(withoutGuests(facts.title)) }
-        val artists: Set<String> = (ArtistNames.split(facts.artist) + guestsOf(facts.title))
-            .filterNot(Duplicates::isNoArtist).mapTo(HashSet(), TitleText::key)
+        val artists: Set<String> = names.filterNot(Duplicates::isNoArtist).mapTo(HashSet(), TitleText::key)
 
         /** With "A & B" taken for two, which platforms write as one, where a file has "A / B". */
-        val singleArtists: Set<String> = (ArtistNames.split(facts.artist) + guestsOf(facts.title))
-            .flatMap(ArtistNames::aroundAmpersands).filterNot(Duplicates::isNoArtist).mapTo(HashSet(), TitleText::key)
+        val singleArtists: Set<String> =
+            names.flatMap(artistNames::apart).filterNot(Duplicates::isNoArtist).mapTo(HashSet(), TitleText::key)
         val album: String = facts.album?.let(TitleText::key).orEmpty()
         val versions: Set<String> =
             // In brackets, as only there a version that isn't known by name is told: "晴天 (八音盒版)".
@@ -77,8 +77,8 @@ object SongCandidates {
         .thenBy { it.nearness }.thenByDescending { it.score }.thenBy { it.gapMs }
 
     /** What to search for to find [song]. */
-    fun words(song: SongFacts): String {
-        val artist = ArtistNames.split(song.artist).firstOrNull { !Duplicates.isNoArtist(it) }
+    fun words(song: SongFacts, artistNames: ArtistNames): String {
+        val artist = artistNames.split(song.artist).firstOrNull { !Duplicates.isNoArtist(it) }
         return listOfNotNull(withoutGuests(song.title), artist).joinToString(" ").trim()
     }
 
@@ -86,9 +86,9 @@ object SongCandidates {
      * The [found] ones with how far each is [song], the likeliest first, and otherwise in their order. If that
      * changes for the possible ones, [ORDER_VERSION] has to go up.
      */
-    fun <T> rank(song: SongFacts, found: List<T>, factsOf: (T) -> SongFacts): List<Pair<T, Likeness>> {
-        val sought = Entry(song)
-        return found.map { it to rate(sought, Entry(factsOf(it))) }
+    fun <T> rank(song: SongFacts, found: List<T>, artistNames: ArtistNames, factsOf: (T) -> SongFacts): List<Pair<T, Likeness>> {
+        val sought = Entry(song, artistNames)
+        return found.map { it to rate(sought, Entry(factsOf(it), artistNames)) }
             .sortedWith(compareBy(likeliest) { it.second })
             .map { (item, rating) -> item to rating.likeness }
     }
@@ -161,6 +161,6 @@ object SongCandidates {
 
     private fun withoutGuests(title: String): String = guests.replace(title, "").ifBlank { title }
 
-    private fun guestsOf(title: String): List<String> =
-        guests.findAll(title).flatMap { ArtistNames.split(it.groupValues[1].ifEmpty { it.groupValues[2] }) }.toList()
+    private fun guestsOf(title: String, artistNames: ArtistNames): List<String> =
+        guests.findAll(title).flatMap { artistNames.split(it.groupValues[1].ifEmpty { it.groupValues[2] }) }.toList()
 }

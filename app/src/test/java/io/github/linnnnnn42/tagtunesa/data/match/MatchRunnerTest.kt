@@ -6,6 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
+import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.plugins.InstalledPlugin
 import io.github.linnnnnn42.tagtunesa.plugins.MusicPlugin
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformSong
@@ -97,7 +98,7 @@ class MatchRunnerTest {
             db.songDao().getStamps().map { SongToMatch(it.id, it.dateModified) }.filter { what !is MatchScope.Again || it.id in what.ids }
         },
         search = {
-            SongSearch({ plugins }) { id ->
+            SongSearch({ plugins }, { ArtistNames.Automatic }) { id ->
                 val plugin = plugins.plugin(id)!!
                 MusicPlugin.load(engine, PluginScript(id, plugin.platform))
             }
@@ -119,7 +120,7 @@ class MatchRunnerTest {
     fun setUp() = runBlocking {
         db = Room.inMemoryDatabaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, AppDatabase::class.java)
             .allowMainThreadQueries().addCallback(AppDatabase.AppTagRows).build()
-        matches = MatchRepository(db, plugins = { plugins })
+        matches = MatchRepository(db, plugins = { plugins }, artistNames = { ArtistNames.Automatic })
         plugins = PluginsState(listOf(plugin("P")))
     }
 

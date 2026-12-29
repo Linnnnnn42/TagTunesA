@@ -14,6 +14,7 @@ import io.github.linnnnnn42.tagtunesa.data.match.MatchRepository
 import io.github.linnnnnn42.tagtunesa.data.match.SongSearch
 import io.github.linnnnnn42.tagtunesa.data.match.facts
 import io.github.linnnnnn42.tagtunesa.data.match.group
+import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.Likeness
 import io.github.linnnnnn42.tagtunesa.plugins.InstalledPlugin
 import io.github.linnnnnn42.tagtunesa.plugins.MusicPlugin
@@ -90,7 +91,7 @@ class SongMatchViewModelTest {
         db = Room.inMemoryDatabaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, AppDatabase::class.java)
             .allowMainThreadQueries().build()
         plugins.value = PluginsState(listOf(plugin("P"), plugin("Q")))
-        matches = MatchRepository(db, plugins = { plugins.value!! })
+        matches = MatchRepository(db, plugins = { plugins.value!! }, artistNames = { ArtistNames.Automatic })
         val file = File(folder.root, "1.mp3").apply { writeText("") }
         db.songDao().upsert(
             listOf(1L, 2L).map {
@@ -98,7 +99,7 @@ class SongMatchViewModelTest {
             },
         )
         val search = {
-            SongSearch({ plugins.value!! }) { id -> MusicPlugin.load(engine, PluginScript(id, plugins.value!!.plugin(id)!!.platform)) }
+            SongSearch({ plugins.value!! }, { ArtistNames.Automatic }) { id -> MusicPlugin.load(engine, PluginScript(id, plugins.value!!.plugin(id)!!.platform)) }
         }
         val setPage = { platform: String, page: PageFormat -> plugins.value = plugins.value!!.withPage(platform, page) }
         viewModel = SongMatchViewModel(matches, { plugins }, renumbered, search, setPage, read = { _, _ -> tag })

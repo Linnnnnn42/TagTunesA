@@ -25,6 +25,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.TagParent
 import io.github.linnnnnn42.tagtunesa.data.library.WaitingSongs
 import io.github.linnnnnn42.tagtunesa.data.match.MatchRepository
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
 import io.github.linnnnnn42.tagtunesa.domain.ZenBellBlock
@@ -269,7 +270,7 @@ class BackupRepositoryTest {
     fun `however odd a song of a platform is, a backup with its match can be read`() = runBlocking {
         val long = "\"长\\".repeat(4000)
         val old = database().apply { songDao().upsert(listOf(song(1, "A"), song(2, "B"), song(3, "C"))) }
-        val matches = MatchRepository(old, plugins = { PluginsState() })
+        val matches = MatchRepository(old, plugins = { PluginsState() }, artistNames = { ArtistNames.Automatic })
         val short = PluginAnswers.song(JSONObject("""{"id":1,"title":"A","duration":0.0004}"""))!!
         assertNull(short.durationMs)
         assertTrue(matches.set(1, SongOnPlatform("P", short.copy(durationMs = 0))))

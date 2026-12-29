@@ -41,6 +41,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.match.MatchScope
 import io.github.linnnnnn42.tagtunesa.data.match.SongSearch
+import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.Likeness
 import io.github.linnnnnn42.tagtunesa.plugins.InstalledPlugin
 import io.github.linnnnnn42.tagtunesa.plugins.MusicPlugin
@@ -148,7 +149,7 @@ class MatchPageTest {
     private fun show() {
         match = MatchViewModel(container)
         // The plugins' process can't be started here.
-        val search = { SongSearch({ container.plugins.current() }) { id -> MusicPlugin.load(engine, PluginScript(id, id.removePrefix("id"))) } }
+        val search = { SongSearch({ container.plugins.current() }, { ArtistNames.Automatic }) { id -> MusicPlugin.load(engine, PluginScript(id, id.removePrefix("id"))) } }
         songMatch = SongMatchViewModel(container.matches, { container.plugins.state }, container.library.renumbered, search, container.plugins::setPage)
         val list = LazyListState()
         activity.setContent {

@@ -243,7 +243,7 @@ private fun TitleAndArtist(
             append(artistLine)
             if (song?.artist == null || !onMain) return@buildAnnotatedString
             val pressed = TextLinkStyles(pressedStyle = SpanStyle(color = palette.title))
-            for ((name, range) in ArtistNames.ranges(artistLine, ArtistNames.of(song))) {
+            for ((name, range) in ArtistNames.ranges(artistLine, actions.artistsOf(song))) {
                 addLink(
                     LinkAnnotation.Clickable(name, pressed) { actions.onArtist(name) },
                     range.first,

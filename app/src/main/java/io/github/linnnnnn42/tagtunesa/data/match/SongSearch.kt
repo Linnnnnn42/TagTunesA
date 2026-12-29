@@ -1,5 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.data.match
 
+import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.Likeness
 import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
 import io.github.linnnnnn42.tagtunesa.domain.SongFacts
@@ -28,12 +29,16 @@ class NoFinderException : Exception()
  */
 class SongSearch(
     private val plugins: suspend () -> PluginsState,
+    private val artistNames: suspend () -> ArtistNames,
     private val open: suspend (id: String) -> MusicPlugin,
 ) {
     private class Opened(val plugin: InstalledPlugin, val asked: MusicPlugin)
 
     private val mutex = Mutex()
     private var opened: Opened? = null
+
+    /** What to search for to find [song]. */
+    suspend fun wordsFor(song: SongFacts): String = SongCandidates.words(song, artistNames())
 
     /**
      * What the platform has for [words], compared with [song]. If [platform] has a plugin that can look
@@ -51,7 +56,7 @@ class SongSearch(
     private suspend fun search(words: String, song: SongFacts, platform: String?, isOnly: Boolean): FoundSongs {
         val plugin = opened(platform, isOnly)
         val found = plugin.asked.search(words, PlatformType.Song).items.filterIsInstance<PlatformSong>().distinctBy { it.id }
-        return FoundSongs(plugin.plugin.platform, SongCandidates.rank(song, found.take(MAX_COMPARED), PlatformSong::facts))
+        return FoundSongs(plugin.plugin.platform, SongCandidates.rank(song, found.take(MAX_COMPARED), artistNames(), PlatformSong::facts))
     }
 
     private suspend fun opened(platform: String?, isOnly: Boolean): Opened = mutex.withLock {

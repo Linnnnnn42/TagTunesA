@@ -3,6 +3,7 @@ package io.github.linnnnnn42.tagtunesa.ui.player
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.match.MatchRepository
 import io.github.linnnnnn42.tagtunesa.data.match.PlatformCommentSource
+import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.plugins.InstalledPlugin
 import io.github.linnnnnn42.tagtunesa.plugins.MusicPlugin
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformSong
@@ -49,7 +50,7 @@ class FakePlatforms(db: AppDatabase) {
         override fun close() = Unit
     }
 
-    val matches = MatchRepository(db, plugins = { state.value!! })
+    val matches = MatchRepository(db, plugins = { state.value!! }, artistNames = { ArtistNames.Automatic })
     val source = PlatformCommentSource(matches, { state }, open = { id ->
         MusicPlugin.load(engine, PluginScript(id, codeOf(state.value!!.plugin(id)!!)))
     }, now = { NOW })

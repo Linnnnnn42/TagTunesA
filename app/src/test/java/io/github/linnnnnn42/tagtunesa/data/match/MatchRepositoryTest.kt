@@ -13,6 +13,7 @@ import io.github.linnnnnn42.tagtunesa.data.library.AudioFile
 import io.github.linnnnnn42.tagtunesa.data.library.RemovalJournal
 import io.github.linnnnnn42.tagtunesa.data.library.RemovalPlan
 import io.github.linnnnnn42.tagtunesa.data.library.SongRemover
+import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.Likeness
 import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
 import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
@@ -54,7 +55,7 @@ class MatchRepositoryTest {
     fun setUp() = runBlocking {
         db = Room.inMemoryDatabaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, AppDatabase::class.java)
             .allowMainThreadQueries().addCallback(AppDatabase.AppTagRows).build()
-        matches = MatchRepository(db, plugins = { plugins }, now = { ++time })
+        matches = MatchRepository(db, plugins = { plugins }, artistNames = { ArtistNames.Automatic }, now = { ++time })
         db.songDao().upsert((1L..4L).map(::song))
     }
 
@@ -77,7 +78,7 @@ class MatchRepositoryTest {
 
     private suspend fun propose(id: Long, vararg found: PlatformSong, platform: String = "P"): Boolean {
         val sought = sought(id)
-        return matches.propose(sought, platform, "words", SongCandidates.rank(sought.facts, found.toList(), PlatformSong::facts))
+        return matches.propose(sought, platform, "words", SongCandidates.rank(sought.facts, found.toList(), ArtistNames.Automatic, PlatformSong::facts))
     }
 
     private suspend fun lines() = matches.proposals.first().sortedBy { it.songId }

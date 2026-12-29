@@ -9,7 +9,7 @@ class SongCandidatesTest {
     private fun facts(title: String, artist: String? = "周杰伦", seconds: Int? = 269, album: String? = null, alias: String? = null) =
         SongFacts(title, artist, album, seconds?.let { it * 1000L }, alias)
 
-    private fun likeness(song: SongFacts, found: SongFacts) = SongCandidates.rank(song, listOf(found)) { it }.single().second
+    private fun likeness(song: SongFacts, found: SongFacts) = SongCandidates.rank(song, listOf(found), ArtistNames.Automatic) { it }.single().second
 
     private fun assertCertain(song: SongFacts, found: SongFacts) = assertEquals("$found", Likeness.Certain, likeness(song, found))
     private fun assertPossible(song: SongFacts, found: SongFacts) = assertEquals("$found", Likeness.Possible, likeness(song, found))
@@ -93,7 +93,7 @@ class SongCandidatesTest {
             facts("雨天"), facts("晴天 (Live)", seconds = 300), facts("晴天", seconds = 270), facts("晴天", seconds = 268),
             facts("晴天", album = "叶惠美"), facts("晴天", artist = "别人"),
         )
-        val ranked = SongCandidates.rank(song, found) { it }
+        val ranked = SongCandidates.rank(song, found, ArtistNames.Automatic) { it }
         assertEquals(listOf(4, 2, 3), ranked.filter { it.second == Likeness.Certain }.map { found.indexOf(it.first) })
         assertEquals(listOf(1, 5), ranked.filter { it.second == Likeness.Possible }.map { found.indexOf(it.first) }.sorted())
         assertEquals(found[0], ranked.last().first)
@@ -101,7 +101,7 @@ class SongCandidatesTest {
 
     /** The [found] ones as they are ranked, by their places in the list; all are possible ones. */
     private fun order(song: SongFacts, vararg found: SongFacts): List<Int> {
-        val ranked = SongCandidates.rank(song, found.toList()) { it }
+        val ranked = SongCandidates.rank(song, found.toList(), ArtistNames.Automatic) { it }
         assertEquals(setOf(Likeness.Possible), ranked.map { it.second }.toSet())
         return ranked.map { (facts, _) -> found.indexOfFirst { it === facts } }
     }
@@ -164,18 +164,18 @@ class SongCandidatesTest {
         val certain = listOf(facts("晴天", seconds = 271), facts("晴天", seconds = 269))
         val others = listOf(facts("雨天", seconds = 100), facts("雨天", seconds = 270), facts("雨天", artist = "别人", seconds = 269))
         val possible = facts("晴天 (Live)")
-        val ranked = SongCandidates.rank(facts("晴天"), others + possible + certain) { it }
+        val ranked = SongCandidates.rank(facts("晴天"), others + possible + certain, ArtistNames.Automatic) { it }
         assertEquals(certain + possible + listOf(others[1], others[0], others[2]), ranked.map { it.first })
     }
 
     @Test
     fun `the title and its first artist are searched for`() {
-        assertEquals("千里之外 周杰伦", SongCandidates.words(facts("千里之外", artist = "周杰伦/费玉清")))
-        assertEquals("Song Rihanna", SongCandidates.words(facts("Song", artist = "Rihanna&Calvin Harris")))
-        assertEquals("Song Gson & Abley", SongCandidates.words(facts("Song", artist = "Gson & Abley&Amasi")))
-        assertEquals("Song A", SongCandidates.words(facts("Song (feat. B)", artist = "A")))
-        assertEquals("晴天 (Live) 周杰伦", SongCandidates.words(facts("晴天 (Live)")))
-        assertEquals("01 晴天", SongCandidates.words(facts("01 晴天", artist = "未知歌手")))
+        assertEquals("千里之外 周杰伦", SongCandidates.words(facts("千里之外", artist = "周杰伦/费玉清"), ArtistNames.Automatic))
+        assertEquals("Song Rihanna", SongCandidates.words(facts("Song", artist = "Rihanna&Calvin Harris"), ArtistNames.Automatic))
+        assertEquals("Song Gson & Abley", SongCandidates.words(facts("Song", artist = "Gson & Abley&Amasi"), ArtistNames.Automatic))
+        assertEquals("Song A", SongCandidates.words(facts("Song (feat. B)", artist = "A"), ArtistNames.Automatic))
+        assertEquals("晴天 (Live) 周杰伦", SongCandidates.words(facts("晴天 (Live)"), ArtistNames.Automatic))
+        assertEquals("01 晴天", SongCandidates.words(facts("01 晴天", artist = "未知歌手"), ArtistNames.Automatic))
     }
 
     @Test

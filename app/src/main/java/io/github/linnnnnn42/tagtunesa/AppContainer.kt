@@ -26,6 +26,7 @@ import io.github.linnnnnn42.tagtunesa.data.match.MatchRunner
 import io.github.linnnnnn42.tagtunesa.data.match.MatchScope
 import io.github.linnnnnn42.tagtunesa.data.match.SongSearch
 import io.github.linnnnnn42.tagtunesa.data.match.SongToMatch
+import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
 import io.github.linnnnnn42.tagtunesa.playback.PlayerController
 import io.github.linnnnnn42.tagtunesa.playback.ZenHub
@@ -40,9 +41,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -53,6 +56,9 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val database: AppDatabase = AppDatabase.build(app)
     val settings = SettingsRepository(app)
+
+    /** How artist tags are split, with what the user said of some; never empty for long, and kept in memory. */
+    val artistNames: SharedFlow<ArtistNames> = settings.artistNames.shareIn(appScope, SharingStarted.Eagerly, replay = 1)
     val library = LibraryRepository(app, database, settings, appScope)
     val tags = TagRepository(database)
     val presets = PresetRepository(database)
@@ -74,7 +80,7 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
     val plugins: PluginManager by lazyPlugins
 
     /** Which songs of platforms the library's are, for all that is looked up with plugins. */
-    val matches = MatchRepository(database, { plugins.current() })
+    val matches = MatchRepository(database, { plugins.current() }, { artistNames.first() })
     val matchRunner = MatchRunner(appScope, matches, ::songsToMatch, ::songSearch)
     val backups = Backups(
         appScope,
@@ -84,7 +90,7 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
         app.contentResolver,
     )
 
-    fun songSearch() = SongSearch({ plugins.current() }, { plugins.open(it) })
+    fun songSearch() = SongSearch({ plugins.current() }, { artistNames.first() }, { plugins.open(it) })
 
     /** Only ids are kept of the library's songs, as a run may take an hour. */
     private suspend fun songsToMatch(scope: MatchScope): List<SongToMatch> {

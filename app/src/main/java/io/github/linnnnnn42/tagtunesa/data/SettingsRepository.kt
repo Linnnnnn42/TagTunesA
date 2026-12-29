@@ -15,6 +15,7 @@ import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptId
 import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptSet
 import io.github.linnnnnn42.tagtunesa.data.library.RemovalJournal
 import io.github.linnnnnn42.tagtunesa.data.library.RemovalPlan
+import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.MixSuggestions
 import io.github.linnnnnn42.tagtunesa.domain.NotDuplicates
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
@@ -363,6 +364,9 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         /** The groups the user marked as no duplicates, see [NotDuplicates.encode]. */
         val notDuplicates = stringSetPreferencesKey("not_duplicates")
 
+        /** What the user said of how artist names are split, see [ArtistSplitCodec]. Not reset with the options, as it is theirs. */
+        val artistSplits = stringPreferencesKey("artist_splits")
+
         /** The [RemovalPlan] of the songs the system was asked to move to the trash, as JSON. */
         val removalPlan = stringPreferencesKey("removal_plan")
 
@@ -604,6 +608,16 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
 
     private fun Preferences.notDuplicates(): Set<NotDuplicates> =
         this[Keys.notDuplicates].orEmpty().mapNotNullTo(HashSet()) { NotDuplicates.decode(it) }
+
+    /** How artist tags are split. Read it from `AppContainer.artistNames`, which keeps it. */
+    val artistNames: Flow<ArtistNames> =
+        context.dataStore.data.map { it[Keys.artistSplits] }.distinctUntilChanged().map { ArtistNames(ArtistSplitCodec.decode(it)) }
+
+    suspend fun updateArtistNames(change: (ArtistNames) -> ArtistNames) {
+        context.dataStore.edit { prefs ->
+            prefs.setArtistSplits(change(ArtistNames(ArtistSplitCodec.decode(prefs[Keys.artistSplits]))).splits)
+        }
+    }
 
     override suspend fun renumberSongs(newIds: Map<Long, Long>) {
         context.dataStore.edit { prefs ->
