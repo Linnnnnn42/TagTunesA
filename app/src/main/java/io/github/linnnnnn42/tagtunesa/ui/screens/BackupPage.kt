@@ -7,7 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -41,7 +40,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -59,7 +57,9 @@ import io.github.linnnnnn42.tagtunesa.data.backup.BackupState
 import io.github.linnnnnn42.tagtunesa.data.backup.Backups
 import io.github.linnnnnn42.tagtunesa.data.backup.PluginPreview
 import io.github.linnnnnn42.tagtunesa.data.backup.RestoreReport
+import io.github.linnnnnn42.tagtunesa.ui.components.CheckSegment
 import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
+import io.github.linnnnnn42.tagtunesa.ui.components.SegmentGap
 import java.time.LocalDate
 
 private val BackupSection.title: Int
@@ -237,25 +237,23 @@ private fun PreviewDialog(
         icon = { Icon(Icons.Rounded.SettingsBackupRestore, contentDescription = null) },
         title = { Text(stringResource(R.string.backup_preview_title)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val made = DateUtils.formatDateTime(
                     context,
                     data.createdAt,
                     DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME,
                 )
-                Text(stringResource(R.string.backup_made, made), Modifier.padding(bottom = 4.dp))
-                data.sections.sorted().forEach { section ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .toggleable(value = section in ticked, role = Role.Checkbox) { ticked = ticked.with(section, it) }
-                            .padding(vertical = 8.dp),
-                    ) {
-                        Checkbox(checked = section in ticked, onCheckedChange = null)
-                        Column {
-                            Text(stringResource(section.title), color = MaterialTheme.colorScheme.onSurface)
+                Text(stringResource(R.string.backup_made, made))
+                Column(verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
+                    val sections = data.sections.sorted()
+                    sections.forEachIndexed { index, section ->
+                        CheckSegment(
+                            title = stringResource(section.title),
+                            isTicked = section in ticked,
+                            onTick = { ticked = ticked.with(section, it) },
+                            isFirst = index == 0,
+                            isLast = index == sections.lastIndex,
+                        ) {
                             Text(sectionContent(section, data), style = MaterialTheme.typography.bodySmall)
                             if (section == BackupSection.Plugins) {
                                 pluginLines(plugins).forEach {
@@ -265,10 +263,10 @@ private fun PreviewDialog(
                         }
                     }
                 }
-                Text(stringResource(R.string.backup_preview_note), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.backup_preview_note), style = MaterialTheme.typography.bodySmall)
                 // These may be the first plugins here.
                 if (BackupSection.Plugins in ticked) {
-                    Text(stringResource(R.string.plugins_note), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.plugins_note), style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
