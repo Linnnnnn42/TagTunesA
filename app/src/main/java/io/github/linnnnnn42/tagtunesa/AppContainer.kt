@@ -41,8 +41,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
@@ -106,6 +109,19 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
         return library.songs.first().filter { ids == null || it.id in ids }.map { SongToMatch(it.id, it.dateModified) }
     }
 
+    /** Puts what was found in order again when the user says otherwise of artist names, once nothing more comes. */
+    private suspend fun reorderByArtistNames() {
+        artistNames.drop(1).collectLatest {
+            delay(REORDER_DELAY_MS)
+            try {
+                matches.reorderUnsure()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.e(TAG, "Couldn't reorder what was found", e)
+            }
+        }
+    }
+
     /** Puts what was found by an earlier version in the order of this one, once. Cut short, it starts over with the app. */
     private suspend fun reorderMatches() {
         try {
@@ -137,6 +153,7 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
 
     init {
         appScope.launch(Dispatchers.IO) { reorderMatches() }
+        appScope.launch(Dispatchers.IO) { reorderByArtistNames() }
         appScope.launch {
             library.renumbered.collect { if (!zen.renumber(it)) player.renumber(it) }
         }
@@ -155,6 +172,9 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
 
     private companion object {
         const val TAG = "AppContainer"
+
+        /** Names are often set one after the other. */
+        const val REORDER_DELAY_MS = 1_000L
     }
 }
 

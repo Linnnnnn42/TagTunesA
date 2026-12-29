@@ -23,15 +23,21 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
+import io.github.linnnnnn42.tagtunesa.domain.Likeness
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
+import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
 import io.github.linnnnnn42.tagtunesa.domain.SongSearch
+import io.github.linnnnnn42.tagtunesa.plugins.PlatformSong
 import io.github.linnnnnn42.tagtunesa.ui.ArtistNamesViewModel
 import io.github.linnnnnn42.tagtunesa.ui.DuplicatesViewModel
 import io.github.linnnnnn42.tagtunesa.ui.SongsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
 import java.time.Duration
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,7 +87,15 @@ class ArtistNamesPageTest {
                     Song(id = i + 1L, uri = "content://$i", title = "Song", artist = artist, durationMs = 200_000, path = "/m/$i.mp3", inMusicDir = true)
                 },
             )
+            // Found when the first song was still by two.
+            val found = listOf("by one of them" to "Key", "by both" to "VISUAL ARTS/Key").map { (id, artist) ->
+                val raw = JSONObject(mapOf("id" to id, "title" to "Song", "artist" to artist, "duration" to 200))
+                PlatformSong(id, "Song", artist, "", 200_000, null, "", raw.toString())
+            }
+            withTimeout(15_000) { while (container.settings.matchOrderVersion() < SongCandidates.ORDER_VERSION) delay(5) }
+            assertTrue(container.matches.propose(container.matches.sought(1)!!, "P", "w", found.map { it to Likeness.Possible }))
         }
+        fun firstFound() = runBlocking { container.matches.proposal(1)!!.itemId }
         val names = ArtistNamesViewModel(container.artistNames, container.settings, container.library.songs, container.appScope)
         val search = SongsViewModel(container, container.library.songs)
         val duplicates = DuplicatesViewModel(container)
@@ -119,6 +133,7 @@ class ArtistNamesPageTest {
         assertTrue(shows("No names to check"))
         waitUntil("Key is an artist of one") { found() == setOf(3L) }
         waitUntil("only two are copies") { copies() == setOf(setOf(1L, 2L)) }
+        waitUntil("what was found is in order again") { firstFound() == "by both" }
 
         press("VISUAL ARTS / Key")
         waitFor("1 artist")
