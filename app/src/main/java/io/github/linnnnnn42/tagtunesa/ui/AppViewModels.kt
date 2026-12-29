@@ -49,7 +49,13 @@ internal fun rememberAppViewModels(container: AppContainer, libraryVm: LibraryVi
     val moveVm: MoveViewModel = viewModel { MoveViewModel(container, libraryVm.songs) }
     val matchVm: MatchViewModel = viewModel { MatchViewModel(container) }
     val songMatchVm: SongMatchViewModel = viewModel {
-        SongMatchViewModel(container.matches, { container.plugins.state }, container.library.renumbered, container::songSearch)
+        SongMatchViewModel(
+            container.matches,
+            { container.plugins.state },
+            container.library.renumbered,
+            container::songSearch,
+            setPage = { platform, page -> container.plugins.setPage(platform, page) },
+        )
     }
     // They all come from the one store of the activity, so they only ever change together.
     return remember(libraryVm) {

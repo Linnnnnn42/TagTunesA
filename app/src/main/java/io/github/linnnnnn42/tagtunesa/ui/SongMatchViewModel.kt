@@ -19,6 +19,7 @@ import io.github.linnnnnn42.tagtunesa.data.match.isRejected
 import io.github.linnnnnn42.tagtunesa.data.match.song
 import io.github.linnnnnn42.tagtunesa.data.match.songs
 import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
+import io.github.linnnnnn42.tagtunesa.plugins.PageFormat
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformSong
 import io.github.linnnnnn42.tagtunesa.plugins.PluginException
 import io.github.linnnnnn42.tagtunesa.plugins.PluginsState
@@ -93,6 +94,10 @@ data class ShownMatch(
     val canChange: Boolean,
     /** What the platform adds to its title. */
     val alias: String?,
+    /** What the pages of its platform are called is known. */
+    val isPageKnown: Boolean,
+    /** The address of its page; null if that isn't known, or it lacks what is needed for it. */
+    val page: String?,
 )
 
 data class SongMatches(
@@ -109,6 +114,7 @@ class SongMatchViewModel(
     /** See `LibraryRepository.renumbered`. */
     renumbered: Flow<Map<Long, Long>>,
     private val newSearch: () -> SongSearch,
+    private val setPage: (platform: String, PageFormat) -> Unit,
     private val read: (File, String) -> SongOnPlatform? = MusicFreeTag::read,
 ) : ViewModel() {
     private val _song = MutableStateFlow<SongToChoose?>(null)
@@ -145,7 +151,12 @@ class SongMatchViewModel(
     private fun shown(found: List<SongMatch>, plugins: PluginsState): SongMatches {
         val first = plugins.finder
         return SongMatches(
-            matches = found.map { ShownMatch(it, canChange = plugins.pluginFor(it.platform)?.findsSongs == true, it.song().alias) },
+            matches = found.map {
+                val song = it.song()
+                val page = plugins.pageOf(it.platform)
+                val canChange = plugins.pluginFor(it.platform)?.findsSongs == true
+                ShownMatch(it, canChange, song.alias, isPageKnown = page != null, page?.addressOf(song))
+            },
             more = first?.platform?.takeIf { platform -> found.none { plugins.pluginFor(it.platform)?.platform == platform } },
         )
     }
@@ -273,6 +284,13 @@ class SongMatchViewModel(
         close()
         viewModelScope.launch { matches.reject(open.sought.id, found.platform, found.words, found.songs) }
     }
+
+    /**
+     * Looks in what the user [pasted] for the page of the [match], and remembers from it what the pages of its
+     * platform are called.
+     */
+    fun learnPage(match: SongMatch, pasted: String): PageFormat.Search =
+        PageFormat.search(pasted, match.song()).also { if (it is PageFormat.Search.Found) setPage(match.platform, it.format) }
 
     fun remove(platform: String) {
         val id = _song.value?.sought?.id ?: return

@@ -17,6 +17,7 @@ import io.github.linnnnnn42.tagtunesa.data.match.group
 import io.github.linnnnnn42.tagtunesa.domain.Likeness
 import io.github.linnnnnn42.tagtunesa.plugins.InstalledPlugin
 import io.github.linnnnnn42.tagtunesa.plugins.MusicPlugin
+import io.github.linnnnnn42.tagtunesa.plugins.PageFormat
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformSong
 import io.github.linnnnnn42.tagtunesa.plugins.PluginEngine
 import io.github.linnnnnn42.tagtunesa.plugins.PluginException
@@ -99,7 +100,8 @@ class SongMatchViewModelTest {
         val search = {
             SongSearch({ plugins.value!! }) { id -> MusicPlugin.load(engine, PluginScript(id, plugins.value!!.plugin(id)!!.platform)) }
         }
-        viewModel = SongMatchViewModel(matches, { plugins }, renumbered, search, read = { _, _ -> tag })
+        val setPage = { platform: String, page: PageFormat -> plugins.value = plugins.value!!.withPage(platform, page) }
+        viewModel = SongMatchViewModel(matches, { plugins }, renumbered, search, setPage, read = { _, _ -> tag })
     }
 
     @After
@@ -189,6 +191,30 @@ class SongMatchViewModelTest {
         assertEquals("a button names the first", "P", viewModel.matchedOn(1).first())
         plugins.value = plugins.value!!.ordered(listOf("id-Q", "id-P"))
         assertEquals("Q", viewModel.matchedOn(1).first())
+    }
+
+    @Test
+    fun `the page of one song shows where those of the others are, also without a plugin`() = runBlocking {
+        plugins.value = PluginsState(aliases = mapOf("P Music" to "P"))
+        fun item(id: String, code: String?) =
+            item(id).copy(raw = """{"id":"$id","title":"Song","code":${code?.let { "\"$it\"" }}}""")
+        matches.set(1, SongOnPlatform("P Music", item("first", "code-1")))
+        matches.set(1, SongOnPlatform("Q", item("first", null)))
+        viewModel.openDirect(1)
+        fun pages(matches: SongMatches) = matches.matches.associate { it.match.platform to it.page }
+        val match = shown { it.matches.size == 2 }.also { all -> assertTrue(all.matches.none { it.isPageKnown }) }
+            .matches.first { it.match.platform == "P Music" }.match
+        assertEquals(PageFormat.Search.NoLink, viewModel.learnPage(match, "Song by"))
+        assertEquals(PageFormat.Search.NoId, viewModel.learnPage(match, "https://a.example/x"))
+        assertEquals(emptyMap<String, PageFormat>(), plugins.value!!.pages)
+        assertTrue(viewModel.learnPage(match, "Song https://a.example/code-1?me=1") is PageFormat.Search.Found)
+        assertEquals(mapOf("P Music" to "https://a.example/code-1", "Q" to null), pages(shown { all -> all.matches.any { it.isPageKnown } }))
+
+        matches.set(2, SongOnPlatform("P", item("second", "code 2")))
+        viewModel.openDirect(2)
+        assertEquals(mapOf("P" to "https://a.example/code%202"), pages(shown { it.matches.singleOrNull()?.match?.songId == 2L }))
+        matches.set(2, SongOnPlatform("P", item("third", null)))
+        assertEquals("not a wrong one", listOf(true, null), shown { it.matches.single().match.itemId == "third" }.matches.single().let { listOf(it.isPageKnown, it.page) })
     }
 
     @Test

@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import android.app.Application
 import android.app.Dialog
+import android.content.Intent
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -9,13 +10,17 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.Role
@@ -23,8 +28,10 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -42,6 +49,7 @@ import io.github.linnnnnn42.tagtunesa.plugins.PluginEngine
 import io.github.linnnnnn42.tagtunesa.plugins.PluginLibrary
 import io.github.linnnnnn42.tagtunesa.plugins.PluginMethod
 import io.github.linnnnnn42.tagtunesa.plugins.PluginScript
+import io.github.linnnnnn42.tagtunesa.plugins.SongOnPlatform
 import io.github.linnnnnn42.tagtunesa.ui.MatchViewModel
 import io.github.linnnnnn42.tagtunesa.ui.SongMatchViewModel
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
@@ -141,7 +149,7 @@ class MatchPageTest {
         match = MatchViewModel(container)
         // The plugins' process can't be started here.
         val search = { SongSearch({ container.plugins.current() }) { id -> MusicPlugin.load(engine, PluginScript(id, id.removePrefix("id"))) } }
-        songMatch = SongMatchViewModel(container.matches, { container.plugins.state }, container.library.renumbered, search)
+        songMatch = SongMatchViewModel(container.matches, { container.plugins.state }, container.library.renumbered, search, container.plugins::setPage)
         val list = LazyListState()
         activity.setContent {
             TagTunesTheme(darkTheme = false) {
@@ -183,7 +191,7 @@ class MatchPageTest {
     }
 
     private fun content(): View = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
-    private fun dialog(): Dialog? = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }
+    private fun dialog(): Dialog? = ShadowDialog.getShownDialogs().lastOrNull { it.isShowing }
 
     /** Of the page, and the dialog over it. */
     private fun roots(): List<ViewRootForTest> {
@@ -226,11 +234,13 @@ class MatchPageTest {
         fill()
         show()
         songsArePlayed()
+        aPageIsAskedForOnce()
         whatWasFoundIsConfirmed()
         aPlatformWithoutAPluginIsAskedAbout()
         aTagThatIsDeletedIsNoLongerChosen()
         isOnPlugins = true
         pluginsAreDraggedIntoOrder()
+        theButtonsOfAMatchFitWithALargeFont()
     }
 
     private fun songsArePlayed() {
@@ -294,6 +304,43 @@ class MatchPageTest {
         assertEquals(listOf(7L) to 7L, queues.last())
         runBlocking { container.database.songDao().deleteByIds(listOf(7L)) }
         waitFor("1 song to match, 1 matched")
+    }
+
+    private fun aPageIsAskedForOnce() {
+        runBlocking {
+            container.matches.set(4, SongOnPlatform("P", item("p-1234", "On P")))
+            container.matches.remove(4, "Gone")
+        }
+        songMatch.openDirect(4)
+        waitFor("Share link")
+        pass(20)
+        press("Share link")
+        waitFor("Paste a link to this song")
+        fun paste(text: String) {
+            nodes().last { SemanticsActions.SetText in it.config }.config[SemanticsActions.SetText].action!!(AnnotatedString(text))
+            pass(5)
+            press("Share")
+        }
+        paste("https://a.example/s/xY")
+        waitUntil("it says why not") { nodes().any { textOf(it)?.startsWith("The link doesn't have this song's id") == true } }
+        assertNull(shadowOf(activity).nextStartedActivity)
+        paste("On P https://a.example/song/p-1234?me=1")
+        waitUntil("the dialog is closed") { !shows("Paste a link to this song") }
+        val shared = shadowOf(activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
+        assertEquals("On P - by\nhttps://a.example/song/p-1234", shared.getStringExtra(Intent.EXTRA_TEXT))
+
+        waitUntil("it is known") { container.plugins.state.value!!.pageOf("P") != null }
+        waitUntil("the sheet knows it") { songMatch.current.value!!.matches.single().page != null }
+        press("Open web page")
+        val opened = shadowOf(activity).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW to "https://a.example/song/p-1234", opened.action to opened.dataString)
+        songMatch.close()
+        waitUntil("the sheet is closed") { dialog() == null }
+        // As it was.
+        runBlocking {
+            container.matches.remove(4, "P")
+            container.database.backupDao().insertMatches(listOf(SongMatch(4, "Gone", "4", "x", "", "", null, 1, "{}")))
+        }
     }
 
     private fun whatWasFoundIsConfirmed() {
@@ -410,6 +457,29 @@ class MatchPageTest {
         waitFor("All songs not matched yet")
         waitFor("1 song to match, 3 matched")
         assertEquals(MatchScope.All, match.scope.value)
+    }
+
+    private fun theButtonsOfAMatchFitWithALargeFont() {
+        activity.setContent {
+            TagTunesTheme(darkTheme = false) {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                    AtBothEnds(
+                        start = { PageButtons {} },
+                        end = { listOf("Remove", "Change").forEach { TextButton(onClick = {}) { Text(it) } } },
+                        modifier = Modifier.width(296.dp),
+                    )
+                }
+            }
+        }
+        waitFor("Change")
+        fun icon() = find("Share link").boundsInRoot
+        fun texts() = listOf("Remove", "Change").map(::find).onEach(::assertWhole).map { it.boundsInRoot }
+        assertTrue("beside the icons", texts().all { it.left > icon().right && it.top < icon().bottom })
+        fontScale = 2f
+        pass(5)
+        assertTrue("under them, as there is no room beside them", texts().all { it.top > icon().bottom })
+        assertTrue(texts().last().right <= 296 * activity.resources.displayMetrics.density)
+        fontScale = 1f
     }
 
     private fun order() = container.plugins.state.value!!.plugins.map { it.platform }

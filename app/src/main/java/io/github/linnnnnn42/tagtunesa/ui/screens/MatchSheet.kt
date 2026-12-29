@@ -1,5 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,8 +36,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -46,6 +51,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
+import io.github.linnnnnn42.tagtunesa.data.match.song
+import io.github.linnnnnn42.tagtunesa.plugins.PageFormat
 import io.github.linnnnnn42.tagtunesa.plugins.PlatformSong
 import io.github.linnnnnn42.tagtunesa.ui.MatchSearch
 import io.github.linnnnnn42.tagtunesa.ui.ShownMatch
@@ -67,6 +75,17 @@ internal fun MatchSheet(
 ) {
     val current by viewModel.current.collectAsStateWithLifecycle()
     val finders by viewModel.finders.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // The platform whose link is asked for, and what to do once it is known.
+    var asked by rememberSaveable { mutableStateOf<Pair<String, PageAction>?>(null) }
+    val onPage = { shown: ShownMatch, action: PageAction ->
+        val platform = shown.match.platform
+        when {
+            shown.page != null -> context.goToPage(action, shown.page, nameOf(shown.match))
+            shown.isPageKnown -> Toast.makeText(context, context.getString(R.string.match_page_none, platform), Toast.LENGTH_LONG).show()
+            else -> asked = platform to action
+        }
+    }
     ModalBottomSheet(
         onDismissRequest = viewModel::close,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -91,7 +110,7 @@ internal fun MatchSheet(
             if (open.isDirect && matches.isNotEmpty()) {
                 item(key = "matched") { Label(stringResource(R.string.match_song_matched)) }
                 items(matches, key = { "match ${it.match.platform}" }) { shown ->
-                    Matched(shown, open.sought.durationMs, viewModel, Modifier.animateItem())
+                    Matched(shown, open.sought.durationMs, viewModel, onPage = { onPage(shown, it) }, Modifier.animateItem())
                 }
             }
             if (open.search == MatchSearch.None) {
@@ -110,7 +129,29 @@ internal fun MatchSheet(
             }
         }
     }
+    asked?.let { (platform, action) ->
+        val match = current?.matches?.find { it.match.platform == platform }?.match ?: return@let
+        PageLinkDialog(
+            platform = platform,
+            song = nameOf(match),
+            action = action,
+            onConfirm = { pasted ->
+                when (val found = viewModel.learnPage(match, pasted)) {
+                    is PageFormat.Search.Found -> {
+                        asked = null
+                        found.format.addressOf(match.song())?.let { context.goToPage(action, it, nameOf(match)) }
+                        null
+                    }
+                    PageFormat.Search.NoLink -> R.string.match_page_no_link
+                    PageFormat.Search.NoId -> R.string.match_page_no_id
+                }
+            },
+            onDismiss = { asked = null },
+        )
+    }
 }
+
+private fun nameOf(match: SongMatch): String = listOf(match.title, match.artist).filter { it.isNotBlank() }.joinToString(" - ")
 
 private fun LazyListScope.search(
     open: SongToChoose,
@@ -210,10 +251,22 @@ private fun NoPlugin(onOpenPlugins: () -> Unit, modifier: Modifier) {
 
 /** A match the song has, with the ways to change it. */
 @Composable
-private fun Matched(shown: ShownMatch, comparedMs: Long, viewModel: SongMatchViewModel, modifier: Modifier) {
+private fun Matched(
+    shown: ShownMatch,
+    comparedMs: Long,
+    viewModel: SongMatchViewModel,
+    onPage: (PageAction) -> Unit,
+    modifier: Modifier,
+) {
     val match = shown.match
-    Column(modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp)) {
-        Text(match.platform, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // The buttons under the texts have some space of their own at both sides.
+    Column(modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
+        Text(
+            match.platform,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
         ComparedSong(
             title = match.title,
             artist = match.artist,
@@ -222,13 +275,15 @@ private fun Matched(shown: ShownMatch, comparedMs: Long, viewModel: SongMatchVie
             alias = shown.alias,
             comparedMs = comparedMs,
             titleLines = 2,
-            // The buttons under it have some space of their own at this side.
-            modifier = Modifier.padding(end = 12.dp),
+            modifier = Modifier.padding(horizontal = 12.dp),
         )
-        Row(Modifier.align(Alignment.End)) {
-            TextButton(onClick = { viewModel.remove(match.platform) }) { Text(stringResource(R.string.match_remove)) }
-            if (shown.canChange) TextButton(onClick = { viewModel.search(match.platform) }) { Text(stringResource(R.string.match_change)) }
-        }
+        AtBothEnds(
+            start = { PageButtons(onPage) },
+            end = {
+                TextButton(onClick = { viewModel.remove(match.platform) }) { Text(stringResource(R.string.match_remove)) }
+                if (shown.canChange) TextButton(onClick = { viewModel.search(match.platform) }) { Text(stringResource(R.string.match_change)) }
+            },
+        )
     }
 }
 
