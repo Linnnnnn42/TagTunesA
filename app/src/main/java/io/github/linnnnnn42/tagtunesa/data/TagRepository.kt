@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.data
 
 import androidx.room.withTransaction
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
+import io.github.linnnnnn42.tagtunesa.data.db.ImportedSong
 import io.github.linnnnnn42.tagtunesa.data.db.PresetTag
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
@@ -11,6 +12,7 @@ import io.github.linnnnnn42.tagtunesa.data.library.mayBeWaiting
 import io.github.linnnnnn42.tagtunesa.data.library.tagAllThatMayBeHidden
 import io.github.linnnnnn42.tagtunesa.domain.AiTagRef
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.ImportedCode
 import io.github.linnnnnn42.tagtunesa.domain.LibraryStep
 import io.github.linnnnnn42.tagtunesa.domain.PresetRules
 import io.github.linnnnnn42.tagtunesa.domain.SongTraits
@@ -29,15 +31,21 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
-/** Snapshot of a deleted tag, used to undo the deletion. */
 /** The whole tag library (tags, their songs and their tree), to undo a change to all of it. */
 class TagLibrarySnapshot internal constructor(
     internal val tags: List<Tag>,
     internal val links: List<SongTag>,
     internal val edges: List<TagParent>,
     internal val presetTags: List<PresetTag>,
-)
+) {
+    /** The imported playlists whose tags were merged: the playlist, its tag before, and the one it has now. */
+    internal val playlistTags = ArrayList<Triple<Long, Long, Long>>()
 
+    /** The songs in them whose tag counts as the user's own since. */
+    internal val playlistSongs = ArrayList<ImportedSong>()
+}
+
+/** Snapshot of a deleted tag, used to undo the deletion. */
 data class DeletedTag(
     val tag: Tag,
     val songIds: List<Long>,
@@ -62,6 +70,7 @@ class TagRepository(private val db: AppDatabase) {
     private val dao = db.tagDao()
     private val presetDao = db.presetDao()
     private val backupDao = db.backupDao()
+    private val playlistDao = db.playlistDao()
 
     /**
      * The user's tags and the filter state of each of the app's own, from one read of the tags
@@ -193,6 +202,7 @@ class TagRepository(private val db: AppDatabase) {
      * Their sub-tags stay; those left without a parent move to the top level.
      */
     suspend fun deleteTags(ids: Collection<Long>): List<DeletedTag> = db.withTransaction {
+        playlistDao.noticeTakenOff()
         // Snapshot everything first, so links between the deleted tags are kept for undo too.
         val deleted = ids.distinct().mapNotNull { id ->
             val tag = dao.getTag(id) ?: return@mapNotNull null
@@ -347,6 +357,7 @@ class TagRepository(private val db: AppDatabase) {
      */
     suspend fun applyLibraryEdits(steps: List<LibraryStep>): TagLibrarySnapshot = db.withTransaction {
         val snapshot = TagLibrarySnapshot(dao.getAllTags(), dao.getAllLinks(), dao.getTagEdges(), presetDao.getAllPresetTags())
+        playlistDao.noticeTakenOff()
         val created = HashMap<String, Long>()
         fun idOf(ref: AiTagRef): Long? = when (ref) {
             is AiTagRef.Existing -> ref.id
@@ -389,7 +400,10 @@ class TagRepository(private val db: AppDatabase) {
                     for (source in step.sources) {
                         val sourceId = idOf(source) ?: continue
                         if (sourceId == into || dao.getTag(sourceId) == null) continue
-                        if (!intoIsGroup) dao.getSongIdsOfTag(sourceId).chunked(500).forEach { dao.linkExistingSongs(into, it) }
+                        if (!intoIsGroup) {
+                            mergePlaylists(sourceId, into, snapshot)
+                            dao.getSongIdsOfTag(sourceId).chunked(500).forEach { dao.linkExistingSongs(into, it) }
+                        }
                         val children = dao.getChildIds(sourceId)
                         // Presets that used the merged tag use the one it went into instead.
                         presetDao.copyPresetTags(sourceId, into)
@@ -438,8 +452,20 @@ class TagRepository(private val db: AppDatabase) {
         snapshot
     }
 
+    /** Playlists whose tag is merged [into] another go by that one, before its songs get that. */
+    private suspend fun mergePlaylists(tagId: Long, into: Long, snapshot: TagLibrarySnapshot) {
+        val own = playlistDao.getOwnOnOther(tagId, into) + playlistDao.getOwnOnOther(into, tagId)
+        own.forEach { playlistDao.setState(it.playlistId, it.itemId, ImportedCode.PLACED, ImportedCode.OWN) }
+        snapshot.playlistSongs += own
+        playlistDao.getIdsWithTag(tagId).forEach {
+            playlistDao.setTag(it, tagId, into)
+            snapshot.playlistTags += Triple(it, tagId, into)
+        }
+    }
+
     /** Puts the whole tag library back as it was in [snapshot]. */
     suspend fun restoreLibrary(snapshot: TagLibrarySnapshot) = db.withTransaction {
+        playlistDao.noticeTakenOff()
         dao.deleteAllTags()
         dao.insertTags(snapshot.tags)
         snapshot.edges.forEach { dao.insertTagEdge(it) }
@@ -449,6 +475,10 @@ class TagRepository(private val db: AppDatabase) {
         }
         // Deleting the tags emptied the presets' rules; presets deleted meanwhile are skipped.
         snapshot.presetTags.forEach { presetDao.restorePresetTag(it.presetId, it.tagId, it.state) }
+        snapshot.playlistTags.asReversed().forEach { (id, before, after) -> playlistDao.setTag(id, after, before) }
+        snapshot.playlistSongs.asReversed().forEach { playlistDao.setState(it.playlistId, it.itemId, ImportedCode.OWN, ImportedCode.PLACED) }
+        // Songs imported since the snapshot are without their tag now, which the user didn't take off them.
+        playlistDao.reopenUntagged()
     }
 
     /**
@@ -457,8 +487,14 @@ class TagRepository(private val db: AppDatabase) {
      */
     suspend fun setGroup(tagId: Long, isGroup: Boolean): Boolean = try {
         db.withTransaction {
-            if (dao.getTag(tagId) == null) return@withTransaction
-            if (isGroup) dao.deleteLinksOfTag(tagId)
+            val tag = dao.getTag(tagId) ?: return@withTransaction
+            if (isGroup) {
+                playlistDao.noticeTakenOff()
+                dao.deleteLinksOfTag(tagId)
+            } else if (tag.isGroup) {
+                // As a group it was on no song, and that was nobody's wish for any of them.
+                playlistDao.reopen(tagId)
+            }
             dao.setGroup(tagId, isGroup)
         }
         true

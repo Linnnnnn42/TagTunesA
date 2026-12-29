@@ -5,8 +5,11 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 import io.github.linnnnnn42.tagtunesa.domain.HIDDEN_FROM_TAGI_KEY
+import io.github.linnnnnn42.tagtunesa.domain.ImportedCode
+import io.github.linnnnnn42.tagtunesa.domain.LibrarySong
 import io.github.linnnnnn42.tagtunesa.domain.SongLocation
 import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import kotlinx.coroutines.flow.Flow
@@ -297,6 +300,168 @@ interface MatchDao {
     suspend fun getSought(songId: Long): SongSought?
 }
 
+/** The tag of the playlist of the row of `imported_song` at hand is on its song. */
+private const val HAS_ITS_TAG = """EXISTS (
+    SELECT 1 FROM song_tag st JOIN imported_playlist p ON p.tagId = st.tagId
+    WHERE p.id = imported_song.playlistId AND st.songId = imported_song.songId
+)"""
+
+/** Songs can carry the tag of that playlist: it is there, and no group. */
+private const val ITS_TAG_IS_THERE =
+    "EXISTS (SELECT 1 FROM imported_playlist p JOIN tags t ON t.id = p.tagId WHERE p.id = imported_song.playlistId AND t.isGroup = 0)"
+
+/** It says that the song has the tag. */
+private const val SAYS_TAGGED = "imported_song.state IN (${ImportedCode.PLACED}, ${ImportedCode.OWN})"
+
+/**
+ * The playlists that were imported, and whose doing the tags on their songs are.
+ *
+ * Nothing is told here when the user takes a tag off a song: that the song is without it says so. So whatever
+ * else takes tags off many songs at once has to see to it that this isn't mistaken for the user's wish: first
+ * [noticeTakenOff], for what they really took off until then, and [reopen] or [reopenUntagged] afterwards.
+ */
+@Dao
+interface PlaylistDao {
+    /** The latest first. */
+    @Query(
+        """
+        SELECT p.id, p.platform, t.id AS tagId, ifnull(t.name, p.tagName) AS tagName, p.songCount,
+            (SELECT COUNT(DISTINCT s.songId) FROM imported_song s WHERE s.playlistId = p.id AND s.songId > 0) AS foundCount
+        FROM imported_playlist p LEFT JOIN tags t ON t.id = p.tagId AND t.isGroup = 0
+        ORDER BY p.createdAt DESC, p.id DESC
+        """,
+    )
+    fun observe(): Flow<List<ImportedPlaylistLine>>
+
+    @Query("SELECT * FROM imported_playlist WHERE id = :id")
+    suspend fun get(id: Long): ImportedPlaylist?
+
+    @Query("SELECT * FROM imported_playlist WHERE link = :link")
+    suspend fun getByLink(link: String): ImportedPlaylist?
+
+    @Query("SELECT * FROM imported_playlist ORDER BY createdAt, id")
+    suspend fun getAll(): List<ImportedPlaylist>
+
+    @Insert
+    suspend fun insert(playlist: ImportedPlaylist): Long
+
+    @Update
+    suspend fun update(playlist: ImportedPlaylist)
+
+    /** The tags stay on the songs. */
+    @Query("DELETE FROM imported_playlist WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("SELECT * FROM imported_song WHERE playlistId = :playlistId")
+    suspend fun getSongs(playlistId: Long): List<ImportedSong>
+
+    @Insert
+    suspend fun insertSongs(songs: List<ImportedSong>)
+
+    @Query("DELETE FROM imported_song WHERE playlistId = :playlistId")
+    suspend fun deleteSongs(playlistId: Long)
+
+    /** The songs that other playlists than [playlistId] have put the tag on. */
+    @Query(
+        "SELECT DISTINCT s.songId FROM imported_song s JOIN imported_playlist p ON p.id = s.playlistId " +
+            "WHERE p.tagId = :tagId AND p.id != :playlistId AND s.state = ${ImportedCode.PLACED} AND s.songId IS NOT NULL",
+    )
+    suspend fun getPlacedElsewhere(tagId: Long, playlistId: Long): List<Long>
+
+    /** The library's songs that are matched on [platforms] (see [SongMatch]), with their ids there. */
+    @Query("SELECT songId, itemId FROM song_match WHERE platform IN (:platforms) AND songId > 0 ORDER BY songId")
+    suspend fun getMatched(platforms: List<String>): List<MatchedItem>
+
+    @Query("SELECT DISTINCT platform FROM song_match")
+    suspend fun getMatchedPlatforms(): List<String>
+
+    /** Songs as they are compared, wherever their files are. */
+    @Query("SELECT id, path, title, ifnull(artists, artist) AS artist, album, durationMs FROM songs WHERE id IN (:ids)")
+    suspend fun getLibrarySongs(ids: List<Long>): List<LibrarySong>
+
+    /** What the user has taken the tag off is remembered as that. */
+    @Query(
+        "UPDATE imported_song SET state = ${ImportedCode.TAKEN_OFF} " +
+            "WHERE $SAYS_TAGGED AND songId IS NOT NULL AND $ITS_TAG_IS_THERE AND NOT $HAS_ITS_TAG",
+    )
+    suspend fun noticeTakenOff()
+
+    /** The same for the song [songId] alone. */
+    @Query(
+        "UPDATE imported_song SET state = ${ImportedCode.TAKEN_OFF} " +
+            "WHERE songId = :songId AND $SAYS_TAGGED AND $ITS_TAG_IS_THERE AND NOT $HAS_ITS_TAG",
+    )
+    suspend fun noticeTakenOff(songId: Long)
+
+    /** The songs of the playlists with the tag [tagId] lost it, and are to get it again. */
+    @Query(
+        "UPDATE imported_song SET state = ${ImportedCode.OPEN} " +
+            "WHERE $SAYS_TAGGED AND playlistId IN (SELECT id FROM imported_playlist WHERE tagId = :tagId)",
+    )
+    suspend fun reopen(tagId: Long)
+
+    /** The same for all songs that are without the tag they should have. */
+    @Query(
+        "UPDATE imported_song SET state = ${ImportedCode.OPEN} " +
+            "WHERE $SAYS_TAGGED AND songId IS NOT NULL AND $ITS_TAG_IS_THERE AND NOT $HAS_ITS_TAG",
+    )
+    suspend fun reopenUntagged()
+
+    /**
+     * For two songs that become one: where a playlist put its tag on [songId], but the other has it as the
+     * user's own, it is the user's from now on. To be asked both ways, before the tags are handed over.
+     */
+    @Query(
+        """
+        UPDATE imported_song SET state = ${ImportedCode.OWN} WHERE songId = :songId AND state = ${ImportedCode.PLACED}
+        AND EXISTS (
+            SELECT 1 FROM song_tag st JOIN imported_playlist p ON p.tagId = st.tagId
+            WHERE p.id = imported_song.playlistId AND st.songId = :otherId
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM imported_song o JOIN imported_playlist op ON op.id = o.playlistId
+            WHERE o.songId = :otherId AND o.state = ${ImportedCode.PLACED}
+                AND op.tagId = (SELECT tagId FROM imported_playlist WHERE id = imported_song.playlistId)
+        )
+        """,
+    )
+    suspend fun yieldToOwn(songId: Long, otherId: Long)
+
+    @Query("UPDATE imported_song SET songId = :toSongId WHERE songId = :fromSongId")
+    suspend fun move(fromSongId: Long, toSongId: Long)
+
+    /**
+     * For two tags that become one: the songs a playlist put [tagId] on, but which have the other as the
+     * user's own. As with [yieldToOwn], to be asked both ways.
+     */
+    @Query(
+        """
+        SELECT s.* FROM imported_song s JOIN imported_playlist p ON p.id = s.playlistId
+        WHERE p.tagId = :tagId AND s.state = ${ImportedCode.PLACED}
+        AND EXISTS (SELECT 1 FROM song_tag WHERE songId = s.songId AND tagId = :otherId)
+        AND NOT EXISTS (
+            SELECT 1 FROM imported_song o JOIN imported_playlist op ON op.id = o.playlistId
+            WHERE o.songId = s.songId AND o.state = ${ImportedCode.PLACED} AND op.tagId = :otherId
+        )
+        """,
+    )
+    suspend fun getOwnOnOther(tagId: Long, otherId: Long): List<ImportedSong>
+
+    /** Changes the state of a song only if it still has the one [from]. */
+    @Query("UPDATE imported_song SET state = :to WHERE playlistId = :playlistId AND itemId = :itemId AND state = :from")
+    suspend fun setState(playlistId: Long, itemId: String, from: Int, to: Int)
+
+    @Query("SELECT id FROM imported_playlist WHERE tagId = :tagId")
+    suspend fun getIdsWithTag(tagId: Long): List<Long>
+
+    /** Changes the tag of a playlist only if it still has the one [from]. */
+    @Query("UPDATE imported_playlist SET tagId = :to WHERE id = :id AND tagId = :from")
+    suspend fun setTag(id: Long, from: Long, to: Long)
+}
+
+/** That a song of the library is matched with one of a platform. */
+data class MatchedItem(val songId: Long, val itemId: String)
+
 data class TagFilterRow(val id: Long, val filterState: Int)
 
 /**
@@ -444,13 +609,14 @@ interface TagDao {
     suspend fun deleteTagEdge(parentId: Long, childId: Long)
 }
 
-/** The songs that wait for their files and have a tag, a play, a comment, a match or a preset's cover to hand over. */
+/** The songs that wait for their files and have anything to hand over: a tag, a play, a comment, a match, a preset's cover or a place in a playlist. */
 private const val WAITING_WITH_SOMETHING = """
     FROM songs s WHERE s.id < 0 AND (
         EXISTS (SELECT 1 FROM song_tag WHERE songId = s.id)
         OR EXISTS (SELECT 1 FROM play_history WHERE songId = s.id)
         OR EXISTS (SELECT 1 FROM song_comment WHERE songId = s.id)
         OR EXISTS (SELECT 1 FROM song_match WHERE songId = s.id)
+        OR EXISTS (SELECT 1 FROM imported_song WHERE songId = s.id)
         OR EXISTS (SELECT 1 FROM presets WHERE coverSongId = s.id)
     )
 """

@@ -15,8 +15,9 @@ import io.github.linnnnnn42.tagtunesa.domain.AppTag
         Song::class, Tag::class, SongTag::class, TagParent::class, PlayRecord::class, AiSuggestionCache::class,
         Preset::class, PresetTag::class, RestoredSong::class, SongComment::class,
         SongMatch::class, MatchProposal::class, MatchCheck::class, MatchMiss::class,
+        ImportedPlaylist::class, ImportedSong::class,
     ],
-    version = 14,
+    version = 15,
     exportSchema = true,
     autoMigrations = [
         // 2: tag_parent (nested tags)
@@ -45,6 +46,8 @@ import io.github.linnnnnn42.tagtunesa.domain.AppTag
         AutoMigration(from = 12, to = 13),
         // 14: match_miss (on which platforms a song wasn't found)
         AutoMigration(from = 13, to = 14, spec = AppDatabase.AddMisses::class),
+        // 15: imported_playlist and imported_song (playlists of platforms, and which tag their songs got)
+        AutoMigration(from = 14, to = 15),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -56,6 +59,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun backupDao(): BackupDao
     abstract fun commentDao(): CommentDao
     abstract fun matchDao(): MatchDao
+    abstract fun playlistDao(): PlaylistDao
 
     /** For each version that brings new tags of the app's own. */
     class AddAppTags : AutoMigrationSpec {

@@ -220,6 +220,72 @@ data class SongMatch(
     val raw: String,
 )
 
+/**
+ * A playlist of a platform whose songs, as far as the library has them, carry a tag. Reading it again
+ * and changing the tags only happens when the user asks for it.
+ */
+@Entity(tableName = "imported_playlist", indices = [Index(value = ["link"], unique = true), Index("tagId")])
+data class ImportedPlaylist(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** What the user pasted, which the plugin could read. */
+    val link: String,
+    /** As the plugin calls it, see [SongMatch.platform]. */
+    val platform: String,
+    /**
+     * Not a foreign key: a deleted tag may be put back by undo, and while it is gone the playlist only waits
+     * for the user to choose another. Null for one of a backup whose tag isn't here.
+     */
+    val tagId: Long?,
+    /** What the tag was called the last time, for when it is gone. */
+    val tagName: String,
+    /** How many songs it had the last time. */
+    val songCount: Int,
+    val createdAt: Long,
+)
+
+/** What is known of one song of an [ImportedPlaylist], only as far as the next update needs it. */
+@Entity(
+    tableName = "imported_song",
+    primaryKeys = ["playlistId", "itemId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = ImportedPlaylist::class,
+            parentColumns = ["id"],
+            childColumns = ["playlistId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        // The user's decisions about it stay when the library's song goes.
+        ForeignKey(
+            entity = Song::class,
+            parentColumns = ["id"],
+            childColumns = ["songId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [Index("songId")],
+)
+data class ImportedSong(
+    val playlistId: Long,
+    /** The song's id on the platform. */
+    val itemId: String,
+    /** Which one of the library it is. */
+    val songId: Long?,
+    /** See `ImportedState.code`. */
+    val state: Int,
+)
+
+/** An [ImportedPlaylist] with its tag as it is now, for the list of them. */
+data class ImportedPlaylistLine(
+    val id: Long,
+    val platform: String,
+    /** Null when there is none any more that songs can carry. */
+    val tagId: Long?,
+    val tagName: String,
+    val songCount: Int,
+    /** How many different songs of the library are in it. */
+    val foundCount: Int,
+)
+
 /** How many songs of the library have a match on a platform. */
 data class PlatformCount(val platform: String, val songCount: Int)
 

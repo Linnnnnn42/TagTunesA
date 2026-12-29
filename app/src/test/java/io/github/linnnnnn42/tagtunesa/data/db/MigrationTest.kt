@@ -290,6 +290,32 @@ class MigrationTest {
     }
 
     @Test
+    fun importedPlaylistsStartEmptyAndTheRestStays() {
+        val helper = helper("from-14")
+        helper.createDatabase(14).use { db ->
+            db.insertSong(1, "Song A")
+            db.execSQL("INSERT INTO song_tag (songId, tagId) SELECT 1, id FROM tags LIMIT 1")
+            db.execSQL(
+                "INSERT INTO song_match (songId, platform, itemId, title, artist, album, createdAt, raw) " +
+                    "VALUES (1, 'P', '7', 'Song A', '', '', 1000, '{}')",
+            )
+        }
+
+        helper.runMigrationsAndValidate(latest).use { db ->
+            assertEquals(listOf("1:P:7"), db.rows("SELECT songId || ':' || platform || ':' || itemId FROM song_match"))
+            for (table in listOf("imported_playlist", "imported_song")) {
+                assertEquals(listOf("0"), db.rows("SELECT CAST(count(*) AS TEXT) FROM $table"))
+            }
+            db.execSQL(
+                "INSERT INTO imported_playlist (id, link, platform, tagId, tagName, songCount, createdAt) " +
+                    "VALUES (1, 'l', 'P', NULL, 't', 1, 1000)",
+            )
+            db.execSQL("INSERT INTO imported_song (playlistId, itemId, songId, state) VALUES (1, '7', 1, 1), (1, '8', NULL, 4)")
+        }
+        assertRoomOpens("from-14")
+    }
+
+    @Test
     fun missingAppTagRowsComeBackWhenTheDatabaseOpens() {
         // A database of the current version made from its schema alone has none of the rows.
         helper("reopen").createDatabase(latest).use { db -> db.insertSong(1, "Song A") }

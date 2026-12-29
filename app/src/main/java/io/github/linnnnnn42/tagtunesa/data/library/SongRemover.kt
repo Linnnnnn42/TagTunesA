@@ -47,8 +47,14 @@ interface RemovalJournal {
  */
 data class RemovalOutcome(val removed: Set<Long>, val trashed: Int, val failed: Int)
 
-/** Gives one song the tags, plays, comments, matches and preset covers of another, whose row is to be deleted next. */
+/** Gives one song the tags, plays, comments, matches, preset covers and places in playlists of another, whose row is to be deleted next. */
 internal suspend fun AppDatabase.handOver(fromSongId: Long, toSongId: Long) {
+    // While it can still be told whose doing the tags are
+    playlistDao().noticeTakenOff(fromSongId)
+    playlistDao().noticeTakenOff(toSongId)
+    playlistDao().yieldToOwn(fromSongId, toSongId)
+    playlistDao().yieldToOwn(toSongId, fromSongId)
+    playlistDao().move(fromSongId, toSongId)
     tagDao().copyLinks(fromSongId, toSongId)
     playDao().moveRecords(fromSongId, toSongId)
     commentDao().move(fromSongId, toSongId)
