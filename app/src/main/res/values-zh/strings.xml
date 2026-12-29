@@ -123,6 +123,20 @@
     <string name="comments_unreadable">评论读取失败</string>
     <string name="comments_undo_failed">没能恢复删除的评论</string>
     <string name="comments_song_gone">无法撤销：这首歌已经不在音乐库里</string>
+    <string name="comments_only_mine">只看我的</string>
+    <string name="comments_none_mine">你还没有给这首歌写过评论</string>
+    <string name="comments_from">来自%1$s的评论</string>
+    <string name="comments_platform">切换平台</string>
+    <string name="comments_match_first">先匹配这首歌</string>
+    <string name="comments_loading">正在加载评论</string>
+    <string name="comments_load_failed">加载失败</string>
+    <string name="comments_someone">平台用户</string>
+    <plurals name="comments_replies">
+        <item quantity="other">展开 %1$d 条回复</item>
+    </plurals>
+    <plurals name="comments_likes">
+        <item quantity="other">%1$s 个赞</item>
+    </plurals>
     <plurals name="comments_deleted">
         <item quantity="other">已删除 %d 条评论</item>
     </plurals>

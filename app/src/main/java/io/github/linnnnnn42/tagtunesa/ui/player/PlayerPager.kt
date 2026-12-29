@@ -77,6 +77,12 @@ internal class PlayerPager(private val scope: CoroutineScope, start: PlayerPage 
     /** From the moment they come in until it is back at rest on the main page. */
     val areCommentsShown: Boolean get() = axis == Orientation.Vertical
 
+    /** Between [start] and [release]. */
+    private var isHeld by mutableStateOf(false)
+
+    /** The comments are all the way in, and no finger is about to take them back. */
+    val areCommentsAtRest: Boolean by derivedStateOf { !isHeld && up >= 1f }
+
     /** The player's size, which says how far a finger has to go for a page. */
     var size = IntSize.Zero
 
@@ -102,6 +108,7 @@ internal class PlayerPager(private val scope: CoroutineScope, start: PlayerPage 
     /** A drag begins on the page that is shown. */
     fun start() {
         from = current
+        isHeld = true
     }
 
     /** The finger has gone [by] pixels along [along]. From a page beside the main one there is only the way back. */
@@ -124,6 +131,7 @@ internal class PlayerPager(private val scope: CoroutineScope, start: PlayerPage 
 
     /** The finger has let go, at [velocity] in pixels a second: on to the page it was flung to, or else to the nearer one. */
     fun release(velocity: Float, along: Orientation) {
+        isHeld = false
         if (!canTurn(along)) return
         val value = at.value
         val place = when {

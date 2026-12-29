@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -38,10 +39,12 @@ import io.github.linnnnnn42.tagtunesa.data.db.SongComment
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
+import io.github.linnnnnn42.tagtunesa.plugins.PluginsState
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -85,8 +88,9 @@ class CommentsPageTest {
         .setQueryExecutor { if (isReading) threads.execute(it) else waiting += it }
         .build()
     private var savedState = SavedStateHandle()
-    private var viewModel = CommentsViewModel(CommentRepository(db), emptyFlow(), savedState)
-    private val songs = listOf(1L to "A song", 2L to "Another").map { (id, title) -> Song(id = id, uri = "content://$id", title = title) }
+    private val platforms = FakePlatforms(db)
+    private var viewModel = CommentsViewModel(CommentRepository(db), platforms.source, emptyFlow(), savedState)
+    private val songs = listOf(1L to "A song", 2L to "Another", 3L to "A third").map { (id, title) -> Song(id = id, uri = "content://$id", title = title) }
     private val nothing = "Nothing written on this song yet. Leave the first comment!"
     private val toPlaying = "Back to the comments on the playing song"
     private val match = "Match this song"
@@ -144,7 +148,7 @@ class CommentsPageTest {
                             onPlayPause = {}, onPrevious = {}, onNext = {}, onSeek = {}, onCycleRepeat = {}, onToggleShuffle = {},
                             onToggleTag = {}, onCreateTag = { _, _, _ -> },
                             onEditInLyrico = { done += "Lyrico ${it.id}" },
-                            onMatch = { done += "match ${it.id}" },
+                            onMatch = { done += "match $it" },
                             matchedOn = { matchedOn },
                         ),
                     )
@@ -239,7 +243,7 @@ class CommentsPageTest {
 
     private fun type(text: String, song: Long = 1) = viewModel.draftOf(song).field.setTextAndPlaceCursorAtEnd(text)
     private fun typed(song: Long = 1) = viewModel.draftOf(song).field.text.toString()
-    private fun comments() = (viewModel.comments.value as CommentList.Loaded).comments
+    private fun comments() = (viewModel.comments.value.own as CommentList.Loaded).comments
 
     /** One finger from [x], [y] by [dx], [dy], a frame at a time. It rests before it lifts unless the page is [flung]. */
     private fun drag(x: Float, y: Float, dx: Float = 0f, dy: Float = 0f, flung: Boolean = false, beforeLifting: () -> Unit = {}) {
@@ -261,7 +265,7 @@ class CommentsPageTest {
     /** From the controls at the foot of the main page. */
     private fun swipeUp() {
         drag(width() * 0.75f, height() * 0.9f, dy = -height() * 0.4f)
-        waitUntil("the comments are read") { viewModel.song.value != null && viewModel.comments.value != CommentList.Loading }
+        waitUntil("the comments are read") { viewModel.song.value != null && viewModel.comments.value.own != CommentList.Loading }
         settle()
     }
 
@@ -320,6 +324,7 @@ class CommentsPageTest {
         theCommentsScrollFirst()
         turningThePhone()
         theActivityIsRecreated()
+        aPlatformsComments()
         RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
         show()
         sideways()
@@ -549,9 +554,9 @@ class CommentsPageTest {
         viewModel.viewModelScope.cancel()
         savedState = SavedStateHandle.createHandle(bundle, null)
         isReading = false
-        viewModel = CommentsViewModel(CommentRepository(db), emptyFlow(), savedState)
+        viewModel = CommentsViewModel(CommentRepository(db), platforms.source, emptyFlow(), savedState)
         show(saved.performSave())
-        assertEquals("the page is there before them", CommentList.Loading, viewModel.comments.value)
+        assertEquals("the page is there before them", CommentList.Loading, viewModel.comments.value.own)
         assertTrue(shows(match))
         isReading = true
         generateSequence { waiting.poll() }.forEach(threads::execute)
@@ -634,5 +639,109 @@ class CommentsPageTest {
         assertOnMain()
         assertEquals("one\ntwo\nthree\nfour", typed())
         assertEquals("the play button is back in its place", play, top(find("Play")), 1f)
+    }
+
+    private fun isOn(text: String) = button(text).config.getOrNull(SemanticsProperties.ToggleableState) == ToggleableState.On
+
+    private fun aPlatformsComments() {
+        val first = "Match this song first"
+        playing = songs[2]
+        platforms.install("P", "Q")
+        platforms.answers["P"] = { page ->
+            when (page) {
+                1 -> FakePlatforms.page(
+                    FakePlatforms.comment(
+                        "with replies", user = "",
+                        more = ""","like":12345,"createAt":5,"replies":[${(1..4).joinToString { FakePlatforms.comment("reply $it", user = "R$it") }}]""",
+                    ),
+                    *(1..20).map { FakePlatforms.comment("p $it") }.toTypedArray(), isEnd = false,
+                )
+
+                2 -> FakePlatforms.page("second", 20, isEnd = false)
+                else -> "nonsense"
+            }
+        }
+        swipeUp()
+        waitFor(first)
+        assertFalse("who knows whether there are any", shows(nothing))
+        assertFalse(shows("P"))
+        press(first)
+        assertEquals("for the open song", listOf("match 3"), done)
+        done.clear()
+        platforms.match(3, "P")
+        waitFor("with replies")
+        assertTrue("whose they are", shows("Comments from P"))
+        assertEquals(listOf("P s3 1"), platforms.asked)
+        back()
+        assertOnMain()
+
+        drag(width() * 0.75f, height() * 0.9f, dy = -height() * 0.1f)
+        assertOnMain()
+        drag(width() * 0.75f, height() * 0.9f, dy = -height() * 0.7f) {
+            waitUntil("they are all the way in") { viewModel.comments.value.platform.progress == PlatformComments.Progress.Loading }
+            repeat(20) { frame() }
+            assertEquals("nothing is asked while it is held", 1, platforms.asked.size)
+        }
+        waitFor("with replies")
+        assertEquals("and only one page, as there is enough to see", listOf("P s3 1", "P s3 1"), platforms.asked)
+
+        assertTrue(shows("Platform user") && shows("12K likes"))
+        assertTrue(shows("reply 2") && !shows("reply 3"))
+        press("Show 2 more replies")
+        waitFor("reply 4")
+        type("Mine", song = 3)
+        press("Post")
+        waitFor("Mine")
+        assertTrue("at the top", top(find("Mine")) < top(find("with replies")))
+        assertFalse(isOn("Only mine"))
+        press("Only mine")
+        waitUntil("the others are gone") { !shows("with replies") }
+        settle()
+        assertTrue(isOn("Only mine") && shows("Mine"))
+        press("Only mine")
+        waitFor("with replies")
+
+        // Down to the second page, and to the third, which fails.
+        fun scroll() = drag(width() / 2f, height() * 0.7f, dy = -height() * 0.4f)
+        repeat(4) { scroll() }
+        waitUntil("the second page") { platforms.asked.last() == "P s3 2" }
+        waitUntil("the end") { scroll(); shows("Couldn't load") }
+        assertEquals("P s3 3", platforms.asked.last())
+        val asked = platforms.asked.size
+        scroll()
+        assertEquals("it doesn't ask again by itself", asked, platforms.asked.size)
+        platforms.answers["P"] = { FakePlatforms.page("last", 1, isEnd = true) }
+        press("Retry")
+        waitFor("last 1")
+        assertFalse(shows("Couldn't load") || shows("Retry"))
+
+        // Turning the phone recreates the activity, and nothing else.
+        val items = viewModel.comments.value.items
+        show(saved.performSave())
+        assertTrue("where it was", shows("last 1"))
+        assertEquals(items, viewModel.comments.value.items)
+        assertEquals(asked + 1, platforms.asked.size)
+
+        back()
+        platforms.answers["P"] = { FakePlatforms.page(isEnd = true) }
+        runBlocking { db.commentDao().delete(db.commentDao().observe(3).first().single().id) }
+        swipeUp()
+        waitFor(nothing)
+        assertTrue("the platform is still named", shows("Comments from P"))
+        assertFalse("there is nothing to hide", shows("Only mine"))
+        platforms.match(3, "Q")
+        waitFor("Switch platform")
+        assertEquals("P", state("Switch platform"))
+        viewModel.choosePlatform("id-Q")
+        waitFor("Couldn't load")
+        assertEquals("Q", state("Switch platform"))
+        assertFalse(shows(nothing))
+        press("Only mine")
+        waitFor("You haven't written anything on this song yet")
+        back()
+        assertOnMain()
+        platforms.state.value = PluginsState()
+        playing = songs[0]
+        settle()
     }
 }

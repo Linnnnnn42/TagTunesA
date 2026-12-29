@@ -66,6 +66,27 @@ class PlayerPagerTest {
     }
 
     @Test
+    fun `the comments are at rest once they are in and let go`() {
+        pager.start()
+        pager.drag(-3000f, Vertical)
+        assertEquals(1f, pager.up, 0f)
+        assertFalse("still held", pager.areCommentsAtRest)
+        pager.release(0f, Vertical)
+        frames(2)
+        assertTrue(pager.areCommentsAtRest)
+        pager.start()
+        pager.release(0f, Horizontal)
+        assertTrue("nor does a drag sideways change that", pager.areCommentsAtRest)
+        pager.swipe(600f, Vertical)
+        assertFalse(pager.areCommentsAtRest)
+        pager.settled()
+        pager.swipe(-100f, Vertical, velocity = -900f)
+        assertFalse("on the way", pager.areCommentsAtRest)
+        pager.settled()
+        assertTrue(pager.areCommentsAtRest)
+    }
+
+    @Test
     fun `it follows the finger, sideways or up`() {
         pager.start()
         pager.drag(-250f, Horizontal)

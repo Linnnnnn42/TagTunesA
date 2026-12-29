@@ -14,6 +14,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.data.CommentRepository
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongComment
+import io.github.linnnnnn42.tagtunesa.data.match.PlatformCommentSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -22,7 +23,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -35,7 +36,7 @@ import kotlinx.coroutines.withContext
 /** The song whose comments are open. */
 data class CommentedSong(val id: Long, val title: String)
 
-/** The comments of the open song. */
+/** The user's own comments on the open song. */
 sealed interface CommentList {
     data object Loading : CommentList
 
@@ -43,6 +44,16 @@ sealed interface CommentList {
     data class Loaded(val comments: List<SongComment>) : CommentList
     data object Unreadable : CommentList
 }
+
+/** The comments on the open song, the user's own and a platform's. */
+data class ShownComments(
+    val own: CommentList = CommentList.Loading,
+    val platform: PlatformComments = PlatformComments(),
+    /** The platform's part is left out of [items], and isn't to be shown otherwise. */
+    val isOnlyMine: Boolean = false,
+    /** Both, as they are listed. */
+    val items: List<CommentItem> = emptyList(),
+)
 
 /** What the page has to say about deleted comments. */
 sealed interface CommentNotice {
@@ -98,7 +109,8 @@ class CommentDraft(newText: String = "") {
 }
 
 /**
- * The comments of one song at a time, the one the page was opened for, whatever plays by now. What is
+ * The comments of one song at a time, the one the page was opened for, whatever plays by now: the user's
+ * own, and those of a platform, which are read when the page is there and never stored. What is
  * being written is kept for each song until the app ends, so leaving the page or turning the phone
  * loses nothing, and nothing ends up on another song. Should the system end the app in the background,
  * the open page and what is being written in it come back; the texts of other songs don't.
@@ -106,6 +118,7 @@ class CommentDraft(newText: String = "") {
 @OptIn(ExperimentalCoroutinesApi::class)
 class CommentsViewModel(
     private val repository: CommentRepository,
+    platforms: PlatformCommentSource,
     /** See `LibraryRepository.renumbered`. */
     renumbered: Flow<Map<Long, Long>>,
     savedState: SavedStateHandle,
@@ -116,12 +129,22 @@ class CommentsViewModel(
     /** Null while the page is closed. */
     val song: StateFlow<CommentedSong?> = _song.asStateFlow()
 
+    /** Not a data class: opening the page for the same song again is another opening. */
+    private class Opening(val songId: Long, val mixer: CommentMixer = CommentMixer())
+
+    private val opening = MutableStateFlow(_song.value?.let { Opening(it.id) })
+    private val loader = PlatformCommentsLoader(viewModelScope, platforms)
+    private val isOnlyMine = MutableStateFlow(false)
+
     /** Nothing is read while the page is closed. */
-    val comments: StateFlow<CommentList> = _song
-        .map { it?.id }
-        .distinctUntilChanged()
-        .flatMapLatest { id -> if (id == null) flowOf(CommentList.Loading) else commentsOf(id) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, CommentList.Loading)
+    val comments: StateFlow<ShownComments> = opening
+        .flatMapLatest { opening ->
+            if (opening == null) flowOf(ShownComments())
+            else combine(commentsOf(opening.songId), loader.state, isOnlyMine) { own, platform, isOnlyMine ->
+                shown(opening.mixer, own, platform, isOnlyMine)
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ShownComments())
 
     private val _notice = MutableStateFlow<CommentNotice?>(null)
     val notice: StateFlow<CommentNotice?> = _notice.asStateFlow()
@@ -129,6 +152,17 @@ class CommentsViewModel(
     init {
         savedState.setSavedStateProvider(SAVED, ::save)
         viewModelScope.launch { renumbered.collect(::renumber) }
+        _song.value?.let { loader.open(it.id) }
+    }
+
+    private fun shown(mixer: CommentMixer, own: CommentList, platform: PlatformComments, isOnlyMine: Boolean): ShownComments {
+        val items = when (own) {
+            // The page waits for them.
+            CommentList.Loading -> emptyList()
+            CommentList.Unreadable -> platform.comments.map { CommentItem.OfPlatform(it.key, it.comment) }
+            is CommentList.Loaded -> mixer.mix(own.comments, platform)
+        }
+        return ShownComments(own, platform, isOnlyMine, if (isOnlyMine) items.filterIsInstance<CommentItem.Own>() else items)
     }
 
     private fun commentsOf(songId: Long): Flow<CommentList> = repository.ofSong(songId)
@@ -141,13 +175,37 @@ class CommentsViewModel(
     fun open(song: Song) {
         _notice.value = null
         _song.value = CommentedSong(song.id, song.title)
+        isOnlyMine.value = false
+        loader.open(song.id)
+        opening.value = Opening(song.id)
+    }
+
+    /** The page has come to rest, rather than being pulled in and maybe let go again: now a platform may be asked. */
+    fun arrive() {
+        if (_song.value != null) loader.allow()
     }
 
     fun close() {
         _song.value = null
+        opening.value = null
+        loader.close()
         _notice.value = null
         drafts.values.removeAll { it.isEmpty && !it.saving }
     }
+
+    /** Hides the platform's comments, until the page is opened again. */
+    fun showOnlyMine(isOnlyMine: Boolean) {
+        this.isOnlyMine.value = isOnlyMine
+    }
+
+    /** Shows the comments of another platform, by its [CommentPlatform.id]. */
+    fun choosePlatform(id: String) = loader.choose(id)
+
+    /** The next page of the platform's comments, unless there is none, it is coming, or it couldn't be read. */
+    fun loadMore() = loader.loadMore()
+
+    /** Asks the platform again after that. */
+    fun retry() = loader.retry()
 
     /**
      * Saves what is in the input: as the comment [editing], or as a new one when that is null. Does
@@ -224,6 +282,11 @@ class CommentsViewModel(
             }
         }
         _song.update { song -> song?.copy(id = newIds[song.id] ?: song.id) }
+        opening.value?.let { old ->
+            val id = newIds[old.songId] ?: return@let
+            loader.follow(id)
+            opening.value = Opening(id, old.mixer)
+        }
     }
 
     /** Null when it failed, as with a full disk. Once begun it is finished, even if the activity ends. */

@@ -138,8 +138,8 @@ data class FullPlayerActions(
     val hasLyrico: Boolean = false,
     /** Opens the song in Lyrico, or says that it isn't installed. */
     val onEditInLyrico: (Song) -> Unit = {},
-    /** Opens what the song is on platforms, in a sheet over the player. */
-    val onMatch: (Song) -> Unit = {},
+    /** Opens what the song with this id is on platforms, in a sheet over the player. */
+    val onMatch: (Long) -> Unit = {},
     /** The platform the song with this id is matched on, or null. */
     val matchedOn: (Long) -> Flow<String?> = { flowOf(null) },
     /** Plays the song at this index of the player's queue (see [QueueEntry.index]). */
@@ -194,11 +194,12 @@ fun FullPlayer(
         wasOpen = visible
         if (!visible) return@LaunchedEffect
         // The comments are those of the song that plays as they come in, and stay with it.
-        snapshotFlow { pager.areCommentsShown to playing }.collect { (areShown, song) ->
+        snapshotFlow { Triple(pager.areCommentsShown, pager.areCommentsAtRest, playing) }.collect { (areShown, areAtRest, song) ->
             when {
                 !areShown -> comments.close()
                 comments.song.value == null && song != null -> comments.open(song)
             }
+            if (areAtRest) comments.arrive()
         }
     }
     val pull = remember(pager) { CommentsPull(pager) { playing != null } }

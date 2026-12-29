@@ -30,6 +30,7 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(AndroidJUnit4::class)
 class CommentsViewModelTest {
     private lateinit var db: AppDatabase
+    private lateinit var platforms: FakePlatforms
     private lateinit var viewModel: CommentsViewModel
     private val renumbered = MutableSharedFlow<Map<Long, Long>>(extraBufferCapacity = 1)
     private val savedState = SavedStateHandle()
@@ -41,7 +42,8 @@ class CommentsViewModelTest {
             .allowMainThreadQueries()
             .build()
         runBlocking { db.songDao().upsert(songs) }
-        viewModel = CommentsViewModel(CommentRepository(db), renumbered, savedState)
+        platforms = FakePlatforms(db)
+        viewModel = CommentsViewModel(CommentRepository(db), platforms.source, renumbered, savedState)
     }
 
     @After
@@ -60,8 +62,8 @@ class CommentsViewModelTest {
         }
     }
 
-    private fun list() = (viewModel.comments.value as CommentList.Loaded).comments
-    private fun texts() = (viewModel.comments.value as? CommentList.Loaded)?.comments?.map { it.text }
+    private fun list() = (viewModel.comments.value.own as CommentList.Loaded).comments
+    private fun texts() = (viewModel.comments.value.own as? CommentList.Loaded)?.comments?.map { it.text }
     private fun waitFor(vararg texts: String) = waitUntil("${texts.toList()}, not ${texts()}") { texts() == texts.toList() }
     private fun type(text: String) = viewModel.draftOf(viewModel.song.value!!.id).field.setTextAndPlaceCursorAtEnd(text)
     private fun typed(song: Long) = viewModel.draftOf(song).field.text.toString()
@@ -76,14 +78,14 @@ class CommentsViewModelTest {
 
     @Test
     fun `what is written stays with its song`() {
-        assertEquals(CommentList.Loading, viewModel.comments.value)
+        assertEquals(CommentList.Loading, viewModel.comments.value.own)
         viewModel.open(songs[0])
         waitFor()
         post("  one \n")
         waitFor("one")
         type("half")
         viewModel.close()
-        waitUntil("nothing is read") { viewModel.comments.value == CommentList.Loading }
+        waitUntil("nothing is read") { viewModel.comments.value.own == CommentList.Loading }
 
         viewModel.open(songs[1])
         waitFor()
@@ -192,9 +194,9 @@ class CommentsViewModelTest {
     fun `comments that can't be read don't end the app`() {
         sql("ALTER TABLE song_comment RENAME TO elsewhere")
         viewModel.open(songs[0])
-        waitUntil("it says so") { viewModel.comments.value == CommentList.Unreadable }
+        waitUntil("it says so") { viewModel.comments.value.own == CommentList.Unreadable }
         viewModel.close()
-        waitUntil("nothing is read") { viewModel.comments.value == CommentList.Loading }
+        waitUntil("nothing is read") { viewModel.comments.value.own == CommentList.Loading }
         sql("ALTER TABLE elsewhere RENAME TO song_comment")
         viewModel.open(songs[0])
         waitFor()
@@ -204,7 +206,7 @@ class CommentsViewModelTest {
     fun `what is being written outlives the app`() {
         fun restarted(): CommentsViewModel {
             val saved = savedState.savedStateProvider().saveState()
-            return CommentsViewModel(CommentRepository(db), renumbered, SavedStateHandle.createHandle(saved, Bundle()))
+            return CommentsViewModel(CommentRepository(db), platforms.source, renumbered, SavedStateHandle.createHandle(saved, Bundle()))
         }
         assertNull("nothing was open", restarted().also { it.viewModelScope.cancel() }.song.value)
         viewModel.open(songs[0])
@@ -279,5 +281,112 @@ class CommentsViewModelTest {
         waitFor("one")
         viewModel.submit(null)
         waitFor("half", "one")
+    }
+
+    // ---- With those of a platform --------------------------------------------------------------
+
+    private fun keys() = viewModel.comments.value.items.map { it.key }
+    private fun hasItems(count: Int) = waitUntil("$count comments, not ${keys()}") { keys().size == count }
+    private fun platform() = viewModel.comments.value.platform
+
+    /** P has pages of ten on song 1, and Q one comment. */
+    private fun withPlatforms() {
+        platforms.install("P", "Q")
+        platforms.match(1, "P")
+        platforms.match(1, "Q")
+        platforms.answers["P"] = { FakePlatforms.page("page $it", 10, isEnd = it == 3) }
+        platforms.answers["Q"] = { FakePlatforms.page("q", 1, isEnd = true) }
+    }
+
+    @Test
+    fun `own comments are among the platform's, at the same places while the page is open`() {
+        withPlatforms()
+        viewModel.open(songs[0])
+        listOf("one", "two", "three").forEach(::post)
+        viewModel.close()
+        viewModel.open(songs[0])
+        waitFor("three", "two", "one")
+        assertEquals("they don't wait for the platform", 3, keys().size)
+        assertEquals("which isn't asked yet", emptyList<String>(), platforms.asked)
+        viewModel.arrive()
+        hasItems(13)
+        val first = keys()
+        assertEquals(2, first.take(5).count { it is Long })
+
+        viewModel.loadMore()
+        viewModel.loadMore()
+        hasItems(23)
+        assertEquals("more pages come after them", first, keys().take(13))
+        assertEquals(listOf("P s1 1", "P s1 2"), platforms.asked)
+        post("four")
+        hasItems(24)
+        assertEquals("a new one is at the top", first, keys().drop(1).take(13))
+        viewModel.delete(list()[0])
+        hasItems(23)
+
+        viewModel.showOnlyMine(true)
+        waitUntil("only the own ones") { keys() == list().map { it.id } }
+        viewModel.showOnlyMine(false)
+        hasItems(23)
+        assertEquals(first, keys().take(13))
+
+        viewModel.showOnlyMine(true)
+        viewModel.close()
+        viewModel.open(songs[0])
+        waitUntil("they wait again") { platform().progress == PlatformComments.Progress.Loading && keys().size == 3 }
+        assertFalse("anew it shows all", viewModel.comments.value.isOnlyMine)
+        assertEquals(2, platforms.asked.size)
+    }
+
+    @Test
+    fun `own comments can be written whatever the platform does`() {
+        withPlatforms()
+        platforms.answers.remove("P")
+        viewModel.open(songs[0])
+        viewModel.arrive()
+        waitUntil("it failed") { platform().progress == PlatformComments.Progress.Failed }
+        post("one")
+        waitFor("one")
+        assertEquals(1, keys().size)
+        viewModel.choosePlatform("id-Q")
+        hasItems(2)
+        viewModel.delete(list()[0])
+        hasItems(1)
+
+        sql("ALTER TABLE song_comment RENAME TO elsewhere")
+        viewModel.close()
+        viewModel.open(songs[0])
+        viewModel.arrive()
+        waitUntil("the own ones can't be read") { viewModel.comments.value.own == CommentList.Unreadable }
+        platforms.answers["P"] = { FakePlatforms.page("p", 2, isEnd = true) }
+        waitUntil("it failed") { platform().progress == PlatformComments.Progress.Failed }
+        viewModel.retry()
+        hasItems(2)
+    }
+
+    @Test
+    fun `another song's are loaded at once when the page is there`() {
+        withPlatforms()
+        platforms.match(2, "Q")
+        viewModel.open(songs[0])
+        viewModel.arrive()
+        hasItems(10)
+        viewModel.open(songs[1])
+        hasItems(1)
+        assertEquals("Q s2 1", platforms.asked.last())
+
+        // The same song under another id stays as it is.
+        post("one")
+        hasItems(2)
+        val before = keys().last()
+        runBlocking {
+            db.songDao().upsert(listOf(songs[1].copy(id = 9)))
+            db.commentDao().move(2, 9)
+        }
+        platforms.match(9, "Q", "s2")
+        renumbered.tryEmit(mapOf(2L to 9L))
+        waitUntil("the song is followed") { viewModel.song.value?.id == 9L && keys().size == 2 }
+        assertEquals(before, keys().last())
+        assertEquals(2, platforms.asked.size)
     }
 }

@@ -9,6 +9,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.linnnnnn42.tagtunesa.AppContainer
+import io.github.linnnnnn42.tagtunesa.data.match.PlatformCommentSource
 import io.github.linnnnnn42.tagtunesa.ui.player.CommentsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerViewModel
 
@@ -39,7 +40,8 @@ internal fun rememberAppViewModels(container: AppContainer, libraryVm: LibraryVi
     val songsVm: SongsViewModel = viewModel { SongsViewModel(container, libraryVm.songs) }
     val playerVm: PlayerViewModel = viewModel { PlayerViewModel(container, libraryVm.songsById) }
     val commentsVm: CommentsViewModel = viewModel {
-        CommentsViewModel(container.comments, container.library.renumbered, createSavedStateHandle())
+        val platforms = PlatformCommentSource(container.matches, { container.plugins.state }, { container.plugins.open(it) })
+        CommentsViewModel(container.comments, platforms, container.library.renumbered, createSavedStateHandle())
     }
     val aiVm: AiViewModel = viewModel { AiViewModel(container, libraryVm.songs) }
     val presetsVm: PresetsViewModel = viewModel { PresetsViewModel(container, libraryVm.songs) }

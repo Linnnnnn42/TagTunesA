@@ -249,7 +249,7 @@ internal fun PlayerPage(
                 onCreateTag = { songId, name, onResult -> vms.tags.addTag(name, songId = songId, onResult = onResult) },
                 hasLyrico = lyrico.available,
                 onEditInLyrico = lyrico::edit,
-                onMatch = { vms.songMatch.openDirect(it.id) },
+                onMatch = vms.songMatch::openDirect,
                 matchedOn = vms.songMatch::matchedOn,
                 onPlayAt = vms.player::playAt,
                 onArtist = { jumps.searchSongs(SongSearch.quoted(it), SearchField.Artist) },
