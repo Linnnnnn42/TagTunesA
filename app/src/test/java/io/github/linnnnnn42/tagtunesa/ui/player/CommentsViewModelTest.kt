@@ -358,8 +358,8 @@ class CommentsViewModelTest {
         viewModel.open(songs[0])
         viewModel.arrive()
         waitUntil("the own ones can't be read") { viewModel.comments.value.own == CommentList.Unreadable }
-        platforms.answers["P"] = { FakePlatforms.page("p", 2, isEnd = true) }
         waitUntil("it failed") { platform().progress == PlatformComments.Progress.Failed }
+        platforms.answers["P"] = { FakePlatforms.page("p", 2, isEnd = true) }
         viewModel.retry()
         hasItems(2)
     }

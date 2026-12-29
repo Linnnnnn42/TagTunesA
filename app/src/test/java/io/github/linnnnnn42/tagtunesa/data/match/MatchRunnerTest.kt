@@ -178,7 +178,8 @@ class MatchRunnerTest {
         }
         val runner = runner()
         runner.start(MatchScope.All)
-        withTimeout(20_000) { runner.state.first { it is MatchRun.Running && it.phase == MatchPhase.Searching && it.done >= 6 } }
+        // The sixth is held back too when the seventh is asked for at the same time.
+        withTimeout(20_000) { runner.state.first { it is MatchRun.Running && it.phase == MatchPhase.Searching && it.done >= 5 } }
         runner.stop()
         assertEquals(MatchEnd.Stopped, runner.end().end)
         val kept = groups().size
