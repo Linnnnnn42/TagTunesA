@@ -49,6 +49,13 @@ by kind.
   come. Tap it for the same panel as on Zen mode's page: the time left, pause, skip and end, the music, and keeping the
   screen on. With the phone on its side the panel has two columns.
 - **Changed** "Keep the screen on" now also counts in the full player while Zen mode runs, not only on its own page.
+- **Added** "Keep the current music" for a focus or break: what is playing goes on into it, your own music or the
+  preset of the block before, without stopping or starting over, and the queue, shuffle and repeat stay as they are.
+  When nothing is playing, it stays quiet, and you can play something at any time. The bells ring over the music,
+  which is turned down until they are done. When the whole session ends, the music still fades out and stops.
+- **Changed** The music of a block is chosen from one menu: keep the current music, no music or a preset. Keeping it is
+  now what a new block does, and also blocks that had no preset chosen or whose preset was deleted, which used to be
+  quiet. Blocks with a preset or without music stay as you set them.
 
 ### Settings & more
 - **Added** Plugins: Settings → Plugins runs plugins made for MusicFree, to look up information about music and
