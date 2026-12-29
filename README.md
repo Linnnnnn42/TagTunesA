@@ -67,7 +67,7 @@ Other languages: [English](README.md), [中文](README-zh.md).
 - Each tag row cycles through the covers of random songs under it (up to three, one per album;
   drawn anew each time the app starts)
 - Attach tags to the playing song from the full player, or to any song by long-pressing it
-  (or swiping it left and tapping ⋯) in a list. In both places *New tag* creates a tag and puts it on the song
+  (or swiping it left) in a list. In both places *New tag* creates a tag and puts it on the song
   at once; in the full player its dialog takes the cover colors. Tags a song already has through
   a sub-tag are marked
 - **Mix tab**: mix a playlist from tags. The tag filter hides above the playlist: pull the
