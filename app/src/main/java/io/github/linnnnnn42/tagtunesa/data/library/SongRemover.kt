@@ -67,6 +67,9 @@ internal suspend fun AppDatabase.handOver(fromSongId: Long, toSongId: Long) {
  * ([finish]) or a library scan ([removeGone]), even after a restart: both go by the plan. And as
  * nothing is handed over before a file is gone, a request that is turned down changes nothing.
  *
+ * A song the user deletes by itself has no such copy in the plan, and goes with all it has, even if an
+ * earlier request named one. What an earlier plan would have given to it goes to that plan's next copy.
+ *
  * Not to be run at the same time as a library scan: `LibraryRepository` sees to that.
  */
 class SongRemover(
@@ -189,7 +192,8 @@ class SongRemover(
     private suspend fun removeRows(ids: Set<Long>, plan: RemovalPlan?, hasFile: (Long) -> Boolean = { true }) {
         if (ids.isEmpty()) return
         db.withTransaction {
-            plan?.removals?.filter { it.songId in ids }?.forEach { removal ->
+            // One without keepers was meant to go with its tags.
+            plan?.removals?.filter { it.songId in ids && it.keepers.isNotEmpty() }?.forEach { removal ->
                 val keepers = removal.keepers.filter { it !in ids && db.songDao().exists(it) }
                 val keeper = keepers.firstOrNull(hasFile) ?: keepers.firstOrNull()
                 if (keeper == null) {

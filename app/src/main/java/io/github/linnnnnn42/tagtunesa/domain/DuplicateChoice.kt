@@ -81,7 +81,8 @@ data class RatedGroup(val group: DuplicateGroup, val copies: List<SongCopy>, val
 
 /**
  * A song to delete and the songs that may take over its tags and plays: those that stay in its
- * group, the most worth keeping first.
+ * group, the most worth keeping first. There are none only for a song deleted by itself, which goes
+ * with its tags and plays.
  */
 data class SongRemoval(val songId: Long, val keepers: List<Long>)
 

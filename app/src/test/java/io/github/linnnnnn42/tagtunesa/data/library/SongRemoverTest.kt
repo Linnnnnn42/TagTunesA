@@ -12,6 +12,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.PlayRecord
 import io.github.linnnnnn42.tagtunesa.data.db.Preset
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongComment
+import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
 import io.github.linnnnnn42.tagtunesa.data.db.SongStamp
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
@@ -28,6 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowLog
 
 /** Deleted duplicates hand over their tags, plays, comments and preset covers, against a real database. */
 @RunWith(AndroidJUnit4::class)
@@ -268,6 +270,12 @@ class SongRemoverTest {
 
         assertTrue(verify(listed).isSuccess)
         assertTrue("no copy at all", verify(listed, keepers = emptyList()).isFailure)
+        // A song that is meant to go with its tags needs none, but has to be the file the library knows.
+        fun verifyAlone(files: Map<Long, AudioFile>) = runCatching { storage.verifyFiles(listOf(2), stamps, files) }
+        assertTrue(verifyAlone(listed).isSuccess)
+        assertTrue(verifyAlone(listed + (2L to file(2, "$folder/x.mp3"))).isFailure)
+        assertTrue(verifyAlone(listed + (2L to file(2, "$folder/2.mp3").copy(size = 5))).isFailure)
+        assertTrue(verifyAlone(listed - 2L).isFailure)
         assertTrue("one of three not listed", verify(listed, keepers = listOf(4, 3, 1)).isFailure)
         assertTrue("another file", verify(listed + (2L to file(2, "$folder/x.mp3"))).isFailure)
         assertTrue("replaced", verify(listed + (2L to file(2, "$folder/2.mp3").copy(size = 5))).isFailure)
@@ -282,6 +290,77 @@ class SongRemoverTest {
             mapOf(1L to FileState.There, 2L to FileState.There, 3L to FileState.Unknown, 9L to FileState.Gone),
             storage.lookFor(listOf(1, 2, 3, 9), stamps, mapOf(1L to file(1, "$folder/2.mp3"))),
         )
+    }
+
+    private fun alone(songId: Long) = listOf(SongRemoval(songId, keepers = emptyList()))
+
+    @Test
+    fun `a song deleted by itself takes all it has along`() = runBlocking {
+        db.matchDao().upsert(SongMatch(2, "P", "x", "song 2", "", "", null, createdAt = 1, raw = "{}"))
+        db.matchDao().upsert(SongMatch(1, "P", "y", "song 1", "", "", null, createdAt = 1, raw = "{}"))
+        val before = library()
+
+        remover.begin(alone(2))
+        assertEquals("a no changes nothing", RemovalOutcome(emptySet(), 0, 0), remover.finish(agreed = false, lookFor = gone()))
+        assertEquals(before, library())
+        assertEquals(1, db.matchDao().get(2).size)
+        assertNull(journal.plan)
+
+        ShadowLog.clear()
+        remover.begin(alone(2))
+        assertEquals(RemovalOutcome(setOf(2), 1, 0), remover.finish(lookFor = gone(2)))
+        val after = library()
+        assertEquals(before.songs - 2L, after.songs)
+        assertEquals(before.tags - 2L, after.tags)
+        assertEquals(before.plays - 2L, after.plays)
+        assertEquals(before.comments - 2L, after.comments)
+        assertEquals(emptyList<SongMatch>(), db.matchDao().get(2))
+        assertEquals("y", db.matchDao().get(1).single().itemId)
+        assertNull(journal.plan)
+        assertEquals("nothing went wrong", emptyList<Any>(), ShadowLog.getLogsForTag("SongRemover"))
+    }
+
+    @Test
+    fun `a song deleted by itself hands nothing over, whatever an earlier request said`() = runBlocking {
+        val before = library()
+        // No answer came to this one, and the file is still there.
+        remover.begin(listOf(SongRemoval(2, listOf(1))))
+        remover.begin(alone(2))
+        assertEquals(alone(2), journal.plan?.removals)
+        // A scan comes first.
+        assertEquals(setOf(2L), remover.removeGone(setOf(2)))
+        assertEquals(before.tags - 2L, library().tags)
+        assertEquals(before.plays - 2L, library().plays)
+    }
+
+    @Test
+    fun `an earlier duplicate goes to its next copy when the first is deleted by itself`() = runBlocking {
+        val before = library()
+        remover.begin(listOf(SongRemoval(2, listOf(1, 4))))
+        remover.finish { null }
+        remover.begin(alone(1))
+        assertEquals(RemovalOutcome(emptySet(), 0, 0), remover.finish(agreed = false, lookFor = gone()))
+        assertEquals("the earlier one is still open", listOf(SongRemoval(2, listOf(1, 4))), journal.plan?.removals)
+
+        remover.begin(alone(1))
+        assertEquals(RemovalOutcome(setOf(1, 2), trashed = 1, failed = 0), remover.finish(lookFor = gone(1, 2)))
+        val after = library()
+        assertEquals(setOf(3L, 4L), after.songs)
+        assertEquals("only what 2 had", mapOf(3L to before.tags[3], 4L to before.tags[2]), after.tags)
+        assertEquals(mapOf(3L to before.plays[3], 4L to before.plays[2]), after.plays)
+        assertNull(journal.plan)
+    }
+
+    @Test
+    fun `an earlier duplicate that is still there keeps its own when its copy is deleted by itself`() = runBlocking {
+        val before = library()
+        remover.begin(listOf(SongRemoval(2, listOf(1))))
+        remover.finish { null }
+        remover.begin(alone(1))
+        assertEquals(RemovalOutcome(setOf(1), 1, 0), remover.finish(lookFor = gone(1)))
+        assertEquals(before.tags - 1L, library().tags)
+        assertEquals(before.plays - 1L, library().plays)
+        assertEquals(before.comments - 1L, library().comments)
     }
 
     @Test

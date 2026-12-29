@@ -333,11 +333,29 @@ class LibraryRepository(
      * there any more, or when MediaStore has other files than the library.
      */
     @RequiresApi(Build.VERSION_CODES.R)
-    suspend fun startTrashing(removals: List<SongRemoval>): PendingIntent = scanMutex.withLock {
+    suspend fun startTrashing(removals: List<SongRemoval>): PendingIntent =
+        requestTrash(removals) { stamps, listed -> storage.verify(removals, stamps, listed) }
+
+    /**
+     * As [startTrashing], for one song the user wants gone with all that is known of it: no other song
+     * takes over its tags, plays, comments and matches. Any copy it may have isn't looked for.
+     */
+    @RequiresApi(Build.VERSION_CODES.R)
+    suspend fun startTrashingWithTags(songId: Long): PendingIntent =
+        requestTrash(listOf(SongRemoval(songId, keepers = emptyList()))) { stamps, listed ->
+            storage.verifyFiles(listOf(songId), stamps, listed)
+        }
+
+    /** [verify] gets the library's songs and MediaStore's files of those in [removals], and fails when it mustn't be. */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private suspend fun requestTrash(
+        removals: List<SongRemoval>,
+        verify: (stamps: Map<Long, SongStamp>, listed: Map<Long, AudioFile>) -> Unit,
+    ): PendingIntent = scanMutex.withLock {
         withContext(Dispatchers.IO) {
             val ids = removals.flatMapTo(HashSet()) { it.keepers + it.songId }
             val listed = checkNotNull(source.queryAudio(ids)) { "MediaStore doesn't answer" }.associateBy { it.id }
-            storage.verify(removals, db.songDao().getStamps().associateBy { it.id }, listed)
+            verify(db.songDao().getStamps().associateBy { it.id }, listed)
             val request = source.trashRequest(removals.map { it.songId })
             remover.begin(removals)
             request
@@ -349,8 +367,8 @@ class LibraryRepository(
 
     /**
      * The request of [startTrashing] was answered, with a yes ([agreed]) or otherwise: takes the
-     * songs that are gone out of the library, their tags, plays and comments handed over. Null when it can't
-     * be told which are; the next scan sees to them.
+     * songs that are gone out of the library, their tags, plays and comments handed over to the copies
+     * that stay. Null when it can't be told which are; the next scan sees to them.
      */
     suspend fun finishTrashing(agreed: Boolean): RemovalOutcome? = scanMutex.withLock {
         withContext(NonCancellable + Dispatchers.IO) {

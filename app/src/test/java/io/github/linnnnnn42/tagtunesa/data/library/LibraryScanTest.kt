@@ -1,10 +1,14 @@
 package io.github.linnnnnn42.tagtunesa.data.library
 
+import android.app.PendingIntent
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.Intent
+import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Bundle
 import android.provider.MediaStore.Audio.Media
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -33,6 +37,7 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseBlock
 import io.github.linnnnnn42.tagtunesa.domain.ZenStage
 import io.github.linnnnnn42.tagtunesa.domain.addLoop
 import io.github.linnnnnn42.tagtunesa.domain.withoutPresets
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +94,14 @@ class LibraryScanTest {
             return cursor
         }
 
+        /** The system's dialog, for any files. */
+        override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            return Bundle().apply {
+                putParcelable("result", PendingIntent.getActivity(context, 0, Intent(method), PendingIntent.FLAG_IMMUTABLE))
+            }
+        }
+
         override fun getType(uri: Uri): String? = null
         override fun insert(uri: Uri, values: ContentValues?): Uri? = null
         override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
@@ -111,6 +124,8 @@ class LibraryScanTest {
 
     @After
     fun tearDown() {
+        // The settings file is one per process: a failed test mustn't leave this to the next.
+        runBlocking { settings.setRemovalPlan(null) }
         scope.cancel()
         db.close()
     }
@@ -324,6 +339,45 @@ class LibraryScanTest {
         assertEquals(listOf(setOf(10L)), told)
         listening.cancel()
         settings.setRemovalPlan(null)
+    }
+
+    @Test
+    fun `a song deleted by itself leaves the library with all it has, and the others alone`() = runBlocking {
+        give(10L to "A", 20L to "B")
+        // Without a path, as every file seems to be there here: only MediaStore tells of this one then.
+        db.songDao().upsert(db.songDao().getAll(listOf(10)).map { it.copy(path = "") })
+        mediaStore.rows = listOf(row(10, "A").copy(path = ""), row(20, "B"))
+        // Calls, unlike queries, are only let through to a provider that knows its name.
+        mediaStore.attachInfo(context, ProviderInfo().apply { authority = "media" })
+        val jobs = FileJobs()
+        val main = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        val trash = SongTrash(library, jobs, main, main)
+        val told = mutableListOf<Set<Long>>()
+        val listening = launch(start = CoroutineStart.UNDISPATCHED) { library.trashed.collect { told += it } }
+        val shown = CompletableDeferred<Unit>()
+        trash.ask(1, { shown.complete(Unit) }) { library.startTrashingWithTags(10) }
+        withTimeout(10_000) { shown.await() }
+        assertEquals(FileJob.Trash, jobs.current.value)
+        assertEquals("nothing goes while the user is asked", setOf(10L, 20L), songs().keys)
+
+        mediaStore.rows = listOf(row(20, "B"))
+        trash.onAnswer(agreed = true)
+        assertEquals(TrashEvent.Trashed(count = 1, failed = 0), withTimeout(10_000) { trash.events.first() })
+        withTimeout(10_000) { jobs.current.first { it == null } }
+        assertEquals(mapOf(20L to song("B")), songs())
+        assertEquals(listOf("on B"), comments(10) + comments(20))
+        assertEquals("its cover is gone too", false, File(covers, "10_1.img").exists())
+        yield()
+        assertEquals(listOf(setOf(10L)), told)
+        listening.cancel()
+
+        // The file was replaced since: the user isn't even asked, and other jobs can run.
+        mediaStore.rows = listOf(row(20, "B").copy(size = 1))
+        trash.ask(1, { error("asked") }) { library.startTrashingWithTags(20) }
+        assertEquals(TrashEvent.Failed, withTimeout(10_000) { trash.events.first() })
+        assertNull(jobs.current.value)
+        assertNull(settings.removalPlan())
+        main.cancel()
     }
 
     @Test

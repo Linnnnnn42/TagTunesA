@@ -50,16 +50,26 @@ interface StorageCheck {
      * song to delete stands for another file than the library's row does.
      */
     fun verify(removals: List<SongRemoval>, stamps: Map<Long, SongStamp>, listed: Map<Long, AudioFile>) {
-        fun isSame(id: Long): Boolean = listed[id]?.path?.equals(stamps[id]?.path, ignoreCase = true) == true
-        check(removals.all { isSame(it.songId) && listed[it.songId]?.size == stamps[it.songId]?.size }) {
-            "MediaStore has other files for the songs to delete"
-        }
+        verifyFiles(removals.map { it.songId }, stamps, listed)
         val keepers = removals.flatMapTo(HashSet()) { it.keepers }
         check(
             removals.none { it.keepers.isEmpty() } &&
-                keepers.all { isSame(it) && fileAt(listed.getValue(it).path) == FileState.There },
+                keepers.all { isSamePath(it, stamps, listed) && fileAt(listed.getValue(it).path) == FileState.There },
         ) { "Not all copies to keep are there" }
     }
+
+    /**
+     * The part of [verify] about the songs to delete, [ids], alone: MediaStore's id of each stands for
+     * the file the library has. Enough only for a song that is meant to go with its tags.
+     */
+    fun verifyFiles(ids: Collection<Long>, stamps: Map<Long, SongStamp>, listed: Map<Long, AudioFile>) {
+        check(ids.all { isSamePath(it, stamps, listed) && listed[it]?.size == stamps[it]?.size }) {
+            "MediaStore has other files for the songs to delete"
+        }
+    }
+
+    private fun isSamePath(id: Long, stamps: Map<Long, SongStamp>, listed: Map<Long, AudioFile>): Boolean =
+        listed[id]?.path?.equals(stamps[id]?.path, ignoreCase = true) == true
 }
 
 class PhoneStorage(private val source: MediaStoreSource) : StorageCheck {
