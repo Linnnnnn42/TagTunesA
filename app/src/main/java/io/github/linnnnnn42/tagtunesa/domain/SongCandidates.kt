@@ -94,7 +94,10 @@ object SongCandidates {
     }
 
     /** Whether [a] and [b] can be titles of the same song, whatever version of it. */
-    fun haveSameTitle(a: String, b: String): Boolean = SongVersions.baseTitle(withoutGuests(a)) == SongVersions.baseTitle(withoutGuests(b))
+    fun haveSameTitle(a: String, b: String): Boolean = titleKey(a) == titleKey(b)
+
+    /** The same for all titles of a song, whatever version of it. */
+    fun titleKey(title: String): String = SongVersions.baseTitle(withoutGuests(title))
 
     /** Whether two lengths are too far apart to be those of one recording; not when one of them isn't known. */
     fun areLengthsApart(aMs: Long?, bMs: Long?): Boolean =
