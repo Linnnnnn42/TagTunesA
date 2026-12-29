@@ -796,9 +796,10 @@ class CommentsPageTest {
         val gate = CompletableDeferred<Unit>()
         platforms.gates["P"] = gate
         fun toTheEnd() {
-            nodes().first { SemanticsActions.ScrollBy in it.config }.config[SemanticsActions.ScrollBy].action!!(0f, 100_000f)
-            // The animation goes on for a while at the end, and would take what comes then along.
-            repeat(180) { frame() }
+            // Straight there, as an animation would go on for a while and take what comes then along. Before the comments
+            // stands the heading, and after them the end.
+            val end = viewModel.comments.value.items.size + 1
+            nodes().first { SemanticsActions.ScrollToIndex in it.config }.config[SemanticsActions.ScrollToIndex].action!!(end)
             settle()
         }
         toTheEnd()
@@ -812,7 +813,7 @@ class CommentsPageTest {
         assertEquals("the third waits for a finger", listOf("P s3 1", "P s3 2"), platforms.asked)
         assertTrue("the first new one is in sight", shows("page 2 1"))
         toTheEnd()
-        waitUntil("the third page is asked for") { platforms.asked.size >= 3 }
+        waitUntil("the third page is asked for") { platforms.asked.size == 3 }
         keyboard(0)
         back()
     }
