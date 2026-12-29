@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -28,7 +29,12 @@ data class PlayerPalette(
     val background: Color,
     val title: Color,
     val lyrics: Color,
+    /** What it becomes while it fades from one song's colors to the next one's; null when it isn't one that fades. */
+    private val target: PlayerPalette? = null,
 ) {
+    /** The palette it comes to rest at. For colors that are picked and not mixed: they would jump on the way there. */
+    val settled: PlayerPalette get() = target ?: this
+
     /** Color for content drawn on top of [title] (e.g. the play button icon). */
     val onTitle: Color get() = if (title.luminance() > 0.5f) Color.Black else Color.White
 
@@ -205,14 +211,32 @@ private fun contrast(a: Color, b: Color): Float {
 @Composable
 fun animatedPlayerPalette(colors: PlayerColors, fallbackBackground: Color): PlayerPalette {
     val scheme = MaterialTheme.colorScheme
-    val spec = tween<Color>(durationMillis = 600)
-    val background by animateColorAsState(
-        colors.background?.let(::Color) ?: fallbackBackground, spec, label = "bg",
+    val target = PlayerPalette(
+        background = colors.background?.let(::Color) ?: fallbackBackground,
+        title = colors.title?.let(::Color) ?: scheme.onSurface,
+        lyrics = colors.lyrics?.let(::Color) ?: scheme.onSurfaceVariant,
     )
-    val title by animateColorAsState(colors.title?.let(::Color) ?: scheme.onSurface, spec, label = "title")
-    val lyrics by animateColorAsState(colors.lyrics?.let(::Color) ?: scheme.onSurfaceVariant, spec, label = "lyrics")
-    return PlayerPalette(background, title, lyrics)
+    val background by animateColorAsState(target.background, SongFade, label = "bg")
+    val title by animateColorAsState(target.title, SongFade, label = "title")
+    val lyrics by animateColorAsState(target.lyrics, SongFade, label = "lyrics")
+    return PlayerPalette(background, title, lyrics, target)
 }
+
+/**
+ * [PlayerPalette.cards], fading along with the [palette]: from those of one song straight to those of the next. Worked
+ * out from the colors on the way, they would switch between lighter and darker, and back.
+ */
+@Composable
+internal fun animatedCardColors(palette: PlayerPalette): CardColors {
+    val target = remember(palette.settled) { palette.settled.cards() }
+    val container by animateColorAsState(target.container, SongFade, label = "card")
+    val content by animateColorAsState(target.content, SongFade, label = "card text")
+    val muted by animateColorAsState(target.muted, SongFade, label = "card secondary text")
+    return CardColors(container, content, muted)
+}
+
+/** From one song's colors to the next one's. */
+private val SongFade = tween<Color>(durationMillis = 600)
 
 /**
  * The lyric line to show at [positionMs]. Empty lines and songs without synced lyrics show the

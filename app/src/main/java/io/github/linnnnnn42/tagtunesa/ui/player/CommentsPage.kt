@@ -82,7 +82,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -176,7 +175,7 @@ internal fun CommentsPage(
                     .nestedScroll(pullBack)
                     .semantics { paneTitle = paneName },
             ) {
-                Comments(viewModel, playing, remember(palette) { palette.cards() }, landscape, actions)
+                Comments(viewModel, playing, animatedCardColors(palette), landscape, actions)
             }
         }
     }
