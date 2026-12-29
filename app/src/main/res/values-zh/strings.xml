@@ -1196,7 +1196,7 @@
     <string name="plugin_alias_remove_text">歌曲的匹配结果会保留，但暂时无法用它们查找信息。</string>
     <string name="plugin_alias_remove_confirm">不再使用</string>
     <string name="plugin_pages">歌曲网页</string>
-    <string name="plugin_pages_note">%1$s 会换成歌曲的 id。删除这个插件后，这个地址仍会保留。</string>
+    <string name="plugin_pages_note">%1$s 会换成歌曲的 id。</string>
     <string name="plugin_pages_edit">编辑地址</string>
     <string name="plugin_pages_wrong">需要是以 http:// 或 https:// 开头、包含 %1$s 的地址。</string>
     <string name="plugin_pages_clear">清除地址</string>
@@ -1276,12 +1276,12 @@
     <string name="match_page_open">打开网页</string>
     <string name="match_page_share">分享链接</string>
     <string name="match_page_title">粘贴这首歌的链接</string>
-    <string name="match_page_text">TagTunes 还不知道「%1$s」的歌曲网页地址。请在「%1$s」上找到「%2$s」，复制它的链接，粘贴到这里。只需要做一次，之后「%1$s」上的歌都能用。</string>
+    <string name="match_page_text">在「%1$s」上复制这首歌的链接，只需一次。</string>
     <string name="match_page_link">链接</string>
     <string name="match_page_open_confirm">打开</string>
     <string name="match_page_share_confirm">分享</string>
     <string name="match_page_no_link">里面没有链接。链接以 http:// 或 https:// 开头。</string>
-    <string name="match_page_no_id">链接里没有这首歌的 id。请确认是这首歌的链接；如果是短链接，请先在浏览器中打开，再复制完整的地址。</string>
+    <string name="match_page_no_id">没认出这首歌。短链接请先在浏览器打开，再复制完整地址。</string>
     <string name="match_page_none">「%1$s」没有提供这首歌的链接需要的信息</string>
     <string name="match_page_no_app">没有能打开网页的应用</string>
     <string name="match_keep">不改了</string>

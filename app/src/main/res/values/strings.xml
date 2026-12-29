@@ -1305,7 +1305,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="plugin_alias_remove_text">The songs keep their matches, but nothing can be looked up with those for now.</string>
     <string name="plugin_alias_remove_confirm">Stop using</string>
     <string name="plugin_pages">Web pages of songs</string>
-    <string name="plugin_pages_note">%1$s is replaced by the song\'s id. This stays when you delete the plugin.</string>
+    <string name="plugin_pages_note">%1$s is replaced by the song\'s id.</string>
     <string name="plugin_pages_edit">Edit the address</string>
     <string name="plugin_pages_wrong">This has to be an address starting with http:// or https:// that has %1$s in it.</string>
     <string name="plugin_pages_clear">Clear the address</string>
@@ -1385,12 +1385,12 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="match_page_open">Open web page</string>
     <string name="match_page_share">Share link</string>
     <string name="match_page_title">Paste a link to this song</string>
-    <string name="match_page_text">TagTunes doesn\'t know the web pages of %1$s yet. Find \"%2$s\" on %1$s, copy its link and paste it here. This is only needed once; after that it works for all your songs on %1$s.</string>
+    <string name="match_page_text">Copy the song\'s link on %1$s, just this once.</string>
     <string name="match_page_link">Link</string>
     <string name="match_page_open_confirm">Open</string>
     <string name="match_page_share_confirm">Share</string>
     <string name="match_page_no_link">There is no link in it. A link starts with http:// or https://.</string>
-    <string name="match_page_no_id">The link doesn\'t have this song\'s id in it. Check that it is a link to this very song. If it is a short link, open it in the browser first and copy the full address from there.</string>
+    <string name="match_page_no_id">This song isn\'t in it. Open a short link in the browser first and copy the full address.</string>
     <string name="match_page_none">%1$s didn\'t give what the link to this song needs.</string>
     <string name="match_page_no_app">No app can open web pages.</string>
     <string name="match_keep">Keep it as it is</string>

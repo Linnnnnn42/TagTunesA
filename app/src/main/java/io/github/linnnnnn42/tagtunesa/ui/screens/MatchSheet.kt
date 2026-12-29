@@ -134,7 +134,6 @@ internal fun MatchSheet(
         val match = current?.matches?.find { it.match.platform == platform }?.match ?: return@let
         PageLinkDialog(
             platform = platform,
-            song = nameOf(match),
             action = action,
             onConfirm = { pasted ->
                 when (val found = viewModel.learnPage(match, pasted)) {

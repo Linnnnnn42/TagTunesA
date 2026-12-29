@@ -330,7 +330,7 @@ class MatchPageTest {
             press("Share")
         }
         paste("https://a.example/s/xY")
-        waitUntil("it says why not") { nodes().any { textOf(it)?.startsWith("The link doesn't have this song's id") == true } }
+        waitFor("This song isn't in it. Open a short link in the browser first and copy the full address.")
         assertNull(shadowOf(activity).nextStartedActivity)
         paste("On P https://a.example/song/p-1234?me=1")
         waitUntil("the dialog is closed") { !shows("Paste a link to this song") }

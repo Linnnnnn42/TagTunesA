@@ -116,13 +116,13 @@ internal fun Context.goToPage(action: PageAction, link: String, song: String) {
 }
 
 /**
- * Asks for the link to [song] on [platform], from which the app learns those of the others there. [onConfirm] gets
+ * Asks for the link to a song on [platform], from which the app learns those of the others there. [onConfirm] gets
  * what was pasted, and gives what is wrong with it or null, when it closes the dialog. All of it scrolls: turned
  * sideways, there is hardly any room over the keyboard.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PageLinkDialog(platform: String, song: String, action: PageAction, onConfirm: (String) -> Int?, onDismiss: () -> Unit) {
+internal fun PageLinkDialog(platform: String, action: PageAction, onConfirm: (String) -> Int?, onDismiss: () -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<Int?>(null) }
     val focusRequester = remember { FocusRequester() }
@@ -144,7 +144,7 @@ internal fun PageLinkDialog(platform: String, song: String, action: PageAction, 
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    stringResource(R.string.match_page_text, platform, song),
+                    stringResource(R.string.match_page_text, platform),
                     style = MaterialTheme.typography.bodyMedium,
                     color = AlertDialogDefaults.textContentColor,
                     modifier = Modifier.fillMaxWidth(),
