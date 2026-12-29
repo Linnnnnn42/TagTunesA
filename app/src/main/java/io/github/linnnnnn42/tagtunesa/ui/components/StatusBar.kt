@@ -67,11 +67,8 @@ internal class HiddenBars(private val onHide: (types: Int) -> Unit, private val 
 
 /** Hides these bars of the app's window ([WindowInsetsCompat.Type]; 0 for none) for as long as it is there, see [HiddenBars]. */
 @Composable
-internal fun HideBars(types: Int) = HideBars(LocalActivity.current?.window, types)
-
-@Composable
-private fun HideBars(window: Window?, types: Int) {
-    if (window == null) return
+internal fun HideBars(types: Int) {
+    val window = LocalActivity.current?.window ?: return
     val bars = remember(window) { HiddenBars.of(window) }
     val who = remember { Any() }
     SideEffect { bars.ask(who, types) }
@@ -84,13 +81,17 @@ internal fun HideStatusBar(hidden: Boolean) = HideBars(if (hidden) WindowInsetsC
 
 /**
  * In a dialog or a sheet: the bars hidden in the app's window stay hidden. Such a window has bars of its own,
- * and those of the one in front count.
+ * and those of the one in front count. It never shows them again as it leaves: its window is on the way out then,
+ * but still in front, and they would flash.
  */
 @Composable
 internal fun KeepBarsHidden() {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
     val app = LocalActivity.current?.window ?: return
-    HideBars(window, remember(app) { HiddenBars.of(app) }.types)
+    val types = remember(app) { HiddenBars.of(app) }.types
+    val bars = remember(window) { HiddenBars.of(window) }
+    val who = remember { Any() }
+    SideEffect { bars.ask(who, types) }
 }
 
 /** The status bar's height, whether it shows or not. */
