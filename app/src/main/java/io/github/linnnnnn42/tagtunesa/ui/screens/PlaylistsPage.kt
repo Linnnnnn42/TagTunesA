@@ -297,6 +297,7 @@ private fun endLines(end: ImportEnd?): List<String> = when (end) {
     is ImportEnd.Unread -> listOf(stringResource(R.string.playlists_unread)) + end.failures.map {
         stringResource(R.string.playlists_unread_reason, it.platform, reasonOf(it))
     }
+    ImportEnd.PlatformNeeded -> listOf(stringResource(R.string.playlists_number_alone))
     ImportEnd.Unforeseen -> listOf(stringResource(R.string.playlists_unforeseen))
 }
 

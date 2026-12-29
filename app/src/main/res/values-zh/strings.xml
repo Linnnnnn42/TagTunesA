@@ -1367,6 +1367,7 @@
     <string name="playlists_add">从链接导入</string>
     <string name="playlists_link_title">歌单链接</string>
     <string name="playlists_link_confirm">读取</string>
+    <string name="playlists_number_alone">只有数字认不出平台，请先选一个</string>
     <string name="playlists_link_too_long">太长了，不像是链接</string>
     <string name="playlists_no_plugin">已启用的插件都不能读取歌单，请添加或启用能读取歌单的插件。</string>
     <string name="playlists_reading">正在用「%1$s」读取…</string>

@@ -20,6 +20,9 @@ fun InstalledPlugin.supports(method: PluginMethod): Boolean = isEnabled && metho
 val InstalledPlugin.findsSongs: Boolean
     get() = supports(PluginMethod.Search) && info.searchTypes?.contains(PlatformType.Song) != false
 
+/** The plugins that can read playlists, in the user's order. */
+val PluginsState.playlistReaders: List<InstalledPlugin> get() = plugins.filter { it.supports(PluginMethod.ImportPlaylist) }
+
 /** The plugins that can look for songs, in the user's order. */
 val PluginsState.finders: List<InstalledPlugin> get() = plugins.filter { it.findsSongs }
 

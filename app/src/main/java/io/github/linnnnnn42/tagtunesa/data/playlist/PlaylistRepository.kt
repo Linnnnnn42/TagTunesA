@@ -117,7 +117,19 @@ class PlaylistRepository(
     val playlists: Flow<List<ImportedPlaylistLine>> = dao.observe()
 
     suspend fun get(id: Long): ImportedPlaylist? = dao.get(id)
-    suspend fun getByLink(link: String): ImportedPlaylist? = dao.getByLink(link)
+
+    /** The imports of [link], of which a mere number may have one per platform. */
+    suspend fun getByLink(link: String): List<ImportedPlaylist> = dao.getAll().filter { it.plainLink == link }
+
+    /** The import of [link] that the plugin of [platform] reads, whatever it was called then. */
+    suspend fun getByLink(link: String, platform: String): ImportedPlaylist? = getByLink(link).find(isOf(platform))
+
+    private suspend fun isOf(platform: String): (ImportedPlaylist) -> Boolean {
+        val state = plugins()
+        val plugin = state.pluginFor(platform)
+        return { it.platform == platform || (plugin != null && state.pluginFor(it.platform)?.id == plugin.id) }
+    }
+
     suspend fun getAll(): List<ImportedPlaylist> = dao.getAll()
 
     /** Takes a playlist off the list. The tag stays, on all its songs. */
@@ -184,7 +196,7 @@ class PlaylistRepository(
         dao.noticeTakenOff()
         val imported = preview.importId?.let { dao.get(it) ?: return@withTransaction PlaylistApplied.PlaylistGone }
             // It may have been imported from a backup meanwhile.
-            ?: dao.getByLink(preview.link)
+            ?: getByLink(preview.link, preview.platform)
         val tag = when (val choice = decisions.tag) {
             is TagChoice.Existing -> usableTag(choice.id)
             is TagChoice.New -> tagNamed(choice.name)
@@ -198,7 +210,8 @@ class PlaylistRepository(
         remove.forEach { tagDao.deleteLink(it, tag.id) }
 
         val playlist = (imported ?: ImportedPlaylist(
-            link = preview.link, platform = preview.platform, tagId = null, tagName = "", songCount = 0, createdAt = System.currentTimeMillis(),
+            link = PlaylistLinks.toStore(dao, preview.link, preview.platform), platform = preview.platform, tagId = null, tagName = "",
+            songCount = 0, createdAt = System.currentTimeMillis(),
         )).copy(tagId = tag.id, tagName = tag.name, songCount = preview.items.size)
         val id = if (imported == null) dao.insert(playlist) else playlist.id.also { dao.update(playlist) }
         dao.deleteSongs(id)

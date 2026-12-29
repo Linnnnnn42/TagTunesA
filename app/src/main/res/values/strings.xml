@@ -1488,6 +1488,7 @@ TagTunes is distributed in the hope that it will be useful, but WITHOUT ANY WARR
     <string name="playlists_add">Import from a link</string>
     <string name="playlists_link_title">Link of the playlist</string>
     <string name="playlists_link_confirm">Read</string>
+    <string name="playlists_number_alone">A number alone doesn\'t tell the platform. Choose one first.</string>
     <string name="playlists_link_too_long">That\'s too long for a link</string>
     <string name="playlists_no_plugin">None of the plugins that are on can read playlists. Add or switch on one that can.</string>
     <string name="playlists_reading">Reading with %1$s…</string>

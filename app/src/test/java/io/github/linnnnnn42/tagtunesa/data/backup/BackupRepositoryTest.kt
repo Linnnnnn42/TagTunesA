@@ -24,6 +24,8 @@ import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
+import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistLinks
+import io.github.linnnnnn42.tagtunesa.data.playlist.plainLink
 import io.github.linnnnnn42.tagtunesa.data.library.WaitingSongs
 import io.github.linnnnnn42.tagtunesa.data.match.MatchRepository
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
@@ -324,7 +326,7 @@ class BackupRepositoryTest {
     /** The songs of a playlist by its ids for them, with their titles. */
     private suspend fun AppDatabase.playlistSongs(link: String): Map<String, String> {
         val songs = backupDao().getTraits().associate { it.id to if (it.id < 0) "?" + it.title else it.title }
-        val playlist = playlistDao().getByLink(link)!!
+        val playlist = playlistDao().getAll().single { it.plainLink == link }
         return playlistDao().getSongs(playlist.id).associate { it.itemId to "${songs[it.songId]}:${ImportedState.of(it.state)}" }
     }
 
@@ -375,6 +377,28 @@ class BackupRepositoryTest {
         assertEquals(mapOf("i0" to "A:Open", "i1" to "B:Placed", "i2" to "?C:Open"), new.playlistSongs("l"))
         assertEquals(mapOf("i0" to "A:TakenOff"), new.playlistSongs("another"))
         assertEquals(1, new.backupDao().observeWaitingCount().first())
+    }
+
+    @Test
+    fun `the same number on two platforms comes back as two playlists, once each`() = runBlocking {
+        val dao = old.playlistDao()
+        for (platform in listOf("P", "Q")) {
+            val link = PlaylistLinks.toStore(dao, "123", platform)
+            dao.insert(ImportedPlaylist(link = link, platform = platform, tagId = null, tagName = platform, songCount = 1, createdAt = 5))
+        }
+        val only = setOf(BackupSection.Playlists)
+        val file = export(old, only)
+
+        suspend fun AppDatabase.all() = playlistDao().getAll().map { "${it.platform} ${it.plainLink}" }
+        // One of them is here, from before its platform was stored with it.
+        new.playlistDao().insert(ImportedPlaylist(link = "123", platform = "Q", tagId = null, tagName = "Q", songCount = 1, createdAt = 5))
+        assertEquals(1, restore(new, file, only).playlists)
+        assertEquals(listOf("Q 123", "P 123"), new.all())
+        assertEquals(0, restore(new, file, only).playlists)
+
+        new.playlistDao().getAll().forEach { new.playlistDao().delete(it.id) }
+        assertEquals(2, restore(new, file, only).playlists)
+        assertEquals(listOf("P 123", "Q 123"), new.all())
     }
 
     @Test

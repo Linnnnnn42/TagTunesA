@@ -10,6 +10,7 @@ import io.github.linnnnnn42.tagtunesa.plugins.PluginAnswers
 import io.github.linnnnnn42.tagtunesa.plugins.PluginException
 import io.github.linnnnnn42.tagtunesa.plugins.PluginMethod
 import io.github.linnnnnn42.tagtunesa.plugins.PluginsState
+import io.github.linnnnnn42.tagtunesa.plugins.playlistReaders
 import io.github.linnnnnn42.tagtunesa.plugins.pluginFor
 import io.github.linnnnnn42.tagtunesa.plugins.supports
 import kotlinx.coroutines.CancellationException
@@ -47,6 +48,9 @@ sealed interface ImportEnd {
 
     /** The import's own [platform] has no plugin that can be asked, for the reason [kind]. */
     data class PlatformGone(val platform: String, val kind: PluginException.Kind) : ImportEnd
+
+    /** A mere number may be a playlist on any of several platforms. */
+    data object PlatformNeeded : ImportEnd
 
     /** None of those asked could read it. */
     data class Unread(val failures: List<ReadFailure>) : ImportEnd
@@ -87,13 +91,19 @@ class PlaylistImports(
 
     private class EndException(val end: ImportEnd) : Exception()
 
-    /** Reads the playlist that [pasted] leads to: anew, or as an update if it is one of the imported. */
-    fun read(pasted: String) {
-        val link = pasted.trim()
+    /**
+     * Reads the playlist that [pasted] leads to: anew, or as an update if it is one of the imported. Only the plugin
+     * of [platform] gets it then; without one it is told by the link.
+     */
+    fun read(pasted: String, platform: String? = null) {
+        val link = if (isNumber(pasted)) pasted.filterNot { it.isWhitespace() } else pasted.trim()
         if (link.isEmpty() || link.length > PlaylistLimits.MAX_LINK) return
         run(importId = null) {
-            val imported = repository.getByLink(link)
-            if (imported == null) readNew(link) else readAgain(imported)
+            if (platform != null) return@run readWith(platform, link)
+            val only = plugins().playlistReaders.singleOrNull()
+            if (only != null && siteOf(link) == null) return@run readWith(only.platform, link)
+            if (only == null && isNumber(link)) throw EndException(ImportEnd.PlatformNeeded)
+            repository.getByLink(link).singleOrNull()?.let { readAgain(it) } ?: readNew(link)
         }
     }
 
@@ -219,32 +229,40 @@ class PlaylistImports(
 
     private suspend fun readNew(link: String): PlaylistPreview {
         val state = plugins()
-        val able = state.plugins.filter { it.supports(PluginMethod.ImportPlaylist) }
+        val able = state.playlistReaders
         if (able.isEmpty()) throw EndException(ImportEnd.NoPlugin)
         val failures = ArrayList<ReadFailure>()
         for (plugin in inOrder(able, link, state)) {
             // It may have been switched off while another was asked.
             if (plugins().plugin(plugin.id)?.supports(PluginMethod.ImportPlaylist) != true) continue
             val songs = ask(plugin, link, importId = null, failures) ?: continue
-            return compare(link, plugin.platform, songs, null)
+            return compare(link, plugin.platform, songs, repository.getByLink(link, plugin.platform))
         }
         throw EndException(if (failures.isEmpty()) ImportEnd.NoPlugin else ImportEnd.Unread(failures))
     }
 
     private suspend fun readAgain(imported: ImportedPlaylist): PlaylistPreview {
-        val plugin = plugins().pluginFor(imported.platform)
-        val problem = when {
-            plugin == null -> PluginException.Kind.NotLoaded
-            !plugin.isEnabled -> PluginException.Kind.Off
-            !plugin.supports(PluginMethod.ImportPlaylist) -> PluginException.Kind.Unsupported
-            else -> null
-        }
-        if (plugin == null || problem != null) {
-            throw EndException(ImportEnd.PlatformGone(imported.platform, problem ?: PluginException.Kind.NotLoaded))
-        }
+        val plugin = readerOf(imported.platform) { throw EndException(ImportEnd.PlatformGone(imported.platform, it)) }
+        return readWith(plugin, imported.plainLink, imported)
+    }
+
+    /** Reads [link] with the plugin of [platform], which the user chose or is the only one. */
+    private suspend fun readWith(platform: String, link: String): PlaylistPreview {
+        val plugin = readerOf(platform) { throw EndException(ImportEnd.Unread(listOf(ReadFailure(platform, it)))) }
+        return readWith(plugin, link, repository.getByLink(link, plugin.platform))
+    }
+
+    private suspend fun readWith(plugin: InstalledPlugin, link: String, imported: ImportedPlaylist?): PlaylistPreview {
         val failures = ArrayList<ReadFailure>()
-        val songs = ask(plugin, imported.link, imported.id, failures) ?: throw EndException(ImportEnd.Unread(failures))
-        return compare(imported.link, imported.platform, songs, imported)
+        val songs = ask(plugin, link, imported?.id, failures) ?: throw EndException(ImportEnd.Unread(failures))
+        return compare(link, imported?.platform ?: plugin.platform, songs, imported)
+    }
+
+    private suspend inline fun readerOf(platform: String, orElse: (PluginException.Kind) -> Nothing): InstalledPlugin {
+        val plugin = plugins().pluginFor(platform) ?: orElse(PluginException.Kind.NotLoaded)
+        if (!plugin.isEnabled) orElse(PluginException.Kind.Off)
+        if (!plugin.supports(PluginMethod.ImportPlaylist)) orElse(PluginException.Kind.Unsupported)
+        return plugin
     }
 
     private suspend fun compare(link: String, platform: String, read: Read, imported: ImportedPlaylist?): PlaylistPreview {
@@ -293,6 +311,9 @@ class PlaylistImports(
 
         private const val MAX_SAID = 100
         private val ADDRESS = Regex("https?://[^\\s\"'<>]+", RegexOption.IGNORE_CASE)
+
+        /** Whether [pasted] is a mere number, which doesn't tell whose it is. */
+        fun isNumber(pasted: String): Boolean = pasted.isNotBlank() && pasted.all { it.isDigit() || it.isWhitespace() }
 
         /** The end of the host's name in the first link of [text]: "y.music.example.com" and "example.com" are one. */
         internal fun siteOf(text: String): String? =

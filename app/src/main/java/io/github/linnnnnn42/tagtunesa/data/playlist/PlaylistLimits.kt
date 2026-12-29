@@ -12,7 +12,7 @@ object PlaylistLimits {
 
     /** The name of the [tag] may be of any length, as in the app. */
     fun areKept(link: String, platform: String, tag: String, itemIds: List<String>): Boolean =
-        link.isNotBlank() && link.length <= MAX_LINK && isName(platform) && tag.isNotBlank() &&
+        PlaylistLinks.plain(link, platform).let { it.isNotBlank() && it.length <= MAX_LINK } && isName(platform) && tag.isNotBlank() &&
             itemIds.all(::isName) && itemIds.toHashSet().size == itemIds.size
 
     /** Plugins' answers are held to it when they are read, see `PluginAnswers`. */

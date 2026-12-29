@@ -227,7 +227,7 @@ data class SongMatch(
 @Entity(tableName = "imported_playlist", indices = [Index(value = ["link"], unique = true), Index("tagId")])
 data class ImportedPlaylist(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    /** What the user pasted, which the plugin could read. */
+    /** What the user pasted, which the plugin could read, as `PlaylistLinks` stores it. */
     val link: String,
     /** As the plugin calls it, see [SongMatch.platform]. */
     val platform: String,

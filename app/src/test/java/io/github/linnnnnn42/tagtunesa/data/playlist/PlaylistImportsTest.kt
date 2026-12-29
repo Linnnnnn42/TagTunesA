@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.linnnnnn42.tagtunesa.data.TagRepository
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
+import io.github.linnnnnn42.tagtunesa.data.db.ImportedPlaylist
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
@@ -125,8 +126,8 @@ class PlaylistImportsTest {
         return (end() as ImportEnd.Applied).result
     }
 
-    private suspend fun import(link: String = LINK, tag: String = "pop"): PlaylistApplied.Done {
-        imports.read(link)
+    private suspend fun import(link: String = LINK, tag: String = "pop", platform: String? = null): PlaylistApplied.Done {
+        imports.read(link, platform)
         ready()
         imports.setTag(TagChoice.New(tag))
         return apply()
@@ -396,6 +397,95 @@ class PlaylistImportsTest {
         answers.clear()
         imports.read("https://elsewhere.org/3")
         assertEquals(listOf("P", "Q"), (end() as ImportEnd.Unread).failures.map { it.platform })
+    }
+
+    @Test
+    fun `only the plugin of the chosen platform gets the link`() = runBlocking {
+        install("Q")
+        install("Off")
+        plugins = plugins.changed("id-Off") { it.copy(isEnabled = false) }
+        answer(item(1), platform = "P")
+        imports.read(LINK, "Q")
+        assertEquals(listOf("Q"), (end() as ImportEnd.Unread).failures.map { it.platform })
+        assertEquals(listOf("Q $LINK"), asked)
+        imports.read(LINK, "Off")
+        assertEquals(ImportEnd.Unread(listOf(ReadFailure("Off", PluginException.Kind.Off))), end())
+        imports.read(LINK, "None")
+        assertEquals(ImportEnd.Unread(listOf(ReadFailure("None", PluginException.Kind.NotLoaded))), end())
+        assertEquals(1, asked.size)
+
+        // Nor does it matter who has read it before.
+        import()
+        answer(item(2), platform = "Q")
+        asked.clear()
+        import(tag = "rock", platform = "Q")
+        assertEquals(listOf("Q $LINK"), asked)
+        assertEquals(setOf(1L) to setOf(2L), tagged() to tagged("rock"))
+        assertEquals(2, db.playlistDao().getAll().size)
+    }
+
+    @Test
+    fun `a mere number is only read when it is clear whose it is`() = runBlocking {
+        answer(item(1))
+        import(" 12 3 ")
+        assertEquals("by the only plugin that can", listOf("P 123"), asked)
+
+        install("Q")
+        asked.clear()
+        for (number in listOf("123", " 456\n")) {
+            imports.read(number)
+            assertEquals(ImportEnd.PlatformNeeded, end())
+        }
+        assertEquals(emptyList<String>(), asked)
+        answer(item(2), platform = "Q")
+        imports.read("456", "Q")
+        ready()
+        assertEquals(listOf("Q 456"), asked)
+    }
+
+    @Test
+    fun `the same number on another platform is another playlist`() = runBlocking {
+        install("Q")
+        answer(item(1), item(2), platform = "P")
+        answer(item(2), item(3), platform = "Q")
+        import("123", platform = "P")
+        imports.read("123", "Q")
+        assertNull(ready().preview.importId)
+        imports.setTag(TagChoice.New("rock"))
+        assertEquals(PlaylistApplied.Done("rock", 2, 0), apply())
+        assertEquals(setOf(1L, 2L) to setOf(2L, 3L), tagged() to tagged("rock"))
+
+        // Each is updated by its own plugin, whether from the list or with the number.
+        val (p, q) = db.playlistDao().getAll()
+        assertEquals(listOf("P", "Q"), listOf(p.platform, q.platform))
+        asked.clear()
+        for (imported in listOf(p, q)) {
+            imports.update(imported.id)
+            assertEquals(imported.id, ready().preview.importId)
+            imports.cancel()
+            imports.read("123", imported.platform)
+            assertEquals(imported.id, ready().preview.importId)
+            assertEquals(PlaylistApplied.Done(imported.tagName, 0, 0), apply())
+        }
+        assertEquals(listOf("P 123", "P 123", "Q 123", "Q 123"), asked)
+        assertEquals(listOf(p, q), db.playlistDao().getAll())
+    }
+
+    @Test
+    fun `a number that was stored without its platform is still that platform's`() = runBlocking {
+        plugins = plugins.withAlias("p-old", "P")
+        val old = db.playlistDao().insert(ImportedPlaylist(link = "123", platform = "p-old", tagId = null, tagName = "pop", songCount = 1, createdAt = 1))
+        install("Q")
+        answer(item(1), platform = "P")
+        answer(item(2), platform = "Q")
+        imports.read("123", "P")
+        assertEquals(old, ready().preview.importId)
+        imports.cancel()
+        import("123", "rock", platform = "Q")
+        assertEquals(listOf("p-old", "Q"), db.playlistDao().getAll().map { it.platform })
+        imports.update(old)
+        assertEquals("i1", ready().preview.items.single().song.id)
+        assertEquals(listOf("P 123", "Q 123", "P 123"), asked)
     }
 
     @Test

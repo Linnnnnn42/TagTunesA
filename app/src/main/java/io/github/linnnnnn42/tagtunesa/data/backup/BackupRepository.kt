@@ -19,6 +19,8 @@ import io.github.linnnnnn42.tagtunesa.data.library.forgetWaitingIfEmpty
 import io.github.linnnnnn42.tagtunesa.data.library.handOver
 import io.github.linnnnnn42.tagtunesa.data.library.tagAllThatMayBeHidden
 import io.github.linnnnnn42.tagtunesa.data.match.MatchRepository
+import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistLinks
+import io.github.linnnnnn42.tagtunesa.data.playlist.plainLink
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.ImportedState
 import io.github.linnnnnn42.tagtunesa.domain.SongMatcher
@@ -393,11 +395,14 @@ class BackupRepository(
         private suspend fun addPlaylists(playlists: List<BackupPlaylist>) {
             val playlistDao = db.playlistDao()
             val tags = tagsByName()
-            playlists.filter { playlistDao.getByLink(it.link) == null }.forEach { playlist ->
+            val here = playlistDao.getAll().mapTo(HashSet()) { it.plainLink to it.platform }
+            playlists.forEach { playlist ->
+                val link = PlaylistLinks.plain(playlist.link, playlist.platform)
+                if (!here.add(link to playlist.platform)) return@forEach
                 val tag = tags[playlist.tag]?.takeIf { !it.isGroup }
                 val row = ImportedPlaylist(
-                    link = playlist.link, platform = playlist.platform, tagId = tag?.id, tagName = playlist.tag, songCount = playlist.songCount,
-                    createdAt = playlist.createdAt,
+                    link = PlaylistLinks.toStore(playlistDao, link, playlist.platform), platform = playlist.platform, tagId = tag?.id,
+                    tagName = playlist.tag, songCount = playlist.songCount, createdAt = playlist.createdAt,
                 )
                 newPlaylists += row.copy(id = playlistDao.insert(row)) to playlist.songs
                 playlist.songs.mapNotNullTo(playlistSongs) { it.song }
