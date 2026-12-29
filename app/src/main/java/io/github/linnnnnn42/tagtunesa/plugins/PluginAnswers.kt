@@ -308,6 +308,23 @@ internal object PluginAnswers {
         null
     }
 
+    /**
+     * The short texts and the whole numbers right in the object [raw], by their names. Numbers that are too large
+     * to be exact are left out.
+     */
+    fun plainFields(raw: String): Map<String, String> = try {
+        val json = JSONObject(raw)
+        json.keys().asSequence().mapNotNull { key ->
+            when (val value = json.opt(key)) {
+                is String -> value.takeIf { it.length <= MAX_NAME }
+                is Int, is Long -> value.toString()
+                else -> null
+            }?.let { key to it }
+        }.toMap()
+    } catch (_: JSONException) {
+        emptyMap()
+    }
+
     /** Without control characters and marks that turn the direction of the text after them. */
     private fun clean(text: String, max: Int): String {
         val cut = if (text.length <= max) text else text.take(if (text[max - 1].isHighSurrogate()) max - 1 else max)
