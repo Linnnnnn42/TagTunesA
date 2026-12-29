@@ -15,6 +15,7 @@ by kind.
 ### Zen mode
 - **Added** On phones with a hole in the screen for the camera, the player's Zen ring can go around it: Settings →
   Playback and lyrics → Zen mode ring. It finds the hole by itself; position, size and thickness can be adjusted.
+  In the corner, size and thickness can be changed too, on any phone.
 
 ## [1.7.0] - 2026-12-29
 

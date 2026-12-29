@@ -360,7 +360,10 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         val zenChart = stringPreferencesKey("zen_chart")
         val zenKeepScreenOn = booleanPreferencesKey("zen_keep_screen_on")
 
-        /** The player's Zen ring, see [ZenRingStyle]. Not in backups: another phone has its camera elsewhere. */
+        /**
+         * The player's Zen ring, see [ZenRingStyle]. Not in the app's own backups, as another phone has its camera
+         * elsewhere; Android's backup and its transfer to a new phone do carry it, with the rest of this file.
+         */
         val zenRingPlace = stringPreferencesKey("zen_ring_place")
         val zenRingStroke = floatPreferencesKey("zen_ring_stroke")
         val zenRingCornerSize = floatPreferencesKey("zen_ring_corner_size")
