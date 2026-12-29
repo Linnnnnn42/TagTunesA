@@ -81,6 +81,9 @@ by kind.
 - **Added** Backups can have your comments, to tick like the rest. Restoring only adds those you don't have, and
   comments on songs that aren't there wait for them as tags and play records do. Version 1.6.0 can restore
   everything else in such a file too.
+- **Changed** Parts are easier to tell apart where they had nearly one color: the cards in the settings, among duplicates
+  and when moving a tag's songs to a folder or tagging by folder. In the panel of a long-pressed song the tags and
+  "Move to trash" have a container each, and in the play queue the playing song stands out more.
 
 ## [1.6.0] - 2026-12-28
 
