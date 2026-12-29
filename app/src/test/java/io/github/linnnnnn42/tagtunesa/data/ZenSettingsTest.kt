@@ -23,9 +23,12 @@ import org.junit.runner.RunWith
 class ZenSettingsTest {
     private val repo = SettingsRepository(InstrumentationRegistry.getInstrumentation().targetContext)
 
-    // One test for the store: the settings file is one per process.
+    // One test for the store: the settings file is one per process, so other tests may have left something in it.
     @Test
     fun setupIsKeptAndComesBack() = runBlocking {
+        repo.setZenFlow(ZenFlow())
+        repo.setZenDisplay(ZenDisplay())
+        repo.setZenSessionLive(false)
         assertEquals(ZenFlow(), repo.zenFlow.first())
 
         val flow = ZenFlow.classic(
@@ -64,14 +67,14 @@ class ZenSettingsTest {
         assertFalse(repo.takeZenSessionLive())
 
         // The time in all adds up, also from where an earlier run of the app left it, and isn't reset.
-        assertEquals(0L, repo.zenTotalMs.first())
+        val total = repo.zenTotalMs.first()
         repo.addZenTotal(40_000L)
         repo.addZenTotal(30_000L)
-        assertEquals(70_000L, repo.zenTotalMs.first())
+        assertEquals(total + 70_000L, repo.zenTotalMs.first())
         val later = SettingsRepository(InstrumentationRegistry.getInstrumentation().targetContext)
         later.addZenTotal(5_000L)
-        assertEquals(75_000L, later.zenTotalMs.first())
+        assertEquals(total + 75_000L, later.zenTotalMs.first())
         later.resetToDefaults()
-        assertEquals(75_000L, later.zenTotalMs.first())
+        assertEquals(total + 75_000L, later.zenTotalMs.first())
     }
 }

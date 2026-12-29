@@ -445,7 +445,7 @@ class PluginEngineTest {
         val plugin = rig.plugin(
             "module.exports = { platform: 'Dies', search: (q) => q ? new Promise(() => {}) : Promise.resolve({ data: [{ id: 1, title: 'Back' }] }) };",
         )
-        val call = async(Dispatchers.Default) { failure { plugin.search("wait", PlatformType.Song) } }
+        val call = async(Dispatchers.IO) { failure { plugin.search("wait", PlatformType.Song) } }
         delay(300)
         rig.kill()
         assertEquals(Kind.Crashed, call.await().kind)

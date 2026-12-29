@@ -197,13 +197,13 @@ class PluginManagerTest {
         source("/list.json")
 
         plugins.sync()
-        assertEquals(listOf("127.0.0.1"), next<PluginWork.ChooseOffers>().problems.map { it.name })
+        assertEquals(listOf(server.hostName), next<PluginWork.ChooseOffers>().problems.map { it.name })
         plugins.dismiss()
         assertEquals("nothing is remembered of a sync that was cancelled", emptySet<String>(), state { true }.leftOut)
 
         val first = sync { offers -> offers.filter { it.isTicked && it.listed.name != "B" } }
         assertEquals(listOf("A", "C"), first.added)
-        assertEquals(listOf("127.0.0.1", "Gone"), first.problems.map { it.name })
+        assertEquals(listOf(server.hostName, "Gone"), first.problems.map { it.name })
 
         plugins.delete(state { true }.ofPlatform("C")!!.id)
         state { it.ofPlatform("C") == null }
@@ -503,6 +503,7 @@ class PluginManagerTest {
 
     @Test
     fun afterADamagedListTheCodeOfTheOthersStays() = runBlocking {
+        state { true }
         val library = PluginLibrary(directory)
         fun plugin(name: String, hash: String) = InstalledPlugin("id$name", PluginAnswers.info(code(name, "1.0")), hash = hash)
         library.put("a") { plugin("A", "1") }
@@ -511,6 +512,8 @@ class PluginManagerTest {
         repeat(2) { start ->
             // Also after the next start
             val now = PluginLibrary(directory)
+            // Before the other one, which puts a damaged list aside as well.
+            now.current()
             manager()
             now.put("b") { plugin("B", "$start") }
             assertEquals(setOf("idA-1.js", "idB-$start.js"), File(directory, "code").list()!!.toSet())

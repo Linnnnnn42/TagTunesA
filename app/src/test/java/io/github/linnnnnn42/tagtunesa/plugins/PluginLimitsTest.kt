@@ -117,7 +117,7 @@ class PluginLimitsTest {
         assertEquals(1, plugin.search("", PlatformType.Song).items.size)
 
         // An answer longer than the other side would let through
-        val call = async(Dispatchers.Default) {
+        val call = async(Dispatchers.IO) {
             failure {
                 rig.plugin("module.exports = { platform: 'Waits', search: () => new Promise(() => {}) };", id = "b")
                     .search("", PlatformType.Song)
@@ -143,7 +143,7 @@ class PluginLimitsTest {
         )
         suspend fun allEndBy(how: suspend () -> Unit) {
             // As many as there may be at once, so that nothing else goes on until they are over
-            val calls = List(4) { async(Dispatchers.Default) { failure { plugin.search("wait", PlatformType.Song) } } }
+            val calls = List(4) { async(Dispatchers.IO) { failure { plugin.search("wait", PlatformType.Song) } } }
             delay(200)
             withTimeout(5_000) {
                 how()
@@ -154,7 +154,7 @@ class PluginLimitsTest {
         assertEquals(1, plugin.search("", PlatformType.Song).items.size)
 
         // With three only: the fourth is the one that brings the new plugin.
-        val calls = List(3) { async(Dispatchers.Default) { failure { plugin.search("wait", PlatformType.Song) } } }
+        val calls = List(3) { async(Dispatchers.IO) { failure { plugin.search("wait", PlatformType.Song) } } }
         delay(200)
         withTimeout(5_000) {
             val new = PluginScript("test", "module.exports = { platform: 'New' };")

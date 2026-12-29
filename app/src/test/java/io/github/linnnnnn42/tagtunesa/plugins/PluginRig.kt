@@ -142,7 +142,10 @@ class PluginRig(
     }
 }
 
-/** The error that [block] has to end with. */
+/**
+ * The error that [block] has to end with. It holds its thread until then: beside other things call it on
+ * `Dispatchers.IO`, as what plugins do needs the few threads of `Dispatchers.Default` (one for each core).
+ */
 internal fun failure(block: suspend () -> Any?): PluginException {
     try {
         val answer = runBlocking { block() }

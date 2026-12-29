@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
@@ -79,8 +80,11 @@ class CommentsViewModelTest {
         viewModel.arrive()
         hasItems(10)
         val first = keys()
+        // Held back, or the page may be there before it is asked for a second time.
+        val gate = CompletableDeferred<Unit>().also { platforms.gates["P"] = it }
         viewModel.loadMore()
         viewModel.loadMore()
+        gate.complete(Unit)
         hasItems(20)
         assertEquals("more come after them", first, keys().take(10))
         assertEquals(listOf("P s1 1", "P s1 2"), platforms.asked)

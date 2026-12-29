@@ -221,8 +221,7 @@ class MatchRunnerTest {
         // It works for a while, with a few songs in a row it doesn't have, and then gives nothing any more.
         answer = { words, _ ->
             val id = words.removePrefix("Song ").removeSuffix(" by").toInt()
-            // Two are asked for at the same time, and the last good answer is to be the earlier one.
-            while (id > 20 && groups().size < 20) delay(1)
+            if (id > 20) untilKept(20)
             if (id > 20) isTired.set(true)
             if (id in 3..12 || isTired.get()) empty else found("Song $id")
         }
@@ -232,8 +231,10 @@ class MatchRunnerTest {
         assertEquals((3L..12L).toList(), kept.filter { it.second == MatchGroup.NotFound }.map { it.first })
         assertEquals((1L..20L).toList(), kept.map { it.first })
         assertEquals(20, ended.searched)
-        assertTrue("asked for what it had before: ${asked.map { it.first }}", asked.drop(20).any { it.first in listOf("Song 19 by", "Song 20 by") })
-        assertTrue("${asked.size}", asked.size in 41..42)
+        val twice = asked.groupBy { it.first }.filterValues { it.size > 1 }.keys
+        assertTrue("asked for what it had before: ${asked.map { it.first }}", twice.isNotEmpty() && twice.all { it in ((1..2) + (13..20)).map { id -> "Song $id by" } })
+        // One song more may have been asked for, and without a pause that one may check too before the run has ended.
+        assertTrue("${asked.size}", asked.size in 41..43)
 
         // Too few are left to tell: they aren't there.
         db.songDao().deleteByIds((30L..60L).toList())
@@ -244,8 +245,16 @@ class MatchRunnerTest {
 
     private val empty = """{"data":[]}"""
 
+    /**
+     * Waits until something is kept for [count] songs. Two are searched for at the same time, and either may be
+     * held up for as long as the other takes for many: for answers that depend on what came before.
+     */
+    private suspend fun untilKept(count: Int) {
+        while (groups().size < count) delay(1)
+    }
+
     /** Only knows the songs with a number that [isThere]. */
-    private fun knowing(isThere: (Int) -> Boolean): suspend (String, String) -> String = { words, _ ->
+    private fun knowing(isThere: suspend (Int) -> Boolean): suspend (String, String) -> String = { words, _ ->
         val id = words.removePrefix("Song ").removeSuffix(" by").toInt()
         if (isThere(id)) found("Song $id") else empty
     }
@@ -253,7 +262,10 @@ class MatchRunnerTest {
     @Test
     fun `however many songs in a row a good platform doesn't have, the ones after them are searched for`() = runBlocking {
         db.songDao().upsert((1L..60L).map { song(it) })
-        answer = knowing { it !in 5..49 }
+        answer = knowing {
+            if (it > 4) untilKept(4)
+            it !in 5..49
+        }
         assertEquals(MatchRun.Ended(MatchEnd.Done, searched = 60), runner().run())
         assertEquals((5L..49L).toList(), groups().filter { it.second == MatchGroup.NotFound }.map { it.first })
         assertEquals("it was checked twice", 62, asked.size)
@@ -319,10 +331,12 @@ class MatchRunnerTest {
     @Test
     fun `a plugin that is replaced or deleted meanwhile isn't asked any more`() = runBlocking {
         db.songDao().upsert((1L..10L).map { song(it) })
+        // Not made in the answer below: that waits for one of the threads it is given on.
+        val onlyQ = PluginsState(listOf(plugin("Q")))
         plugins = PluginsState(listOf(plugin("P"), plugin("Q")))
         val askedOfP = AtomicInteger()
         answer = { words, code ->
-            if (asked.size >= 4) plugins = PluginsState(listOf(plugin("Q")))
+            if (asked.size >= 4) plugins = onlyQ
             if (code == "P") askedOfP.incrementAndGet()
             found(words.substringBefore(" by"))
         }
@@ -462,7 +476,10 @@ class MatchRunnerTest {
     fun `songs of other platforms tell whether one that was never asked answers`() = runBlocking {
         plugins = PluginsState(listOf(plugin("P"), plugin("Q")))
         db.songDao().upsert((1L..45L).map { song(it) } + song(100))
-        answer = knowing { it == 100 }
+        answer = knowing {
+            if (it != 100) untilKept(1)
+            it == 100
+        }
         assertEquals(MatchRun.Ended(MatchEnd.Done, searched = 46), runner { it.sortedDescending() }.run())
         val again = MatchScope.Again((1L..45L).toSet(), "Q")
         asked.clear()
