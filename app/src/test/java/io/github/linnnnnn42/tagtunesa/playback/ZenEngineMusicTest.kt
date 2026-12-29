@@ -792,6 +792,73 @@ class ZenEngineMusicTest {
         assertTrue(state!!.keeps)
     }
 
+    /** What was picked and unpicked during the pause doesn't count: only whether music played before it. */
+    @Test
+    fun keepingPickedAgainDuringAPauseGoesOnOnlyIfMusicPlayedBefore() {
+        for (plays in listOf(true, false)) for (between in listOf(listOf(ZenPick.None), listOf(b), listOf(b, ZenPick.None), listOf(ZenPick.None, b))) {
+            userPlays()
+            playing = plays
+            start(ZenPick.Keep, ZenPick.Keep)
+            engine.send(ZenCommand.Pause)
+            pass(1_000)
+            between.forEach(::pick)
+            pass(1_000)
+            pick(ZenPick.Keep)
+            pass(1_000)
+            assertStill()
+            engine.send(ZenCommand.Resume)
+            pass(3_000)
+            // What is in the player by now: the preset, if it was put there.
+            assertHolds(if (b in between) b else own)
+            assertEquals("$plays, $between", plays, playing)
+            assertEquals(1f, volume, 0f)
+            scope.cancel()
+            pass(100)
+        }
+    }
+
+    @Test
+    fun keepingPickedInAPauseThatCutAChangeShort() {
+        // The music still faded out for the pick, or the pick came in.
+        for (at in listOf(500L, 2_500L)) for (picked in listOf(b, ZenPick.None)) {
+            if (at > 2_000 && picked == ZenPick.None) continue
+            start()
+            pick(picked)
+            pass(at)
+            engine.send(ZenCommand.Pause)
+            pick(ZenPick.Keep)
+            pass(1_000)
+            assertStill()
+            engine.send(ZenCommand.Resume)
+            pass(3_000)
+            assertPlays(if (picked == b) b else a)
+            scope.cancel()
+            pass(100)
+        }
+    }
+
+    @Test
+    fun aPresetsPlaceIsStillNotedAfterNoMusicWasPickedByMistake() {
+        start()
+        engine.send(ZenCommand.Pause)
+        pick(ZenPick.None)
+        pick(ZenPick.Keep)
+        engine.send(ZenCommand.Resume)
+        pass(500)
+        assertPlays(a)
+        index = 2
+        position = 8_000
+        skip()
+        assertPlays(r)
+        engine.send(ZenCommand.Skip)
+        pass(100)
+        pass(5_000)
+        pick(a)
+        pass(5_000)
+        assertPlays(a)
+        assertEquals(2 to 8_000L, index to position)
+    }
+
     /** As after an error: the player stopped, but still means to play once it is made ready. */
     @Test
     fun aPlayerThatFailedOrWasEmptiedDoesNotStartByItself() {

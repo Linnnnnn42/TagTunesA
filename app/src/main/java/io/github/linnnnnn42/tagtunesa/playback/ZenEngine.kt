@@ -90,6 +90,9 @@ internal class ZenEngine(
     /** Whether the music was playing when the timer was paused, to go on with it. */
     private var musicWasPlaying = false
 
+    /** The same at the moment of the pause, whatever was picked since: for keeping the music picked after it. */
+    private var wasPlayingAtPause = false
+
     /** The music changing over to the preset picked for the current phase, while the session runs. */
     private var swap: Job? = null
 
@@ -364,7 +367,8 @@ internal class ZenEngine(
      * The user picked other music for the current phase, which its block keeps for the rest of the
      * session. While the session runs, the music changes over beside it; while it is paused, the
      * new preset is set without a sound, to start as it is resumed. Keeping the music changes nothing
-     * of what plays or is paused. Nothing happens when the phase has it already, or is over.
+     * of what plays; while paused, what is in the player goes on as it is resumed if music played
+     * before. Nothing happens when the phase has it already, or is over.
      *
      * Music may start here in a session quiet until now, even with a player that has held no songs
      * so far (see [prepareForNotification]). It may: it is picked on the app's own page, so the app
@@ -383,17 +387,20 @@ internal class ZenEngine(
         music = changed
         stopSwap()
         // A preset picked just before may be in the player by now, only not started yet: it is what goes on.
-        val waiting = swapPending && before != null && playlist?.preset == before
+        val waiting = isWaiting(before)
         val keeps = music.keeps(phase.block)
         swapPending = !keeps
         publish()
         when {
-            session.paused -> if (!keeps) setQuietly()
+            session.paused -> if (keeps) musicWasPlaying = wasPlayingAtPause else setQuietly()
             // It may have been fading out for other music.
             keeps -> swap = scope.launch { controller?.let { bringBack(it, start = waiting) } }
             else -> swap = scope.launch { swapMusic(phase) }
         }
     }
+
+    /** Whether the music changes over to [preset] and it is in the player already, only not started yet. */
+    private fun isWaiting(preset: ZenPreset?): Boolean = swapPending && preset != null && playlist?.preset == preset
 
     /** What plays fades out, then the music picked for [phase] comes in, if any. */
     private suspend fun swapMusic(phase: ZenPhase) {
@@ -416,12 +423,14 @@ internal class ZenEngine(
     private suspend fun setQuietly() {
         val c = controller ?: return
         val list = session.phase?.let { music.of(it.block) }
-        if (list == null || playlist != list || !c.holds(list)) {
+        if (list != null && (playlist != list || !c.holds(list))) {
             letGo(c)
-            if (list != null) load(c, list)
+            load(c, list)
         } else {
+            // Without music too: its songs stay in the player, for keeping them to be picked after all.
             c.pause()
             c.volume = 1f
+            rememberPlace()
         }
         musicWasPlaying = list != null
         swapPending = false
@@ -519,6 +528,7 @@ internal class ZenEngine(
         if (session.paused) return
         stopSwap()
         session.pause(now())
+        wasPlayingAtPause = controller?.playWhenReady == true || isWaiting(session.phase?.let { music.of(it.block) }?.preset)
         if (swapPending) {
             controller?.pause()
             publish()
