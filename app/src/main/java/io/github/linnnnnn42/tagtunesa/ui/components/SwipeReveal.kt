@@ -45,13 +45,12 @@ import androidx.compose.ui.unit.dp
 private val OverlayFade = 32.dp
 
 /**
- * A list row whose action buttons are hidden behind it: swipe the row left to reveal them,
- * swipe right (or set [revealed] to false) to hide them again. [revealed] is hoisted so a list can
- * keep only one row open, or open them all in an "edit mode".
+ * A list row with hidden action buttons: swipe the row left to reveal them, swipe right (or set
+ * [revealed] to false) to hide them again. [revealed] is hoisted so a list can keep only one row
+ * open, or open them all in an "edit mode".
  *
- * By default the row slides left to uncover the actions. With [overlay] the row stays put and the
- * actions slide in over its trailing edge instead — better for short rows whose leading content
- * (like a tag name) would otherwise be pushed off screen.
+ * The row stays put and the actions slide in over its trailing edge, on [overlayBackground]: its
+ * leading content (like a tag name) would otherwise be pushed off screen.
  *
  * [accessibilityActions] expose the hidden actions to screen readers without swiping.
  */
@@ -62,7 +61,6 @@ fun SwipeRevealItem(
     actions: @Composable RowScope.() -> Unit,
     modifier: Modifier = Modifier,
     swipeEnabled: Boolean = true,
-    overlay: Boolean = false,
     overlayBackground: Color = MaterialTheme.colorScheme.surface,
     accessibilityActions: List<CustomAccessibilityAction> = emptyList(),
     content: @Composable () -> Unit,
@@ -76,61 +74,13 @@ fun SwipeRevealItem(
         offset.animateTo(if (revealed) -actionsWidth.toFloat() else 0f, settle)
     }
 
-    val actionsRow = @Composable { boxScope: androidx.compose.foundation.layout.BoxScope ->
-        with(boxScope) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .fillMaxHeight()
-                    .onSizeChanged { actionsWidth = it.width }
-                    .then(
-                        if (overlay) {
-                            // Slide in from the right edge, over the row's trailing content. A
-                            // gradient ahead of the buttons fades out what they cover, so text
-                            // under them dissolves instead of ending at a hard edge.
-                            Modifier
-                                .offset { IntOffset((actionsWidth + offset.value).roundToInt(), 0) }
-                                .drawBehind {
-                                    // Hidden, the fade would still lie over the row's trailing
-                                    // edge, showing on a row whose background differs from the
-                                    // overlay's (a selected one). Opaque while sliding, so what the
-                                    // buttons cover stays covered.
-                                    if (offset.value == 0f) return@drawBehind
-                                    val fade = OverlayFade.toPx()
-                                    drawRect(
-                                        Brush.horizontalGradient(
-                                            0f to overlayBackground.copy(alpha = 0f),
-                                            1f to overlayBackground,
-                                            startX = -fade,
-                                            endX = 0f,
-                                        ),
-                                        topLeft = Offset(-fade, 0f),
-                                        size = Size(fade, size.height),
-                                    )
-                                    drawRect(overlayBackground)
-                                }
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .graphicsLayer {
-                        alpha = if (actionsWidth == 0) 0f else (-offset.value / actionsWidth).coerceIn(0f, 1f)
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                content = actions,
-            )
-        }
-    }
-
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min),
     ) {
-        if (!overlay) actionsRow(this)
         Box(
             modifier = Modifier
-                .offset { IntOffset(if (overlay) 0 else offset.value.roundToInt(), 0) }
                 .semantics { if (accessibilityActions.isNotEmpty()) customActions = accessibilityActions }
                 .draggable(
                     orientation = Orientation.Horizontal,
@@ -151,6 +101,38 @@ fun SwipeRevealItem(
         ) {
             content()
         }
-        if (overlay) actionsRow(this)
+        Row(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .onSizeChanged { actionsWidth = it.width }
+                // Slides in from the right edge, over the row's trailing content. A gradient ahead of
+                // the buttons fades out what they cover, so text under them dissolves instead of
+                // ending at a hard edge.
+                .offset { IntOffset((actionsWidth + offset.value).roundToInt(), 0) }
+                .drawBehind {
+                    // Hidden, the fade would still lie over the row's trailing edge, showing on a row
+                    // whose background differs from the overlay's (a selected one). Opaque while
+                    // sliding, so what the buttons cover stays covered.
+                    if (offset.value == 0f) return@drawBehind
+                    val fade = OverlayFade.toPx()
+                    drawRect(
+                        Brush.horizontalGradient(
+                            0f to overlayBackground.copy(alpha = 0f),
+                            1f to overlayBackground,
+                            startX = -fade,
+                            endX = 0f,
+                        ),
+                        topLeft = Offset(-fade, 0f),
+                        size = Size(fade, size.height),
+                    )
+                    drawRect(overlayBackground)
+                }
+                .graphicsLayer {
+                    alpha = if (actionsWidth == 0) 0f else (-offset.value / actionsWidth).coerceIn(0f, 1f)
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            content = actions,
+        )
     }
 }

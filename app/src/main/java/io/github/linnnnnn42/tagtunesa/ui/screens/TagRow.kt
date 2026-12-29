@@ -111,7 +111,6 @@ internal fun TagRow(
         revealed = revealed,
         onRevealedChange = onRevealedChange,
         swipeEnabled = !selecting,
-        overlay = true,
         overlayBackground = cardColor,
         // The other actions are in the tag's panel, which a tap opens.
         accessibilityActions = listOf(

@@ -25,19 +25,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +39,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,8 +55,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 data class LocateRequest(val songId: Long, val nonce: Long = System.nanoTime())
 
 /**
- * Song list. Swipe a row left to reveal the button that opens its panel, or long-press it.
- * Only one row is open at a time and scrolling closes it.
+ * Song list. Swipe a row left and let go, or long-press it, to open the song's panel ([onEditTags]).
  *
  * A [locate] request waits until its song is in [songs], scrolls the row to the middle of the
  * list, flashes it and then calls [onLocated].
@@ -80,11 +75,6 @@ fun SongList(
     locate: LocateRequest? = null,
     onLocated: () -> Unit = {},
 ) {
-    var openId by rememberSaveable { mutableStateOf<Long?>(null) }
-    LaunchedEffect(state.isScrollInProgress) {
-        if (state.isScrollInProgress) openId = null
-    }
-
     var flash by remember { mutableStateOf<LocateRequest?>(null) }
     val firstSong = if (header != null) 1 else 0
     LaunchedEffect(locate, songs) {
@@ -114,16 +104,8 @@ fun SongList(
                     isCurrent = song.id == currentSongId,
                     flash = flash?.takeIf { it.songId == song.id }?.nonce,
                     isPlaying = isPlaying,
-                    revealed = openId == song.id,
-                    onRevealedChange = { open -> openId = if (open) song.id else null },
-                    onClick = {
-                        openId = null
-                        onPlay(index)
-                    },
-                    onEditTags = {
-                        openId = null
-                        onEditTags(song)
-                    },
+                    onClick = { onPlay(index) },
+                    onEditTags = { onEditTags(song) },
                 )
                 if (index < songs.lastIndex) {
                     HorizontalDivider(
@@ -142,8 +124,6 @@ fun SongListItem(
     song: Song,
     isCurrent: Boolean,
     isPlaying: Boolean,
-    revealed: Boolean,
-    onRevealedChange: (Boolean) -> Unit,
     onClick: () -> Unit,
     onEditTags: () -> Unit,
     modifier: Modifier = Modifier,
@@ -166,26 +146,7 @@ fun SongListItem(
         }
     }
 
-    SwipeRevealItem(
-        revealed = revealed,
-        onRevealedChange = onRevealedChange,
-        modifier = modifier,
-        accessibilityActions = listOf(CustomAccessibilityAction(moreLabel) { onEditTags(); true }),
-        actions = {
-            FilledIconButton(
-                onClick = onEditTags,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .size(48.dp),
-            ) {
-                Icon(Icons.Rounded.MoreHoriz, contentDescription = moreLabel)
-            }
-        },
-    ) {
+    SwipeToOpen(onOpen = onEditTags, modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -200,6 +161,7 @@ fun SongListItem(
                     },
                     onLongClickLabel = moreLabel,
                 )
+                .semantics { customActions = listOf(CustomAccessibilityAction(moreLabel) { onEditTags(); true }) }
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
