@@ -141,7 +141,8 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   the controls. Drag down or press back to close. The status bar stays hidden; a swipe from the top edge shows it for
   a moment
 - While Zen mode runs, a small ring at the top right of the full player shows how far the current phase has come; tap it
-  for the same panel as on Zen mode's page (time left, pause, skip, end, music, keeping the screen on)
+  for the same panel as on Zen mode's page (time left, pause, skip, end, music, keeping the screen on). In the settings
+  it can be put around the camera's hole in the screen instead, and its size and thickness changed
 - Double-tap a tab's header to jump back to the top of its list
 - Synced LRC lyrics, including lines sharing a timestamp and `[offset:]`. Word-timed lyrics
   (enhanced LRC `<mm:ss.xx>` or time tags inside the line) light up word by word in the full

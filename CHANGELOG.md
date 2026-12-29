@@ -10,6 +10,12 @@ changes: Songs, Tags, Mix & presets, Player & lyrics, Floating player, Tagi, Zen
 Each entry starts with its kind: **Added**, **Changed** or **Fixed**. Versions before 1.4.0 are grouped
 by kind.
 
+## [Unreleased]
+
+### Zen mode
+- **Added** On phones with a hole in the screen for the camera, the player's Zen ring can go around it: Settings →
+  Playback and lyrics → Zen mode ring. It finds the hole by itself; position, size and thickness can be adjusted.
+
 ## [1.7.0] - 2026-12-29
 
 Plugins made for MusicFree can look up information about your music: match songs with those on a platform, read
