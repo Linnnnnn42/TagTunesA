@@ -15,8 +15,10 @@ import androidx.compose.material.icons.rounded.FormatColorText
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.RoundedCorner
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Icon
@@ -33,9 +35,10 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.AppSettings
 import io.github.linnnnnn42.tagtunesa.data.LocateFallback
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
+import io.github.linnnnnn42.tagtunesa.data.ZenStartPage
 import io.github.linnnnnn42.tagtunesa.playback.FlymeTicker
 
-/** What shows while music plays: the player's lyrics and Zen ring, the floating player and the notification; and going on in the background. */
+/** What shows while music plays: the player's lyrics, what Zen mode opens and its ring, the floating player and the notification; and going on in the background. */
 @Composable
 internal fun PlaybackPage(
     settings: AppSettings,
@@ -47,6 +50,7 @@ internal fun PlaybackPage(
     onStatusBarLyrics: (Boolean) -> Unit,
     onRoundedNotificationIcons: (Boolean) -> Unit,
     onLocateFallback: (LocateFallback) -> Unit,
+    onZenStartPage: (ZenStartPage) -> Unit,
     onOpenZenRing: () -> Unit,
 ) {
     SettingsSection(stringResource(R.string.settings_player_lyrics)) {
@@ -86,6 +90,24 @@ internal fun PlaybackPage(
     }
 
     SettingsSection(stringResource(R.string.zen_title)) {
+        GroupLabel(stringResource(R.string.settings_zen_start_page))
+        Column(Modifier.selectableGroup()) {
+            listOf(
+                Triple(ZenStartPage.Zen, R.string.zen_start_page_zen, Icons.Rounded.SelfImprovement),
+                Triple(ZenStartPage.Player, R.string.zen_start_page_player, Icons.Rounded.PlayCircle),
+            ).forEach { (option, label, icon) ->
+                SettingsRow(
+                    icon = icon,
+                    title = stringResource(label),
+                    modifier = Modifier.selectable(
+                        selected = settings.zenStartPage == option,
+                        role = Role.RadioButton,
+                        onClick = { onZenStartPage(option) },
+                    ),
+                    trailing = { RadioButton(selected = settings.zenStartPage == option, onClick = null) },
+                )
+            }
+        }
         SettingsRow(
             icon = Icons.Rounded.DonutLarge,
             title = stringResource(R.string.zen_ring),

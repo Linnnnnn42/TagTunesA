@@ -13,6 +13,7 @@ import io.github.linnnnnn42.tagtunesa.data.SongThemeStyle
 import io.github.linnnnnn42.tagtunesa.data.ThemePreset
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.data.ThemeMode
+import io.github.linnnnnn42.tagtunesa.data.ZenStartPage
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.library.ScanResult
 import io.github.linnnnnn42.tagtunesa.data.library.ScanState
@@ -252,6 +253,10 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setLocateFallback(value: LocateFallback) {
         viewModelScope.launch { settingsRepo.setLocateFallback(value) }
+    }
+
+    fun setZenStartPage(value: ZenStartPage) {
+        viewModelScope.launch { settingsRepo.setZenStartPage(value) }
     }
 
     fun setZenRing(value: ZenRingStyle) {

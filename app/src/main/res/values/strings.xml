@@ -494,6 +494,10 @@
     <string name="settings_line_lyrics_word_by_word_desc">When the lyrics are timed word by word, sweep the line under the cover and atop the queue and tags pages along with the singing too</string>
     <string name="settings_lyrics_pronunciation">Show pronunciation</string>
     <string name="settings_lyrics_pronunciation_desc">Romaji, Jyutping and the like, recognised automatically, shown above the lyrics</string>
+    <!-- What opens as a Zen session is started: one of the two under the label -->
+    <string name="settings_zen_start_page">After starting, open</string>
+    <string name="zen_start_page_zen">Zen mode\'s page</string>
+    <string name="zen_start_page_player">The player</string>
     <!-- The ring in the player that shows how far Zen mode is, on a page of its own -->
     <string name="zen_ring">Zen mode ring</string>
     <string name="zen_ring_place">Place</string>

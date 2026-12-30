@@ -439,6 +439,9 @@
     <string name="settings_line_lyrics_word_by_word_desc">歌词带逐字时间时，封面下方和队列、标签页顶部的那行歌词也逐字点亮</string>
     <string name="settings_lyrics_pronunciation">显示注音</string>
     <string name="settings_lyrics_pronunciation_desc">自动识别罗马音、粤拼等注音，显示在歌词上方</string>
+    <string name="settings_zen_start_page">开始后打开</string>
+    <string name="zen_start_page_zen">禅模式页</string>
+    <string name="zen_start_page_player">播放页</string>
     <string name="zen_ring">禅模式圆环</string>
     <string name="zen_ring_place">位置</string>
     <string name="zen_ring_corner">右上角</string>

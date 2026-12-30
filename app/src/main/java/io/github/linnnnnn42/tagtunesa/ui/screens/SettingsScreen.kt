@@ -73,6 +73,7 @@ import io.github.linnnnnn42.tagtunesa.data.LocateFallback
 import io.github.linnnnnn42.tagtunesa.data.PresetView
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.data.ThemeMode
+import io.github.linnnnnn42.tagtunesa.data.ZenStartPage
 import io.github.linnnnnn42.tagtunesa.data.library.ScanState
 import io.github.linnnnnn42.tagtunesa.data.ai.AiPromptId
 import io.github.linnnnnn42.tagtunesa.plugins.PluginManager
@@ -141,6 +142,7 @@ fun SettingsScreen(
     onStatusBarLyrics: (Boolean) -> Unit,
     onRoundedNotificationIcons: (Boolean) -> Unit,
     onLocateFallback: (LocateFallback) -> Unit,
+    onZenStartPage: (ZenStartPage) -> Unit,
     onZenRing: (ZenRingStyle) -> Unit,
     onPresetView: (PresetView) -> Unit,
     onResetSettings: () -> Unit,
@@ -342,6 +344,7 @@ fun SettingsScreen(
                         onStatusBarLyrics = onStatusBarLyrics,
                         onRoundedNotificationIcons = onRoundedNotificationIcons,
                         onLocateFallback = onLocateFallback,
+                        onZenStartPage = onZenStartPage,
                         onOpenZenRing = {
                             zenRingDraft.value = null
                             page = SettingsPage.ZenRing
