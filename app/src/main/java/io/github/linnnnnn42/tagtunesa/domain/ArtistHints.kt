@@ -35,6 +35,65 @@ object ArtistHints {
         return alike - own
     }
 
+    /**
+     * All of the [artists], each given by the names they have, that may be the same as others of them: groups of two or
+     * more places in the list, and no artist is in two. The rules are those of [of], only stricter where names could
+     * be strung together, as nobody has asked for any of these artists:
+     *
+     * "A (B)" always goes with "A". "B" joins them only if it stands behind no one else, nothing else stands behind "A",
+     * and nothing but "A" behind "B" itself. So "A (B)" and "B (C)" don't make one artist of "A" and "C".
+     */
+    fun groups(artists: List<Collection<String>>): List<List<Int>> {
+        val places = HashMap<String, Int>()
+        artists.forEachIndexed { i, names -> names.forEach { places.putIfAbsent(TitleText.key(it), i) } }
+        var last = artists.size
+        // A name that no artist has can still be what two others have in common.
+        fun placeOf(name: String) = places.getOrPut(TitleText.key(name)) { last++ }
+
+        // Who stands in brackets behind whom, and before whom.
+        val behind = HashMap<Int, MutableSet<Int>>()
+        val before = HashMap<Int, MutableSet<Int>>()
+        val same = ArrayList<IntArray>()
+        artists.forEachIndexed { whole, names ->
+            for (name in names) {
+                val (first, others) = readAll(name) ?: continue
+                val place = placeOf(first)
+                same += intArrayOf(whole, place)
+                for (other in others.map(::placeOf)) {
+                    if (other == place) continue
+                    behind.getOrPut(place, ::HashSet) += other
+                    before.getOrPut(other, ::HashSet) += place
+                }
+            }
+        }
+        behind.forEach { (place, others) ->
+            val other = others.singleOrNull() ?: return@forEach
+            if (before.getValue(other).size == 1 && behind[other].orEmpty().all { it == place }) same += intArrayOf(place, other)
+        }
+
+        val parents = IntArray(last) { it }
+        fun rootOf(place: Int): Int {
+            var root = place
+            while (parents[root] != root) root = parents[root]
+            return root
+        }
+        same.forEach { (a, b) -> parents[rootOf(a)] = rootOf(b) }
+        return same.flatMapTo(sortedSetOf<Int>()) { it.asList() }.filter { it < artists.size }.groupBy(::rootOf).values.filter { it.size > 1 }
+    }
+
+    /** "A" with all that stands behind it, for "A (B) (C)" too. Null without anything in brackets. */
+    private fun readAll(name: String): kotlin.Pair<String, List<String>>? {
+        var first = name.trim()
+        val others = ArrayList<String>(1)
+        while (true) {
+            val (before, inside) = bracketed.find(first)?.destructured ?: break
+            if (TitleText.key(before).isEmpty()) break
+            first = before
+            if (TitleText.key(inside).isNotEmpty()) others += inside
+        }
+        return if (others.isEmpty()) null else first to others
+    }
+
     private fun read(name: String): Pair? {
         val (first, second) = bracketed.find(name.trim())?.destructured ?: return null
         val pair = Pair(TitleText.key(name), TitleText.key(first), TitleText.key(second))
