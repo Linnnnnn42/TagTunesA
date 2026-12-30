@@ -81,8 +81,8 @@ class SongSelection private constructor(isOn: Boolean, isTagging: Boolean, picke
         }
     }
 
-    /** The picked ones among the songs of the [library]. */
-    fun songs(library: List<Song>): List<Song> = library.filter { it.id in picked }
+    /** The picked ones among the songs of the [library], which may be newer than what [keepOnly] has seen. */
+    fun songs(library: List<Song>): List<Song> = library.filter { picked[it.id] == it.mark }
 
     /** Lets go of songs that aren't in the [library] any more. Without any left of those picked, it is over. */
     fun keepOnly(library: List<Song>) {

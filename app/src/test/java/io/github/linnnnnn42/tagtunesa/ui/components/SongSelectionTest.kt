@@ -48,6 +48,8 @@ class SongSelectionTest {
         selection.start(library[0])
         selection.toggleAll(songs(1L..4L))
         selection.isTagging = true
+        // Another song under a picked id isn't one to delete, even before the selection has heard of it.
+        assertEquals(listOf(1L, 4L), selection.songs(listOf(song(1), song(3, "Other"), song(4))).map { it.id })
         // 2 is gone, 3 has become the id of a file of the same name elsewhere, and only the tags of 4 have changed.
         selection.keepOnly(listOf(song(9), song(4).copy(title = "x", size = 5), song(3, "Other"), song(1, "ALBUM 1")))
         assertEquals(setOf(1L, 4L), selection.ids)
