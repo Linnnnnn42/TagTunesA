@@ -102,8 +102,11 @@ class SongSelection private constructor(isOn: Boolean, isTagging: Boolean, picke
     }
 
     companion object {
-        /** Tells a song from another that gets its id, as may happen when MediaStore makes its index anew. */
-        private val Song.mark: Int get() = filename.hashCode()
+        /**
+         * Tells a song from another that gets its id, as may happen when MediaStore makes its index anew: by its
+         * file, whatever the capitals. So a song that is moved is let go of too.
+         */
+        private val Song.mark: Int get() = path.lowercase().hashCode()
 
         // As arrays, since a whole library may be picked.
         val Saver: Saver<SongSelection, Any> = listSaver(

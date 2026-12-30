@@ -9,7 +9,8 @@ import org.junit.Test
 
 /** What stays picked as the list and the library change. */
 class SongSelectionTest {
-    private fun song(id: Long, file: String = "$id.mp3") = Song(id = id, uri = "content://$id", filename = file, title = "song $id")
+    private fun song(id: Long, folder: String = "Album $id") =
+        Song(id = id, uri = "content://$id", filename = "01.flac", path = "/Music/$folder/01.flac", title = "song $id")
     private fun songs(ids: Iterable<Long>) = ids.map { song(it) }
 
     private val library = songs(1L..10L)
@@ -47,8 +48,8 @@ class SongSelectionTest {
         selection.start(library[0])
         selection.toggleAll(songs(1L..4L))
         selection.isTagging = true
-        // 2 is gone, 3 has become another song's id, and 4 was renamed in its tags only.
-        selection.keepOnly(listOf(song(9), song(4).copy(title = "x", size = 5), song(3, "other.mp3"), song(1)))
+        // 2 is gone, 3 has become the id of a file of the same name elsewhere, and only the tags of 4 have changed.
+        selection.keepOnly(listOf(song(9), song(4).copy(title = "x", size = 5), song(3, "Other"), song(1, "ALBUM 1")))
         assertEquals(setOf(1L, 4L), selection.ids)
         assertTrue(selection.isOn)
 
@@ -70,7 +71,7 @@ class SongSelectionTest {
         assertTrue(restored.isOn && restored.isTagging)
         restored.keepOnly(library)
         assertEquals(setOf(3L, 8L), restored.ids)
-        restored.keepOnly(listOf(song(3), song(8, "other.mp3")))
+        restored.keepOnly(listOf(song(3), song(8, "Other")))
         assertEquals(setOf(3L), restored.ids)
     }
 }
