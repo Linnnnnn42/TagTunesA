@@ -3,6 +3,7 @@ package io.github.linnnnnn42.tagtunesa.playback
 import android.content.Context
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -76,6 +77,23 @@ class QueueRemovalTest {
             assertEquals(Player.STATE_ENDED, player.playbackState)
             player.stop()
         }
+    }
+
+    @Test
+    fun songsSideBySideGoAtOnce() {
+        val songs = LongArray(1_000) { it + 1L }
+        queue(*songs, at = 499)
+        var changes = 0
+        player.addListener(object : Player.Listener {
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                changes++
+            }
+        })
+        // Three runs, the one in the middle around the current song.
+        player.removeSongs((1L..100L).toSet() + (400L..600L) + 1_000L)
+        assertEquals((101L..399L) + (601L..999L), ids())
+        assertEquals(601L, current())
+        assertTrue("changed $changes times", changes <= 3)
     }
 
     @Test

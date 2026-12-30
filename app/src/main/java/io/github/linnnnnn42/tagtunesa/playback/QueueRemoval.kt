@@ -17,9 +17,17 @@ internal fun Player.removeSongs(songIds: Set<Long>) {
         nextStaying(going)?.let { seekToDefaultPosition(it) }
     }
     // The current song, if it still goes, goes last, so that playback stops once. The others go from
-    // the back, which leaves the places of those still to go as they are.
+    // the back, which leaves the places of those still to go as they are. Those side by side go at once:
+    // each removal makes a list of the whole queue anew, here and in the service.
     val current = currentMediaItemIndex
-    going.filter { it != current }.asReversed().forEach { removeMediaItem(it) }
+    val others = going.filter { it != current }
+    var end = others.lastIndex
+    while (end >= 0) {
+        var start = end
+        while (start > 0 && others[start - 1] == others[start] - 1) start--
+        removeMediaItems(others[start], others[end] + 1)
+        end = start - 1
+    }
     if (current in going) removeMediaItem(current - going.count { it < current })
 }
 
