@@ -37,6 +37,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
+import java.util.Collections
 
 /**
  * The winter charts drawn by their page in a real (Robolectric) window, with a blossom or character
@@ -75,7 +76,8 @@ class XiaohanPageTest {
 
     /** [painter], noting the groups it paints and the density it's given for them. */
     private class Watched(private val painter: XiaohanPainter) : XiaohanPainter by painter {
-        val painted = mutableListOf<Pair<Int, Float>>()
+        /** Synchronized, as groups are painted side by side on several threads. */
+        val painted: MutableList<Pair<Int, Float>> = Collections.synchronizedList(mutableListOf())
 
         override fun DrawScope.drawGroup(group: Int, state: XiaohanState) {
             with(painter) { drawGroup(group, state) }
