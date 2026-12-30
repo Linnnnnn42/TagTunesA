@@ -5,7 +5,10 @@ import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
+import io.github.linnnnnn42.tagtunesa.domain.ShownArtists
 import io.github.linnnnnn42.tagtunesa.domain.SongSearch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -14,8 +17,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class SongsViewModel(private val container: AppContainer, songs: Flow<List<Song>>) : ViewModel() {
     private val _query = MutableStateFlow("")
@@ -33,10 +38,17 @@ class SongsViewModel(private val container: AppContainer, songs: Flow<List<Song>
         val library: List<Song> = emptyList(),
     )
 
+    private data class Asked(val query: String, val fields: Set<SearchField>, val library: List<Song>, val artists: ShownArtists)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     val search: StateFlow<Search> =
-        combine(songs, _query, searchFields, container.shownArtists) { list, q, fields, artists ->
-            Search(q, fields, SongSearch.filter(list, q, fields, artists), library = list)
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, Search("", emptySet(), emptyList()))
+        combine(songs, _query, searchFields, container.shownArtists) { list, q, fields, artists -> Asked(q, fields, list, artists) }
+            .mapLatest { (q, fields, list, artists) ->
+                // Going through all songs takes a while; without a query they are just there, with no moment of an empty list.
+                val found = if (q.isBlank()) list else withContext(Dispatchers.Default) { SongSearch.filter(list, q, fields, artists) }
+                Search(q, fields, found, library = list)
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, Search("", emptySet(), emptyList()))
 
     /** Songs matching the query; the query keeps filtering while the search panel is tucked away. */
     val results: StateFlow<List<Song>> =

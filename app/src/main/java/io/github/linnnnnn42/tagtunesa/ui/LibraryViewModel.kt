@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -108,7 +109,7 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
             val artists = if (order == SortOrder.Artist) container.shownArtists else flowOf(ShownArtists.Plain)
             combine(library.songs, stats, artists) { songs, stats, artists ->
                 SongSearch.sort(songs, order, stats, shuffleSeed = seed, artists = artists)
-            }.onEach { sorted ->
+            }.flowOn(Dispatchers.Default).conflate().onEach { sorted ->
                 if (announce) {
                     announce = false
                     _reshuffled.tryEmit(sorted)
