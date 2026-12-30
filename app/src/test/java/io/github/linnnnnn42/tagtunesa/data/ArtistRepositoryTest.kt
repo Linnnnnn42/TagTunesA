@@ -191,6 +191,24 @@ class ArtistRepositoryTest {
     }
 
     @Test
+    fun aDeletedPresetWithBothComesBackWithTheParentsState() = runBlocking {
+        // Whichever of them was stored first: the rule's order goes by that.
+        for ((parent, alias, first) in listOf(Triple("罗大佑", "Lo Ta-You", "罗大佑"), Triple("Zed", "Alias", "Alias"))) {
+            container.artists.idOf(first)
+            val rule = mapOf(
+                container.artists.idOf(parent) to TagFilterState.Require,
+                container.artists.idOf(alias) to TagFilterState.Exclude,
+            )
+            val id = (container.presets.create(parent, rule) as PresetResult.Created).id
+            val deleted = container.presets.delete(id)!!
+            container.artists.putUnder(parent, listOf(alias))
+            assertEquals(true, container.presets.restore(deleted))
+            val back = container.presets.presets.first().single { it.name == parent }
+            assertEquals(mapOf(container.artists.idOf(parent) to TagFilterState.Require), back.rule)
+        }
+    }
+
+    @Test
     fun aReplacedFilterComesBackWithTheParentInPlaceOfItsNames() = runBlocking {
         addSongs("罗大佑", "Lo Ta-You", "B")
         val alias = container.artists.idOf("Lo Ta-You")
