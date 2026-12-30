@@ -43,6 +43,10 @@ import kotlin.math.roundToInt
  */
 private val AtTop = 8.dp
 
+/** Up to the top. It is over as soon as less than half a pixel is left: the sheet is drawn at the top from then on. */
+private fun rise(stiffness: Float) =
+    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = stiffness, visibilityThreshold = 0.5f)
+
 /** Something on a [RisingSheet] that is itself pulled up and down, such as a page that comes in from below. */
 internal interface SheetPull {
     /**
@@ -122,7 +126,7 @@ internal fun RisingSheet(
             onAway()
         }
         suspend fun settle() {
-            offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f))
+            offset.animateTo(0f, rise(stiffness = 600f))
             onUp()
         }
 
@@ -131,7 +135,7 @@ internal fun RisingSheet(
                 visible -> {
                     away = false
                     fade.snapTo(1f)
-                    offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f))
+                    offset.animateTo(0f, rise(stiffness = 500f))
                     onUp()
                 }
                 away -> offset.snapTo(heightPx)
