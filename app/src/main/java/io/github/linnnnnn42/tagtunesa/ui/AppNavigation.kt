@@ -152,7 +152,8 @@ internal class AppNavigation(
                     settingsOpen = it["settingsOpen"] as Boolean,
                     aiOpen = it["aiOpen"] as Boolean,
                     zenOpen = it["zenOpen"] as Boolean,
-                    artistsOpen = it["artistsOpen"] as Boolean,
+                    // Not there when an older version saved it.
+                    artistsOpen = it["artistsOpen"] as? Boolean ?: false,
                 )
             },
         )

@@ -151,6 +151,17 @@ class AppNavigationTest {
         assertNull(restored.searchRequest)
     }
 
+    @Test
+    fun whatAnOlderVersionSavedIsRestored() {
+        val saved = with(AppNavigation.Saver) { SaverScope { true }.save(AppNavigation(tab = Tab.Tags, artistsOpen = true)) } as List<*>
+        // Keys and values by turns.
+        val older = saved.chunked(2).filter { it[0] != "artistsOpen" }.flatten()
+        assertEquals(saved.size - 2, older.size)
+        val restored = AppNavigation.Saver.restore(older)!!
+        assertEquals(Tab.Tags, restored.tab)
+        assertFalse(restored.artistsOpen)
+    }
+
     /** [nav] saved and restored through a parcel, as when the system ends the app's process. */
     private fun recreated(nav: AppNavigation): AppNavigation {
         val saved = with(AppNavigation.Saver) { SaverScope { true }.save(nav) } as ArrayList<*>
