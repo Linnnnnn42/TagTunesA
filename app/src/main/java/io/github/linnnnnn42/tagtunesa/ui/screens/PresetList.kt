@@ -69,7 +69,6 @@ import io.github.linnnnnn42.tagtunesa.ui.PresetCard
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverStack
 import io.github.linnnnnn42.tagtunesa.ui.components.TagRuleChip
-import io.github.linnnnnn42.tagtunesa.ui.components.icon
 import io.github.linnnnnn42.tagtunesa.ui.components.label
 
 private val RowCoverSize = 52.dp
@@ -353,7 +352,7 @@ private fun PresetRow(
                         .clipToBounds(),
                 ) {
                     preset.ruleTags.take(ROW_RULE_TAGS).forEach {
-                        TagRuleChip(it.label(), it.state, it.isGroup, icon = it.icon)
+                        TagRuleChip(it.label(), it.state, it.isGroup, appTag = it.app, isArtist = it.isArtist)
                     }
                 }
             }

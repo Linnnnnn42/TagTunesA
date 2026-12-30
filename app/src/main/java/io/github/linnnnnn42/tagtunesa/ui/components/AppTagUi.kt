@@ -24,9 +24,6 @@ val AppTag.icon: ImageVector
 /** The icon of artists, wherever one shows beside tags. */
 val ArtistIcon: ImageVector get() = Icons.Rounded.Person
 
-/** The icon a filter tag leads with, which sets it apart from a tag of the user's. */
-val FilterTag.icon: ImageVector? get() = app?.icon ?: ArtistIcon.takeIf { isArtist }
-
 /** Its name in the app's language; never stored, so it follows a change of language. */
 @get:StringRes
 val AppTag.nameRes: Int

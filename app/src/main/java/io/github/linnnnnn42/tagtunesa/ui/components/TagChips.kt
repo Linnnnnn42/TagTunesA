@@ -85,7 +85,7 @@ import io.github.linnnnnn42.tagtunesa.ui.FilterTag
  * a long press ([onLongClick]) requires an unused tag and resets any other.
  * The state is conveyed by icon and style, not by color alone. A group tag ([isGroup]) keeps a
  * tertiary border and a group icon in every state, like groups in the Tags tab. One of the app's
- * own tags ([appTag]) leads with its icon, as an artist does with an [icon]; not all of those tags can
+ * own tags ([appTag]) leads with its icon, as an artist does ([isArtist]); not all of those tags can
  * be required.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -98,8 +98,9 @@ fun TriStateTagChip(
     modifier: Modifier = Modifier,
     isGroup: Boolean = false,
     appTag: AppTag? = null,
-    icon: ImageVector? = appTag?.icon,
+    isArtist: Boolean = false,
 ) {
+    val icon = leadingIcon(appTag, isArtist)
     val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
     val (container, content, stateIcon) = tagStateStyle(state)
@@ -108,7 +109,7 @@ fun TriStateTagChip(
         state == TagFilterState.Neutral -> BorderStroke(1.dp, colors.outlineVariant)
         else -> null
     }
-    val description = tagStateDescription(if (isGroup) stringResource(R.string.tag_group_name, name) else name, state)
+    val description = tagStateDescription(spokenTagName(name, isGroup, isArtist), state)
     val longClickLabel = tagLongPressLabel(state, appTag)
     Surface(
         shape = RoundedCornerShape(50),
@@ -211,7 +212,7 @@ fun TagFilterChips(
         state = tag.state,
         isGroup = tag.isGroup,
         appTag = tag.app,
-        icon = tag.icon,
+        isArtist = tag.isArtist,
         onClick = {
             if (tag.isArtist) filterArtists.touch(tag)
             onCycle(tag)
@@ -285,6 +286,17 @@ private fun PickArtistsChip(onClick: () -> Unit) {
     }
 }
 
+/** The icon that sets a chip apart from that of a tag of the user's. */
+private fun leadingIcon(appTag: AppTag?, isArtist: Boolean): ImageVector? = appTag?.icon ?: ArtistIcon.takeIf { isArtist }
+
+/** What a chip is read out as: a tag, a group and an artist may have the same name. */
+@Composable
+private fun spokenTagName(name: String, isGroup: Boolean, isArtist: Boolean): String = when {
+    isGroup -> stringResource(R.string.tag_group_name, name)
+    isArtist -> stringResource(R.string.tag_artist_name, name)
+    else -> name
+}
+
 /** How a tag or an artist called [name] in a filter state is read out. */
 @Composable
 internal fun tagStateDescription(name: String, state: TagFilterState): String = when (state) {
@@ -325,11 +337,12 @@ fun TagRuleChip(
     state: TagFilterState,
     isGroup: Boolean,
     modifier: Modifier = Modifier,
-    /** See [FilterTag.icon]. */
-    icon: ImageVector? = null,
+    appTag: AppTag? = null,
+    isArtist: Boolean = false,
 ) {
+    val icon = leadingIcon(appTag, isArtist)
     val (container, content, stateIcon) = tagStateStyle(state)
-    val description = tagStateDescription(if (isGroup) stringResource(R.string.tag_group_name, name) else name, state)
+    val description = tagStateDescription(spokenTagName(name, isGroup, isArtist), state)
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
