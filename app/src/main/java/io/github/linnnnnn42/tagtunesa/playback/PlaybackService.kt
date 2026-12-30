@@ -163,10 +163,13 @@ class PlaybackService : MediaSessionService() {
         private val player: ExoPlayer,
         private val shuffleOrder: StartFirstShuffleOrder,
     ) : MediaSession.Callback {
-        /** This app's controllers may take songs out of the queue; Zen mode's may also plan the next one's shuffle order. */
+        /**
+         * This app's controllers may take songs out of the queue and tell what is new of them; Zen mode's may also
+         * plan the next one's shuffle order.
+         */
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             if (controller.uid != Process.myUid()) return super.onConnect(session, controller)
-            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(REMOVE_SONGS)
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(REMOVE_SONGS).add(UPDATE_SONGS)
             if (controller.connectionHints.getBoolean(HINT_ZEN)) commands.add(PLAN_SHUFFLE_ORDER)
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands.build())
@@ -181,6 +184,10 @@ class PlaybackService : MediaSessionService() {
         ): ListenableFuture<SessionResult> {
             if (customCommand.customAction == REMOVE_SONGS.customAction) {
                 player.removeSongs(args.getLongArray(KEY_SONG_IDS)?.toSet().orEmpty(), shuffleOrder)
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            if (customCommand.customAction == UPDATE_SONGS.customAction) {
+                player.updateMetadata(args.toSongMetadata())
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             if (customCommand.customAction != PLAN_SHUFFLE_ORDER.customAction) {
@@ -223,5 +230,8 @@ class PlaybackService : MediaSessionService() {
          */
         val REMOVE_SONGS = SessionCommand("io.github.linnnnnn42.tagtunesa.REMOVE_SONGS", Bundle.EMPTY)
         const val KEY_SONG_IDS = "songIds"
+
+        /** Gives songs in the queue other metadata, see [updateMetadata] and [toBundle]. Done here for the same reason. */
+        val UPDATE_SONGS = SessionCommand("io.github.linnnnnn42.tagtunesa.UPDATE_SONGS", Bundle.EMPTY)
     }
 }

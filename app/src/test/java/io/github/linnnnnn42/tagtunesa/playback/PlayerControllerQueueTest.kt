@@ -13,6 +13,10 @@ import io.github.linnnnnn42.tagtunesa.TagTunesApp
 import io.github.linnnnnn42.tagtunesa.data.SavedSession
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.writeSettings
+import io.github.linnnnnn42.tagtunesa.domain.ArtistIds
+import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
+import io.github.linnnnnn42.tagtunesa.domain.ShownArtists
+import io.github.linnnnnn42.tagtunesa.domain.StoredArtist
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +35,8 @@ class PlayerControllerQueueTest {
     private val app = ApplicationProvider.getApplicationContext<TagTunesApp>()
     private val service = Robolectric.buildService(PlaybackService::class.java).create()
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
-    private val controller = PlayerController(app, app.container.settings, scope)
+    private var shown = ShownArtists.Plain
+    private val controller = PlayerController(app, app.container.settings, scope) { shown }
 
     private val player = service.get().let { service ->
         shadowOf(app as Application).setComponentNameAndServiceForBindService(
@@ -80,6 +85,29 @@ class PlayerControllerQueueTest {
         controller.removeDeleted(setOf(30))
         idle()
         assertEquals(listOf(1L, 5L, 6L), queue())
+    }
+
+    @Test
+    fun aQueueThatWasSetJustBeforeIsShownWithTheNewNames() {
+        connect()
+        val songs = (1L..4L).map { Song(it, "content://media/external/audio/media/$it", title = "song $it", artist = if (it == 3L) "B" else "Lo Ta-You/B") }
+        controller.playQueue(songs, 1)
+        shown = ShownArtists(ArtistNames.Automatic, listOf(StoredArtist(ArtistIds.FIRST, "罗大佑", listOf("罗大佑", "Lo Ta-You"))))
+        controller.refreshMetadata(songs.associateBy { it.id })
+        idle()
+        fun artists() = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaMetadata.artist }
+        assertEquals(listOf("罗大佑/B", "罗大佑/B", "B", "罗大佑/B"), artists())
+        assertEquals("罗大佑/B", player.mediaMetadata.artist)
+        assertEquals(1, player.currentMediaItemIndex)
+
+        // A queue set from now on has them from the start, and back again it is as in the files.
+        controller.playQueue(songs.take(2), 0)
+        idle()
+        assertEquals(listOf("罗大佑/B", "罗大佑/B"), artists())
+        shown = ShownArtists.Plain
+        controller.refreshMetadata(songs.associateBy { it.id })
+        idle()
+        assertEquals(listOf("Lo Ta-You/B", "Lo Ta-You/B"), artists())
     }
 
     @Test

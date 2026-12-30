@@ -2,7 +2,6 @@ package io.github.linnnnnn42.tagtunesa.playback
 
 import android.content.ComponentName
 import android.content.Context
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -18,6 +17,7 @@ import androidx.media3.session.SessionToken
 import io.github.linnnnnn42.tagtunesa.data.SavedSession
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.ShownArtists
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -32,7 +32,6 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 enum class RepeatMode(val media3: Int) {
     Off(Player.REPEAT_MODE_OFF),
@@ -75,6 +74,8 @@ class PlayerController(
     private val context: Context,
     private val settings: SettingsRepository,
     private val scope: CoroutineScope,
+    /** What artists are shown as now. */
+    private val shownArtists: () -> ShownArtists = { ShownArtists.Plain },
 ) {
     private val _state = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
@@ -188,7 +189,7 @@ class PlayerController(
             val position = if (songs.getOrNull(index)?.id == currentId) saved.positionMs else 0L
             c.repeatMode = RepeatMode.fromMedia3(saved.repeatMode).media3
             c.shuffleModeEnabled = saved.shuffle
-            c.setMediaItems(songs.map { it.toMediaItem() }, index, position)
+            c.setMediaItems(songs.map { it.toMediaItem(shownArtists()) }, index, position)
             c.prepare()
         }
     }
@@ -205,7 +206,7 @@ class PlayerController(
             return
         }
         failures.end()
-        c.setMediaItems(songs.map { it.toMediaItem() }, startIndex, 0L)
+        c.setMediaItems(songs.map { it.toMediaItem(shownArtists()) }, startIndex, 0L)
         c.prepare()
         c.play()
     }
@@ -256,18 +257,22 @@ class PlayerController(
         renumbered = emptyMap()
     }
 
-    /** Keeps the queue in sync with edited metadata (e.g. after a rescan) without interrupting playback. */
+    /**
+     * Keeps the queue in sync with edited metadata (e.g. after a rescan) and with what artists are shown as, without
+     * interrupting playback. From a message, as [dropDeleted].
+     */
     fun refreshMetadata(songsById: Map<Long, Song>) {
-        val c = controller ?: return
-        for (i in 0 until c.mediaItemCount) {
-            val item = c.getMediaItemAt(i)
-            val song = songsById[item.mediaId.toLongOrNull() ?: continue] ?: continue
-            val old = item.mediaMetadata
-            val changed = old.title?.toString() != song.title ||
-                old.artist?.toString() != song.artist ||
-                old.albumTitle?.toString() != song.album ||
-                old.artworkUri != song.coverPath?.let { Uri.fromFile(File(it)) }
-            if (changed) c.replaceMediaItem(i, song.toMediaItem())
+        mainHandler.post {
+            val c = controller ?: return@post
+            val shown = shownArtists()
+            val changed = HashMap<Long, SongMetadata>()
+            for (i in 0 until c.mediaItemCount) {
+                val item = c.getMediaItemAt(i)
+                val song = songsById[item.mediaId.toLongOrNull() ?: continue] ?: continue
+                val metadata = SongMetadata(song, shown)
+                if (!metadata.isIn(item.mediaMetadata)) changed[song.id] = metadata
+            }
+            if (changed.isNotEmpty()) c.sendCustomCommand(PlaybackService.UPDATE_SONGS, changed.toBundle())
         }
     }
 
@@ -404,18 +409,15 @@ class PlayerController(
         private const val PROGRESS_INTERVAL_MS = 200L
         private const val TICKS_TO_COUNT_AS_PLAYING = 5
 
-        fun Song.toMediaItem(): MediaItem {
+        /** The song for the player's queue, with its artists as [shown]. */
+        fun Song.toMediaItem(shown: ShownArtists = ShownArtists.Plain): MediaItem {
             val mediaUri = uri.toUri()
             return MediaItem.Builder()
                 .setMediaId(id.toString())
                 .setUri(mediaUri)
                 .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(mediaUri).build())
                 .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(title)
-                        .setArtist(artist)
-                        .setAlbumTitle(album)
-                        .setArtworkUri(coverPath?.let { Uri.fromFile(File(it)) })
+                    SongMetadata(this, shown).putInto(MediaMetadata.Builder())
                         .setIsPlayable(true)
                         .setIsBrowsable(false)
                         .build(),

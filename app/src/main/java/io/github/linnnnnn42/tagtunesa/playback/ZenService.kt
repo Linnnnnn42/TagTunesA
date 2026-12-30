@@ -65,7 +65,8 @@ class ZenService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            val engine = ZenEngine(this, request, ZenBellPlayer(this)::ring, ::onState, hub::ran)
+            val shown = (application as TagTunesApp).container.shownArtists
+            val engine = ZenEngine(this, request, ZenBellPlayer(this)::ring, ::onState, hub::ran, shownArtists = { shown.value })
             this.engine = engine
             hub.attach(engine)
             engine.start(scope)

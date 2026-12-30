@@ -92,7 +92,7 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
     val songIdsByRuleTag: Flow<Map<Long, Set<Long>>> =
         combine(tags.songIdsByAnyTag, artists.songIdsByArtist) { byTag, byArtist -> byTag + byArtist }
     val playStats = PlayStatsRepository(database)
-    val player = PlayerController(app, settings, appScope)
+    val player = PlayerController(app, settings, appScope) { shownArtists.value }
     val zen = ZenHub(app, settings, appScope)
     val ai = AiTagHelper(
         disclosure = {

@@ -10,6 +10,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
+import io.github.linnnnnn42.tagtunesa.domain.ShownArtists
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
 import io.github.linnnnnn42.tagtunesa.domain.ZenBellKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenChange
@@ -58,6 +59,8 @@ internal class ZenEngine(
     onRan: (Long) -> Unit,
     /** Connects to the app's player; tests bring one of their own. */
     private val connect: suspend (Context) -> Player = ::connectToPlayer,
+    /** What artists are shown as now. */
+    private val shownArtists: () -> ShownArtists = { ShownArtists.Plain },
 ) {
     private val context = context.applicationContext
     private val flow = request.flow
@@ -234,7 +237,7 @@ internal class ZenEngine(
                 (block as? ZenPhaseBlock)?.let { music.of(it.id) }
             } ?: return
             c.pause()
-            c.setMediaItems(list.songs.map { it.toMediaItem() }, 0, 0L)
+            c.setMediaItems(list.songs.map { it.toMediaItem(shownArtists()) }, 0, 0L)
         }
         if (c.playbackState == Player.STATE_IDLE) {
             c.pause()
@@ -358,7 +361,7 @@ internal class ZenEngine(
         // Some may have got new ids or been deleted meanwhile; the player drops the plan then, as it doesn't fit.
         val left = list.followed(known).without(deleted)
         if (left.songs.size != list.songs.size) start = places.startOf(left.preset.id, left.songs.size, c.shuffleModeEnabled)
-        c.setMediaItems(left.songs.map { it.toMediaItem() }, start.index, start.positionMs)
+        c.setMediaItems(left.songs.map { it.toMediaItem(shownArtists()) }, start.index, start.positionMs)
         c.prepare()
         playlist = left.takeIf { it.songs.isNotEmpty() }
     }
@@ -497,7 +500,7 @@ internal class ZenEngine(
         val list = playlist ?: return
         if (c.shuffleModeEnabled) {
             val start = places.afresh(list.songs.size, shuffle = true, after = c.currentMediaItemIndex)
-            c.setMediaItems(list.songs.map { it.toMediaItem() }, start.index, start.positionMs)
+            c.setMediaItems(list.songs.map { it.toMediaItem(shownArtists()) }, start.index, start.positionMs)
             if (c.playbackState == Player.STATE_IDLE) c.prepare()
         } else {
             c.seekTo(0, 0L)

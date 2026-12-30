@@ -146,6 +146,14 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
                 container.player.refreshMetadata(byId)
             }
         }
+        viewModelScope.launch {
+            container.shownArtists.drop(1).collectLatest { artists ->
+                val byId = songsById.value
+                // What is shown is worked out here once, so that neither the queue nor the rows on screen wait for it.
+                withContext(Dispatchers.Default) { artists.changedLines(byId.values) }
+                container.player.refreshMetadata(songsById.value)
+            }
+        }
     }
 
     fun onPermissionResult(granted: Boolean) {
