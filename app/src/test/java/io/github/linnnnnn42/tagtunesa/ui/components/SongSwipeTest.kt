@@ -61,8 +61,6 @@ class SongSwipeTest {
     private var tagRevealed by mutableStateOf(false)
     private var renamed = 0
 
-    /** Whether a long press on a song starts picking songs. */
-    private var picksSongs by mutableStateOf(false)
     private val songs = (1L..40L).map { Song(id = it, uri = "content://$it", title = "Song $it.") }
     private val deleted = mutableListOf<List<Long>>()
     private var backs = 0
@@ -96,7 +94,7 @@ class SongSwipeTest {
                         }
                         SongList(
                             songs = songs,
-                            selection = selection.takeIf { picksSongs },
+                            selection = selection,
                             currentSongId = null,
                             isPlaying = false,
                             onPlay = { played += it },
@@ -202,8 +200,7 @@ class SongSwipeTest {
         assertFalse(nodes().any { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("More actions") == true })
         row.config[SemanticsActions.CustomActions].single { it.label == "More actions" }.action()
         assertEquals(listOf(1L), opened)
-        row.config[SemanticsActions.OnLongClick].action!!()
-        assertEquals(listOf(1L, 1L), opened)
+        assertEquals("Select songs", row.config[SemanticsActions.OnLongClick].label)
         row.config[SemanticsActions.OnClick].action!!()
         assertEquals(listOf(0), played)
 
@@ -225,11 +222,6 @@ class SongSwipeTest {
     }
 
     private fun songsArePicked() {
-        picksSongs = true
-        pass(100)
-        swipe("Song 2.", -120)
-        assertEquals("the panel is still a swipe away", listOf(2L), opened)
-
         fun press(text: String, held: () -> Unit = { pass(50) }) {
             vibrations.clear()
             opened.clear()

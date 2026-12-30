@@ -270,12 +270,12 @@ fun SongsScreen(
             songs = results,
             currentSongId = currentSongId,
             isPlaying = isPlaying,
+            selection = selection,
             onPlay = { index -> onPlay(results, index) },
             onEditTags = onEditTags,
             state = listState,
             locate = locate,
             onLocated = onLocated,
-            selection = selection,
             contentPadding = PaddingValues(top = 8.dp, bottom = bottomInset + 16.dp),
             empty = {
                 EmptyState(

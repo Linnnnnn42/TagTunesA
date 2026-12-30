@@ -38,8 +38,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -60,7 +58,7 @@ data class LocateRequest(val songId: Long, val nonce: Long = System.nanoTime())
 
 /**
  * Song list. Swipe a row left and let go to open the song's panel ([onEditTags]). A long press on a row starts
- * picking songs with that one ([selection]); without a selection it opens the panel too.
+ * picking songs with that one ([selection]).
  *
  * A [locate] request waits until its song is in [songs], scrolls the row to the middle of the
  * list, flashes it and then calls [onLocated].
@@ -70,6 +68,7 @@ fun SongList(
     songs: List<Song>,
     currentSongId: Long?,
     isPlaying: Boolean,
+    selection: SongSelection,
     onPlay: (index: Int) -> Unit,
     onEditTags: (Song) -> Unit,
     modifier: Modifier = Modifier,
@@ -79,7 +78,6 @@ fun SongList(
     empty: @Composable () -> Unit = { EmptyState(stringResource(R.string.general_no_songs_found)) },
     locate: LocateRequest? = null,
     onLocated: () -> Unit = {},
-    selection: SongSelection? = null,
 ) {
     var flash by remember { mutableStateOf<LocateRequest?>(null) }
     val firstSong = if (header != null) 1 else 0
@@ -105,7 +103,7 @@ fun SongList(
         }
         itemsIndexed(songs, key = { _, song -> song.id }, contentType = { _, _ -> "song" }) { index, song ->
             // Read here on its own, so that only the rows that change are composed again.
-            val isPicked = selection != null && remember(selection, song.id) { derivedStateOf { selection.isPicked(song.id) } }.value
+            val isPicked by remember(selection, song.id) { derivedStateOf { selection.isPicked(song.id) } }
             Column(Modifier.animateItem()) {
                 SongListItem(
                     song = song,
@@ -114,10 +112,10 @@ fun SongList(
                     isPlaying = isPlaying,
                     onClick = { onPlay(index) },
                     onEditTags = { onEditTags(song) },
-                    selecting = selection?.isOn == true,
+                    onStartSelection = { selection.start(song) },
+                    selecting = selection.isOn,
                     isPicked = isPicked,
-                    onTogglePicked = { selection?.toggle(song) },
-                    onStartSelection = selection?.let { { it.start(song) } },
+                    onTogglePicked = { selection.toggle(song) },
                 )
                 if (index < songs.lastIndex) {
                     HorizontalDivider(
@@ -138,6 +136,8 @@ fun SongListItem(
     isPlaying: Boolean,
     onClick: () -> Unit,
     onEditTags: () -> Unit,
+    /** A long press on the row. */
+    onStartSelection: () -> Unit,
     modifier: Modifier = Modifier,
     /** Changes to a new value to flash the row; null when it isn't flashing. */
     flash: Long? = null,
@@ -145,10 +145,7 @@ fun SongListItem(
     selecting: Boolean = false,
     isPicked: Boolean = false,
     onTogglePicked: () -> Unit = {},
-    /** What a long press does; null for it to open the panel. */
-    onStartSelection: (() -> Unit)? = null,
 ) {
-    val haptics = LocalHapticFeedback.current
     val highlight = MaterialTheme.colorScheme.primary
     val moreLabel = stringResource(R.string.songs_more)
     val selectLabel = stringResource(R.string.songs_select)
@@ -185,11 +182,8 @@ fun SongListItem(
                         Modifier
                             .combinedClickable(
                                 onClick = onClick,
-                                onLongClick = onStartSelection ?: {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onEditTags()
-                                },
-                                onLongClickLabel = if (onStartSelection != null) selectLabel else moreLabel,
+                                onLongClick = onStartSelection,
+                                onLongClickLabel = selectLabel,
                             )
                             .semantics { customActions = listOf(CustomAccessibilityAction(moreLabel) { onEditTags(); true }) }
                     },

@@ -20,12 +20,14 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -97,7 +99,7 @@ internal fun AppTabs(
         ) {
             TabContent(vms, nav, jumps, snackbar, tabStates, selectionTools)
 
-            OpenPresetPage(vms, nav)
+            OpenPresetPage(vms, nav, selectionTools)
             OpenArtistsPage(vms, nav, jumps)
 
             SnackbarHost(
@@ -198,6 +200,7 @@ private fun TabContent(
                 bottomInset = MiniPlayerSpace,
                 onPlay = onPlay,
                 onEditTags = onEditTags,
+                selectionTools = selectionTools,
                 locate = nav.playingLocate,
                 onLocated = { nav.playingLocate = null },
                 presetName = mixPreset?.name,
@@ -242,9 +245,24 @@ private fun TabContent(
     }
 }
 
+/**
+ * Keeps what the page of [openId] remembers, the songs picked there and the place in its list, say, while another tab
+ * shows: until it is closed (null) or another one opens. The page goes into its `SaveableStateProvider(openId)`.
+ */
+@Composable
+internal fun rememberStatesWhileOpen(openId: Long?): SaveableStateHolder {
+    val states = rememberSaveableStateHolder()
+    var keptId by rememberSaveable { mutableStateOf<Long?>(null) }
+    LaunchedEffect(openId) {
+        keptId?.takeIf { it != openId }?.let(states::removeState)
+        keptId = openId
+    }
+    return states
+}
+
 /** The page of the preset that is open, over the Presets tab. */
 @Composable
-private fun OpenPresetPage(vms: AppViewModels, nav: AppNavigation) {
+private fun OpenPresetPage(vms: AppViewModels, nav: AppNavigation, selectionTools: SongSelectionTools) {
     val presets by vms.presets.presets.collectAsStateWithLifecycle()
     val mixTags by vms.playing.filterTags.collectAsStateWithLifecycle()
     val artists by vms.presets.artists.collectAsStateWithLifecycle()
@@ -253,6 +271,7 @@ private fun OpenPresetPage(vms: AppViewModels, nav: AppNavigation) {
     val openPresetCard = presets.firstOrNull { it.id == nav.openPresetId }
     var lastPresetCard by remember { mutableStateOf<PresetCard?>(null) }
     SideEffect { if (openPresetCard != null) lastPresetCard = openPresetCard }
+    val states = rememberStatesWhileOpen(nav.openPresetId)
 
     AnimatedVisibility(
         visible = nav.tab == Tab.Presets && nav.openPresetId != null && openPresetCard != null,
@@ -261,34 +280,37 @@ private fun OpenPresetPage(vms: AppViewModels, nav: AppNavigation) {
     ) {
         val preset = openPresetCard ?: lastPresetCard
         if (preset != null) {
-            PresetDetailScreen(
-                preset = preset,
-                tags = mixTags,
-                artists = artists,
-                artistsViewModel = vms.artists,
-                currentSongId = nowPlaying.songId,
-                isPlaying = nowPlaying.isPlaying,
-                bottomInset = MiniPlayerSpace,
-                editRule = nav.openPresetEdit,
-                actions = remember(preset.id) {
-                    PresetDetailActions(
-                        onBack = { nav.openPresetId = null },
-                        onPlay = { list, index -> if (list.isNotEmpty()) vms.player.playQueue(list, index) },
-                        onPlayAll = vms.player::playAll,
-                        onEditTags = { nav.editingSong = it },
-                        onCycle = { vms.presets.cycle(preset.id, it) },
-                        onLongPress = { vms.presets.longPress(preset.id, it) },
-                        onMoveArtist = { name, long -> vms.presets.moveArtist(preset.id, name, long) },
-                        onClearRule = { vms.presets.clearRule(preset.id) },
-                        onPinned = { vms.presets.setPinned(preset.id, it) },
-                        onRename = { name, onResult -> vms.presets.rename(preset.id, name, onResult) },
-                        onDelete = {
-                            nav.openPresetId = null
-                            vms.presets.delete(preset.id)
-                        },
-                    )
-                },
-            )
+            states.SaveableStateProvider(preset.id) {
+                PresetDetailScreen(
+                    preset = preset,
+                    tags = mixTags,
+                    artists = artists,
+                    artistsViewModel = vms.artists,
+                    currentSongId = nowPlaying.songId,
+                    isPlaying = nowPlaying.isPlaying,
+                    bottomInset = MiniPlayerSpace,
+                    editRule = nav.openPresetEdit,
+                    selectionTools = selectionTools,
+                    actions = remember(preset.id) {
+                        PresetDetailActions(
+                            onBack = { nav.openPresetId = null },
+                            onPlay = { list, index -> if (list.isNotEmpty()) vms.player.playQueue(list, index) },
+                            onPlayAll = vms.player::playAll,
+                            onEditTags = { nav.editingSong = it },
+                            onCycle = { vms.presets.cycle(preset.id, it) },
+                            onLongPress = { vms.presets.longPress(preset.id, it) },
+                            onMoveArtist = { name, long -> vms.presets.moveArtist(preset.id, name, long) },
+                            onClearRule = { vms.presets.clearRule(preset.id) },
+                            onPinned = { vms.presets.setPinned(preset.id, it) },
+                            onRename = { name, onResult -> vms.presets.rename(preset.id, name, onResult) },
+                            onDelete = {
+                                nav.openPresetId = null
+                                vms.presets.delete(preset.id)
+                            },
+                        )
+                    },
+                )
+            }
         }
     }
 }

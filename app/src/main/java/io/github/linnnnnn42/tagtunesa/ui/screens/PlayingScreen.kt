@@ -36,9 +36,14 @@ import io.github.linnnnnn42.tagtunesa.ui.PlayingViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
 import io.github.linnnnnn42.tagtunesa.ui.components.LocateRequest
 import io.github.linnnnnn42.tagtunesa.ui.components.PullDownPanel
+import io.github.linnnnnn42.tagtunesa.ui.components.countText
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberFilterArtists
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberPullDownPanelState
+import io.github.linnnnnn42.tagtunesa.ui.components.rememberSongSelection
+import io.github.linnnnnn42.tagtunesa.ui.components.SelectedSongsTags
 import io.github.linnnnnn42.tagtunesa.ui.components.SongList
+import io.github.linnnnnn42.tagtunesa.ui.components.SongSelectionButtons
+import io.github.linnnnnn42.tagtunesa.ui.components.SongSelectionTools
 import io.github.linnnnnn42.tagtunesa.ui.components.TabHeader
 import io.github.linnnnnn42.tagtunesa.ui.components.TagFilterChips
 import io.github.linnnnnn42.tagtunesa.ui.components.scrollToTop
@@ -58,6 +63,7 @@ fun PlayingScreen(
     bottomInset: Dp,
     onPlay: (List<Song>, Int) -> Unit,
     onEditTags: (Song) -> Unit,
+    selectionTools: SongSelectionTools,
     locate: LocateRequest? = null,
     onLocated: () -> Unit = {},
     /** The preset whose rule is exactly the current filter, if any. */
@@ -82,16 +88,26 @@ fun PlayingScreen(
     var suggesting by rememberSaveable { mutableStateOf(false) }
     var pickingArtists by rememberSaveable { mutableStateOf(false) }
     val filterArtists = rememberFilterArtists()
+    val selection = rememberSongSelection(selectionTools)
 
     Column(Modifier.fillMaxSize()) {
         TabHeader(
             title = stringResource(R.string.tab_playing),
             icon = Icons.AutoMirrored.Rounded.QueueMusic,
-            subtitle = pluralStringResource(R.plurals.playing_song_count, playlist.size, playlist.size).let { count ->
-                if (presetName != null) stringResource(R.string.playing_preset_subtitle, presetName, count) else count
+            subtitle = if (selection.isOn) {
+                selection.countText()
+            } else {
+                pluralStringResource(R.plurals.playing_song_count, playlist.size, playlist.size).let { count ->
+                    if (presetName != null) stringResource(R.string.playing_preset_subtitle, presetName, count) else count
+                }
             },
             onDoubleTap = { scope.launch { listState.scrollToTop() } },
             actions = {
+                if (selection.isOn) {
+                    // Pulled down, the filter is there while songs are picked too.
+                    SongSelectionButtons(selection, playlist, selectionTools)
+                    return@TabHeader
+                }
                 if (suggestSheet != null) {
                     IconButton(onClick = { suggesting = true }) {
                         Icon(
@@ -150,6 +166,7 @@ fun PlayingScreen(
             songs = playlist,
             currentSongId = currentSongId,
             isPlaying = isPlaying,
+            selection = selection,
             onPlay = { index -> onPlay(playlist, index) },
             onEditTags = onEditTags,
             state = listState,
@@ -169,6 +186,8 @@ fun PlayingScreen(
                 .nestedScroll(panel.listConnection),
         )
     }
+
+    SelectedSongsTags(selection, selectionTools)
 
     if (suggesting && suggestSheet != null) suggestSheet { suggesting = false }
 

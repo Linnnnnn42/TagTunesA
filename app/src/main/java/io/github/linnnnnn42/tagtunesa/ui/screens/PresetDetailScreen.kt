@@ -57,10 +57,15 @@ import io.github.linnnnnn42.tagtunesa.ui.PresetCard
 import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
 import io.github.linnnnnn42.tagtunesa.ui.components.PullDownPanel
+import io.github.linnnnnn42.tagtunesa.ui.components.SelectedSongsTags
 import io.github.linnnnnn42.tagtunesa.ui.components.SongList
+import io.github.linnnnnn42.tagtunesa.ui.components.SongSelectionButtons
+import io.github.linnnnnn42.tagtunesa.ui.components.SongSelectionTools
 import io.github.linnnnnn42.tagtunesa.ui.components.TagFilterChips
+import io.github.linnnnnn42.tagtunesa.ui.components.countText
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberFilterArtists
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberPullDownPanelState
+import io.github.linnnnnn42.tagtunesa.ui.components.rememberSongSelection
 import io.github.linnnnnn42.tagtunesa.ui.components.steadyStatusBarsPadding
 
 /** What can be done to a preset from its page. */
@@ -94,9 +99,11 @@ fun PresetDetailScreen(
     isPlaying: Boolean,
     bottomInset: Dp,
     editRule: Boolean,
+    selectionTools: SongSelectionTools,
     actions: PresetDetailActions,
 ) {
     BackHandler(onBack = actions.onBack)
+    val selection = rememberSongSelection(selectionTools)
     val listState = rememberLazyListState()
     val panel = rememberPullDownPanelState()
     var menuOpen by remember { mutableStateOf(false) }
@@ -128,7 +135,8 @@ fun PresetDetailScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp, vertical = 8.dp),
             ) {
-                IconButton(onClick = actions.onBack) {
+                // As the back gesture, which leaves the selection first.
+                IconButton(onClick = { if (selection.isOn) selection.leave() else actions.onBack() }) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.settings_back))
                 }
                 Spacer(Modifier.width(4.dp))
@@ -141,59 +149,68 @@ fun PresetDetailScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        pluralStringResource(R.plurals.tags_song_count, preset.songs.size, preset.songs.size),
+                        if (selection.isOn) {
+                            selection.countText()
+                        } else {
+                            pluralStringResource(R.plurals.tags_song_count, preset.songs.size, preset.songs.size)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = panel::toggle) {
-                    Icon(
-                        Icons.Rounded.FilterList,
-                        contentDescription = stringResource(
-                            if (panel.isOpen) R.string.presets_hide_rule else R.string.presets_edit_rule,
-                        ),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Box {
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.presets_more))
+                if (selection.isOn) {
+                    // Pulled down, the rule can be changed while songs are picked too.
+                    SongSelectionButtons(selection, preset.songs, selectionTools)
+                } else {
+                    IconButton(onClick = panel::toggle) {
+                        Icon(
+                            Icons.Rounded.FilterList,
+                            contentDescription = stringResource(
+                                if (panel.isOpen) R.string.presets_hide_rule else R.string.presets_edit_rule,
+                            ),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (preset.pinned) R.string.presets_unpin else R.string.presets_pin)) },
-                            leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
-                            onClick = {
-                                menuOpen = false
-                                actions.onPinned(!preset.pinned)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.presets_rename)) },
-                            leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = null) },
-                            onClick = {
-                                menuOpen = false
-                                renaming = true
-                            },
-                        )
-                        if (preset.rule.isNotEmpty()) {
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.presets_more))
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.presets_clear_rule)) },
-                                leadingIcon = { Icon(Icons.Rounded.FilterAltOff, contentDescription = null) },
+                                text = { Text(stringResource(if (preset.pinned) R.string.presets_unpin else R.string.presets_pin)) },
+                                leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
                                 onClick = {
                                     menuOpen = false
-                                    clearing = true
+                                    actions.onPinned(!preset.pinned)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.presets_rename)) },
+                                leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    renaming = true
+                                },
+                            )
+                            if (preset.rule.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.presets_clear_rule)) },
+                                    leadingIcon = { Icon(Icons.Rounded.FilterAltOff, contentDescription = null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        clearing = true
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.presets_delete)) },
+                                leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    deleting = true
                                 },
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.presets_delete)) },
-                            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
-                            onClick = {
-                                menuOpen = false
-                                deleting = true
-                            },
-                        )
                     }
                 }
             }
@@ -214,6 +231,7 @@ fun PresetDetailScreen(
                 songs = preset.songs,
                 currentSongId = currentSongId,
                 isPlaying = isPlaying,
+                selection = selection,
                 onPlay = { index -> actions.onPlay(preset.songs, index) },
                 onEditTags = actions.onEditTags,
                 state = listState,
@@ -244,6 +262,8 @@ fun PresetDetailScreen(
             )
         }
     }
+
+    SelectedSongsTags(selection, selectionTools)
 
     if (pickingArtists) {
         ArtistPickerSheet(artistsViewModel, preset.rule, onMove = actions.onMoveArtist, onDismiss = { pickingArtists = false })
