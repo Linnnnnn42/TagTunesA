@@ -13,6 +13,7 @@ import io.github.linnnnnn42.tagtunesa.data.library.mayBeWaiting
 import io.github.linnnnnn42.tagtunesa.data.library.tagAllThatMayBeHidden
 import io.github.linnnnnn42.tagtunesa.domain.AiTagRef
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.ArtistIds
 import io.github.linnnnnn42.tagtunesa.domain.ImportedCode
 import io.github.linnnnnn42.tagtunesa.domain.LibraryStep
 import io.github.linnnnnn42.tagtunesa.domain.PresetRules
@@ -24,6 +25,7 @@ import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.TagNameError
 import io.github.linnnnnn42.tagtunesa.domain.TagNameValidator
+import io.github.linnnnnn42.tagtunesa.domain.TitleText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import java.util.concurrent.ConcurrentHashMap
 
 /** The whole tag library (tags, their songs and their tree), to undo a change to all of it. */
 class TagLibrarySnapshot internal constructor(
@@ -86,6 +89,9 @@ class TagRepository(private val db: AppDatabase) {
     private val presetDao = db.presetDao()
     private val backupDao = db.backupDao()
     private val playlistDao = db.playlistDao()
+
+    /** The names of artists in filters that [setFilter] replaced, by their ids, which no other artist gets while the app runs. */
+    private val replacedArtists = ConcurrentHashMap<Long, String>()
 
     /**
      * The user's tags and the filter state of each of the app's own, from one read of the tags
@@ -274,15 +280,28 @@ class TagRepository(private val db: AppDatabase) {
      */
     suspend fun setFilter(states: Map<Long, TagFilterState>): Map<Long, TagFilterState> = db.withTransaction {
         val previous = dao.getActiveFilterStates().associate { it.id to TagFilterState.fromCode(it.filterState) }
+        if (previous.keys.any(ArtistIds::isArtist)) {
+            db.artistDao().getAll().forEach { if (it.id in previous) replacedArtists[it.id] = it.name }
+        }
         dao.resetFilterStates()
         states.forEach { (tagId, state) -> dao.setFilterState(tagId, state.code) }
         previous
     }
 
-    /** Puts the filter back to [states] (tagId -> state), every other tag neutral. Gone tags are skipped. */
+    /**
+     * Puts the filter back to [states] (tagId -> state), every other tag neutral. Gone tags are skipped. An artist
+     * put under another meanwhile hands its state to that one, unless it has one itself.
+     */
     suspend fun restoreFilterStates(states: Map<Long, TagFilterState>) = db.withTransaction {
+        val artists = if (states.keys.any(ArtistIds::isArtist)) db.artistDao().getAll().toArtists() else emptyList()
+        val ids = artists.mapTo(HashSet()) { it.id }
         dao.resetFilterStates()
-        states.forEach { (tagId, state) -> dao.setFilterState(tagId, state.code) }
+        val (gone, there) = states.entries.partition { (id, _) -> ArtistIds.isArtist(id) && id !in ids }
+        gone.forEach { (id, state) ->
+            val key = replacedArtists[id]?.let(TitleText::key)
+            artists.firstOrNull { key in it.keys }?.let { dao.setFilterState(it.id, state.code) }
+        }
+        there.forEach { (id, state) -> dao.setFilterState(id, state.code) }
     }
 
     /** Attaches a tag to a song or detaches it. Only a tag that songs can carry is ever attached. */

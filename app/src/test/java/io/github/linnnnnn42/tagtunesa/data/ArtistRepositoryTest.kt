@@ -189,6 +189,25 @@ class ArtistRepositoryTest {
     }
 
     @Test
+    fun aReplacedFilterComesBackWithTheParentInPlaceOfItsNames() = runBlocking {
+        addSongs("罗大佑", "Lo Ta-You", "B")
+        val alias = container.artists.idOf("Lo Ta-You")
+        val other = container.artists.idOf("B")
+        container.tags.setFilterState(alias, TagFilterState.Exclude)
+        container.tags.setFilterState(other, TagFilterState.Include)
+        val previous = container.tags.setFilter(emptyMap())
+        container.artists.putUnder("罗大佑", listOf("Lo Ta-You"))
+        val parent = container.artists.idOf("罗大佑")
+        suspend fun filter() = container.database.tagDao().getActiveFilterStates().associate { it.id to TagFilterState.fromCode(it.filterState) }
+
+        container.tags.restoreFilterStates(previous)
+        assertEquals(mapOf(parent to TagFilterState.Exclude, other to TagFilterState.Include), filter())
+        // The parent's own state counts, whatever order they come in.
+        container.tags.restoreFilterStates(mapOf(parent to TagFilterState.Require, alias to TagFilterState.Exclude))
+        assertEquals(mapOf(parent to TagFilterState.Require), filter())
+    }
+
+    @Test
     fun aPresetKeepsAnArtistWhoseSongsAreGoneOrWhoIsSplitOtherwise() {
         addSongs("罗大佑", "接个吻，开一枪", "Aimer")
         val id = runBlocking { container.artists.idOf("开一枪") }
