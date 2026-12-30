@@ -39,7 +39,7 @@
     <string name="tag_state_exclude">%1$s，已排除</string>
     <string name="tag_state_neutral">%1$s，未使用</string>
     <string name="tag_group_name">%1$s（分组）</string>
-    <string name="tag_artist_name">%1$s（歌手）</string>
+    <string name="tag_artist_name">%1$s（艺术家）</string>
     <string name="tag_state_reset">重置</string>
     <string name="tag_state_to_require">限定</string>
     <string name="playing_clear_filters">重置所有标签筛选</string>
@@ -54,7 +54,7 @@
     <string name="songs_rescan">重新扫描音乐库</string>
     <string name="songs_sort_by">排序方式</string>
     <string name="sort_title">标题</string>
-    <string name="sort_artist">作者</string>
+    <string name="sort_artist">艺术家</string>
     <string name="sort_date_added">最近添加</string>
     <string name="sort_duration">时长</string>
     <string name="sort_play_count">播放次数</string>
@@ -68,7 +68,7 @@
 
     <string name="search_placeholder">搜索音乐</string>
     <string name="search_filter_title">按标题</string>
-    <string name="search_filter_artist">按作者</string>
+    <string name="search_filter_artist">按艺术家</string>
     <string name="search_filter_lyrics">按歌词</string>
     <string name="search_open">搜索</string>
     <string name="search_close">关闭搜索</string>
@@ -186,18 +186,18 @@
     <string name="app_tag_untagged">未加标签</string>
     <string name="app_tag_all_songs">所有歌曲</string>
     <string name="app_tag_hidden_from_tagi">不给 Tagi 看</string>
-    <string name="artists">歌手</string>
-    <string name="artists_search">搜索歌手</string>
-    <string name="artists_none">还没有歌手</string>
+    <string name="artists">艺术家</string>
+    <string name="artists_search">搜索艺术家</string>
+    <string name="artists_none">还没有艺术家</string>
     <string name="artists_order_count">歌曲数量</string>
     <string name="artists_order_name">A 到 Z</string>
     <string name="artist_view_songs">查看歌曲</string>
-    <string name="artist_view_songs_desc">在歌曲页里按歌手搜索</string>
+    <string name="artist_view_songs_desc">在歌曲页里按艺术家搜索</string>
     <string name="artist_add_to_mix">加到组合</string>
-    <string name="artist_add_to_mix_desc">包含这位歌手，组合里原来选的不变</string>
+    <string name="artist_add_to_mix_desc">包含这位艺术家，组合里原来选的不变</string>
     <string name="artist_in_mix">已经在组合里</string>
     <string name="artist_added_to_mix">已把「%1$s」加到组合</string>
-    <string name="artists_pick">选择歌手</string>
+    <string name="artists_pick">选择艺术家</string>
     <string name="artists_pick_hint">点击轮换组合方式，长按在限定和复原间轮换</string>
     <string name="folder_tag_title">按文件夹设置「%1$s」</string>
     <string name="folder_tag_hint">选中的文件夹包括它的子文件夹。</string>
@@ -321,21 +321,21 @@
     <string name="library_storage_internal">内部存储</string>
     <string name="library_storage_card">存储卡 %1$s</string>
     <string name="library_scope_note">切换范围不会丢失标签。只包括系统识别为音乐的文件。</string>
-    <string name="artist_names_entry">歌手名分割…</string>
-    <string name="artist_names_entry_desc">哪些名字是一位歌手，哪些是几位</string>
-    <string name="artist_names">歌手名分割</string>
-    <string name="artist_names_search">搜索歌手名</string>
-    <string name="artist_names_not_found">没有这样的歌手名</string>
+    <string name="artist_names_entry">艺术家名分割…</string>
+    <string name="artist_names_entry_desc">哪些名字是一位艺术家，哪些是几位</string>
+    <string name="artist_names">艺术家名分割</string>
+    <string name="artist_names_search">搜索艺术家名</string>
+    <string name="artist_names_not_found">没有这样的艺术家名</string>
     <string name="artist_names_doubtful">拿不准的</string>
-    <string name="artist_names_none">没有拿不准的歌手名</string>
+    <string name="artist_names_none">没有拿不准的艺术家名</string>
     <string name="artist_names_said">已指定的</string>
-    <string name="artist_names_one">一位歌手</string>
+    <string name="artist_names_one">一位艺术家</string>
     <string name="artist_split_hint">点分隔符可以合并或拆开，对所有歌里的这个名字都生效。</string>
     <string name="artist_split_none">这个名字里没有分隔符</string>
     <string name="artist_split_joined">合并</string>
     <string name="artist_split_cut">拆开</string>
     <plurals name="artist_split_count">
-        <item quantity="other">%d 位歌手</item>
+        <item quantity="other">%d 位艺术家</item>
     </plurals>
     <string name="artist_split_automatic">恢复自动</string>
     <string name="duplicates_entry">重复的歌曲…</string>
@@ -345,7 +345,7 @@
     <plurals name="duplicates_found">
         <item quantity="other">找到 %d 组</item>
     </plurals>
-    <string name="duplicates_intro">标题相同、有共同的歌手，而且时长相差不超过 2 秒的歌。点按歌曲可以试听比较，勾选要删除的。</string>
+    <string name="duplicates_intro">标题相同、有共同的艺术家，而且时长相差不超过 2 秒的歌。点按歌曲可以试听比较，勾选要删除的。</string>
     <string name="duplicates_needs_android_11">在这里删除歌曲需要 Android 11 或更高版本。</string>
     <string name="duplicates_certain">基本确定</string>
     <string name="duplicates_versions">可能是不同版本</string>
@@ -452,7 +452,7 @@
     <string name="settings_reset">恢复默认设置</string>
     <string name="settings_reset_desc">曲库、标签和 API Key 不受影响</string>
     <string name="settings_reset_confirm_title">恢复默认设置？</string>
-    <string name="settings_reset_confirm_text">所有设置（包括 AI 助手的设置）都会回到默认值。曲库、标签、播放队列、API Key、指定过的歌手名和 Tagi 的提示词保持不变。</string>
+    <string name="settings_reset_confirm_text">所有设置（包括 AI 助手的设置）都会回到默认值。曲库、标签、播放队列、API Key、指定过的艺术家名和 Tagi 的提示词保持不变。</string>
     <string name="settings_reset_confirm">恢复</string>
     <string name="settings_notification">通知栏</string>
     <string name="settings_rounded_notification_icons">圆角播放按钮</string>
@@ -483,7 +483,7 @@
     <string name="backup_playlists">导入的歌单</string>
     <string name="backup_playlists_desc">歌单的链接，和它们给哪些歌贴了标签</string>
     <string name="backup_settings">设置</string>
-    <string name="backup_settings_desc">主题、歌词等选项，指定过的歌手名，禅模式的流程，自定义的 AI 提示词</string>
+    <string name="backup_settings_desc">主题、歌词等选项，指定过的艺术家名，禅模式的流程，自定义的 AI 提示词</string>
     <string name="backup_export">导出到文件…</string>
     <string name="backup_export_desc">选择保存的位置</string>
     <string name="backup_export_none">还没有勾选内容</string>
@@ -864,7 +864,7 @@
     <string name="ai_prompt_discard_text">提示词会保持上次保存的样子。</string>
     <string name="ai_prompt_discard">放弃</string>
     <string name="ai_field_title">标题</string>
-    <string name="ai_field_artist">作者</string>
+    <string name="ai_field_artist">艺术家</string>
     <string name="ai_field_album">专辑</string>
     <string name="ai_field_lyrics">歌词</string>
     <string name="ai_field_cover">封面</string>
@@ -1175,13 +1175,13 @@
     <string name="plugin_can_search_for">搜索%1$s</string>
     <string name="plugin_type_songs">歌曲</string>
     <string name="plugin_type_albums">专辑</string>
-    <string name="plugin_type_artists">歌手</string>
+    <string name="plugin_type_artists">艺术家</string>
     <string name="plugin_type_playlists">歌单</string>
     <string name="plugin_type_lyrics">歌词</string>
     <string name="plugin_can_info">歌曲的详细信息</string>
     <string name="plugin_can_lyrics">获取歌词</string>
     <string name="plugin_can_album">专辑里的歌曲</string>
-    <string name="plugin_can_artist">歌手的作品</string>
+    <string name="plugin_can_artist">艺术家的作品</string>
     <string name="plugin_can_playlist">歌单里的歌曲</string>
     <string name="plugin_can_import_song">从链接导入歌曲</string>
     <string name="plugin_can_import_playlist">从链接导入歌单</string>
@@ -1255,7 +1255,7 @@
     <string name="match_song_short">匹配</string>
     <string name="match_song_on">已匹配：%1$s</string>
     <string name="match_song_none">还没有匹配</string>
-    <string name="match_intro">先读取 MusicFree 写在音乐文件里的信息，其余的歌再用排在最前面的插件搜索，歌名和歌手会发送给它的平台。匹配结果只保存在 TagTunes 里，不会改动音乐文件。</string>
+    <string name="match_intro">先读取 MusicFree 写在音乐文件里的信息，其余的歌再用排在最前面的插件搜索，歌名和艺术家会发送给它的平台。匹配结果只保存在 TagTunes 里，不会改动音乐文件。</string>
     <string name="match_no_plugins">还没有插件，只能识别用 MusicFree 下载的歌。要搜索其他歌曲，请先添加插件。</string>
     <string name="match_no_finder">已启用的插件都不能搜索歌曲，只能识别用 MusicFree 下载的歌。请添加或启用能搜索歌曲的插件。</string>
     <string name="match_open_plugins">前往插件页</string>
@@ -1297,7 +1297,7 @@
     <string name="match_alias_accept">用它查找</string>
     <string name="match_alias_accept_anyway">仍然使用</string>
     <string name="match_certain">确定</string>
-    <string name="match_certain_desc">歌名、歌手、时长和版本都一致，可以一起确认。</string>
+    <string name="match_certain_desc">歌名、艺术家、时长和版本都一致，可以一起确认。</string>
     <string name="match_unsure">不确定</string>
     <string name="match_unsure_desc">点开看看是哪一首，也可以换个词再搜。</string>
     <string name="match_not_found">没找到</string>
