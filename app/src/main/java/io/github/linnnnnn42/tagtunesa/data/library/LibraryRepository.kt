@@ -333,7 +333,7 @@ class LibraryRepository(
      * there any more, or when MediaStore has other files than the library.
      */
     @RequiresApi(Build.VERSION_CODES.R)
-    suspend fun startTrashing(removals: List<SongRemoval>): PendingIntent =
+    suspend fun startTrashing(removals: List<SongRemoval>): TrashRequest =
         requestTrash(removals) { stamps, listed ->
             storage.verify(removals, stamps, listed)
             removals.map { it.songId }
@@ -345,30 +345,33 @@ class LibraryRepository(
      *
      * [shown] has the files of the songs the user was shown, by their ids. The system isn't asked about a song
      * whose id has another file by now (a scan may have run since, and given the id to another song), nor about one
-     * MediaStore doesn't list, on a card that is out, say: those stay, and [finishTrashing] counts them as failed.
-     * It fails when that leaves none.
+     * MediaStore doesn't list, on a card that is out, say: those stay ([TrashRequest.leftOut]), and [finishTrashing]
+     * knows nothing of them. It fails when that leaves none.
      */
     @RequiresApi(Build.VERSION_CODES.R)
-    suspend fun startTrashingWithTags(shown: Map<Long, String>): PendingIntent =
+    suspend fun startTrashingWithTags(shown: Map<Long, String>): TrashRequest =
         requestTrash(shown.keys.map { SongRemoval(it, keepers = emptyList()) }) { stamps, listed ->
             storage.deletable(shown, stamps, listed).also { check(it.isNotEmpty()) { "None of the songs can be deleted" } }
         }
 
     /**
      * [choose] gets the library's songs and MediaStore's files of those in [removals], and gives the songs to ask the
-     * system about. It fails when it mustn't be.
+     * system about. It fails when it mustn't be. Only those are planned to go: [SongRemover.finish] goes by the files
+     * of all that are, whatever the answer.
      */
     @RequiresApi(Build.VERSION_CODES.R)
     private suspend fun requestTrash(
         removals: List<SongRemoval>,
         choose: (stamps: Map<Long, SongStamp>, listed: Map<Long, AudioFile>) -> List<Long>,
-    ): PendingIntent = scanMutex.withLock {
+    ): TrashRequest = scanMutex.withLock {
         withContext(Dispatchers.IO) {
             val ids = removals.flatMapTo(HashSet()) { it.keepers + it.songId }
             val listed = checkNotNull(source.queryAudio(ids)) { "MediaStore doesn't answer" }.associateBy { it.id }
-            val request = source.trashRequest(choose(db.songDao().getStamps().associateBy { it.id }, listed))
-            remover.begin(removals)
-            request
+            val chosen = choose(db.songDao().getStamps().associateBy { it.id }, listed).toSet()
+            val request = source.trashRequest(chosen.toList())
+            val asked = removals.filter { it.songId in chosen }
+            remover.begin(asked)
+            TrashRequest(request, leftOut = removals.size - asked.size)
         }
     }
 

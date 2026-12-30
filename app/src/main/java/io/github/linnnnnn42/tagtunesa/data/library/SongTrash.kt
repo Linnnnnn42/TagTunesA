@@ -20,6 +20,9 @@ sealed interface TrashEvent {
     data object Failed : TrashEvent
 }
 
+/** The system's dialog for songs to move to its trash; [leftOut] more were to go, but it can't be asked about them. */
+class TrashRequest(val dialog: PendingIntent, val leftOut: Int)
+
 /**
  * Moves songs to the system's trash for one of the app's pages: has the system ask the user, and takes
  * what is gone out of the library. To be used on the main thread, which both scopes run on too.
@@ -37,6 +40,9 @@ class SongTrash(
     /** The system's dialog shows, or is about to. */
     private var isAsking = false
 
+    /** Of the songs last asked for, see [TrashRequest]. Forgotten when the app is closed behind the dialog. */
+    private var leftOut = 0
+
     private val _events = Channel<TrashEvent>(Channel.BUFFERED)
     val events: Flow<TrashEvent> = _events.receiveAsFlow()
 
@@ -45,19 +51,21 @@ class SongTrash(
      * system's dialog to show, whose answer goes to [onAnswer]. Not while another [FileJob] runs.
      */
     @RequiresApi(Build.VERSION_CODES.R)
-    fun ask(count: Int, onRequest: (IntentSender) -> Unit, start: suspend () -> PendingIntent) {
+    fun ask(count: Int, onRequest: (IntentSender) -> Unit, start: suspend () -> TrashRequest) {
         if (count > MediaStoreSource.MAX_PER_REQUEST) {
             _events.trySend(TrashEvent.TooMany)
             return
         }
         if (!jobs.begin(FileJob.Trash)) return
         isAsking = true
+        leftOut = 0
         scope.launch {
             var prepared = false
             try {
                 val request = start()
                 prepared = true
-                onRequest(request.intentSender)
+                leftOut = request.leftOut
+                onRequest(request.dialog.intentSender)
             } catch (e: Exception) {
                 stopAsking()
                 if (e is CancellationException) throw e
@@ -76,6 +84,7 @@ class SongTrash(
         isAsking = false
         // It runs already, unless the app was closed behind the dialog.
         jobs.begin(FileJob.Trash)
+        val alsoLeft = if (agreed) leftOut else 0
         appScope.launch {
             try {
                 val outcome = library.finishTrashing(agreed)
@@ -86,7 +95,7 @@ class SongTrash(
                 onRemoved(outcome.removed)
                 // The user said no, and that was it.
                 if (!agreed && outcome.trashed == 0) return@launch
-                _events.send(TrashEvent.Trashed(outcome.trashed, outcome.failed))
+                _events.send(TrashEvent.Trashed(outcome.trashed, outcome.failed + alsoLeft))
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 // The plan is still written down, so the next scan does what is left.

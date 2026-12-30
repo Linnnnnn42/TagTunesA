@@ -395,12 +395,41 @@ class LibraryScanTest {
         trash.ask(picked.size, { shown.complete(Unit) }) { library.startTrashingWithTags(picked) }
         withTimeout(10_000) { shown.await() }
         assertEquals(setOf(10L, 20L), mediaStore.askedFor)
+        assertEquals("nothing is planned for the others", setOf(10L, 20L), settings.removalPlan()?.asked)
 
         // The system couldn't move B.
         mediaStore.rows = all.drop(1)
         trash.onAnswer(agreed = true)
         assertEquals(TrashEvent.Trashed(count = 1, failed = 3), withTimeout(10_000) { trash.events.first() })
         assertEquals(setOf(20L, 30L, 40L, 50L), songs().keys)
+        main.cancel()
+    }
+
+    @Test
+    fun `a no leaves a song that wasn't asked for alone, even with its file gone from where it was`() = runBlocking {
+        give(10L to "A", 20L to "B")
+        val tag = db.tagDao().insertTag(Tag(name = "keep"))
+        db.tagDao().insertLink(SongTag(20, tag))
+        // Without a path its file counts as gone here, once MediaStore doesn't list it.
+        db.songDao().upsert(db.songDao().getAll(listOf(20)).map { it.copy(path = "") })
+        mediaStore.rows = listOf(row(10, "A"))
+        mediaStore.attachInfo(context, ProviderInfo().apply { authority = "media" })
+        val main = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        val jobs = FileJobs()
+        val trash = SongTrash(library, jobs, main, main)
+        val told = mutableListOf<TrashEvent>()
+        val listening = launch(Dispatchers.Unconfined) { trash.events.collect { told += it } }
+        val shown = CompletableDeferred<Unit>()
+        trash.ask(2, { shown.complete(Unit) }) { library.startTrashingWithTags(mapOf(10L to path("A"), 20L to "")) }
+        withTimeout(10_000) { shown.await() }
+
+        trash.onAnswer(agreed = false)
+        withTimeout(20_000) { jobs.current.first { it == null } }
+        assertEquals(setOf(10L, 20L), songs().keys)
+        assertEquals(listOf(20L), db.tagDao().getSongIdsOfTag(tag))
+        assertNull(settings.removalPlan())
+        assertEquals(emptyList<TrashEvent>(), told)
+        listening.cancel()
         main.cancel()
     }
 
