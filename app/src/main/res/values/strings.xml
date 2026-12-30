@@ -513,6 +513,10 @@
     <string name="settings_rounded_notification_icons_desc">Same as the app\'s icons; not on recent stock Android</string>
     <string name="settings_status_bar_lyrics_title">Meizu Flyme status bar lyrics</string>
     <string name="settings_status_bar_lyrics_desc">Original or translation as set for the floating player</string>
+    <string name="settings_background">Background playback</string>
+    <string name="settings_battery">Ignore battery optimization</string>
+    <string name="settings_battery_desc">Fewer interruptions by the system to background playback and Zen mode</string>
+    <string name="settings_battery_on">On</string>
     <string name="settings_language">Language</string>
     <string name="settings_app_language">App language</string>
     <string name="settings_app_language_desc">Choose the language in system settings</string>

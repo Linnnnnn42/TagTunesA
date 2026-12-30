@@ -459,6 +459,10 @@
     <string name="settings_rounded_notification_icons_desc">与 App 内图标一致，高版本原生系统不生效</string>
     <string name="settings_status_bar_lyrics_title">魅族 Flyme 状态栏歌词</string>
     <string name="settings_status_bar_lyrics_desc">原文或译文跟随悬浮播放器的设置</string>
+    <string name="settings_background">后台播放</string>
+    <string name="settings_battery">忽略电池优化</string>
+    <string name="settings_battery_desc">减少后台播放和禅模式被系统中断</string>
+    <string name="settings_battery_on">已开启</string>
     <string name="settings_language">语言</string>
     <string name="settings_app_language">应用语言</string>
     <string name="settings_app_language_desc">在系统设置中选择语言</string>

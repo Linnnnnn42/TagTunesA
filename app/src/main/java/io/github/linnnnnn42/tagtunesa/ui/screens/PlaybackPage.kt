@@ -35,7 +35,7 @@ import io.github.linnnnnn42.tagtunesa.data.LocateFallback
 import io.github.linnnnnn42.tagtunesa.data.MiniLyricsMode
 import io.github.linnnnnn42.tagtunesa.playback.FlymeTicker
 
-/** What shows while music plays: the player's lyrics and Zen ring, the floating player and the notification. */
+/** What shows while music plays: the player's lyrics and Zen ring, the floating player and the notification; and going on in the background. */
 @Composable
 internal fun PlaybackPage(
     settings: AppSettings,
@@ -179,5 +179,9 @@ internal fun PlaybackPage(
                 trailing = { Switch(checked = settings.statusBarLyrics, onCheckedChange = null) },
             )
         }
+    }
+
+    SettingsSection(stringResource(R.string.settings_background)) {
+        BatteryExemptionRow()
     }
 }
