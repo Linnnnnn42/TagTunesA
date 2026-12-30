@@ -111,6 +111,23 @@ class PlayerControllerQueueTest {
     }
 
     @Test
+    fun namesThatChangeWhileUnboundAreMadeUpFor() {
+        connect()
+        val songs = (1L..3L).map { Song(it, "content://media/external/audio/media/$it", title = "song $it", artist = "Lo Ta-You") }
+        controller.playQueue(songs, 0)
+        idle()
+        controller.disconnect()
+        idle()
+        shown = ShownArtists(ArtistNames.Automatic, listOf(StoredArtist(ArtistIds.FIRST, "罗大佑", listOf("罗大佑", "Lo Ta-You"))))
+        controller.refreshMetadata(songs.associateBy { it.id })
+        idle()
+        fun artists() = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaMetadata.artist }
+        assertEquals(List(3) { "Lo Ta-You" }, artists())
+        connect()
+        assertEquals(List(3) { "罗大佑" }, artists())
+    }
+
+    @Test
     fun whatHappensWhileUnboundIsMadeUpForInOrder() {
         connect()
         controller.playQueue(songs(1L..4L), 0)

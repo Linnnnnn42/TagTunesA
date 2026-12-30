@@ -180,6 +180,8 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         _startup.value = StartupState.Ready
         songsById.value.takeIf { it.isNotEmpty() }?.let {
             container.player.restoreSessionIfIdle(it)
+            // Playback may have gone on without the app's window while something changed.
+            container.player.refreshMetadata(it)
         }
     }
 

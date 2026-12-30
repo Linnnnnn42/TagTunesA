@@ -99,6 +99,9 @@ class PlayerController(
     /** Old id -> new id of songs the queue has to follow, once the player is connected if it isn't. */
     private var renumbered = emptyMap<Long, Long>()
 
+    /** The library whose metadata the queue has yet to get, once the player is connected if it isn't. */
+    private var changedLibrary: Map<Long, Song>? = null
+
     /** Whether the saved session has been considered for the current controller connection. */
     private var restoreDone = false
 
@@ -142,6 +145,7 @@ class PlayerController(
                 restoreDone = false
                 followRenumbered(c)
                 dropDeleted(c)
+                followMetadata(c)
                 publish()
                 updateProgressTicker()
                 // The service may have been destroyed while the app was in the background.
@@ -259,11 +263,21 @@ class PlayerController(
 
     /**
      * Keeps the queue in sync with edited metadata (e.g. after a rescan) and with what artists are shown as, without
-     * interrupting playback. From a message, as [dropDeleted].
+     * interrupting playback, as soon as the player is connected.
      */
     fun refreshMetadata(songsById: Map<Long, Song>) {
+        changedLibrary = songsById
+        controller?.let { followMetadata(it) }
+    }
+
+    /** From a message, as [dropDeleted]. */
+    private fun followMetadata(c: MediaController) {
+        if (changedLibrary == null) return
         mainHandler.post {
-            val c = controller ?: return@post
+            // Without this controller it waits for the next one.
+            if (controller !== c) return@post
+            val songsById = changedLibrary ?: return@post
+            changedLibrary = null
             val shown = shownArtists()
             val changed = HashMap<Long, SongMetadata>()
             for (i in 0 until c.mediaItemCount) {
