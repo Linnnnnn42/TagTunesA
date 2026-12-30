@@ -174,6 +174,7 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
             }
             ZenFlowCodec.decode(json.toString())
         }
+        val notSame = (backup.opt(Keys.notSameArtists.name) as? JSONArray)?.let(NotSameArtistsCodec::fromBackup).orEmpty()
         settings.replace { prefs ->
             options.forEach { option -> backup.opt(option.name)?.let { option.put(prefs, it) } }
             // What older versions of the app kept in their place.
@@ -191,9 +192,9 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
                 // Of two for a name the last one counts.
                 prefs.setArtistSplits(ArtistNames(ArtistSplitCodec.decode(prefs[Keys.artistSplits]) + ArtistSplitCodec.decode(stored)).splits)
             }
-            (backup.opt(Keys.notSameArtists.name) as? JSONArray)?.let(NotSameArtistsCodec::decode)?.takeIf { it.isNotEmpty() }?.let { stored ->
+            if (notSame.isNotEmpty()) {
                 val here = NotSameArtistsCodec.decode(prefs[Keys.notSameArtists])
-                prefs[Keys.notSameArtists] = NotSameArtistsCodec.encode(stored.fold(here, NotSameArtists::add)).toString()
+                prefs[Keys.notSameArtists] = NotSameArtistsCodec.encode(NotSameArtists.addAll(here, notSame)).toString()
             }
             if (flow != null) prefs.setZenFlow(flow)
             val total = (backup.opt(Keys.zenTotal.name) as? Number)?.toLong() ?: 0L
