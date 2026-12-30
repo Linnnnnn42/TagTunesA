@@ -100,7 +100,7 @@ internal fun SongScopeCard(
         appFilterTags { scope.stateOf(it.id) }.filter { it.app != AppTag.HiddenFromTagi }
     }
     val artists = remember(scope) {
-        scope.artists.mapIndexed { i, name -> AiScope.artistId(i).let { FilterTag(it, name, scope.stateOf(it)) } }
+        scope.artistsById.map { (id, name) -> FilterTag(id, name, scope.stateOf(id)) }
     }
     // In tree order, as on the Mix tab.
     val ordered = remember(tags, graph) {

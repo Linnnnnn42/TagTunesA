@@ -34,12 +34,14 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import java.io.Serializable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** Which songs a choice on the assistant's page comes to, and what a run asks about. Without an API key nothing is sent. */
 @RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
 class AiScopeSongsTest {
     private val server = FakeDeepSeek()
     private val container = AppContainer(ApplicationProvider.getApplicationContext<Application>(), server.client)
@@ -183,6 +185,27 @@ class AiScopeSongsTest {
             assertEquals(emptyMap<Long, TagFilterState>(), table.artistStates)
             assertEquals(setOf(TagFilterState.Neutral), table.appStates.values.toSet())
         }
+    }
+
+    @Test
+    fun `an artist with two names has the songs of both, once and with one state`() {
+        val alias = AiScope().movedArtist("Beyond", long = false)
+        val both = AiScope().movedArtist("Zard", long = false).movedArtist("Beyond", long = true).movedArtist("Beyond", long = false)
+        assertEquals("apart, one is chosen and the other excluded", listOf(2L, 4L, 6L, 8L), ask(both).ids)
+        // Those who look go on looking while the names are put together and taken apart.
+        var latest: AiAsked? = null
+        viewModel.viewModelScope.launch { viewModel.scopeSongs.asked(flowOf(AiRequest(alias))).collect { latest = it } }
+        waitFor("the songs of one") { latest?.ids == listOf(1L, 3L, 5L, 7L) }
+
+        runBlocking(Dispatchers.Default) { container.artists.putUnder("Zard", listOf("Beyond")) }
+        waitFor("the songs of both") { latest?.ids == songs.map { it.id } }
+        assertEquals("the parent's state counts", songs.map { it.id }, ask(both).ids)
+        val run = run(AiRequest(both))
+        assertEquals("each is asked about once", songs.map { it.id }, run.failed.map { it.id })
+        assertEquals("Tagi gets what the file has", setOf("Beyond", "Zard"), run.failed.map { it.artist }.toSet())
+
+        runBlocking(Dispatchers.Default) { container.artists.takeOut("Beyond") }
+        waitFor("the songs of one again") { latest?.ids == listOf(1L, 3L, 5L, 7L) }
     }
 
     @Test

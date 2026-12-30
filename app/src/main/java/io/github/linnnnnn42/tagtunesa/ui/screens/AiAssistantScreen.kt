@@ -55,6 +55,7 @@ import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
 import io.github.linnnnnn42.tagtunesa.ui.ArtistsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
+import io.github.linnnnnn42.tagtunesa.ui.components.LocalShownArtists
 import io.github.linnnnnn42.tagtunesa.ui.components.LocalTagiElsewhere
 import io.github.linnnnnn42.tagtunesa.ui.components.steadyStatusBarsPadding
 import kotlinx.coroutines.launch
@@ -78,6 +79,7 @@ fun AiAssistantScreen(
     BackHandler(onBack = onBack)
     val resources = LocalResources.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val shownArtists = LocalShownArtists.current
     val snackbar = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -85,7 +87,8 @@ fun AiAssistantScreen(
         mutableStateOf(if (initialSong != null) AiScope(lone = LoneSong.This) else AiScope.Untagged)
     }
     // The choice outlives the song it is about: that isn't kept when the activity is made anew.
-    val scope = chosenScope.orDefault(hasThis = initialSong != null)
+    fun AiScope.asItIsNow() = orDefault(hasThis = initialSong != null).shownAs(shownArtists)
+    val scope = remember(chosenScope, initialSong != null, shownArtists) { chosenScope.asItIsNow() }
     var offerTagAll by rememberSaveable { mutableStateOf(false) }
     // Whether only the checked tags are to be put on songs, rather than any.
     var onlyChecked by rememberSaveable { mutableStateOf(false) }
@@ -220,7 +223,7 @@ fun AiAssistantScreen(
                                 artistsViewModel = artistsViewModel,
                                 enabled = hasKey,
                                 scope = scope,
-                                onScope = { change -> chosenScope = change(chosenScope.orDefault(hasThis = initialSong != null)) },
+                                onScope = { change -> chosenScope = change(chosenScope.asItIsNow()) },
                                 onlyChecked = onlyChecked,
                                 onOnlyChecked = { onlyChecked = it },
                                 checkedTags = checkedTags,

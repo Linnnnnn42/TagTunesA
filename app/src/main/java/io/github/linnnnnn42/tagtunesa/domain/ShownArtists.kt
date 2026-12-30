@@ -35,6 +35,9 @@ class ShownArtists(
     /** What tells an artist called [name] from others: the same for all names of one, see [TitleText.key]. */
     fun keyOf(name: String): String = TitleText.key(name).let { key -> byKey[key]?.let { shownKeys[it.id] } ?: key }
 
+    /** The keys (see [TitleText.key]) of all names that an artist called [name] goes by. */
+    fun keysOf(name: String): Set<String> = TitleText.key(name).let { key -> byKey[key]?.keys ?: setOf(key) }
+
     /** What an artist called [name] is shown as. */
     fun nameOf(name: String): String = if (isPlain) name else byKey[TitleText.key(name)]?.name ?: name
 

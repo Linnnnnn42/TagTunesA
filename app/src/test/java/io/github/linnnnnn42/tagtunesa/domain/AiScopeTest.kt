@@ -57,4 +57,40 @@ class AiScopeTest {
         assertEquals(TagFilterState.Require, without.stateOfArtist("Beyond"))
         assertEquals(scope, without.movedArtist("zard", long = false))
     }
+
+    private fun shown(name: String, vararg others: String) =
+        ShownArtists(ArtistNames.Automatic, listOf(StoredArtist(ArtistIds.FIRST, name, listOf(name, *others))))
+
+    private fun chips(scope: AiScope) = scope.artistsById.map { (id, name) -> name to scope.stateOf(id) }
+
+    @Test
+    fun `names that are one artist now are one chip, with the state of the one they are under`() {
+        val luo = shown("罗大佑", "Lo Ta-You", "Luo Da You")
+        val both = AiScope().movedArtist("Lo Ta-You", long = false).movedArtist("Zard", long = false).movedArtist("罗大佑", long = true)
+        val now = both.shownAs(luo)
+        assertEquals(listOf("罗大佑" to TagFilterState.Require, "Zard" to TagFilterState.Include), chips(now))
+        assertEquals("nothing is left of the other one", 2, now.states.size)
+        assertEquals(now, now.shownAs(luo))
+        assertEquals("as the list has it", TagFilterState.Require, now.stateOfArtist("罗大佑"))
+        assertEquals(TagFilterState.Exclude, now.movedArtist("罗大佑", long = false).shownAs(luo).stateOfArtist("罗大佑"))
+
+        // Without the parent, or with it neutral again, the first of the others counts.
+        val others = AiScope().movedArtist("Luo Da You", long = false).movedArtist("Lo Ta-You", long = true)
+        assertEquals(listOf("罗大佑" to TagFilterState.Include), chips(others.shownAs(luo)))
+        val neutral = others.movedArtist("罗大佑", long = true).movedArtist("罗大佑", long = true)
+        assertEquals(listOf("罗大佑" to TagFilterState.Include), chips(neutral.shownAs(luo)))
+    }
+
+    @Test
+    fun `an artist chosen here follows the names it is shown with`() {
+        val scope = AiScope().movedArtist("Lo Ta-You", long = false)
+        val under = scope.shownAs(shown("罗大佑", "Lo Ta-You"))
+        assertEquals(listOf("罗大佑" to TagFilterState.Include), chips(under))
+        assertEquals(scope.states, under.states)
+        assertEquals(listOf("Lo Ta-You" to TagFilterState.Include), chips(under.shownAs(shown("Lo Ta-You", "罗大佑"))))
+        assertEquals("taken out before anything was tapped", scope, scope.shownAs(ShownArtists.Plain))
+        // Once tapped it is the artist it was shown as, and there is still one chip.
+        val both = scope.movedArtist("罗大佑", long = false).shownAs(shown("罗大佑", "Lo Ta-You")).movedArtist("罗大佑", long = false)
+        assertEquals(listOf("罗大佑" to TagFilterState.Require), chips(both.shownAs(ShownArtists.Plain)))
+    }
 }

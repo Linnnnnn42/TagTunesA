@@ -33,6 +33,28 @@ data class AiScope(
     /** After a tap on the chip of [song]: that one alone, or nothing if it was. */
     fun movedLone(song: LoneSong): AiScope = AiScope(lone = song.takeIf { it != lone })
 
+    /** The artists with their ids here, each once: one keeps the first place of its names, see [shownAs]. */
+    val artistsById: List<Pair<Long, String>>
+        get() = artists.withIndex().distinctBy { TitleText.key(it.value) }.map { (index, name) -> artistId(index) to name }
+
+    /**
+     * This scope with its artists by the names they are [shown] with now. Those that have become one artist share the
+     * first one's place: with the state of the one who was called that already, unless that is neutral. To be asked for
+     * anew whenever that changes, and before anything is done to the scope.
+     */
+    fun shownAs(shown: ShownArtists): AiScope {
+        if (shown.isPlain || artists.isEmpty()) return this
+        val now = states.toMutableMap()
+        for (same in artists.indices.groupBy { shown.keyOf(artists[it]) }.values) {
+            if (same.size == 1) continue
+            val chosen = same.filter { artistId(it) in states }
+            val counts = chosen.firstOrNull { TitleText.key(artists[it]) == shown.keyOf(artists[it]) } ?: chosen.firstOrNull() ?: continue
+            same.forEach { now -= artistId(it) }
+            now[artistId(same.first())] = stateOf(artistId(counts))
+        }
+        return copy(states = now, artists = artists.map(shown::nameOf))
+    }
+
     /** This scope, or the default if it is [LoneSong.This] while there is no such song ([hasThis]). */
     fun orDefault(hasThis: Boolean): AiScope = if (lone == LoneSong.This && !hasThis) Untagged else this
 

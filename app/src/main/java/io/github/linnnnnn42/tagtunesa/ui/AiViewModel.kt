@@ -241,7 +241,8 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SongDisclosure(emptySet()) { false })
 
     /** Which songs the user's choice comes to. */
-    val scopeSongs = AiScopeSongs(this.songs, tags, graph, songIdsByTag, container.artists, disclosure, settings, helper)
+    val scopeSongs =
+        AiScopeSongs(this.songs, tags, graph, songIdsByTag, container.artists.index, container.shownArtists, disclosure, settings, helper)
 
     /** How many of [songs] Tagi won't see when it tidies up the tags. */
     fun countSkippedForLibrary(songs: List<Song>, disclosure: SongDisclosure, settings: AiSettings): Int {
