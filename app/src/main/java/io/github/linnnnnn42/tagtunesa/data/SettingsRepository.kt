@@ -19,6 +19,7 @@ import io.github.linnnnnn42.tagtunesa.data.library.RemovalPlan
 import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.MixSuggestions
 import io.github.linnnnnn42.tagtunesa.domain.NotDuplicates
+import io.github.linnnnnn42.tagtunesa.domain.NotSameArtists
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
 import io.github.linnnnnn42.tagtunesa.domain.SongRemoval
 import io.github.linnnnnn42.tagtunesa.domain.SortOrder
@@ -405,6 +406,9 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         /** What the user said of how artist names are split, see [ArtistSplitCodec]. Not reset with the options, as it is theirs. */
         val artistSplits = stringPreferencesKey("artist_splits")
 
+        /** The artists that aren't to be suggested as one any more, see [NotSameArtistsCodec]. Not reset with the options either. */
+        val notSameArtists = stringPreferencesKey("not_same_artists")
+
         /** The [RemovalPlan] of the songs the system was asked to move to the trash, as JSON. */
         val removalPlan = stringPreferencesKey("removal_plan")
 
@@ -602,7 +606,8 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
     /**
      * Puts every option on the settings pages (the AI helper's included) back to its default.
      * The API key, the AI's prompts (they have their own reset), the playback session, the sort
-     * order and search fields, the groups marked as no duplicates, and the library itself are kept.
+     * order and search fields, the groups marked as no duplicates, what the user said of artists, and
+     * the library itself are kept.
      */
     suspend fun resetToDefaults() {
         context.dataStore.edit { prefs -> Keys.resettable.forEach { prefs.remove(it) } }
@@ -676,6 +681,16 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
     suspend fun updateArtistNames(change: (ArtistNames) -> ArtistNames) {
         context.dataStore.edit { prefs ->
             prefs.setArtistSplits(change(ArtistNames(ArtistSplitCodec.decode(prefs[Keys.artistSplits]))).splits)
+        }
+    }
+
+    /** The artists the user said needn't be suggested as one. */
+    val notSameArtists: Flow<Set<NotSameArtists>> =
+        context.dataStore.data.map { it[Keys.notSameArtists] }.distinctUntilChanged().map(NotSameArtistsCodec::decode)
+
+    suspend fun updateNotSameArtists(change: (Set<NotSameArtists>) -> Set<NotSameArtists>) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.notSameArtists] = NotSameArtistsCodec.encode(change(NotSameArtistsCodec.decode(prefs[Keys.notSameArtists]))).toString()
         }
     }
 
