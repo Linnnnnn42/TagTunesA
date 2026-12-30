@@ -583,7 +583,18 @@
     <string name="ai_scope">歌曲范围</string>
     <string name="ai_scope_single">这首歌：%1$s</string>
     <string name="ai_scope_playing">正在播放：%1$s</string>
-    <string name="ai_find_pick">勾选要找歌的标签。勾选分组或上级标签会勾选它下面的标签，Tagi 会把歌分到最合适的那个里。</string>
+    <plurals name="ai_scope_count">
+        <item quantity="other">共选了 %d 首歌曲</item>
+    </plurals>
+    <string name="ai_tags_to_put">要贴的标签</string>
+    <string name="ai_tags_all">所有标签</string>
+    <string name="ai_tags_checked">只贴勾选的</string>
+    <string name="ai_nothing_chosen">先选歌曲：至少包含或限定一个标签或艺术家。</string>
+    <string name="ai_nothing_songs">这个范围里没有歌曲。</string>
+    <string name="ai_nothing_tags">先勾选要贴的标签。</string>
+    <string name="ai_nothing_all_tagged">这些歌曲都已经有勾选的标签了。</string>
+    <string name="ai_nothing_all_hidden">要检查的歌曲都不给 Tagi 看。</string>
+    <string name="ai_find_pick">勾选分组或上级标签会勾选它下面的标签，Tagi 会把歌分到最合适的那个里。</string>
     <plurals name="ai_find_candidates">
         <item quantity="other">将检查 %d 首还没有全部归入所勾选标签的歌曲，不发送封面。</item>
     </plurals>
@@ -596,7 +607,7 @@
     <plurals name="ai_find_found">
         <item quantity="other">为 %d 首歌曲找到了标签</item>
     </plurals>
-    <string name="ai_mode_tags_add_only">为标签找歌只会添加标签。</string>
+    <string name="ai_mode_tags_add_only">选“只贴勾选的”时，只会添加标签。</string>
     <string name="ai_drop_hint">长按有变化的标签，可以单独去掉这一项更改。</string>
     <string name="ai_change_dropped">已移除“%1$s”</string>
     <string name="ai_change_kept">已保留“%1$s”</string>

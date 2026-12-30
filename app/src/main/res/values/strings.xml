@@ -653,7 +653,19 @@
     <string name="ai_scope">Songs</string>
     <string name="ai_scope_single">This song: %1$s</string>
     <string name="ai_scope_playing">Now playing: %1$s</string>
-    <string name="ai_find_pick">Check the tags to find songs for. A group or parent tag checks the tags under it; Tagi sorts songs into the most fitting one.</string>
+    <plurals name="ai_scope_count">
+        <item quantity="one">%d song chosen</item>
+        <item quantity="other">%d songs chosen</item>
+    </plurals>
+    <string name="ai_tags_to_put">Tags to apply</string>
+    <string name="ai_tags_all">All tags</string>
+    <string name="ai_tags_checked">Only checked ones</string>
+    <string name="ai_nothing_chosen">Choose songs first: include or require a tag or an artist.</string>
+    <string name="ai_nothing_songs">There are no songs in this choice.</string>
+    <string name="ai_nothing_tags">Check the tags to apply first.</string>
+    <string name="ai_nothing_all_tagged">These songs all have the checked tags already.</string>
+    <string name="ai_nothing_all_hidden">The songs to check are all hidden from Tagi.</string>
+    <string name="ai_find_pick">A group or parent tag checks the tags under it; Tagi sorts songs into the most fitting one.</string>
     <plurals name="ai_find_candidates">
         <item quantity="one">Checks %d song that isn\'t under all the checked tags yet. Covers are not sent.</item>
         <item quantity="other">Checks %d songs that aren\'t under all the checked tags yet. Covers are not sent.</item>
@@ -669,7 +681,7 @@
         <item quantity="one">Found tags for %d song</item>
         <item quantity="other">Found tags for %d songs</item>
     </plurals>
-    <string name="ai_mode_tags_add_only">Finding songs for tags only adds tags.</string>
+    <string name="ai_mode_tags_add_only">With “Only checked ones”, tags are only added.</string>
     <string name="ai_drop_hint">Long-press a tag that changes to leave just that change out.</string>
     <string name="ai_change_dropped">Removed “%1$s”</string>
     <string name="ai_change_kept">Kept “%1$s”</string>

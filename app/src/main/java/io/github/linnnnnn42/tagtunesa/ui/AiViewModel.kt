@@ -37,7 +37,6 @@ import io.github.linnnnnn42.tagtunesa.domain.TagDelta
 import io.github.linnnnnn42.tagtunesa.domain.TagFinding
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -49,7 +48,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -161,13 +161,6 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         result as Map<Long, Set<Long>>
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    /** Tag id -> songs of the library under it, its sub-tags included; worked out off the main thread. */
-    val treeCounts: StateFlow<Map<Long, Int>> = combine(this.songs, tagsBySong, graph) { songs, bySong, graph ->
-        val direct = HashMap<Long, MutableSet<Long>>()
-        songs.forEach { song -> bySong[song.id].orEmpty().forEach { direct.getOrPut(it) { HashSet() } += song.id } }
-        graph.songIdsByTag(direct).mapValues { it.value.size }
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-
     private val _songRun = MutableStateFlow(AiSongRun())
     val songRun: StateFlow<AiSongRun> = _songRun.asStateFlow()
 
@@ -244,11 +237,8 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         SongDisclosure(ai.hiddenFields, hidden::contains)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SongDisclosure(emptySet()) { false })
 
-    /** How many of [songs] a run would skip; [forTags]: one that looks for songs for tags. */
-    fun countSkipped(songs: List<Song>, disclosure: SongDisclosure, settings: AiSettings, forTags: Boolean): Int {
-        val fields = if (forTags) helper.sweepFields(settings) else helper.songFields(settings)
-        return songs.count { disclosure.skips(it.id, fields) }
-    }
+    /** Which songs the user's choice comes to. */
+    val scopeSongs = AiScopeSongs(this.songs, tags, graph, songIdsByTag, container.artists, disclosure, settings, helper)
 
     /** How many of [songs] Tagi won't see when it tidies up the tags. */
     fun countSkippedForLibrary(songs: List<Song>, disclosure: SongDisclosure, settings: AiSettings): Int {
@@ -271,6 +261,12 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
 
     // ---- Tags for songs ------------------------------------------------------------------
 
+    /** Asks what [request] comes to with the songs and tags as they are now, replacing any previous run. */
+    fun start(request: AiRequest) = viewModelScope.launch {
+        val songs = scopeSongs.asked(flowOf(request)).first().songs
+        if (request.tags == null) suggestForSongs(songs) else findSongsForTags(request.tags, songs)
+    }
+
     /** Asks for tags for [songs], replacing any previous run. */
     fun suggestForSongs(songs: List<Song>) {
         songJob?.cancel()
@@ -285,13 +281,13 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     }
 
     /**
-     * Sorts the songs of the library into the plain tags [tagIds], replacing any previous run.
+     * Sorts [among] these songs into the plain tags [tagIds], replacing any previous run.
      * Each song is asked about the targets it is not under yet (see [TagFinding.candidates]).
      */
-    fun findSongsForTags(tagIds: Set<Long>) {
+    fun findSongsForTags(tagIds: Set<Long>, among: List<Song>) {
         val targets = targetsInOrder(tagIds)
-        val open = findCandidates(targets.toSet())
-        val songs = songs.value.filter { it.id in open }
+        val open = TagFinding.candidates(among.map { it.id }, tagsBySong.value, targets.toSet(), graph.value)
+        val songs = among.filter { it.id in open }
         songJob?.cancel()
         songOrder = songs.withIndex().associate { it.value.id to it.index }
         runOpen = open
@@ -303,19 +299,11 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         start(songs, AiSongRun(total = songs.size, running = true, targets = targets))
     }
 
-    /** Song id -> the plain tags of [tagIds] it may get; only songs that may get one. */
-    fun findCandidates(tagIds: Set<Long>): Map<Long, Set<Long>> =
-        TagFinding.candidates(songs.value.map { it.id }, tagsBySong.value, plainTags(tagIds), graph.value)
-
     /** The plain tags of [tagIds] that still exist, in tree order. */
     private fun targetsInOrder(tagIds: Set<Long>): List<Long> {
-        val plain = plainTags(tagIds)
+        val plain = tags.value.filter { it.id in tagIds && !it.isGroup }.mapTo(HashSet()) { it.id }
         return graph.value.preorder().filter { it in plain }
     }
-
-    private fun plainTags(tagIds: Set<Long>): Set<Long> =
-        tags.value.filter { it.id in tagIds && !it.isGroup }.mapTo(HashSet()) { it.id }
-
 
     /**
      * Asks again for the songs that got no answer. Suggestions already received are kept, so

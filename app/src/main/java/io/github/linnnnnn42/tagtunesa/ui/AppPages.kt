@@ -65,6 +65,7 @@ internal fun TagiPage(vms: AppViewModels, nav: AppNavigation) {
         val currentSong by vms.player.currentSong.collectAsStateWithLifecycle()
         AiAssistantScreen(
             viewModel = vms.ai,
+            artistsViewModel = vms.artists,
             initialSong = nav.aiSong,
             initialTag = nav.aiTag,
             currentSong = currentSong,

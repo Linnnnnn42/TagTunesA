@@ -252,7 +252,7 @@ class HiddenFromTagiTest {
         hide(1, 7)
         server.answer = tagAll("Rock")
         val vm = aiViewModel()
-        vm.findSongsForTags(setOf(rock))
+        vm.findSongsForTags(setOf(rock), songs)
         vm.finishRun()
 
         assertEquals(emptySet<AiField>(), told(1) + told(7))
@@ -269,7 +269,7 @@ class HiddenFromTagiTest {
         container.settings.setAiHiddenFields(setOf(AiField.Title))
         server.answer = tagAll("Rock")
         val vm = aiViewModel()
-        vm.findSongsForTags(setOf(rock))
+        vm.findSongsForTags(setOf(rock), songs)
         vm.finishRun()
         for (id in 1L..3L) assertEquals(setOf(AiField.Title), told(id))
     }

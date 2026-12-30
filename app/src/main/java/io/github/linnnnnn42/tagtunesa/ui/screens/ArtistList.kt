@@ -310,7 +310,8 @@ internal fun ArtistOrderButton(order: ArtistOrder?, onOrder: (ArtistOrder) -> Un
 
 /**
  * Picks artists for a filter whose [states] are given by tag and artist id. A tap moves an artist on through the
- * states as it does a tag button, and so does a [onMove] with `long`.
+ * states as it does a tag button, and so does a [onMove] with `long`. A filter that doesn't store its artists has
+ * no ids for them, and gives their states by [stateOf] instead.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -319,6 +320,7 @@ internal fun ArtistPickerSheet(
     states: Map<Long, TagFilterState>,
     onMove: (name: String, long: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    stateOf: ((ArtistRow) -> TagFilterState)? = null,
 ) {
     val rows by viewModel.rows.collectAsStateWithLifecycle()
     val ids by viewModel.storedIds.collectAsStateWithLifecycle()
@@ -352,7 +354,7 @@ internal fun ArtistPickerSheet(
                 rows = rows,
                 onClick = { onMove(it.name, false) },
                 onLongClick = { onMove(it.name, true) },
-                stateOf = { row -> ids[row.key]?.let(states::get) ?: TagFilterState.Neutral },
+                stateOf = stateOf ?: { row -> ids[row.key]?.let(states::get) ?: TagFilterState.Neutral },
             )
         }
     }

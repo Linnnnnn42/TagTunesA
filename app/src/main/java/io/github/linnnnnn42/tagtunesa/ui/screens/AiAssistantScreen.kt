@@ -47,27 +47,28 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.AiScope
+import io.github.linnnnnn42.tagtunesa.domain.LoneSong
 import io.github.linnnnnn42.tagtunesa.domain.TagFinding
 import io.github.linnnnnn42.tagtunesa.ui.AiEvent
 import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
+import io.github.linnnnnn42.tagtunesa.ui.ArtistsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.Tagi
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
 import io.github.linnnnnn42.tagtunesa.ui.components.LocalTagiElsewhere
 import io.github.linnnnnn42.tagtunesa.ui.components.steadyStatusBarsPadding
 import kotlinx.coroutines.launch
 
-/** Which songs to ask about; [Tags]: every song, sorted into the tags checked in the tree. */
-internal enum class AiSongScope { Single, Playing, Untagged, All, Tags }
-
 /**
  * AI tag helper: suggests tags for songs (reviewed, then merged into or replacing their tags) or
  * sorts songs into tags checked in the tag tree, and tidies up the tag library. When [initialSong]
  * is given it starts right away with that song; [initialTag] checks the tag (and its subtree) to
- * find songs for.
+ * find songs for among all songs.
  */
 @Composable
 fun AiAssistantScreen(
     viewModel: AiViewModel,
+    artistsViewModel: ArtistsViewModel,
     initialSong: Song?,
     initialTag: Long?,
     currentSong: Song?,
@@ -80,8 +81,12 @@ fun AiAssistantScreen(
     val snackbar = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    var scope by rememberSaveable { mutableStateOf(if (initialSong != null) AiSongScope.Single else AiSongScope.Untagged) }
+    var scope by rememberSaveable(stateSaver = AiScopeSaver) {
+        mutableStateOf(if (initialSong != null) AiScope(lone = LoneSong.This) else AiScope.Untagged)
+    }
     var offerTagAll by rememberSaveable { mutableStateOf(false) }
+    // Whether only the checked tags are to be put on songs, rather than any.
+    var onlyChecked by rememberSaveable { mutableStateOf(false) }
     var checkedTags by rememberSaveable(stateSaver = CheckedTagsSaver) { mutableStateOf(emptySet<Long>()) }
     val hasKey = settings.apiKey.isNotBlank()
 
@@ -92,7 +97,8 @@ fun AiAssistantScreen(
         if (initialTag != null && !initialTagChecked) {
             initialTagChecked = true
             tab = 0
-            scope = AiSongScope.Tags
+            scope = AiScope.AllSongs
+            onlyChecked = true
             val tags = viewModel.tags.value.associateBy { it.id }
             checkedTags = TagFinding.toggle(emptySet(), initialTag, viewModel.graph.value) { tags[it]?.isGroup == true }
         }
@@ -101,7 +107,7 @@ fun AiAssistantScreen(
     LaunchedEffect(initialSong?.id) {
         if (initialSong != null && hasKey) {
             tab = 0
-            scope = AiSongScope.Single
+            scope = AiScope(lone = LoneSong.This)
             viewModel.suggestForSongs(listOf(initialSong))
         }
     }
@@ -209,20 +215,14 @@ fun AiAssistantScreen(
                         if (tab == 0) {
                             SongsPane(
                                 viewModel = viewModel,
+                                artistsViewModel = artistsViewModel,
                                 enabled = hasKey,
                                 scope = scope,
-                                onScope = {
-                                    // Song rows, system nodes and tags are picked apart.
-                                    scope = it
-                                    checkedTags = emptySet()
-                                },
+                                onScope = { change -> scope = change(scope) },
+                                onlyChecked = onlyChecked,
+                                onOnlyChecked = { onlyChecked = it },
                                 checkedTags = checkedTags,
-                                onToggleTag = { tagId ->
-                                    val tags = viewModel.tags.value.associateBy { it.id }
-                                    val base = if (scope == AiSongScope.Tags) checkedTags else emptySet()
-                                    checkedTags = TagFinding.toggle(base, tagId, viewModel.graph.value) { tags[it]?.isGroup == true }
-                                    scope = AiSongScope.Tags
-                                },
+                                onCheckedTags = { checkedTags = it },
                                 initialSong = initialSong,
                                 currentSong = currentSong,
                             )
@@ -234,7 +234,8 @@ fun AiAssistantScreen(
                                 onTagAll = {
                                     offerTagAll = false
                                     tab = 0
-                                    scope = AiSongScope.All
+                                    scope = AiScope.AllSongs
+                                    onlyChecked = false
                                     checkedTags = emptySet()
                                     viewModel.suggestForSongs(viewModel.songs.value)
                                 },
