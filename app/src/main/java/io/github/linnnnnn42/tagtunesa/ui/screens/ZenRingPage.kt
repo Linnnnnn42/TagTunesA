@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -29,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -125,19 +127,30 @@ internal fun ZenRingPage(style: () -> ZenRingStyle, onChange: (ZenRingStyle) -> 
             onChanged = onChanged,
         )
         if (camera != null && place == ZenRingPlace.Camera) {
-            val isAligned by remember { derivedStateOf { style().isAligned } }
-            SettingsRow(
-                icon = Icons.Rounded.CenterFocusStrong,
-                title = stringResource(R.string.zen_ring_align),
-                modifier = Modifier
-                    .clickable(enabled = !isAligned, role = Role.Button) {
-                        onChange(style().aligned())
-                        onChanged()
-                    }
-                    .alpha(if (isAligned) 0.38f else 1f),
-            )
+            RestoreRow(Icons.Rounded.CenterFocusStrong, stringResource(R.string.zen_ring_align), { style().isAligned }) {
+                onChange(style().aligned())
+                onChanged()
+            }
+        } else {
+            RestoreRow(Icons.Rounded.RestartAlt, stringResource(R.string.zen_ring_restore), { style().isDefaultInCorner }) {
+                onChange(style().defaultInCorner())
+                onChanged()
+            }
         }
     }
+}
+
+/** Takes back what the sliders above it changed; dimmed while there is nothing to take back ([isRestored]). */
+@Composable
+private fun RestoreRow(icon: ImageVector, title: String, isRestored: () -> Boolean, onRestore: () -> Unit) {
+    val isDone by remember { derivedStateOf(isRestored) }
+    SettingsRow(
+        icon = icon,
+        title = title,
+        modifier = Modifier
+            .clickable(enabled = !isDone, role = Role.Button, onClick = onRestore)
+            .alpha(if (isDone) 0.38f else 1f),
+    )
 }
 
 /** Where the ring is around the hole, and how large: from the automatic result, within the room there is for it. */

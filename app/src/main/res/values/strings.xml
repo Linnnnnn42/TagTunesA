@@ -475,6 +475,7 @@
     <string name="zen_ring_stroke">Thickness</string>
     <string name="zen_ring_dp" translatable="false">%1$s dp</string>
     <string name="zen_ring_align">Align automatically again</string>
+    <string name="zen_ring_restore">Restore the default size and thickness</string>
     <string name="settings_mini_player">Floating player</string>
     <string name="settings_mini_player_lyrics">Lyrics</string>
     <string name="settings_locate_fallback">Long press to find the song, when it isn\'t in the Mix</string>

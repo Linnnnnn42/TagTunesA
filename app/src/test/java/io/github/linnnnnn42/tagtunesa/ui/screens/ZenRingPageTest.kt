@@ -97,6 +97,8 @@ class ZenRingPageTest {
         pass()
     }
 
+    private fun isDimmed(text: String) = SemanticsProperties.Disabled in row(text)!!.config
+
     private fun touch(action: Int, x: Float, y: Float) {
         val event = MotionEvent.obtain(0, SystemClock.uptimeMillis(), action, x, y, 0)
         activity.dispatchTouchEvent(event)
@@ -123,6 +125,15 @@ class ZenRingPageTest {
         touch(MotionEvent.ACTION_UP, bounds.center.x + 60 * dp + 1, y)
         assertEquals("a pixel is no step", there, style.right, 0.26f)
         assertEquals(style, kept.last())
+    }
+
+    @Test
+    fun restoringTheCornerLeavesTheCamera() {
+        val style = ZenRingStyle(ZenRingPlace.Camera, stroke = 3f, cornerSize = 24f, growth = 1f, right = 2f, down = -1f)
+        assertEquals(style.copy(stroke = 2f, cornerSize = 18f), style.defaultInCorner())
+        assertTrue(style.defaultInCorner().isDefaultInCorner)
+        assertFalse(ZenRingStyle(stroke = 3f).isDefaultInCorner)
+        assertFalse(ZenRingStyle(cornerSize = 24f).isDefaultInCorner)
     }
 
     @Test
@@ -190,6 +201,14 @@ class ZenRingPageTest {
         assertEquals(null, slider("Left and right"))
         set("Size", 22.3f)
         assertEquals("22.5 dp", says("Size"))
+        set("Thickness", 3f)
+        val restore = "Restore the default size and thickness"
+        assertFalse(isDimmed(restore))
+        press(restore)
+        assertEquals("kept", ZenRingStyle(), kept.last())
+        assertEquals("18 dp", says("Size"))
+        assertEquals("2 dp", says("Thickness"))
+        assertTrue("nothing left to restore", isDimmed(restore))
 
         // The status bar is out of the ring's way only while the page is open.
         assertEquals(statusBars(), HiddenBars.of(activity.window).types)

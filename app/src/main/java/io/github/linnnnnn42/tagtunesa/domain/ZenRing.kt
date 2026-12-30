@@ -16,7 +16,7 @@ enum class ZenRingPlace {
  */
 data class ZenRingStyle(
     val place: ZenRingPlace = ZenRingPlace.Corner,
-    val stroke: Float = 2f,
+    val stroke: Float = STROKE,
     /** The ring's outer diameter in the corner. */
     val cornerSize: Float = CORNER_SIZE,
     /** Around the camera: how much larger the outer diameter is than the automatic one. */
@@ -30,7 +30,14 @@ data class ZenRingStyle(
 
     fun aligned() = copy(growth = 0f, right = 0f, down = 0f)
 
+    /** Whether it looks in the corner as it does by default. */
+    val isDefaultInCorner: Boolean get() = cornerSize == CORNER_SIZE && stroke == STROKE
+
+    /** As by default in the corner; what is said of the camera stays. */
+    fun defaultInCorner() = copy(cornerSize = CORNER_SIZE, stroke = STROKE)
+
     companion object {
+        const val STROKE = 2f
         const val CORNER_SIZE = 18f
         val CORNER_SIZES = 12f..28f
         val STROKES = 1f..4f
