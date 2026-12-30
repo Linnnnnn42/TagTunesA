@@ -243,6 +243,7 @@
         <item quantity="other">已忽略 %d 组</item>
     </plurals>
     <string name="likely_artists_merged">已合并为「%1$s」</string>
+    <string name="likely_artists_merged_rest">已合并为「%1$s」，没勾选的已忽略</string>
     <string name="likely_artists_ignored_one">已忽略「%1$s」这一组</string>
     <string name="likely_artists_undo_failed">没有撤销：这些名字后来又改过</string>
     <string name="folder_tag_title">按文件夹设置「%1$s」</string>

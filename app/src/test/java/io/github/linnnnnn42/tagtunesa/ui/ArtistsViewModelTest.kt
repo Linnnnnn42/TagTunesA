@@ -11,7 +11,9 @@ import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.ArtistOrder
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.writeSettings
+import io.github.linnnnnn42.tagtunesa.domain.NotSameArtists
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -179,19 +181,15 @@ class ArtistsViewModelTest {
     fun `the ticked names are put together, and undone as they were`() {
         lookAtLikely(*miku)
         val group = group("初音ミク")
-        viewModel.tickLikely(group.artist("初音ミク"), false)
         viewModel.showLikely(group, group.artist("初音未来 (初音ミク)"))
         // Twice, as with a double tap.
         viewModel.mergeLikely(group)
         viewModel.mergeLikely(group)
-        waitFor("together") { groups().first() == listOf("初音未来 (初音ミク)", "初音ミク") }
-        val left = group("初音ミク")
-        assertEquals(setOf("初音未来 (初音ミク)", "初音未来"), left.artists.first().allNames.toSet())
-        assertTrue("still not ticked", !viewModel.likelyChoices.value.isTicked(left.artist("初音ミク")))
-        viewModel.mergeLikely(left)
         viewModel.mergeLikely(group("罗大佑"))
-        waitFor("the other group") { groups().size == 1 && events.size == 2 }
-        assertEquals("one name alone isn't merged", listOf("初音未来 (初音ミク)", "罗大佑"), events.map { (it as LikelyEvent.Merged).name })
+        waitFor("together") { groups().isEmpty() && events.size == 2 }
+        assertEquals(listOf("初音未来 (初音ミク)", "罗大佑"), events.map { (it as LikelyEvent.Merged).name })
+        assertTrue("nothing is ignored when all are ticked", events.none { (it as LikelyEvent.Merged).ignoresRest })
+        assertEquals(emptySet<Any>(), marks())
 
         val (first, second) = events.toList()
         viewModel.undoLikely(first)
@@ -201,6 +199,74 @@ class ArtistsViewModelTest {
         assertEquals(emptyList<Any>(), runBlocking { container.artists.stored.first() })
         viewModel.undoLikely(second)
         waitFor("nothing to undo any more") { events.last() == LikelyEvent.UndoFailed }
+    }
+
+    private fun marks() = writeSettings { container.settings.notSameArtists.first() }
+
+    @Test
+    fun `what isn't ticked is ignored with the merge, and comes back with the undo or a new name`() {
+        try {
+            // Said of two of them before, which hides neither the three nor what is left after the merge.
+            val before = setOf(NotSameArtists(setOf("初音未来", "初音未来 (初音ミク)")))
+            writeSettings { container.settings.updateNotSameArtists { before } }
+            lookAtLikely(*miku)
+            val all = groups()
+            // Whether the merged artist is ever offered with the name left out.
+            var flashed = false
+            viewModel.viewModelScope.launch(Dispatchers.Unconfined) {
+                viewModel.likely.collect { now -> if (now!!.groups.any { group -> group.artists.any { it.names.size > 1 } }) flashed = true }
+            }
+            val group = group("初音ミク")
+            viewModel.tickLikely(group.artist("初音ミク"), false)
+            viewModel.showLikely(group, group.artist("初音未来 (初音ミク)"))
+            viewModel.mergeLikely(group)
+            viewModel.mergeLikely(group)
+            val rest = listOf(listOf("初音未来 (初音ミク)", "初音ミク"))
+            waitFor("merged, and the rest ignored") { ignored() == rest && groups() == all.drop(1) }
+            waitFor("told") { events.size == 1 }
+            assertTrue((events.single() as LikelyEvent.Merged).ignoresRest)
+            assertEquals(setOf("初音未来 (初音ミク)", "初音未来"), viewModel.likely.value!!.ignored.single().artists.first().allNames.toSet())
+
+            viewModel.undoLikely(events.single())
+            waitFor("both undone") { groups() == all && ignored().isEmpty() }
+            assertEquals("what was said before too", before, marks())
+            assertEquals(1, events.size)
+            assertTrue("nothing shows for a moment", !flashed)
+
+            // They are together already when the merge of an old group comes: nothing is left behind.
+            viewModel.putUnder(group.artist("初音未来 (初音ミク)"), listOf(group.artist("初音未来")))
+            waitFor("put together elsewhere") { groups().first() == rest.single() }
+            viewModel.mergeLikely(group)
+            viewModel.ignoreLikely(group("罗大佑"))
+            waitFor("the next one") { events.size == 2 }
+            assertEquals(before + NotSameArtists(setOf("罗大佑", "罗大佑（Lo Ta-You）")), marks())
+            viewModel.takeOut(group("初音ミク").artists.first().names.single { it.name == "初音未来" })
+            waitFor("as at first") { groups() == all.take(1) }
+
+            // The merge can't be undone any more: what is ignored stays so.
+            viewModel.mergeLikely(group)
+            waitFor("merged again") { events.size == 3 && rest.single() in ignored() }
+            viewModel.putUnder(viewModel.likely.value!!.ignored.flatMap { it.artists }.first { it.names.size > 1 }, listOf(viewModel.rows.value!!.list.single { it.name == "B" }))
+            waitFor("a third name") { viewModel.likely.value!!.ignored.any { group -> group.artists.any { it.names.size == 3 } } }
+            viewModel.undoLikely(events.last())
+            waitFor("not undone") { events.last() == LikelyEvent.UndoFailed }
+            assertEquals(2, marks().size)
+
+            fun restNow() = viewModel.likely.value!!.ignored.single { group -> group.artists.any { it.name == "初音ミク" } }
+            viewModel.bringBackLikely(restNow())
+            waitFor("brought back") { groups() == rest }
+            assertTrue("still not ticked", !viewModel.likelyChoices.value.isTicked(group("初音ミク").artist("初音ミク")))
+            viewModel.ignoreLikely(group("初音ミク"))
+            waitFor("ignored") { groups().isEmpty() }
+            runBlocking {
+                container.database.songDao().upsert(
+                    listOf(Song(id = 99, uri = "content://99", title = "New", artist = "初音ミク (初音未来)", path = "/m/99.mp3", inMusicDir = true)),
+                )
+            }
+            waitFor("a new name") { groups().singleOrNull()?.toSet() == rest.single().toSet() + "初音ミク (初音未来)" }
+        } finally {
+            writeSettings { container.settings.updateNotSameArtists { emptySet() } }
+        }
     }
 
     @Test

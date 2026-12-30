@@ -52,9 +52,14 @@ data class LikelyChoices(internal val unticked: Set<String> = emptySet(), intern
 
 /** What was done with a group, called by the name shown first. The first two can be undone. */
 sealed interface LikelyEvent {
-    data class Merged(val name: String, internal val merged: MergedArtists) : LikelyEvent
+    /** [rest] is there when not all of them were ticked: what is left is ignored with it. */
+    data class Merged(val name: String, internal val merged: MergedArtists, internal val rest: LikelyMark?) : LikelyEvent {
+        val ignoresRest: Boolean get() = rest != null
+    }
 
-    /** [replaced] is what was said of fewer of them before. */
-    data class Ignored(val name: String, internal val mark: NotSameArtists, internal val replaced: Set<NotSameArtists>) : LikelyEvent
+    data class Ignored(val name: String, internal val mark: LikelyMark) : LikelyEvent
     data object UndoFailed : LikelyEvent
 }
+
+/** A [mark] that was made, and what was said of fewer of the same artists before and is [replaced] by it. */
+data class LikelyMark(val mark: NotSameArtists, val replaced: Set<NotSameArtists>)

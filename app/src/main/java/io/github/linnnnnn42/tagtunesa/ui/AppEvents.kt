@@ -115,7 +115,10 @@ internal fun AppEvents(vms: AppViewModels, snackbar: SnackbarHostState) {
         // One group is often done right after the other: the last one can be undone, and not each in its turn.
         vms.artists.likelyEvents.collectLatest { event ->
             val message = when (event) {
-                is LikelyEvent.Merged -> resources.getString(R.string.likely_artists_merged, event.name)
+                is LikelyEvent.Merged -> resources.getString(
+                    if (event.ignoresRest) R.string.likely_artists_merged_rest else R.string.likely_artists_merged,
+                    event.name,
+                )
                 is LikelyEvent.Ignored -> resources.getString(R.string.likely_artists_ignored_one, event.name)
                 LikelyEvent.UndoFailed -> resources.getString(R.string.likely_artists_undo_failed)
             }

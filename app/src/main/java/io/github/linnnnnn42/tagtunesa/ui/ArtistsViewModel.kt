@@ -23,12 +23,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** One of several names of an artist. */
 data class ArtistNameRow(
@@ -184,41 +188,70 @@ class ArtistsViewModel(container: AppContainer, private val savedState: SavedSta
         savedState[SHOWN] = choices.shown.toTypedArray()
     }
 
-    /** Puts the ticked ones of [group] together. */
+    /** One thing is done with the groups after the other: names and marks are stored apart, and a second tap comes while the first is at it. */
+    private val likelyLock = Mutex()
+
+    private fun change(block: suspend () -> Unit) {
+        viewModelScope.launch { likelyLock.withLock { block() } }
+    }
+
+    /** Puts the ticked ones of [group] together. Those that aren't ticked are not the same, so what is left is ignored with it. */
     fun mergeLikely(group: LikelyGroup) {
         val choices = _likelyChoices.value
         val ticked = choices.tickedOf(group)
         val shown = choices.shownOf(group)?.takeIf { ticked.size > 1 } ?: return
-        viewModelScope.launch {
-            // Null for a second tap, when they are together already.
-            artists.putUnder(shown.name, ticked.filter { it != shown }.map { it.name })
-                ?.let { _likelyEvents.emit(LikelyEvent.Merged(shown.name, it)) }
+        change {
+            // First, and seen by the list: what is left would come up as a group of its own for a moment.
+            val rest = if (ticked.size < group.artists.size) mark(group) else null
+            if (rest != null) awaitLikely { now -> now.groups.none { it.key == group.key } }
+            val merged = artists.putUnder(shown.name, ticked.filter { it != shown }.map { it.name })
+            if (merged != null) {
+                _likelyEvents.emit(LikelyEvent.Merged(shown.name, merged, rest))
+            } else if (rest != null) {
+                // They were together already.
+                unmark(rest)
+            }
         }
     }
 
     /** Doesn't show [group] any more, until someone else is in it. */
-    fun ignoreLikely(group: LikelyGroup) {
-        viewModelScope.launch {
-            val mark = group.asNotSame
-            var replaced: Set<NotSameArtists>? = null
-            settings.updateNotSameArtists { marks -> NotSameArtists.add(marks, mark).also { if (it != marks) replaced = marks - it } }
-            replaced?.let { _likelyEvents.emit(LikelyEvent.Ignored(group.artists.first().name, mark, it)) }
-        }
+    fun ignoreLikely(group: LikelyGroup) = change {
+        mark(group)?.let { _likelyEvents.emit(LikelyEvent.Ignored(group.artists.first().name, it)) }
     }
 
     /** Shows an ignored group again. */
-    fun bringBackLikely(group: LikelyGroup) {
-        viewModelScope.launch { settings.updateNotSameArtists { NotSameArtists.remove(it, group.artists.map(ArtistRow::keys)) } }
+    fun bringBackLikely(group: LikelyGroup) = change {
+        settings.updateNotSameArtists { NotSameArtists.remove(it, group.artists.map(ArtistRow::keys)) }
     }
 
-    fun undoLikely(event: LikelyEvent) {
-        viewModelScope.launch {
-            when (event) {
-                is LikelyEvent.Merged -> if (!artists.takeApart(event.merged)) _likelyEvents.emit(LikelyEvent.UndoFailed)
-                is LikelyEvent.Ignored -> settings.updateNotSameArtists { it - event.mark + event.replaced }
-                LikelyEvent.UndoFailed -> Unit
+    fun undoLikely(event: LikelyEvent) = change {
+        when (event) {
+            is LikelyEvent.Merged -> if (!artists.takeApart(event.merged)) {
+                _likelyEvents.emit(LikelyEvent.UndoFailed)
+            } else if (event.rest != null) {
+                // As above, the other way round.
+                val names = event.merged.names.mapTo(HashSet(), TitleText::key)
+                awaitLikely { now -> (now.groups + now.ignored).none { group -> group.artists.any { it.keys.containsAll(names) } } }
+                unmark(event.rest)
             }
+            is LikelyEvent.Ignored -> unmark(event.mark)
+            LikelyEvent.UndoFailed -> Unit
         }
+    }
+
+    /** Null when that was said of [group] already. */
+    private suspend fun mark(group: LikelyGroup): LikelyMark? {
+        val mark = group.asNotSame
+        var replaced: Set<NotSameArtists>? = null
+        settings.updateNotSameArtists { marks -> NotSameArtists.add(marks, mark).also { replaced = if (it == marks) null else marks - it } }
+        return replaced?.let { LikelyMark(mark, it) }
+    }
+
+    private suspend fun unmark(made: LikelyMark) = settings.updateNotSameArtists { it - made.mark + made.replaced }
+
+    /** Until the groups are as [expected], but not for long: it is only so that none flashes up. */
+    private suspend fun awaitLikely(expected: (LikelyArtists) -> Boolean) {
+        withTimeoutOrNull(2_000) { likely.first { it == null || expected(it) } }
     }
 
     /** What was [sorted] last, which stays the same until there is something else to sort. */

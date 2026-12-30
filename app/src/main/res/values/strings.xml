@@ -272,6 +272,8 @@
         <item quantity="other">%d groups ignored</item>
     </plurals>
     <string name="likely_artists_merged">Merged as \"%1$s\"</string>
+    <!-- When some names of the group weren't ticked: they are taken as not the same artist. -->
+    <string name="likely_artists_merged_rest">Merged as \"%1$s\", the rest is ignored</string>
     <string name="likely_artists_ignored_one">Group of \"%1$s\" ignored</string>
     <string name="likely_artists_undo_failed">Not undone: these names were changed since</string>
     <string name="folder_tag_title">\"%1$s\" by folder</string>
