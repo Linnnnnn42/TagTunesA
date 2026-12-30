@@ -28,8 +28,10 @@ Other languages: [English](README.md), [中文](README-zh.md).
 - Duplicate songs (in Settings) lists songs you have more than once, almost certain ones apart from
   possible other versions; listen, compare and move copies to the system's trash. The copy that
   stays gets their tags and plays (Android 11+)
-- Delete a song from the panel a long press on it opens: it goes to the system's trash, and its tags and
-  plays are deleted (Android 11+)
+- Long-press a song in a list to pick several and tag or delete them together. Songs stay picked while you search
+  for more; *select all* takes those the list shows
+- Swipe a song left for its panel: its tags, matching, editing and deleting
+- Deleted songs go to the system's trash, and their tags and plays are deleted (Android 11+)
 - Search by title, artist and/or lyrics; sort by title, artist, date added or duration. The
   search box hides above the song list: pull the list down at its top (or tap the search
   button) to reveal it; the search keeps filtering while it is tucked away. Words separated by
@@ -68,10 +70,12 @@ Other languages: [English](README.md), [中文](README-zh.md).
   `Music/`; tags and play counts stay, and the last move can be undone (Android 11+)
 - Each tag row cycles through the covers of random songs under it (up to three, one per album;
   drawn anew each time the app starts)
-- Attach tags to the playing song from the full player, or to any song by long-pressing it
-  (or swiping it left) in a list. In both places *New tag* creates a tag and puts it on the song
+- Attach tags to the playing song from the full player, or to any song by swiping it left
+  in a list. In both places *New tag* creates a tag and puts it on the song
   at once; in the full player its dialog takes the cover colors. Tags a song already has through
   a sub-tag are marked
+- Change the tags of several picked songs at once: each tag shows whether all, some or none of them have it, those
+  you don't tap stay as they are, and the change can be undone
 - *Artists*, below the app's own tags, lists all artists of the library with a search box, by number of songs or A to Z.
   They are worked out from the songs and are no tags of yours: they can't be put on songs, and Tagi isn't told about them
 - **Mix tab**: mix a playlist from tags. The tag filter hides above the playlist: pull the

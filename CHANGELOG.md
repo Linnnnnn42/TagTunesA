@@ -12,6 +12,15 @@ by kind.
 
 ## [Unreleased]
 
+### Songs
+- **Added** Tag or delete several songs together: long-press a song to start picking, then tap others or select all.
+  Songs stay picked while you search for more. The tag sheet shows whether all, some or none of them have a tag;
+  tags you don't tap stay as they are, and the change can be undone. Deleting asks once for all of them and needs
+  Android 11 or later, with up to 2000 songs at a time.
+- **Changed** A long press on a song now starts picking songs. To open a song's panel, swipe it left.
+- **Fixed** A search started from the player now always opens the search box, also when it finds the same songs as the
+  search before.
+
 ### Tags
 - **Added** All artists in one place: "Artists" on the Tags tab, with a search box, sorted by the number of songs or A to
   Z. Tap one to see the songs or to add the artist to Mix.
