@@ -117,6 +117,7 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
         choice(Keys.zenClock) { it.zen.clock },
         choice(Keys.zenChart) { it.zen.chart },
         switch(Keys.zenKeepScreenOn) { it.zen.keepScreenOn },
+        choice(Keys.zenStartPage) { it.settings.zenStartPage },
     ) + AiTask.entries.map { task -> choice(Keys.aiSpeed(task)) { it.settings.ai.speed(task) } }
 
     /** The settings now. Zen mode's phases go by the names of their presets, [presetNames] by id. */

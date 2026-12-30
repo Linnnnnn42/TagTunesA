@@ -153,6 +153,15 @@ enum class LocateFallback {
     Songs,
 }
 
+/** What opens as a Zen session is started. */
+enum class ZenStartPage {
+    /** Zen mode's page. */
+    Zen,
+
+    /** The full player, when there is a song in it to show; otherwise Zen mode's page. */
+    Player,
+}
+
 /** DeepSeek models the AI tag helper can use. Only Flash can look at covers. */
 enum class AiModel(val id: String, val vision: Boolean) {
     Flash("deepseek-flash", vision = true),
@@ -301,6 +310,7 @@ data class AppSettings(
     val artistOrder: ArtistOrder = ArtistOrder.SongCount,
     /** Plugins only connect by https: http addresses are asked by it instead. */
     val pluginsHttpsOnly: Boolean = true,
+    val zenStartPage: ZenStartPage = ZenStartPage.Zen,
     /** Full player: the ring that shows how far Zen mode is. */
     val zenRing: ZenRingStyle = ZenRingStyle(),
 )
@@ -370,6 +380,7 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         val zenClock = stringPreferencesKey("zen_clock")
         val zenChart = stringPreferencesKey("zen_chart")
         val zenKeepScreenOn = booleanPreferencesKey("zen_keep_screen_on")
+        val zenStartPage = stringPreferencesKey("zen_start_page")
 
         /**
          * The player's Zen ring, see [ZenRingStyle]. Not in the app's own backups, as another phone has its camera
@@ -404,7 +415,7 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
             roundedNotificationIcons, locateFallback, presetView, artistOrder, pluginsHttpsOnly,
             aiModel, aiSongFields, aiLibraryFields, aiHiddenFields, legacyTagiStyle, tagiShape, tagiMotion,
             aiAutoSuggest, aiAutoUntaggedOnly, aiMixCount,
-            zenRingPlace, zenRingStroke, zenRingCornerSize, zenRingGrowth, zenRingRight, zenRingDown,
+            zenStartPage, zenRingPlace, zenRingStroke, zenRingCornerSize, zenRingGrowth, zenRingRight, zenRingDown,
         ) + AiTask.entries.map { aiSpeed(it) }
     }
 
@@ -486,6 +497,9 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
             ?.let { name -> ArtistOrder.entries.firstOrNull { it.name == name } }
             ?: ArtistOrder.SongCount,
         pluginsHttpsOnly = this[Keys.pluginsHttpsOnly] ?: true,
+        zenStartPage = this[Keys.zenStartPage]
+            ?.let { name -> ZenStartPage.entries.firstOrNull { it.name == name } }
+            ?: ZenStartPage.Zen,
         zenRing = zenRing(),
     )
 
@@ -769,6 +783,10 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
 
     suspend fun setLocateFallback(value: LocateFallback) {
         context.dataStore.edit { it[Keys.locateFallback] = value.name }
+    }
+
+    suspend fun setZenStartPage(value: ZenStartPage) {
+        context.dataStore.edit { it[Keys.zenStartPage] = value.name }
     }
 
     suspend fun setZenRing(value: ZenRingStyle) {
