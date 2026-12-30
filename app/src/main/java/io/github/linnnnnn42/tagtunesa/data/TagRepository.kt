@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 
 /** The whole tag library (tags, their songs and their tree), to undo a change to all of it. */
 class TagLibrarySnapshot internal constructor(
@@ -55,6 +56,15 @@ data class DeletedTag(
     /** The tag's states in the presets' rules. */
     val presetTags: List<PresetTag> = emptyList(),
 )
+
+/** Tags put on songs ([added], tag -> songs) and taken off them ([removed]), each only where it wasn't so before. */
+class SongTagChange internal constructor(
+    internal val added: Map<Long, Set<Long>>,
+    internal val removed: Map<Long, Set<Long>>,
+) {
+    /** How many songs changed. */
+    val songCount: Int = (added.values + removed.values).flatMapTo(HashSet()) { it }.size
+}
 
 sealed interface TagResult {
     data object Ok : TagResult
@@ -320,10 +330,46 @@ class TagRepository(private val db: AppDatabase) {
                 dao.getSongIdsOfTag(tagId).toSet() - before
             } else {
                 val removing = songIds.filterTo(HashSet()) { it in before }
-                removing.forEach { dao.deleteLink(it, tagId) }
+                removing.chunked(500).forEach { dao.deleteLinks(tagId, it) }
                 removing
             }
         }
+
+    /** How many of [songIds] carry each tag directly, [AppTag.HiddenFromTagi] included; none is left out. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun tagCountsOf(songIds: Collection<Long>): Flow<Map<Long, Int>> {
+        val parts = songIds.chunked(500)
+        return db.invalidationTracker.createFlow("song_tag").mapLatest {
+            db.withTransaction {
+                val counts = HashMap<Long, Int>()
+                parts.forEach { part -> dao.countTagsOf(part).forEach { counts.merge(it.tagId, it.songCount, Int::plus) } }
+                counts
+            }
+        }.distinctUntilChanged()
+    }
+
+    /** The id of the user's tag called [name], if there is one. */
+    suspend fun tagIdOf(name: String): Long? = dao.getIdByName(name.trim())
+
+    /**
+     * Puts tags on every song of [songIds] (tag -> true) or takes them off (tag -> false), as [setTagOnSongs]
+     * does, all in one transaction. Gives what changed, for [undoTagChange].
+     */
+    suspend fun changeTagsOnSongs(songIds: Set<Long>, changes: Map<Long, Boolean>): SongTagChange = db.withTransaction {
+        val changed = changes.mapValues { (tagId, attached) -> setTagOnSongs(tagId, songIds, attached) }.filterValues { it.isNotEmpty() }
+        SongTagChange(added = changed.filterKeys(changes::getValue), removed = changed.filterKeys { !changes.getValue(it) })
+    }
+
+    /**
+     * Undoes [changeTagsOnSongs] for each song it changed. A tag that was taken off comes back as whose it was, the
+     * user's or an imported playlist's: so nothing is noticed as taken off here, unlike when the user puts it on.
+     */
+    suspend fun undoTagChange(change: SongTagChange) = db.withTransaction {
+        change.added.forEach { (tagId, songIds) -> songIds.chunked(500).forEach { dao.deleteLinks(tagId, it) } }
+        change.removed.filterKeys { dao.takesSongs(it) }.forEach { (tagId, songIds) ->
+            songIds.chunked(500).forEach { dao.linkExistingSongs(tagId, it) }
+        }
+    }
 
     /**
      * Sets the user's tags carried directly by each song (songId -> tagIds), skipping group tags and

@@ -107,6 +107,20 @@ class PlaylistTagsTest {
     }
 
     @Test
+    fun `tags changed on several songs and undone are still the playlist's or the user's`() = runBlocking {
+        val change = tags.changeTagsOnSongs(setOf(1L, 2L, 3L, 4L), mapOf(pop to false, rock to true))
+        tags.undoTagChange(change)
+        dao.noticeTakenOff()
+        assertEquals(asSetUp, states())
+        assertEquals(setOf(1L, 2L, 3L), db.tagDao().getSongIdsOfTag(pop).toSet())
+
+        // Put on by the user, the tag is their own where they had taken it off.
+        tags.undoTagChange(tags.changeTagsOnSongs(setOf(1L, 4L), mapOf(pop to true)))
+        dao.noticeTakenOff()
+        assertEquals(asSetUp, states())
+    }
+
+    @Test
     fun `a tag made a group and back is put on again, but not where it was taken off`() = runBlocking {
         assertFalse(dao.observe().first().single().isGroup)
         tags.setGroup(pop, true)

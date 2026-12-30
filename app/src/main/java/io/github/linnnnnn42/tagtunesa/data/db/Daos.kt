@@ -476,6 +476,8 @@ data class MatchedItem(val songId: Long, val itemId: String)
 
 data class TagFilterRow(val id: Long, val filterState: Int)
 
+data class TagSongCount(val tagId: Long, val songCount: Int)
+
 /**
  * Tags. Apart from the filter states and [observeTagRows], the queries for tags cover only the user's
  * own: the app's (`Tag.appKey`), those of artists among them, can't be listed, renamed, deleted or
@@ -620,6 +622,18 @@ interface TagDao {
 
     @Query("DELETE FROM tag_parent WHERE parentId = :parentId AND childId = :childId")
     suspend fun deleteTagEdge(parentId: Long, childId: Long)
+
+    // For many songs at once; [songIds] are to come in parts, as SQLite takes only so many
+
+    @Query("DELETE FROM song_tag WHERE tagId = :tagId AND songId IN (:songIds)")
+    suspend fun deleteLinks(tagId: Long, songIds: List<Long>)
+
+    /** How many of [songIds] each tag is on, the app's among them; none for a tag that is on none. */
+    @Query("SELECT tagId, COUNT(*) AS songCount FROM song_tag WHERE songId IN (:songIds) GROUP BY tagId")
+    suspend fun countTagsOf(songIds: List<Long>): List<TagSongCount>
+
+    @Query("SELECT id FROM tags WHERE name = :name AND appKey IS NULL")
+    suspend fun getIdByName(name: String): Long?
 }
 
 /** A row for each name of each stored artist: the artist that was added first comes first, and so does its first name. */

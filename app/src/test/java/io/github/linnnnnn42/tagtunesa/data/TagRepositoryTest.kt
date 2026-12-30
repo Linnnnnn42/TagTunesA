@@ -12,7 +12,9 @@ import io.github.linnnnnn42.tagtunesa.domain.AiTagRef
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.LibraryStep
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -83,6 +85,50 @@ class TagRepositoryTest {
     fun `a group is never attached`() = runBlocking {
         assertEquals(emptySet<Long>(), repo.setTagOnSongs(group, listOf(1L, 2L), attached = true))
         assertEquals(emptySet<Long>(), songsOf(group))
+    }
+
+    @Test
+    fun `tags on several songs change together, and undoing gives each song its own back`() = runBlocking {
+        val hidden = AppTag.HiddenFromTagi.id
+        listOf(SongTag(3, night), SongTag(1, hidden), SongTag(4, hidden)).forEach { dao.insertLink(it) }
+        suspend fun all() = listOf(night, rain, hidden, group).associateWith { songsOf(it) }
+        val before = all()
+        val picked = setOf(1L, 2L, 3L, 9L)
+        assertEquals(mapOf(night to 2, rain to 1, hidden to 1), repo.tagCountsOf(picked).first())
+
+        val change = repo.changeTagsOnSongs(picked, mapOf(night to false, rain to true, hidden to true, group to true, 99L to true))
+        assertEquals(mapOf(night to emptySet(), rain to setOf(1L, 2L, 3L), hidden to setOf(1L, 2L, 3L, 4L), group to emptySet()), all())
+        assertEquals(mapOf(rain to 3, hidden to 3), repo.tagCountsOf(picked).first())
+        assertEquals(3, change.songCount)
+
+        // What the user does in between to other songs stays.
+        repo.setTagOnSong(5, rain, attached = true)
+        repo.undoTagChange(change)
+        assertEquals(before + (rain to setOf(2L, 5L)), all())
+    }
+
+    @Test
+    fun `undoing leaves out tags and songs that are gone or can't be tagged any more`() = runBlocking {
+        val change = repo.changeTagsOnSongs(setOf(1L, 2L), mapOf(night to false, rain to false))
+        db.songDao().deleteByIds(listOf(1))
+        repo.setGroup(rain, true)
+        repo.undoTagChange(change)
+        assertEquals(emptySet<Long>(), songsOf(night) + songsOf(rain))
+        assertEquals(0, repo.changeTagsOnSongs(setOf(2L, 3L), mapOf(night to false)).songCount)
+    }
+
+    @Test
+    fun `a whole library is tagged at once, and its readers hear of it once`() = runBlocking {
+        val ids = (1L..3_000L).toSet()
+        db.songDao().upsert(ids.map { Song(id = it, uri = "content://$it", title = "song $it") })
+        val heard = Channel<Map<Long, Int>>(Channel.UNLIMITED)
+        val reader = launch { repo.tagCountsOf(ids).collect(heard::send) }
+        assertEquals(mapOf(night to 1, rain to 1), heard.receive())
+        val change = repo.changeTagsOnSongs(ids, mapOf(night to true, rain to true))
+        assertEquals(mapOf(night to 3_000, rain to 3_000), heard.receive())
+        repo.undoTagChange(change)
+        assertEquals(mapOf(night to 1, rain to 1), heard.receive())
+        reader.cancel()
     }
 
     @Test
