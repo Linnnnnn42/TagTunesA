@@ -23,9 +23,11 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /** Artists in the filter and in a preset's rule, from the database up to what the tabs show. */
 @RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
 class ArtistRepositoryTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private var container = AppContainer(app)

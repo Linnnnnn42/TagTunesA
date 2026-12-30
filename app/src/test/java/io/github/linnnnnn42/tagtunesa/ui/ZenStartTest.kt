@@ -23,9 +23,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /** Starting Zen mode right after the app was opened, before the presets and their songs are read. */
 @RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
 class ZenStartTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val container = AppContainer(app)

@@ -19,9 +19,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /** The list of all artists: its two orders, its search, and how it knows which of them a filter has. */
 @RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
 class ArtistsViewModelTest {
     private val container = AppContainer(ApplicationProvider.getApplicationContext<Application>())
     private val viewModel = ArtistsViewModel(container)
