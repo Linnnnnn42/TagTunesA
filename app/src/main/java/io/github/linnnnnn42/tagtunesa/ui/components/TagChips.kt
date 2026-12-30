@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -63,7 +64,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -262,19 +262,22 @@ fun TagFilterChips(
     }
 }
 
-/** Among the tag buttons of a filter, but no tag: it opens the list to pick artists from. */
+/**
+ * Among the tag buttons of a filter, but no tag: it opens the list to pick artists from. Clickable the way
+ * [TriStateTagChip] is: a [Surface] with an `onClick` takes up 48 dp and would sit lower than the chips beside it.
+ */
 @Composable
 private fun PickArtistsChip(onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        onClick = onClick,
         shape = RoundedCornerShape(50),
         color = colors.secondaryContainer,
         contentColor = colors.onSecondaryContainer,
-        modifier = Modifier.semantics { role = Role.Button },
     ) {
         Row(
-            modifier = Modifier.padding(start = 10.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+            modifier = Modifier
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(start = 10.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(ArtistIcon, contentDescription = null, modifier = Modifier.size(16.dp))
