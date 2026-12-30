@@ -96,10 +96,52 @@ class ArtistRepository(
     /**
      * Puts [names] under the artist called [parent], which is what they are shown as from now on. An artist among
      * them that has names under it brings those along. What the filter and presets have of them becomes the
-     * parent's; where they have the parent too, its own state stays.
+     * parent's; where they have the parent too, its own state stays. Returns what [takeApart] needs to undo it, or null
+     * when they were together already.
      */
-    suspend fun putUnder(parent: String, names: Collection<String>) = db.withTransaction {
-        db.putNamesUnder(db.artistDao().idOf(parent), names)
+    suspend fun putUnder(parent: String, names: Collection<String>): MergedArtists? = db.withTransaction {
+        val dao = db.artistDao()
+        val keys = (names + parent).mapTo(HashSet(), TitleText::key)
+        val before = dao.getAll().toArtists().filter { artist -> artist.keys.any { it in keys } }
+        val uses = db.usesOf(before.map { it.id })
+        val id = dao.idOf(parent)
+        db.putNamesUnder(id, names)
+        val merged = dao.getAll().toArtists().single { it.id == id }.names.toSet()
+        if (merged.size < 2 || before.singleOrNull()?.names?.toSet() == merged) return@withTransaction null
+        val own = before.firstOrNull { it.id == id } ?: StoredArtist(id, parent, listOf(parent))
+        MergedArtists(own, isNew = own !in before, before - own, merged, uses, db.usesOf(listOf(id)))
+    }
+
+    /**
+     * Undoes [putUnder]: the names, what they were shown as and their states in the filter and in presets are as they
+     * were, the ids too. Where a state was changed since, it stays with the parent alone. False when the names aren't
+     * those any more that were together then: whatever was done with them since is left as it is.
+     */
+    suspend fun takeApart(merged: MergedArtists): Boolean = db.withTransaction {
+        val dao = db.artistDao()
+        val (parent, others) = merged.parent to merged.others
+        val now = dao.getAll().toArtists().firstOrNull { it.id == parent.id }
+        if (now == null || now.names.toSet() != merged.names || others.any { !dao.hasRow(it.id) }) return@withTransaction false
+
+        others.forEach { other ->
+            dao.insert(Artist(other.id, other.name))
+            other.names.forEach { dao.moveName(it, other.id) }
+        }
+        (merged.names - parent.names.toSet() - others.flatMapTo(HashSet()) { it.names }).forEach { dao.deleteName(it) }
+        if (now.name !in parent.names) dao.setShownName(parent.id, parent.name)
+
+        val uses = db.usesOf(listOf(parent.id))
+        val ids = listOf(parent.id) + others.map { it.id }
+        if (uses.filter == merged.usesAfter.filter) ids.forEach { db.tagDao().setFilterState(it, merged.usesBefore.filter[it] ?: 0) }
+        for ((presetId, rule) in merged.usesBefore.rules) {
+            // Changed since, or the preset is gone.
+            if (uses.rules[presetId] != merged.usesAfter.rules[presetId]) continue
+            ids.forEach { db.presetDao().deletePresetTag(presetId, it) }
+            rule.forEach { (id, state) -> db.presetDao().restorePresetTag(presetId, id, state) }
+        }
+        // It was stored for its names alone, unless something has it by now.
+        if (merged.isNew && db.usesOf(listOf(parent.id)).isEmpty) dao.dissolve(parent.id)
+        true
     }
 
     /** Makes [name] an artist of its own again. Not what the artist is shown as: that stays while there is one. */
@@ -118,6 +160,31 @@ class ArtistRepository(
         const val KEEP_MS = 5_000L
     }
 }
+
+/** Artists that were put together, with all it takes to undo that, see [ArtistRepository.takeApart]. */
+class MergedArtists internal constructor(
+    /** The one the others are under now, as it was before. */
+    internal val parent: StoredArtist,
+    /** Whether that one wasn't stored before. */
+    internal val isNew: Boolean,
+    /** The others that were stored, as they were before. */
+    internal val others: List<StoredArtist>,
+    /** All names the parent has now. */
+    internal val names: Set<String>,
+    internal val usesBefore: ArtistUses,
+    /** Of the parent, the only one left. */
+    internal val usesAfter: ArtistUses,
+)
+
+/** The states some artists have, by their ids, none of them neutral: in the [filter], and in the [rules] of presets by the presets' ids. */
+internal data class ArtistUses(val filter: Map<Long, Int>, val rules: Map<Long, Map<Long, Int>>) {
+    val isEmpty: Boolean get() = filter.isEmpty() && rules.isEmpty()
+}
+
+private suspend fun AppDatabase.usesOf(ids: List<Long>) = ArtistUses(
+    filter = artistDao().getFilterStates(ids).associate { it.id to it.filterState },
+    rules = presetDao().getPresetTagsOfTags(ids).groupBy { it.presetId }.mapValues { (_, rule) -> rule.associate { it.tagId to it.state } },
+)
 
 internal fun List<ArtistWithName>.toArtists(): List<StoredArtist> =
     groupBy { it.id }.map { (id, names) -> StoredArtist(id, names.first().name, names.map { it.alias }) }

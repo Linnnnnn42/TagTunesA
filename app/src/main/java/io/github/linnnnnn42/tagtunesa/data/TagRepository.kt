@@ -25,7 +25,6 @@ import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.TagNameError
 import io.github.linnnnnn42.tagtunesa.domain.TagNameValidator
-import io.github.linnnnnn42.tagtunesa.domain.TitleText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -290,17 +289,15 @@ class TagRepository(private val db: AppDatabase) {
 
     /**
      * Puts the filter back to [states] (tagId -> state), every other tag neutral. Gone tags are skipped. An artist
-     * put under another meanwhile hands its state to that one, unless it has one itself.
+     * put under another meanwhile hands its state to that one, unless it has one itself. One that was only stored for
+     * having several names, and has them no longer, is stored again.
      */
     suspend fun restoreFilterStates(states: Map<Long, TagFilterState>) = db.withTransaction {
-        val artists = if (states.keys.any(ArtistIds::isArtist)) db.artistDao().getAll().toArtists() else emptyList()
-        val ids = artists.mapTo(HashSet()) { it.id }
+        val artistDao = db.artistDao()
+        val ids = if (states.keys.any(ArtistIds::isArtist)) artistDao.getAll().mapTo(HashSet()) { it.id } else emptySet()
         dao.resetFilterStates()
         val (gone, there) = states.entries.partition { (id, _) -> ArtistIds.isArtist(id) && id !in ids }
-        gone.forEach { (id, state) ->
-            val key = replacedArtists[id]?.let(TitleText::key)
-            artists.firstOrNull { key in it.keys }?.let { dao.setFilterState(it.id, state.code) }
-        }
+        gone.forEach { (id, state) -> replacedArtists[id]?.let { dao.setFilterState(artistDao.idOf(it), state.code) } }
         there.forEach { (id, state) -> dao.setFilterState(id, state.code) }
     }
 

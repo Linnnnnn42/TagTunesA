@@ -676,6 +676,16 @@ interface ArtistDao {
     @Query("UPDATE artist_name SET artistId = :to WHERE artistId = :from")
     suspend fun moveNames(from: Long, to: Long)
 
+    @Query("UPDATE artist_name SET artistId = :to WHERE name = :name")
+    suspend fun moveName(name: String, to: Long)
+
+    /** Whether the row in `tags` is there that the artist [id] needs, or needed, see [dissolve]. */
+    @Query("SELECT EXISTS (SELECT 1 FROM tags WHERE id = :id AND appKey = '$ARTIST_KEY')")
+    suspend fun hasRow(id: Long): Boolean
+
+    @Query("SELECT id, filterState FROM tags WHERE id IN (:ids) AND filterState != 0")
+    suspend fun getFilterStates(ids: List<Long>): List<TagFilterRow>
+
     /** Gives the artist [to] the filter state of [from], unless it has one itself. */
     @Query("UPDATE tags SET filterState = (SELECT filterState FROM tags WHERE id = :from) WHERE id = :to AND filterState = 0")
     suspend fun passFilterState(from: Long, to: Long)

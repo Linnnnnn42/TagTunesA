@@ -227,6 +227,95 @@ class ArtistRepositoryTest {
         assertEquals(mapOf(parent to TagFilterState.Require), filter())
     }
 
+    private suspend fun filter() =
+        container.database.tagDao().getActiveFilterStates().associate { it.id to TagFilterState.fromCode(it.filterState) }
+
+    private suspend fun rules() = container.presets.presets.first().associate { it.name to it.rule }
+
+    private suspend fun createPreset(name: String, rule: Map<Long, TagFilterState>) =
+        (container.presets.create(name, rule) as PresetResult.Created).id
+
+    @Test
+    fun undoingAMergeBringsBackNamesAndStates() = runBlocking {
+        val artists = container.artists
+        val miku = artists.idOf("初音ミク")
+        artists.putUnder("Luo", listOf("Lo", "Da You"))
+        artists.showAs("Lo")
+        val luo = artists.idOf("Luo")
+        val tag = container.tags.addTag("Live").let { container.database.tagDao().getIdByName("Live")!! }
+        createPreset("Both", mapOf(miku to TagFilterState.Require, luo to TagFilterState.Exclude, tag to TagFilterState.Include))
+        createPreset("Other", mapOf(luo to TagFilterState.Exclude))
+        container.tags.setFilterState(luo, TagFilterState.Exclude)
+        container.tags.setFilterState(tag, TagFilterState.Include)
+        val before = Triple(stored(), filter(), rules())
+
+        // One that nothing is known of yet takes in both, and one more.
+        val merged = artists.putUnder("初音未来", listOf("初音ミク", "Lo", "Miku", "初音未来"))!!
+        val parent = stored().single()
+        assertEquals("初音未来", parent.name)
+        assertEquals(setOf("初音未来", "初音ミク", "Luo", "Lo", "Da You", "Miku"), parent.names.toSet())
+        assertEquals(mapOf(parent.id to TagFilterState.Exclude, tag to TagFilterState.Include), filter())
+        assertNull("nothing left to do", artists.putUnder("初音未来", listOf("Lo", "Miku")))
+
+        assertEquals(true, artists.takeApart(merged))
+        assertEquals(before, Triple(stored(), filter(), rules()))
+        assertEquals("once only", false, artists.takeApart(merged))
+        // The parent's id isn't given to anyone else.
+        assertEquals(parent.id - 1, artists.idOf("New"))
+    }
+
+    @Test
+    fun undoingAMergeLeavesWhatWasChangedSince() = runBlocking {
+        val artists = container.artists
+        val (a, b) = artists.idOf("A") to artists.idOf("B")
+        val kept = createPreset("Kept", mapOf(b to TagFilterState.Exclude))
+        val changed = createPreset("Changed", mapOf(b to TagFilterState.Exclude))
+        val gone = createPreset("Gone", mapOf(b to TagFilterState.Include))
+        container.tags.setFilterState(b, TagFilterState.Include)
+
+        val merged = artists.putUnder("A", listOf("B", "C"))!!
+        container.presets.setTagState(changed, a, TagFilterState.Require)
+        val deleted = container.presets.delete(gone)!!
+        container.tags.setFilterState(a, TagFilterState.Require)
+        artists.showAs("C")
+        assertEquals(true, artists.takeApart(merged))
+        assertEquals(listOf("A" to listOf("A"), "B" to listOf("B")), stored().map { it.name to it.names })
+        assertEquals(mapOf(a to TagFilterState.Require), filter())
+        assertEquals(mapOf("Kept" to mapOf(b to TagFilterState.Exclude), "Changed" to mapOf(a to TagFilterState.Require)), rules())
+        assertEquals(kept, container.presets.presets.first().single { it.name == "Kept" }.id)
+        assertEquals(true, container.presets.restore(deleted))
+
+        // Together with others since, or not all together any more: that counts.
+        val first = artists.putUnder("A", listOf("B"))!!
+        val second = artists.putUnder("D", listOf("A"))!!
+        assertEquals(false, artists.takeApart(first))
+        assertEquals(setOf("A", "B", "D"), stored().single().names.toSet())
+        assertEquals("the later one first", listOf(true, true), listOf(artists.takeApart(second), artists.takeApart(first)))
+        assertEquals(setOf("A", "B"), stored().map { it.name }.toSet())
+        val third = artists.putUnder("A", listOf("B"))!!
+        artists.takeOut("B")
+        assertEquals(false, artists.takeApart(third))
+        assertEquals(listOf("A"), stored().single().names)
+    }
+
+    @Test
+    fun whatStillKnowsAnUndoneMergeFindsTheSameArtist() = runBlocking {
+        val artists = container.artists
+        val alias = artists.idOf("B")
+        container.tags.setFilterState(alias, TagFilterState.Exclude)
+        val merged = artists.putUnder("A", listOf("B"))!!
+        val parent = artists.idOf("A")
+        // The filter with the parent is replaced, and comes back after the merge is undone.
+        val replaced = container.tags.setFilter(emptyMap())
+        assertEquals(mapOf(parent to TagFilterState.Exclude), replaced)
+        assertEquals(true, artists.takeApart(merged))
+        assertEquals(emptyMap<Long, TagFilterState>(), filter())
+        assertEquals(listOf("B"), stored().map { it.name })
+        container.tags.restoreFilterStates(replaced)
+        assertEquals(mapOf(artists.idOf("A") to TagFilterState.Exclude), filter())
+        assertEquals(alias, artists.idOf("B"))
+    }
+
     @Test
     fun aPresetKeepsAnArtistWhoseSongsAreGoneOrWhoIsSplitOtherwise() {
         addSongs("罗大佑", "接个吻，开一枪", "Aimer")
