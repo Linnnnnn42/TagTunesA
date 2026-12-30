@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.writeSettings
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
@@ -15,7 +16,6 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenStage
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -49,7 +49,7 @@ class ZenStartTest {
         assertNull("its songs aren't read yet", presets.loaded.value)
         val id = presets.presets.value.single().id
         val flow = ZenFlow(listOf(ZenPhaseBlock(1, ZenPhaseKind.Focus, ZenStage(5, presetId = id))))
-        runBlocking { container.settings.setZenFlow(flow) }
+        writeSettings { container.settings.setZenFlow(flow) }
         val zen = ZenViewModel(container)
         waitFor { zen.flow.value == flow }
 

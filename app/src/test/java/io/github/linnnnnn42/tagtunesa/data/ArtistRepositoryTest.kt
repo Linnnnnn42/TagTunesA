@@ -34,7 +34,7 @@ class ArtistRepositoryTest {
 
     @After
     fun tearDown() {
-        runBlocking { container.settings.updateArtistNames { ArtistNames.Automatic } }
+        writeSettings { container.settings.updateArtistNames { ArtistNames.Automatic } }
         close()
     }
 
@@ -130,12 +130,12 @@ class ArtistRepositoryTest {
         waitFor("its song") { card()?.songs?.map { it.id } == listOf(2L) }
 
         val text = "接个吻，开一枪"
-        runBlocking { container.settings.updateArtistNames { ArtistNames(listOf(ArtistSplit(text, listOf(text)))) } }
+        writeSettings { container.settings.updateArtistNames { ArtistNames(listOf(ArtistSplit(text, listOf(text)))) } }
         waitFor("no song") { card()?.songs?.isEmpty() == true }
         assertEquals(listOf("开一枪"), card()!!.ruleTags.map { it.name })
         reopen()
         waitFor("still there") { presets.loaded.value != null && card()?.ruleTags?.map { it.name } == listOf("开一枪") }
-        runBlocking { container.settings.updateArtistNames { ArtistNames.Automatic } }
+        writeSettings { container.settings.updateArtistNames { ArtistNames.Automatic } }
         waitFor("the song is back") { card()?.songs?.map { it.id } == listOf(2L) }
 
         presets.cycle(card()!!.id, card()!!.ruleTags.single().copy(state = TagFilterState.Exclude))

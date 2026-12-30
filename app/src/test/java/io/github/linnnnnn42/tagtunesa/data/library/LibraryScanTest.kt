@@ -27,6 +27,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.PlayRecord
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
+import io.github.linnnnnn42.tagtunesa.data.writeSettings
 import io.github.linnnnnn42.tagtunesa.domain.AlbumNames
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.DuplicateKind
@@ -132,7 +133,7 @@ class LibraryScanTest {
     @After
     fun tearDown() {
         // The settings file is one per process: a failed test mustn't leave this to the next.
-        runBlocking { settings.setRemovalPlan(null) }
+        writeSettings { settings.setRemovalPlan(null) }
         scope.cancel()
         db.close()
     }
@@ -243,7 +244,7 @@ class LibraryScanTest {
         suspend fun bring() {
             settings.saveSession(SavedSession(listOf(10, 20), index = 1, positionMs = 5, repeatMode = 0, shuffle = false))
             settings.updateNotDuplicates { marks }
-            settings.setRemovalPlan(RemovalPlan(listOf(SongRemoval(10, listOf(20))), createdAt = 1))
+            writeSettings { settings.setRemovalPlan(RemovalPlan(listOf(SongRemoval(10, listOf(20))), createdAt = 1)) }
             settings.setZenFlow(flow)
         }
         bring()
@@ -327,7 +328,7 @@ class LibraryScanTest {
     @Test
     fun `a trashed song that a scan finds gone is told, others that went aren't`() = runBlocking {
         give(10L to "A", 20L to "B", 30L to "C", 40L to "D")
-        settings.setRemovalPlan(RemovalPlan(listOf(SongRemoval(10, listOf(20))), createdAt = System.currentTimeMillis()))
+        writeSettings { settings.setRemovalPlan(RemovalPlan(listOf(SongRemoval(10, listOf(20))), createdAt = System.currentTimeMillis())) }
         val told = mutableListOf<Set<Long>>()
         val listening = launch(start = CoroutineStart.UNDISPATCHED) { library.trashed.collect { told += it } }
         // Two others were renamed to the paths of A and C, which are gone.
@@ -337,7 +338,7 @@ class LibraryScanTest {
         yield()
         assertEquals(listOf(setOf(10L)), told)
         listening.cancel()
-        settings.setRemovalPlan(null)
+        writeSettings { settings.setRemovalPlan(null) }
     }
 
     @Test

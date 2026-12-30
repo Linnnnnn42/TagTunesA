@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.ArtistOrder
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.writeSettings
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -27,7 +28,7 @@ class ArtistsViewModelTest {
 
     @After
     fun tearDown() {
-        runBlocking { container.settings.setArtistOrder(ArtistOrder.SongCount) }
+        writeSettings { container.settings.setArtistOrder(ArtistOrder.SongCount) }
         viewModel.viewModelScope.cancel()
         container.appScope.cancel()
         container.database.close()

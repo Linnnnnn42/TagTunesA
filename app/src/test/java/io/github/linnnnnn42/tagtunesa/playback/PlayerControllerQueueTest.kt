@@ -10,7 +10,9 @@ import androidx.media3.session.MediaSessionService
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.TagTunesApp
+import io.github.linnnnnn42.tagtunesa.data.SavedSession
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.writeSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,7 +44,9 @@ class PlayerControllerQueueTest {
 
     @After
     fun tearDown() {
+        // Saves the queue, from the main thread.
         controller.disconnect()
+        writeSettings { app.container.settings.saveSession(SavedSession(emptyList(), index = 0, positionMs = 0, repeatMode = 0, shuffle = false)) }
         scope.cancel()
         service.destroy()
     }

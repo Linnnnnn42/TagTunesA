@@ -22,6 +22,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.writeSettings
 import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.Likeness
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
@@ -73,7 +74,7 @@ class ArtistNamesPageTest {
 
     @After
     fun tearDown() {
-        runBlocking { container.settings.updateArtistNames { ArtistNames.Automatic } }
+        writeSettings { container.settings.updateArtistNames { ArtistNames.Automatic } }
         container.appScope.cancel()
         container.database.close()
     }
