@@ -160,7 +160,8 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   (eight to choose from), or the wallpaper on Android 12+; the player
   keeps its own cover colors
 - Settings page (gear on the Songs tab): library scope, rescan, duplicate songs, artist names; Appearance (system / light / dark,
-  theme color, how presets are shown, app language); Playback and lyrics (player lyrics, floating player, notification);
+  theme color, how presets are shown, app language); Playback and lyrics (player lyrics, floating player, notification,
+  battery optimization);
   AI tag helper; plugins; back up and restore, reset to defaults (which keeps the library, tags and API key); about (version,
   source code, license, open source libraries with their license texts)
 - Plugins (in Settings): run plugins made for [MusicFree](https://github.com/maotoumao/MusicFree) to look up

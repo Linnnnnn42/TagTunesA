@@ -27,6 +27,11 @@ by kind.
   Playback and lyrics → Zen mode ring. It finds the hole by itself; position, size and thickness can be adjusted.
   In the corner, size and thickness can be changed too, on any phone.
 
+### Settings & more
+- **Added** Settings → Playback and lyrics → Ignore battery optimization asks the system to leave TagTunes out of it, so
+  that background playback and Zen mode are interrupted less. Once it is on, the row opens the system's list, where you
+  can turn it off again.
+
 ## [1.7.0] - 2026-12-29
 
 Plugins made for MusicFree can look up information about your music: match songs with those on a platform, read
