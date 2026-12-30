@@ -36,6 +36,8 @@ by kind.
 - **Added** On phones with a hole in the screen for the camera, the player's Zen ring can go around it: Settings →
   Playback and lyrics → Zen mode ring. It finds the hole by itself; position, size and thickness can be adjusted.
   In the corner, size and thickness can be changed too, on any phone.
+- **Added** Choose what opens when you start focusing: Zen mode's page, as before, or the player. It is in Settings →
+  Playback and lyrics → Zen mode. With no song in the player, Zen mode's page opens either way.
 
 ### Settings & more
 - **Added** Settings → Playback and lyrics → Ignore battery optimization asks the system to leave TagTunes out of it, so
