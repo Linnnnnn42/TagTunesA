@@ -111,32 +111,39 @@ class ShownArtists(
         val links = mutableListOf<Pair<String, IntRange>>()
         val seen = HashSet<Long>()
         var next = 0
-        for ((i, place) in places.withIndex()) {
-            val (name, range) = place
+        // An opening bracket with what is around it, as " (feat. ", after which only artists that go have come so far.
+        var opening: String? = null
+        for ((name, range) in places) {
             if (range.first < next) continue
             val before = text.substring(next, range.first)
+            val isSeparator = separator.matches(before)
             val artist = byKey[TitleText.key(name)]
-            if (artist != null && !seen.add(artist.id) && separator.matches(before)) {
-                // Goes with the separator before it, or in brackets that others are in too with the one after it.
+            if (artist != null && !seen.add(artist.id) && isSeparator) {
+                // Goes with the separator before it. A bracket waits for something that stays in it, or goes as well.
                 next = range.last + 1
-                if (before.any { it in OPENING }) {
-                    val following = places.getOrNull(i + 1)?.second?.first
-                    if (following != null && separator.matches(text.substring(next, following))) {
-                        shown.append(before)
-                        next = following
-                    } else if (text.getOrNull(next)?.let { it in CLOSING } == true) {
-                        next++
-                    }
+                if (opening == null && before.any { it in OPENING }) opening = before
+                if (opening != null && text.getOrNull(next)?.let { it in CLOSING } == true) {
+                    opening = null
+                    next++
                 }
                 continue
             }
-            shown.append(before)
+            shown.append(
+                when {
+                    opening == null -> before
+                    // The separator stood after one that went.
+                    isSeparator -> opening
+                    else -> opening + before.trimStart()
+                },
+            )
+            opening = null
             val now = artist?.name ?: text.substring(range)
             links += (artist?.name ?: name) to (shown.length until shown.length + now.length)
             shown.append(now)
             next = range.last + 1
         }
-        shown.append(text, next, text.length)
+        val rest = text.substring(next)
+        if (opening == null) shown.append(rest) else if (rest.isNotBlank()) shown.append(opening).append(rest.trimStart())
         return Line(shown.toString(), links, merged)
     }
 

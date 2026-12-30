@@ -40,6 +40,12 @@ class ShownArtistsTest {
         assertEquals("罗大佑/张艾嘉", luo.line("罗大佑/张艾嘉/Lo Ta-You"))
         assertEquals("罗大佑", luo.line("罗大佑 (feat. Lo Ta-You)"))
         assertEquals("罗大佑 (feat. 张艾嘉)", luo.line("罗大佑 (feat. Lo Ta-You/张艾嘉)"))
+        // The brackets stay for whoever is left in them, and go with the last one.
+        assertEquals("罗大佑", luo.line("罗大佑 (feat. Lo Ta-You/Luo Da You)"))
+        assertEquals("罗大佑 (feat. 张艾嘉)", luo.line("罗大佑 (feat. Lo Ta-You/Luo Da You/张艾嘉)"))
+        assertEquals("罗大佑 (feat. 张艾嘉)", luo.line("罗大佑 (feat. Lo Ta-You/张艾嘉/Luo Da You)"))
+        assertEquals("罗大佑 (feat. 张艾嘉)", luo.line("罗大佑 (feat. 张艾嘉/Lo Ta-You/Luo Da You)"))
+        assertEquals("罗大佑/张艾嘉", luo.line("罗大佑 (feat. Lo Ta-You/Luo Da You)/张艾嘉"))
         assertEquals("others are left as they are", "张艾嘉/张艾嘉/罗大佑", luo.line("张艾嘉/张艾嘉/Lo Ta-You"))
     }
 
