@@ -594,7 +594,7 @@
     <string name="ai_nothing_tags">先勾选要贴的标签。</string>
     <string name="ai_nothing_all_tagged">这些歌曲都已经有勾选的标签了。</string>
     <string name="ai_nothing_all_hidden">要检查的歌曲都不给 Tagi 看。</string>
-    <string name="ai_find_pick">勾选分组或上级标签会勾选它下面的标签，Tagi 会把歌分到最合适的那个里。</string>
+    <string name="ai_tags_group_hint">点分组名可以勾选整组。</string>
     <plurals name="ai_find_candidates">
         <item quantity="other">将检查 %d 首还没有全部归入所勾选标签的歌曲，不发送封面。</item>
     </plurals>

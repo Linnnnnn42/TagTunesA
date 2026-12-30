@@ -665,7 +665,7 @@
     <string name="ai_nothing_tags">Check the tags to apply first.</string>
     <string name="ai_nothing_all_tagged">These songs all have the checked tags already.</string>
     <string name="ai_nothing_all_hidden">The songs to check are all hidden from Tagi.</string>
-    <string name="ai_find_pick">A group or parent tag checks the tags under it; Tagi sorts songs into the most fitting one.</string>
+    <string name="ai_tags_group_hint">Tap a group\'s name to check all of it.</string>
     <plurals name="ai_find_candidates">
         <item quantity="one">Checks %d song that isn\'t under all the checked tags yet. Covers are not sent.</item>
         <item quantity="other">Checks %d songs that aren\'t under all the checked tags yet. Covers are not sent.</item>

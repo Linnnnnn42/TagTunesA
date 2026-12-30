@@ -22,13 +22,9 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -42,15 +38,21 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.AiScope
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
+import io.github.linnnnnn42.tagtunesa.domain.CheckState
 import io.github.linnnnnn42.tagtunesa.domain.LoneSong
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import io.github.linnnnnn42.tagtunesa.domain.TagFinding
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import io.github.linnnnnn42.tagtunesa.ui.AiAsked
 import io.github.linnnnnn42.tagtunesa.ui.AiNothingToAsk
 import io.github.linnnnnn42.tagtunesa.ui.FilterTag
 import io.github.linnnnnn42.tagtunesa.ui.appFilterTags
+import io.github.linnnnnn42.tagtunesa.ui.components.AttachTagChip
 import io.github.linnnnnn42.tagtunesa.ui.components.FilterArtists
+import io.github.linnnnnn42.tagtunesa.ui.components.GroupChecks
+import io.github.linnnnnn42.tagtunesa.ui.components.SectionedTagChips
 import io.github.linnnnnn42.tagtunesa.ui.components.TagFilterChips
+import io.github.linnnnnn42.tagtunesa.ui.components.tagChipSections
 import io.github.linnnnnn42.tagtunesa.ui.components.tagStateStyle
 
 /** Keeps the scope through a rotation and when the app is closed in the background. */
@@ -72,10 +74,8 @@ internal val AiScopeSaver = listSaver<AiScope, Any>(
     },
 )
 
-/** Saves the tags checked in the tree. */
+/** Saves the tags that are checked. */
 internal val CheckedTagsSaver = Saver<Set<Long>, LongArray>(save = { it.toLongArray() }, restore = { it.toSet() })
-
-private val StringSetSaver = Saver<Set<String>, ArrayList<String>>(save = { ArrayList(it) }, restore = { it.toSet() })
 
 /**
  * Chooses the songs Tagi looks at, with the filter chips of the Mix tab, or one of the two songs alone.
@@ -187,7 +187,7 @@ private fun LoneSongChip(label: String, selected: Boolean, onClick: () -> Unit) 
     }
 }
 
-/** Chooses whether Tagi may put any tag on the songs or only the [checked] ones, which are ticked in the tag tree. */
+/** Chooses whether Tagi may put any tag on the songs or only the [checked] ones, which are picked here. */
 @Composable
 internal fun TagChoiceCard(
     tags: List<TagWithCount>,
@@ -198,8 +198,6 @@ internal fun TagChoiceCard(
     onChecked: (Set<Long>) -> Unit,
     asked: AiAsked?,
 ) {
-    // Kept while the tree is away.
-    var collapsed by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(emptySet<String>()) }
     TitledCard(title = stringResource(R.string.ai_tags_to_put)) {
         SingleChoiceSegmentedButtonRow(
             Modifier
@@ -216,13 +214,34 @@ internal fun TagChoiceCard(
             }
         }
         if (onlyChecked) {
-            // Always there, above the tree, so that it doesn't move when tags are ticked.
-            CardNote(stringResource(R.string.ai_find_pick))
-            AiTagTree(tags, graph, checked, onChecked, collapsed, onCollapsed = { collapsed = it })
+            CheckedTagChips(tags, graph, checked, onChecked)
             if (asked != null && asked.toCheck > 0 && checked.isNotEmpty()) {
                 CardNote(pluralStringResource(R.plurals.ai_find_candidates, asked.toCheck, asked.toCheck))
             }
         }
+    }
+}
+
+/** The tags as chips under their groups, as in the player. A tap checks a tag or a whole group (see [TagFinding.toggle]). */
+@Composable
+private fun CheckedTagChips(tags: List<TagWithCount>, graph: TagGraph, checked: Set<Long>, onChecked: (Set<Long>) -> Unit) {
+    val groups = remember(tags) { tags.filter { it.isGroup }.mapTo(HashSet()) { it.id } }
+    val sections = remember(tags, graph) { tagChipSections(tags, graph) }
+    val groupStates = remember(sections, groups, graph, checked) {
+        sections.mapNotNull { it.groupId }.associateWith { TagFinding.state(checked, it, graph, groups::contains) }
+    }
+    val toggle = { id: Long -> onChecked(TagFinding.toggle(checked, id, graph, groups::contains)) }
+
+    if (groupStates.isNotEmpty()) CardNote(stringResource(R.string.ai_tags_group_hint))
+    SectionedTagChips(
+        sections = sections,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+        centered = true,
+        groupChecks = GroupChecks(stateOf = { groupStates[it] ?: CheckState.Off }, onToggle = toggle),
+    ) { tag ->
+        AttachTagChip(name = tag.name, attached = tag.id in checked, onClick = { toggle(tag.id) })
     }
 }
 

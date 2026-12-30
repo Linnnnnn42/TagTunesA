@@ -24,6 +24,7 @@ import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.ai.FakeDeepSeek
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
+import io.github.linnnnnn42.tagtunesa.data.db.TagParent
 import io.github.linnnnnn42.tagtunesa.data.writeSettings
 import io.github.linnnnnn42.tagtunesa.ui.AiEditState
 import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
@@ -135,7 +136,52 @@ class AiAssistantScreenTest {
         thePlayingSongIsPickedAlone()
         theSongItWasOpenedForMayBeGone()
         allSongsAreTaggedAfterTidyingUp()
+        aGroupsNameChecksAllOfIt()
     }
+
+    private fun aGroupsNameChecksAllOfIt() {
+        // Language (group): Chinese, with Cantonese under it, and English.
+        val language = runBlocking {
+            val dao = container.database.tagDao()
+            val language = dao.insertTag(Tag(name = "Language", isGroup = true))
+            val chinese = dao.insertTag(Tag(name = "Chinese"))
+            dao.insertTagEdge(TagParent(language, chinese))
+            dao.insertTagEdge(TagParent(chinese, dao.insertTag(Tag(name = "Cantonese"))))
+            dao.insertTagEdge(TagParent(language, dao.insertTag(Tag(name = "English"))))
+            language
+        }
+        waitUntil("the group") {
+            viewModel.tags.value.count { it.name in setOf("Language", "Chinese", "Cantonese", "English") } == 4 &&
+                viewModel.graph.value.descendants(language).size == 3
+        }
+        fun checked() = listOf("Chinese", "Cantonese", "English", "Rock").filter(::isChecked)
+
+        open(tag = language)
+        waitUntil("the tags") { shows("Tap a group's name to check all of it.") && checked().size == 3 && canStart() }
+        assertEquals(listOf("Chinese", "Cantonese", "English"), checked())
+        assertEquals(ToggleableState.On, ticked("Language"))
+        assertTrue(nodes().any { it.config.getOrNull(SemanticsProperties.ToggleableState) != null && SemanticsProperties.Heading in it.config })
+
+        click("Chinese", ::isTagChip)
+        waitUntil("one unchecked alone") { checked() == listOf("Cantonese", "English") }
+        assertEquals(ToggleableState.Indeterminate, ticked("Language"))
+        clickGroup("Language")
+        waitUntil("the rest too") { checked().size == 3 && ticked("Language") == ToggleableState.On }
+        clickGroup("Language")
+        waitUntil("none") { checked().isEmpty() && ticked("Language") == ToggleableState.Off && shows("Check the tags to apply first.") }
+
+        click("Chinese", ::isTagChip)
+        waitUntil("the tag and those under it") { checked() == listOf("Chinese", "Cantonese") }
+        assertEquals(ToggleableState.Indeterminate, ticked("Language"))
+    }
+
+    private fun clickGroup(name: String) = click(name) { SemanticsProperties.ToggleableState in it.config }
+
+    /** A chip of the tags to apply, rather than one that chooses songs. */
+    private fun isTagChip(node: SemanticsNode) = SemanticsProperties.Selected in node.config
+
+    private fun isChecked(tag: String) = nodes().filter { textOf(it) == tag }
+        .firstNotNullOf { node -> generateSequence(node) { it.parent }.firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.Selected) } }
 
     private fun theSongItWasOpenedForMayBeGone() {
         open(song = songs[2])
@@ -183,12 +229,13 @@ class AiAssistantScreenTest {
         waitUntil("the songs") { shows("5 songs chosen") && canStart() }
         assertTrue(shows("All songs, included"))
         assertTrue(shows("Untagged, not used"))
-        assertEquals(ToggleableState.On, ticked("Rock"))
-        assertEquals(ToggleableState.Off, ticked("Live"))
+        assertTrue(isChecked("Rock"))
+        assertFalse(isChecked("Live"))
+        assertFalse("there is no group", shows("Tap a group's name to check all of it."))
         assertTrue(shows("Checks 3 songs that aren't under all the checked tags yet. Covers are not sent."))
         assertEquals("the user starts it", 0, viewModel.songRun.value.total)
 
-        click("Rock") { SemanticsProperties.ToggleableState in it.config }
+        click("Rock", ::isTagChip)
         waitUntil("the reason") { shows("Check the tags to apply first.") }
         assertFalse(canStart())
     }
@@ -198,7 +245,7 @@ class AiAssistantScreenTest {
         waitUntil("the songs") { shows("3 songs chosen") && canStart() }
         assertTrue(shows("Untagged, included"))
         assertFalse("such songs are skipped anyway", nodes().any { textOf(it).orEmpty().startsWith("Hidden from Tagi") })
-        assertFalse("no tree", nodes().any { SemanticsProperties.ToggleableState in it.config })
+        assertFalse("no tags to check", nodes().any { textOf(it) == "Live" && generateSequence(it) { n -> n.parent }.any(::isTagChip) })
 
         // Excluded now, which alone chooses nothing.
         click("Untagged, included")
