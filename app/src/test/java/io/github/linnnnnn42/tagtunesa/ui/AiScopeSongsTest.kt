@@ -13,6 +13,7 @@ import io.github.linnnnnn42.tagtunesa.data.ai.FakeDeepSeek
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
+import io.github.linnnnnn42.tagtunesa.data.writeSettings
 import io.github.linnnnnn42.tagtunesa.domain.AiScope
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.LoneSong
@@ -24,6 +25,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -32,7 +35,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import java.io.Serializable
 
-/** Which songs a choice on the assistant's page comes to, and what a run asks about. Nothing is sent: there is no API key. */
+/** Which songs a choice on the assistant's page comes to, and what a run asks about. Without an API key nothing is sent. */
 @RunWith(AndroidJUnit4::class)
 class AiScopeSongsTest {
     private val server = FakeDeepSeek()
@@ -178,6 +181,47 @@ class AiScopeSongsTest {
             assertEquals(setOf(TagFilterState.Neutral), table.appStates.values.toSet())
         }
     }
+
+    @Test
+    fun `a quick double tap asks once`() {
+        writeSettings { container.settings.setAiApiKey("test") }
+        try {
+            waitFor("the key") { viewModel.settings.value.apiKey == "test" }
+            server.answer = { request ->
+                val answers = request.songs.map { JSONObject().put("id", it.getInt("id")).put("tags", JSONArray().put("Live")) }
+                JSONObject().put("songs", JSONArray(answers))
+            }
+            val request = AiRequest(AiScope.Untagged)
+            viewModel.start(request)
+            viewModel.start(request)
+            waitFor("the run") { viewModel.songRun.value.running }
+            // Nor does a tap that comes just as it has begun.
+            viewModel.start(request)
+            waitFor("the answer") { viewModel.songRun.value.suggestions.size == 3 && !viewModel.songRun.value.running }
+            letStartsThrough()
+            assertEquals(1, server.requests.size)
+        } finally {
+            writeSettings { container.settings.setAiApiKey("") }
+        }
+    }
+
+    @Test
+    fun `what is about to start can be stopped, and gives way to another run`() {
+        val request = AiRequest(AiScope.AllSongs)
+        for (stop in listOf(viewModel::clearSongs, viewModel::cancelSongs)) {
+            viewModel.start(request)
+            stop()
+            letStartsThrough()
+            assertEquals(AiSongRun(), viewModel.songRun.value)
+        }
+        viewModel.start(request)
+        viewModel.suggestForSongs(songs.take(1))
+        letStartsThrough()
+        assertEquals(1, viewModel.songRun.value.total)
+    }
+
+    /** Gives a start that wasn't stopped the time to begin its run: the same work is done twice after it. */
+    private fun letStartsThrough() = repeat(2) { ask(AiScope.AllSongs) }
 
     @Test
     fun `the scope is kept when the app is closed in the background`() {

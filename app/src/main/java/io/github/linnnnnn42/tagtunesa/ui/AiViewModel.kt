@@ -179,6 +179,9 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
 
     private var songJob: Job? = null
 
+    /** Works out the songs of the run that is about to start. */
+    private var startJob: Job? = null
+
     /** Identifies the current song run; results of stopped or replaced runs are ignored. */
     private var runToken = Any()
 
@@ -261,15 +264,30 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
 
     // ---- Tags for songs ------------------------------------------------------------------
 
-    /** Asks what [request] comes to with the songs and tags as they are now, replacing any previous run. */
-    fun start(request: AiRequest) = viewModelScope.launch {
-        val songs = scopeSongs.asked(flowOf(request)).first().songs
-        if (request.tags == null) suggestForSongs(songs) else findSongsForTags(request.tags, songs)
+    /**
+     * Asks what [request] comes to with the songs and tags as they are now, instead of one that is about to
+     * start. Nothing happens while a run goes on: what it has sent is paid for.
+     */
+    fun start(request: AiRequest) {
+        if (_songRun.value.running) return
+        startJob?.cancel()
+        startJob = viewModelScope.launch {
+            val songs = scopeSongs.asked(flowOf(request)).first().songs
+            // Through with its work, so that the run doesn't stop it.
+            startJob = null
+            if (request.tags == null) suggestForSongs(songs) else findSongsForTags(request.tags, songs)
+        }
+    }
+
+    /** Stops the run, and one that is about to start. */
+    private fun stopSongs() {
+        startJob?.cancel()
+        songJob?.cancel()
     }
 
     /** Asks for tags for [songs], replacing any previous run. */
     fun suggestForSongs(songs: List<Song>) {
-        songJob?.cancel()
+        stopSongs()
         songOrder = songs.withIndex().associate { it.value.id to it.index }
         runOpen = emptyMap()
         if (songs.isEmpty()) {
@@ -288,7 +306,7 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
         val targets = targetsInOrder(tagIds)
         val open = TagFinding.candidates(among.map { it.id }, tagsBySong.value, targets.toSet(), graph.value)
         val songs = among.filter { it.id in open }
-        songJob?.cancel()
+        stopSongs()
         songOrder = songs.withIndex().associate { it.value.id to it.index }
         runOpen = open
         if (songs.isEmpty()) {
@@ -316,7 +334,7 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     }
 
     private fun start(songs: List<Song>, initial: AiSongRun) {
-        songJob?.cancel()
+        stopSongs()
         val token = Any()
         runToken = token
         _songRun.value = initial
@@ -325,11 +343,11 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
 
     /** Stops the run; songs not analyzed yet count as failed, so they can be retried. */
     fun cancelSongs() {
-        songJob?.cancel()
+        stopSongs()
     }
 
     fun clearSongs() {
-        songJob?.cancel()
+        stopSongs()
         runToken = Any()
         _songRun.value = AiSongRun()
     }
