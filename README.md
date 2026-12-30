@@ -90,7 +90,8 @@ Other languages: [English](README.md), [中文](README-zh.md).
 ### AI tag helper
 Optional, using your own [DeepSeek](https://platform.deepseek.com) API key (set in Settings, stored
 only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest* in a song's tag sheet.
-- **Tag songs**: one song, the playing song, songs without tags or all songs. The AI gets your tag
+- **Tag songs**: one song, the playing song, or songs chosen as in Mix by including, requiring and
+  excluding tags and artists (by default those without tags). The AI gets your tag
   tree (parents and groups included) and picks tags for each song. Review the result song by
   song (added tags are marked, removed ones struck through), then merge it into the current tags
   or replace them; undo is offered. Songs are sent in small batches with progress; songs that got
@@ -107,8 +108,8 @@ only on the device). Open it from the ✨ button on the Tags tab, or *AI suggest
   left out). Tick the ones to keep (changes that depend on an unticked one are skipped), ask for
   a revision in plain words, then apply them all at once; undo restores the whole library. After
   building a tag system it offers to tag all songs right away
-- **Finding songs for a tag**: pick a tag (or swipe it on the Tags page and tap ✨); the AI goes
-  through the songs that don't have it yet, guided by the songs that do and by the tag's place in
+- **Finding songs for tags**: check only the tags to apply (or tap a tag on the Tags page, then *Let
+  the AI find songs*); the AI goes through the chosen songs that don't have them yet, guided by the songs that do and by the tag's place in
   the tree, and you add it to the ones you confirm
 - **Thinking per task**: suggestions while playing, tagging songs, tidying up tags and finding
   songs for a tag each get their own effort (fast / balanced / thorough; by default balanced,

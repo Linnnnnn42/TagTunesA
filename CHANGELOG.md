@@ -32,6 +32,12 @@ by kind.
   Backups keep the artists of presets.
 - **Changed** An open preset keeps its place in the list while you look at another tab.
 
+### Tagi
+- **Changed** In the AI tag helper, the songs to tag are now chosen with the same buttons as in Mix: include, require or
+  exclude tags and artists, or take just the playing song. Which tags to apply is a choice of its own: all tags, or only
+  those you check, which are then looked for among the chosen songs instead of the whole library. When Tagi can't start,
+  a line above the button says why.
+
 ### Zen mode
 - **Added** On phones with a hole in the screen for the camera, the player's Zen ring can go around it: Settings →
   Playback and lyrics → Zen mode ring. It finds the hole by itself; position, size and thickness can be adjusted.
