@@ -10,31 +10,32 @@ changes: Songs, Tags, Mix & presets, Player & lyrics, Floating player, Tagi, Zen
 Each entry starts with its kind: **Added**, **Changed** or **Fixed**. Versions before 1.4.0 are grouped
 by kind.
 
-## [Unreleased]
+## [1.8.0] - 2026-12-30
+
+Artists have a page of their own: put several names of one artist together, and filter by artists as well as tags. Tag or
+delete several songs at once. Zen mode's ring can go around the camera, and focusing can start in the player.
 
 ### Songs
 - **Added** Tag or delete several songs together, in Songs, in Mix and in a preset: long-press a song to start picking,
-  then tap others or select all. Songs stay picked while you search for more or change the filter. The tag sheet shows whether all, some or none of them have a tag;
-  tags you don't tap stay as they are, and the change can be undone. Deleting asks once for all of them and needs
-  Android 11 or later, with up to 2000 songs at a time.
+  then tap others or select all. Songs stay picked while you search for more or change the filter. The tag sheet shows
+  whether all, some or none of them have a tag; tags you don't tap stay as they are, and the change can be undone.
+  Deleting asks once for all of them and needs Android 11 or later, with up to 2000 songs at a time.
 - **Changed** A long press on a song now starts picking songs. To open a song's panel, swipe it left.
 - **Fixed** A search started from the player now always opens the search box, also when it finds the same songs as the
   search before.
+- **Fixed** Tapping an artist with quote marks in the name in the player now finds their songs.
 
 ### Tags
 - **Added** All artists in one place: "Artists" on the Tags tab, with a search box, sorted by the number of songs or A to
   Z. Tap one to see the songs or to add the artist to Mix.
 - **Added** Several names of one artist can be put together, such as "Lo Ta-You" and "Luo Da You" under "罗大佑": tap the
-  artist on the Artists page, then "Other names…". Names that may be the same, as in "罗大佑 (Lo Ta-You)", are suggested
-  at the top; nothing is put together by itself. The name you choose is then shown everywhere: in lists, in the player,
-  in the notification and on the lock screen. Searching any of the names finds the songs of all of them, and sorting,
-  Mix, presets and finding duplicates take them as one artist. A name can be taken out again at any time. Your music
-  files stay as they are. Backups have the names too; TagTunes 1.7.0 and older can't open a backup with any.
-- **Added** See all artists that may be the same at once: "May be the same artist" on top of the Artists page lists them
-  group by group. Untick a name that doesn't belong, tap the one to be shown, then merge, or ignore the group. Names you
-  leave unticked count as not the same artist and are ignored with the merge. Both can be undone right away, and ignored
-  groups are at the bottom to be brought back. One comes back by itself only when a new name joins it. A backup of the
-  settings has the ignored groups too.
+  artist on the Artists page, then "Other names…". The name you choose is then shown everywhere, searching any of the
+  names finds all songs, and sorting, Mix, presets and finding duplicates take them as one artist. A name can be taken
+  out again at any time, and your music files stay as they are. Backups have the names too; TagTunes 1.7.0 and older
+  can't open a backup with any.
+- **Added** "May be the same artist" on top of the Artists page lists names written like "罗大佑 (Lo Ta-You)" group by
+  group, for you to merge or ignore; nothing is merged by itself. Untick names that don't belong, and tap the one to be
+  shown. Both can be undone right away, and ignored groups can be brought back at the bottom.
 
 ### Mix & presets
 - **Added** Artists can be chosen beside tags, in Mix and in a preset: "Artists" above your tags opens a list with a
