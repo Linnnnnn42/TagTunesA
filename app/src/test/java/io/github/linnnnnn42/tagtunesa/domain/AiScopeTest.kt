@@ -33,6 +33,16 @@ class AiScopeTest {
     }
 
     @Test
+    fun `without the song it was opened for the default is chosen, and nothing else changes`() {
+        assertEquals(AiScope.Untagged, AiScope(lone = LoneSong.This).orDefault(hasThis = false))
+        assertEquals(AiScope(lone = LoneSong.This), AiScope(lone = LoneSong.This).orDefault(hasThis = true))
+        // What plays may only be known a moment later.
+        for (scope in listOf(AiScope(lone = LoneSong.Playing), AiScope(), AiScope.AllSongs)) {
+            assertEquals(scope, scope.orDefault(hasThis = false))
+        }
+    }
+
+    @Test
     fun `an artist is known by name however it is written, and keeps the id`() {
         val scope = AiScope().movedArtist("Zard", long = false).movedArtist("Beyond", long = true)
         assertEquals(TagFilterState.Include, scope.stateOfArtist("ZARD"))

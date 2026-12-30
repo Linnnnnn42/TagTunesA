@@ -81,9 +81,11 @@ fun AiAssistantScreen(
     val snackbar = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    var scope by rememberSaveable(stateSaver = AiScopeSaver) {
+    var chosenScope by rememberSaveable(stateSaver = AiScopeSaver) {
         mutableStateOf(if (initialSong != null) AiScope(lone = LoneSong.This) else AiScope.Untagged)
     }
+    // The choice outlives the song it is about: that isn't kept when the activity is made anew.
+    val scope = chosenScope.orDefault(hasThis = initialSong != null)
     var offerTagAll by rememberSaveable { mutableStateOf(false) }
     // Whether only the checked tags are to be put on songs, rather than any.
     var onlyChecked by rememberSaveable { mutableStateOf(false) }
@@ -97,7 +99,7 @@ fun AiAssistantScreen(
         if (initialTag != null && !initialTagChecked) {
             initialTagChecked = true
             tab = 0
-            scope = AiScope.AllSongs
+            chosenScope = AiScope.AllSongs
             onlyChecked = true
             val tags = viewModel.tags.value.associateBy { it.id }
             checkedTags = TagFinding.toggle(emptySet(), initialTag, viewModel.graph.value) { tags[it]?.isGroup == true }
@@ -107,7 +109,7 @@ fun AiAssistantScreen(
     LaunchedEffect(initialSong?.id) {
         if (initialSong != null && hasKey) {
             tab = 0
-            scope = AiScope(lone = LoneSong.This)
+            chosenScope = AiScope(lone = LoneSong.This)
             viewModel.suggestForSongs(listOf(initialSong))
         }
     }
@@ -218,7 +220,7 @@ fun AiAssistantScreen(
                                 artistsViewModel = artistsViewModel,
                                 enabled = hasKey,
                                 scope = scope,
-                                onScope = { change -> scope = change(scope) },
+                                onScope = { change -> chosenScope = change(chosenScope.orDefault(hasThis = initialSong != null)) },
                                 onlyChecked = onlyChecked,
                                 onOnlyChecked = { onlyChecked = it },
                                 checkedTags = checkedTags,
@@ -234,7 +236,7 @@ fun AiAssistantScreen(
                                 onTagAll = {
                                     offerTagAll = false
                                     tab = 0
-                                    scope = AiScope.AllSongs
+                                    chosenScope = AiScope.AllSongs
                                     onlyChecked = false
                                     checkedTags = emptySet()
                                     viewModel.suggestForSongs(viewModel.songs.value)

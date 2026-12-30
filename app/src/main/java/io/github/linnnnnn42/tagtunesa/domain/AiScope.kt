@@ -33,6 +33,9 @@ data class AiScope(
     /** After a tap on the chip of [song]: that one alone, or nothing if it was. */
     fun movedLone(song: LoneSong): AiScope = AiScope(lone = song.takeIf { it != lone })
 
+    /** This scope, or the default if it is [LoneSong.This] while there is no such song ([hasThis]). */
+    fun orDefault(hasThis: Boolean): AiScope = if (lone == LoneSong.This && !hasThis) Untagged else this
+
     private fun indexOf(name: String): Int? {
         val key = TitleText.key(name)
         return artists.indexOfFirst { TitleText.key(it) == key }.takeIf { it >= 0 }

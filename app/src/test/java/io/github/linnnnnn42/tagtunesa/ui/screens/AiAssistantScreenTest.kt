@@ -7,8 +7,8 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.ViewRootForTest
@@ -25,12 +25,15 @@ import io.github.linnnnnn42.tagtunesa.data.ai.FakeDeepSeek
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.writeSettings
+import io.github.linnnnnn42.tagtunesa.ui.AiEditState
 import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
 import io.github.linnnnnn42.tagtunesa.ui.ArtistsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -95,13 +98,23 @@ class AiAssistantScreenTest {
         server.close()
     }
 
-    private class Opened(val tag: Long?, val playing: Song?)
+    private class Opened(val id: Int, val tag: Long?, val playing: Song?, val song: Song?)
 
     private var opened by mutableStateOf<Opened?>(null)
+    private var pages = 0
 
     /** Opens the page anew. */
-    private fun open(tag: Long? = null, playing: Song? = null) {
-        opened = Opened(tag, playing)
+    private fun open(tag: Long? = null, playing: Song? = null, song: Song? = null) {
+        opened = Opened(++pages, tag, playing, song)
+        pass(5)
+    }
+
+    /** Makes the page anew from what it saved, without the song it was opened for, as `AppNavigation` does. */
+    private fun restore() {
+        val page = opened!!
+        opened = null
+        pass(5)
+        opened = Opened(page.id, page.tag, page.playing, song = null)
         pass(5)
     }
 
@@ -110,15 +123,59 @@ class AiAssistantScreenTest {
     fun songsAndTagsAreChosen() {
         activity.setContent {
             TagTunesTheme(darkTheme = false) {
+                val holder = rememberSaveableStateHolder()
                 val page = opened ?: return@TagTunesTheme
-                key(page) {
-                    AiAssistantScreen(viewModel, artists, null, page.tag, page.playing, onBack = {}, onOpenSettings = {})
+                holder.SaveableStateProvider(page.id) {
+                    AiAssistantScreen(viewModel, artists, page.song, page.tag, page.playing, onBack = {}, onOpenSettings = {})
                 }
             }
         }
         theDefaultIsUntaggedSongsAndAllTags()
         fromTheTagsPageAllSongsAreChosenAndTheTagIsTicked()
         thePlayingSongIsPickedAlone()
+        theSongItWasOpenedForMayBeGone()
+        allSongsAreTaggedAfterTidyingUp()
+    }
+
+    private fun theSongItWasOpenedForMayBeGone() {
+        open(song = songs[2])
+        waitUntil("the run") { viewModel.songRun.value.let { it.total == 1 && !it.running } }
+        viewModel.clearSongs()
+        waitUntil("the song") { shows("1 song chosen") }
+        assertEquals(ToggleableState.On, ticked("This song: Song 3"))
+
+        restore()
+        waitUntil("the default") { shows("3 songs chosen") && canStart() }
+        assertTrue(shows("Untagged, included"))
+        assertFalse(shows("This song: Song 3"))
+        click("Rock, not used")
+        waitUntil("both") { shows("5 songs chosen") }
+
+        // What else was chosen is kept.
+        restore()
+        waitUntil("both again") { shows("5 songs chosen") && shows("Rock, included") }
+    }
+
+    private fun allSongsAreTaggedAfterTidyingUp() {
+        server.answer = {
+            val creates = (1..5).map { JSONObject().put("op", "create").put("name", "New $it").put("group", false) }
+            JSONObject().put("operations", JSONArray(creates))
+        }
+        open()
+        viewModel.proposeEdits("Set up my tags", "English")
+        waitUntil("the proposal") { (viewModel.edit.value as? AiEditState.Done)?.revising == false }
+        viewModel.applyEdits()
+        waitUntil("the new tags") { viewModel.tags.value.size == 7 }
+        click("Tidy up tags")
+        waitUntil("the offer") { shows("Tag all songs") }
+        server.answer = { JSONObject() }
+        click("Tag all songs")
+        waitUntil("the run") { viewModel.songRun.value.let { it.total > 0 && !it.running } }
+        assertEquals(5, viewModel.songRun.value.total)
+        assertFalse("any tag may be suggested", viewModel.songRun.value.isTagRun)
+
+        viewModel.clearSongs()
+        waitUntil("all songs") { shows("5 songs chosen") && shows("All songs, included") && canStart() }
     }
 
     private fun fromTheTagsPageAllSongsAreChosenAndTheTagIsTicked() {
