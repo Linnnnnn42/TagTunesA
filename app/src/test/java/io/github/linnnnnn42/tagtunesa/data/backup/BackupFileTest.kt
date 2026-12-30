@@ -82,6 +82,7 @@ class BackupFileTest {
                 playlists = full.playlists.takeIf { left == BackupSection.Playlists },
                 settings = full.settings.takeIf { left == BackupSection.Settings },
                 plugins = full.plugins.takeIf { left == BackupSection.Plugins },
+                artists = listOf(BackupArtist("A", listOf("B"))).takeIf { left == BackupSection.Artists },
             )
             assertEquals(setOf(left), (read(text(part)) as BackupReadResult.Read).data.sections)
         }
@@ -131,6 +132,26 @@ class BackupFileTest {
         }
     }
 
+    /** One from before artists had several names would skip them, and give a preset the songs of one name alone. */
+    @Test
+    fun `an app that knows no artists with several names says that it is too old, but only when there are any`() {
+        fun version(data: BackupData) = JSONObject(text(data)).getInt("version")
+        val luo = BackupArtist("罗大佑", listOf("Lo Ta-You", "Luo \"Da\" You"))
+        val data = full.copy(artists = listOf(luo), settings = null)
+        assertEquals(4, version(data))
+        assertEquals(data, (read(text(data)) as BackupReadResult.Read).data)
+
+        // The section is ticked by default, and most have nobody in it.
+        assertEquals(1, version(full.copy(artists = emptyList())))
+        assertEquals(2, version(BackupData(full.createdAt, plugins = full.plugins, artists = emptyList())))
+        val nobody = BackupData(full.createdAt, artists = emptyList())
+        assertEquals("nothing else in it for an older app", 4, version(nobody))
+        assertEquals(nobody, (read(text(nobody)) as BackupReadResult.Read).data)
+        for (broken in listOf(text(data).replace("\"罗大佑\"", "\" \""), text(data).replace("\"Lo Ta-You\"", "\"\""), text(data).replace("\"Lo Ta-You\"", "{}"))) {
+            assertEquals(BackupReadResult.Damaged, read(broken))
+        }
+    }
+
     /** As the app wrote them while the user could comment on songs. */
     @Test
     fun `comments in an old file are skipped, whatever is in them`() {
@@ -170,8 +191,8 @@ class BackupFileTest {
             assertEquals(it, BackupReadResult.NotBackup, read(it))
         }
         assertEquals(BackupReadResult.NotBackup, BackupFile.read(byteArrayOf(-1, -40, -1, -32).inputStream()))
-        assertEquals(BackupReadResult.Newer, read("""{"format":"tagtunes-backup","version":4,"tags":"something else"}"""))
-        assertEquals(BackupReadResult.Newer, read("""{"version":4,"format":"tagtunes-backup"}"""))
+        assertEquals(BackupReadResult.Newer, read("""{"format":"tagtunes-backup","version":5,"tags":"something else"}"""))
+        assertEquals(BackupReadResult.Newer, read("""{"version":5,"format":"tagtunes-backup"}"""))
         assertEquals("nothing in it", BackupReadResult.Damaged, read("""{"format":"tagtunes-backup","version":1}"""))
     }
 

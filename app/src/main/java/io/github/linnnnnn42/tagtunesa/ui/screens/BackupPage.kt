@@ -56,6 +56,7 @@ import io.github.linnnnnn42.tagtunesa.data.backup.BackupState
 import io.github.linnnnnn42.tagtunesa.data.backup.Backups
 import io.github.linnnnnn42.tagtunesa.data.backup.PluginPreview
 import io.github.linnnnnn42.tagtunesa.data.backup.RestoreReport
+import io.github.linnnnnn42.tagtunesa.ui.components.ArtistIcon
 import io.github.linnnnnn42.tagtunesa.ui.components.CheckSegment
 import io.github.linnnnnn42.tagtunesa.ui.components.ConfirmDialog
 import io.github.linnnnnn42.tagtunesa.ui.components.SegmentGap
@@ -64,6 +65,7 @@ import java.time.LocalDate
 private val BackupSection.title: Int
     get() = when (this) {
         BackupSection.Tags -> R.string.backup_tags
+        BackupSection.Artists -> R.string.backup_artists
         BackupSection.Presets -> R.string.backup_presets
         BackupSection.Plays -> R.string.backup_plays
         BackupSection.Matches -> R.string.backup_matches
@@ -75,6 +77,7 @@ private val BackupSection.title: Int
 private val BackupSection.description: Int
     get() = when (this) {
         BackupSection.Tags -> R.string.backup_tags_desc
+        BackupSection.Artists -> R.string.backup_artists_desc
         BackupSection.Presets -> R.string.backup_presets_desc
         BackupSection.Plays -> R.string.backup_plays_desc
         BackupSection.Matches -> R.string.backup_matches_desc
@@ -86,6 +89,7 @@ private val BackupSection.description: Int
 private val BackupSection.icon: ImageVector
     get() = when (this) {
         BackupSection.Tags -> Icons.Rounded.Sell
+        BackupSection.Artists -> ArtistIcon
         BackupSection.Presets -> Icons.AutoMirrored.Rounded.QueueMusic
         BackupSection.Plays -> Icons.Rounded.History
         BackupSection.Matches -> Icons.Rounded.TravelExplore
@@ -276,6 +280,7 @@ private fun PreviewDialog(
 @Composable
 private fun sectionContent(section: BackupSection, data: BackupData): String = when (section) {
     BackupSection.Tags -> stringResource(R.string.backup_content_tags, data.tags.orEmpty().size, data.taggedSongCount)
+    BackupSection.Artists -> data.artists.orEmpty().sumOf { it.names.size }.let { pluralStringResource(R.plurals.backup_content_artists, it, it) }
     BackupSection.Presets -> data.presets.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_presets, it, it) }
     BackupSection.Plays -> data.plays.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_plays, it, it) }
     BackupSection.Matches -> data.matches.orEmpty().size.let { pluralStringResource(R.plurals.backup_content_matches, it, it) }
@@ -354,6 +359,7 @@ private fun reportLines(report: RestoreReport): List<String> = buildList {
         if (tags.groups.isNotEmpty()) add(stringResource(R.string.backup_result_groups, names(tags.groups)))
         if (tags.circles > 0) add(pluralStringResource(R.plurals.backup_result_circles, tags.circles, tags.circles))
     }
+    report.artistNames?.let { add(stringResource(R.string.backup_result_artists, it)) }
     report.presets?.let { presets ->
         add(stringResource(R.string.backup_result_presets, presets.added))
         if (presets.different.isNotEmpty()) add(stringResource(R.string.backup_result_different, names(presets.different)))

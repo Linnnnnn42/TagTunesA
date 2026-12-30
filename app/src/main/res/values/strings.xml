@@ -547,7 +547,7 @@
     <string name="settings_reset">Reset to defaults</string>
     <string name="settings_reset_desc">Your library, tags and API key stay</string>
     <string name="settings_reset_confirm_title">Reset to defaults?</string>
-    <string name="settings_reset_confirm_text">Every setting, the AI helper\'s included, goes back to its default. Your library, tags, play queue, API key, artist names you set and Tagi\'s prompts stay as they are.</string>
+    <string name="settings_reset_confirm_text">Every setting, the AI helper\'s included, goes back to its default. Your library, tags, play queue, API key, artist names you set or put together and Tagi\'s prompts stay as they are.</string>
     <string name="settings_reset_confirm">Reset</string>
     <string name="settings_notification">Notification</string>
     <string name="settings_rounded_notification_icons">Rounded play controls</string>
@@ -567,13 +567,15 @@
     <!-- Backing up and restoring the app\'s own data -->
     <string name="settings_data">Data</string>
     <string name="backup_entry">Back up and restore…</string>
-    <string name="backup_entry_desc">Tags, presets, plays, matches, playlists, settings and plugins, in one file</string>
+    <string name="backup_entry_desc">Tags, artists\' other names, presets, plays, matches, playlists, settings and plugins, in one file</string>
     <string name="backup">Back up and restore</string>
     <string name="backup_intro">Android\'s own backup and device transfer don\'t carry your tags, presets and plays. Export a backup before you change phones or uninstall the app.</string>
     <string name="backup_export_section">Export</string>
     <string name="backup_restore_section">Restore</string>
     <string name="backup_tags">Tags</string>
     <string name="backup_tags_desc">Tags, groups, their hierarchy, and the tags of each song</string>
+    <string name="backup_artists">Artists\' other names</string>
+    <string name="backup_artists_desc">Which names you put together under one artist</string>
     <string name="backup_presets">Presets</string>
     <string name="backup_presets_desc">Your tag combinations, with pins and chosen covers</string>
     <string name="backup_plays">Play records</string>
@@ -621,6 +623,10 @@
     <string name="backup_preview_title">Restore this backup?</string>
     <string name="backup_made">Made on %1$s</string>
     <string name="backup_content_tags">Tags: %1$d, tagged songs: %2$d</string>
+    <plurals name="backup_content_artists">
+        <item quantity="one">%d name</item>
+        <item quantity="other">%d names</item>
+    </plurals>
     <plurals name="backup_content_presets">
         <item quantity="one">%d preset</item>
         <item quantity="other">%d presets</item>
@@ -638,7 +644,7 @@
         <item quantity="other">%d playlists</item>
     </plurals>
     <string name="backup_content_settings">Replace your current ones</string>
-    <string name="backup_preview_note">Tags, presets, play records, song matches and imported playlists are only added. What you have stays. A plugin you have is only replaced by a newer version.</string>
+    <string name="backup_preview_note">Tags, artists\' other names, presets, play records, song matches and imported playlists are only added. What you have stays. A plugin you have is only replaced by a newer version.</string>
     <string name="backup_restore_confirm">Restore</string>
     <string name="backup_refused">Can\'t restore this file</string>
     <string name="backup_refused_unreadable">The file couldn\'t be read.</string>
@@ -656,6 +662,7 @@
         <item quantity="one">%d link between tags was left out, as it would contradict your hierarchy</item>
         <item quantity="other">%d links between tags were left out, as they would contradict your hierarchy</item>
     </plurals>
+    <string name="backup_result_artists">New names under artists: %1$d</string>
     <string name="backup_result_presets">New presets: %1$d</string>
     <string name="backup_result_different">Yours were kept, though they differ from the backup: %1$s</string>
     <string name="backup_result_incomplete">Left out, as tags of theirs are missing: %1$s. Restore them together with the tags.</string>

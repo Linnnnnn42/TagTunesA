@@ -49,6 +49,7 @@ sealed interface BackupReadResult {
  *            {"id": 2, "card": "1234-ABCD", "path": "Music/Sea.flac", …}],
  *  "tags": [{"name": "Calm", "createdAt": 1700000000000, "group": false, "parents": ["Mood"], "songs": [1, 2]}],
  *  "appTags": [{"appTag": "hidden_from_tagi", "songs": [2]}],
+ *  "artists": [{"name": "A", "names": ["A.", "The A"]}],
  *  "presets": [{"name": "Evening", "createdAt": …, "pinned": true, "cover": 1,
  *               "rule": [{"tag": "Calm", "state": "include"}, {"appTag": "untagged", "state": "exclude"}, {"artist": "A", "state": "require"}]}],
  *  "plays": [{"song": 1, "records": [[startedAt, listenedMs, durationMs, 1 if it counts as a play], …]}],
@@ -70,8 +71,9 @@ sealed interface BackupReadResult {
  * something can be added without a new version; that is for changes an older app would get wrong. A
  * backup of nothing but [LATER] sections is one: an app from before them ([FIRST_VERSION]) would find
  * nothing in it and call it damaged, when it only needs an update. So is one with an artist in a preset's
- * rule ([ARTISTS_VERSION]), which an app from before that would call damaged as well. All others stay with
- * the version that older apps read.
+ * rule ([ARTISTS_VERSION]), which an app from before that would call damaged as well. And so is one with
+ * "artists" who have several names ([NAMES_VERSION]): an older app would skip those, and a preset with
+ * such an artist would get the songs of one name alone. All others stay with the version that older apps read.
  *
  * Files from while the user could write comments may have "comments", which are skipped as well.
  */
@@ -80,9 +82,10 @@ object BackupFile {
     private const val FIRST_VERSION = 1
     private const val LATER_VERSION = 2
     private const val ARTISTS_VERSION = 3
+    private const val NAMES_VERSION = 4
 
     /** The newest one this app reads. */
-    const val VERSION = ARTISTS_VERSION
+    const val VERSION = NAMES_VERSION
 
     /** What the first version didn't have. */
     private val LATER = setOf(BackupSection.Matches, BackupSection.Playlists, BackupSection.Plugins)
@@ -95,9 +98,12 @@ object BackupFile {
         writer.setIndent(INDENT)
         writer.beginObject()
         writer.name("format").value(FORMAT)
+        // Without any artist in it, that section is nothing an older app would miss.
+        val others = data.sections - BackupSection.Artists
         val version = when {
+            data.artists != null && (data.artists.isNotEmpty() || others.isEmpty()) -> NAMES_VERSION
             data.presets.orEmpty().any { preset -> preset.rule.any { it.artist != null } } -> ARTISTS_VERSION
-            LATER.containsAll(data.sections) -> LATER_VERSION
+            LATER.containsAll(others) -> LATER_VERSION
             else -> FIRST_VERSION
         }
         writer.name("version").value(version)
@@ -126,6 +132,12 @@ object BackupFile {
                     name("appTag").value(tag.appKey)
                     name("songs").array(tag.songs) { value(it) }
                 }
+            }
+        }
+        data.artists?.let { artists ->
+            writer.lines("artists", artists) { artist ->
+                name("name").value(artist.name)
+                name("names").array(artist.names) { value(it) }
             }
         }
         data.presets?.let { presets ->
@@ -249,6 +261,7 @@ object BackupFile {
             var songs = emptyList<SongTraits>()
             var tags: List<BackupTag>? = null
             var appTags = emptyList<BackupAppTag>()
+            var artists: List<BackupArtist>? = null
             var presets: List<BackupPreset>? = null
             var plays: List<BackupPlay>? = null
             var hadComments = false
@@ -274,6 +287,7 @@ object BackupFile {
                     "songs" -> songs = list(::song)
                     "tags" -> tags = list(::tag)
                     "appTags" -> appTags = list(::appTag)
+                    "artists" -> artists = list(::artist)
                     "presets" -> presets = list(::preset)
                     "plays" -> plays = list(::plays).flatten()
                     "comments" -> {
@@ -297,7 +311,7 @@ object BackupFile {
             require(version >= 1)
             val data = BackupData(
                 createdAt, songs, tags, appTags, presets, plays, matches, playlists, settings,
-                plugins?.let { BackupPlugins(it, pluginSources, pluginAliases.toMap(), songPages.toMap()) },
+                plugins?.let { BackupPlugins(it, pluginSources, pluginAliases.toMap(), songPages.toMap()) }, artists,
             )
             if (hadComments && data.sections.isEmpty()) return BackupReadResult.Outdated
             return BackupReadResult.Read(data.also(::check))
@@ -393,6 +407,20 @@ object BackupFile {
                 }
             }
             return BackupAppTag(requireNotNull(appKey), songs)
+        }
+
+        private fun artist(): BackupArtist {
+            var name = ""
+            var names = emptyList<String>()
+            fields { field ->
+                when (field) {
+                    "name" -> name = json.nextString().trim()
+                    "names" -> names = list { json.nextString().trim() }
+                    else -> json.skipValue()
+                }
+            }
+            require(name.isNotEmpty() && names.none { it.isEmpty() })
+            return BackupArtist(name, names)
         }
 
         private fun preset(): BackupPreset {

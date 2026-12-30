@@ -8,19 +8,19 @@ import io.github.linnnnnn42.tagtunesa.plugins.PageFormat
 import org.json.JSONObject
 
 /** The parts of a backup, each of which can be left out of the file or of what is restored. */
-enum class BackupSection { Tags, Presets, Plays, Matches, Playlists, Settings, Plugins }
+enum class BackupSection { Tags, Artists, Presets, Plays, Matches, Playlists, Settings, Plugins }
 
 /**
  * What a backup holds. It is about no phone in particular: songs go by numbers of the backup's own,
- * tags and presets by their names. A section that is null isn't in it.
+ * tags, artists and presets by their names. A section that is null isn't in it.
  */
 data class BackupData(
     /** When it was made (epoch ms). */
     val createdAt: Long,
     /**
      * All songs of the library, their ids being the backup's own. Also those no section has anything
-     * for: whoever restores it has to tell them from their copies that have. Empty when there are
-     * only settings.
+     * for: whoever restores it has to tell them from their copies that have. Empty when nothing in
+     * it is about songs.
      */
     val songs: List<SongTraits> = emptyList(),
     val tags: List<BackupTag>? = null,
@@ -33,10 +33,13 @@ data class BackupData(
     /** See [SettingsBackup]. */
     val settings: JSONObject? = null,
     val plugins: BackupPlugins? = null,
+    /** The artists with several names. */
+    val artists: List<BackupArtist>? = null,
 ) {
     val sections: Set<BackupSection>
         get() = setOfNotNull(
             BackupSection.Tags.takeIf { tags != null },
+            BackupSection.Artists.takeIf { artists != null },
             BackupSection.Presets.takeIf { presets != null },
             BackupSection.Plays.takeIf { plays != null },
             BackupSection.Matches.takeIf { matches != null },
@@ -67,6 +70,9 @@ data class BackupAppTag(val appKey: String, val songs: List<Long>) {
     /** Null for one this version of the app doesn't know, or that songs can't be given. */
     val appTag: AppTag? get() = AppTag.entries.firstOrNull { it.key == appKey && it.onSongs }
 }
+
+/** An artist by the [name] that is shown, with the other [names] that are under it. */
+data class BackupArtist(val name: String, val names: List<String>)
 
 data class BackupPreset(
     val name: String,

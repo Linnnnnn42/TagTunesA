@@ -22,6 +22,7 @@ import io.github.linnnnnn42.tagtunesa.data.library.tagAllThatMayBeHidden
 import io.github.linnnnnn42.tagtunesa.data.match.MatchRepository
 import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistLinks
 import io.github.linnnnnn42.tagtunesa.data.playlist.plainLink
+import io.github.linnnnnn42.tagtunesa.data.putNamesUnder
 import io.github.linnnnnn42.tagtunesa.data.toArtists
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.ImportedState
@@ -30,6 +31,7 @@ import io.github.linnnnnn42.tagtunesa.domain.SongTraits
 import io.github.linnnnnn42.tagtunesa.domain.TagEdge
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
+import io.github.linnnnnn42.tagtunesa.domain.TitleText
 import kotlinx.coroutines.CancellationException
 import java.util.TreeMap
 
@@ -52,6 +54,8 @@ data class RestoreReport(
      */
     val waitingSongs: Int = 0,
     val plugins: RestoredPlugins? = null,
+    /** How many names were put under an artist. */
+    val artistNames: Int? = null,
 )
 
 data class RestoredPlugins(
@@ -110,8 +114,9 @@ class BackupRepository(
                     null
                 },
                 playlists = if (BackupSection.Playlists in sections) collectPlaylists() else null,
+                artists = if (BackupSection.Artists in sections) collectArtists() else null,
             )
-            if (data.sections.isEmpty()) data else data.withSongs(dao.getTraits())
+            if ((data.sections - BackupSection.Artists).isEmpty()) data else data.withSongs(dao.getTraits())
         }
         return data.copy(
             settings = if (BackupSection.Settings in sections) settings.collect(presetNames) else null,
@@ -158,9 +163,16 @@ class BackupRepository(
         .map { BackupAppTag(it.key, db.tagDao().getSongIdsOfTag(it.id)) }
         .filter { it.songs.isNotEmpty() }
 
+    /** Those with several names. An artist that is only in a rule comes with that. */
+    private suspend fun collectArtists(): List<BackupArtist> = db.artistDao().getAll().toArtists().filter { it.keys.size > 1 }
+        .map { artist ->
+            val shown = TitleText.key(artist.name)
+            BackupArtist(artist.name, artist.names.filter { TitleText.key(it) != shown })
+        }
+
     private suspend fun collectPresets(presets: List<Preset>): List<BackupPreset> {
         val names = db.tagDao().getAllTags().associate { it.id to it.name }
-        val artists = db.artistDao().getAll().toArtists().associate { it.id to it.names.first() }
+        val artists = db.artistDao().getAll().associate { it.id to it.name }
         val rules = db.presetDao().getAllPresetTags().groupBy { it.presetId }
         return presets.map { preset ->
             val rule = rules[preset.id].orEmpty().mapNotNull { row ->
@@ -234,6 +246,7 @@ class BackupRepository(
         private val songs = data.songs
         private val tags = data.tags.takeIf { BackupSection.Tags in sections }
         private val appTags = data.appTags
+        private val artists = data.artists.takeIf { BackupSection.Artists in sections }
         private val presets = data.presets.takeIf { BackupSection.Presets in sections }
         private val plays = data.plays.takeIf { BackupSection.Plays in sections }
         private val matches = data.matches.takeIf { BackupSection.Matches in sections }
@@ -256,6 +269,8 @@ class BackupRepository(
             // The tags this puts on mustn't hide what the user took off.
             db.playlistDao().noticeTakenOff()
             val restoredTags = tags?.let { restoreTags(it) }
+            // Before the presets, whose rules are to have each artist once.
+            val restoredNames = artists?.sumOf { restoreNames(it) }
             val restoredPresets = presets?.let { restorePresets(it) }
             val addedPlays = plays?.let { selectPlays(it) }
             playlists?.let { addPlaylists(it) }
@@ -267,7 +282,27 @@ class BackupRepository(
                 matches = matches?.let { placed.matched },
                 playlists = playlists?.let { newPlaylists.size },
                 waitingSongs = placed.waiting,
+                artistNames = restoredNames,
             )
+        }
+
+        /**
+         * Puts the names of [artist] together here, and returns how many there are more. What the user has put
+         * together here stays, and so does the name it is shown as: a name that is with another artist is left there.
+         */
+        private suspend fun restoreNames(artist: BackupArtist): Int {
+            val here = db.artistDao().getAll().toArtists()
+            val several = here.filter { it.keys.size > 1 }
+            val shown = TitleText.key(artist.name)
+            val aliases = artist.names.mapTo(HashSet(), TitleText::key)
+            val home = several.firstOrNull { shown in it.keys } ?: several.firstOrNull { TitleText.key(it.name) in aliases }
+            val taken = several.filter { it != home }.flatMapTo(HashSet()) { it.keys }
+            val names = (listOf(artist.name) + artist.names).distinctBy(TitleText::key)
+                .filter { name -> TitleText.key(name).let { it.isNotEmpty() && it !in taken && home?.keys?.contains(it) != true } }
+            // Without one here the first is the artist, and one name alone is nothing to keep.
+            if (names.size < if (home == null) 2 else 1) return 0
+            db.putNamesUnder(home?.id ?: db.artistDao().idOf(names.first()), names)
+            return if (home == null) names.size - 1 else names.size
         }
 
         private suspend fun restoreTags(tags: List<BackupTag>): RestoredTags {
@@ -326,10 +361,12 @@ class BackupRepository(
             presets.forEach { preset ->
                 // Null when a tag isn't here, such as when the tags were left out. Artists always are, with or without
                 // songs: one that isn't stored yet has no id here, and gets one only for a preset that is added.
-                val parts = preset.rule.map { part ->
-                    val id = part.artist?.let { db.artistDao().find(it)?.id } ?: part.appTag?.id ?: part.name?.let { tagsByName[it]?.id }
-                    Triple(id, part.artist, part.state)
-                }
+                // Two of its artists may be one here: then the state of the name that is shown counts.
+                val (shown, others) = preset.rule.map { part -> part to part.artist?.let { db.artistDao().find(it) } }
+                    .partition { (part, artist) -> artist != null && TitleText.key(artist.name) == TitleText.key(part.artist.orEmpty()) }
+                val parts = (shown + others).map { (part, artist) ->
+                    Triple(artist?.id ?: part.appTag?.id ?: part.name?.let { tagsByName[it]?.id }, part.artist, part.state)
+                }.distinctBy { (id, artist) -> id ?: artist }
                 val rule = parts.takeIf { all -> all.none { (id, artist) -> id == null && artist == null } }
                 val existing = here[preset.name]
                 when {

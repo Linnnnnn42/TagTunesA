@@ -27,6 +27,8 @@ import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistLinks
 import io.github.linnnnnn42.tagtunesa.data.playlist.plainLink
 import io.github.linnnnnn42.tagtunesa.data.library.WaitingSongs
 import io.github.linnnnnn42.tagtunesa.data.match.MatchRepository
+import io.github.linnnnnn42.tagtunesa.data.putNamesUnder
+import io.github.linnnnnn42.tagtunesa.data.toArtists
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.ArtistSplit
@@ -232,6 +234,78 @@ class BackupRepositoryTest {
         third.preset("Both", emptyMap())
         assertEquals(listOf("Both"), restore(third, file, setOf(BackupSection.Presets)).presets?.different)
         assertEquals(emptyList<Any>(), third.artistDao().getAll())
+    }
+
+    /** Each artist by the shown name, with all the names. */
+    private suspend fun AppDatabase.artists(): Map<String, Set<String>> =
+        artistDao().getAll().toArtists().associate { it.name to it.names.toSet() }
+
+    private suspend fun AppDatabase.artist(name: String, vararg others: String): Long =
+        artistDao().idOf(name).also { putNamesUnder(it, others.toList()) }
+
+    private val withArtists = setOf(BackupSection.Artists, BackupSection.Presets)
+
+    @Test
+    fun `the names of an artist come back together, and before the presets`() = runBlocking {
+        val luo = old.artist("罗大佑", "Lo Ta-You", "Luo Da You")
+        val aimer = old.artistDao().idOf("Aimer")
+        old.preset("Luo", mapOf(luo to TagFilterState.Exclude, aimer to TagFilterState.Include))
+        val file = export(old, withArtists)
+        assertEquals(1, restore(new, file, withArtists).presets?.added)
+        assertEquals(mapOf("罗大佑" to setOf("罗大佑", "Lo Ta-You", "Luo Da You"), "Aimer" to setOf("Aimer")), new.artists())
+        val again = restore(new, file, withArtists)
+        assertEquals(0 to RestoredPresets(0, emptyList(), emptyList()), again.artistNames to again.presets)
+
+        // Left out, or in a file from before, there is nothing about names, and those here stay.
+        val third = database()
+        assertNull(restore(third, file, setOf(BackupSection.Presets)).artistNames)
+        assertEquals(mapOf("罗大佑" to setOf("罗大佑"), "Aimer" to setOf("Aimer")), third.artists())
+        assertNull(restore(new, export(third, setOf(BackupSection.Presets)), withArtists).artistNames)
+        assertEquals(3, new.artists().getValue("罗大佑").size)
+    }
+
+    @Test
+    fun `names that are together here stay, and none gets under two artists`() = runBlocking {
+        old.artist("罗大佑", "Lo Ta-You", "Luo Da You")
+        old.artist("B", "Bee", "Be")
+        old.artist("C", "Sea")
+        old.artist("D", "Dee")
+        val file = export(old, withArtists)
+
+        // One is shown by a name that is another's there, "Bee" is with somebody else, and "C" is an alias itself.
+        new.artist("Lo Ta-You", "L. T. Y.")
+        new.artist("X", "Bee")
+        new.artist("Z", "ｃ")
+        val dee = new.artistDao().idOf("Dee")
+        new.preset("D", mapOf(dee to TagFilterState.Exclude))
+        val names = restore(new, file, withArtists).artistNames
+        val expected = mapOf(
+            "Lo Ta-You" to setOf("Lo Ta-You", "L. T. Y.", "罗大佑", "Luo Da You"), "B" to setOf("B", "Be"), "X" to setOf("X", "Bee"),
+            "Z" to setOf("Z", "ｃ", "Sea"), "D" to setOf("D", "Dee"),
+        )
+        assertEquals(expected, new.artists())
+        assertEquals(5, names)
+        val preset = new.backupDao().getPresets().single()
+        assertEquals(listOf(new.artistDao().idOf("D")), new.presetDao().getTagsOfPreset(preset.id).map { it.tagId })
+        assertEquals(0, restore(new, file, withArtists).artistNames)
+        assertEquals(expected, new.artists())
+    }
+
+    @Test
+    fun `two artists of a preset that are one here become that one, with the state of the shown name`() = runBlocking {
+        val both = mapOf(old.artistDao().idOf("Lo Ta-You") to TagFilterState.Exclude, old.artistDao().idOf("罗大佑") to TagFilterState.Require)
+        old.preset("Both", both)
+        old.preset("Reversed", both.entries.reversed().associate { it.toPair() })
+        old.preset("Alias", mapOf(old.artistDao().idOf("Lo Ta-You") to TagFilterState.Exclude))
+        val file = export(old, setOf(BackupSection.Presets))
+        val luo = new.artist("罗大佑", "Lo Ta-You")
+        assertEquals(3, restore(new, file).presets?.added)
+        val rules = new.backupDao().getPresets().associate { preset ->
+            preset.name to new.presetDao().getTagsOfPreset(preset.id).map { it.tagId to TagFilterState.fromCode(it.state) }
+        }
+        val require = listOf(luo to TagFilterState.Require)
+        assertEquals(mapOf("Both" to require, "Reversed" to require, "Alias" to listOf(luo to TagFilterState.Exclude)), rules)
+        assertEquals("the same as here", emptyList<String>(), restore(new, file).presets?.different)
     }
 
     @Test

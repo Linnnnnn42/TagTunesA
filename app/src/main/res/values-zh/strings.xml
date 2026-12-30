@@ -486,7 +486,7 @@
     <string name="settings_reset">恢复默认设置</string>
     <string name="settings_reset_desc">曲库、标签和 API Key 不受影响</string>
     <string name="settings_reset_confirm_title">恢复默认设置？</string>
-    <string name="settings_reset_confirm_text">所有设置（包括 AI 助手的设置）都会回到默认值。曲库、标签、播放队列、API Key、指定过的艺术家名和 Tagi 的提示词保持不变。</string>
+    <string name="settings_reset_confirm_text">所有设置（包括 AI 助手的设置）都会回到默认值。曲库、标签、播放队列、API Key、指定过的艺术家名、艺术家的别名和 Tagi 的提示词保持不变。</string>
     <string name="settings_reset_confirm">恢复</string>
     <string name="settings_notification">通知栏</string>
     <string name="settings_rounded_notification_icons">圆角播放按钮</string>
@@ -505,13 +505,15 @@
 
     <string name="settings_data">数据</string>
     <string name="backup_entry">备份与恢复…</string>
-    <string name="backup_entry_desc">把标签、预设、播放记录、匹配、歌单、设置和插件存成一个文件</string>
+    <string name="backup_entry_desc">把标签、艺术家别名、预设、播放记录、匹配、歌单、设置和插件存成一个文件</string>
     <string name="backup">备份与恢复</string>
     <string name="backup_intro">系统自带的备份和换机功能不会带上标签、预设和播放记录。换手机或卸载应用前，请先导出备份。</string>
     <string name="backup_export_section">导出</string>
     <string name="backup_restore_section">恢复</string>
     <string name="backup_tags">标签</string>
     <string name="backup_tags_desc">标签、分组、层级，以及每首歌的标签</string>
+    <string name="backup_artists">艺术家别名</string>
+    <string name="backup_artists_desc">归到同一位艺术家下面的名字</string>
     <string name="backup_presets">预设</string>
     <string name="backup_presets_desc">保存的标签组合，包括置顶和选定的封面</string>
     <string name="backup_plays">播放记录</string>
@@ -554,6 +556,9 @@
     <string name="backup_preview_title">恢复这个备份？</string>
     <string name="backup_made">备份时间：%1$s</string>
     <string name="backup_content_tags">%1$d 个标签，%2$d 首歌有标签</string>
+    <plurals name="backup_content_artists">
+        <item quantity="other">%d 个别名</item>
+    </plurals>
     <plurals name="backup_content_presets">
         <item quantity="other">%d 个预设</item>
     </plurals>
@@ -567,7 +572,7 @@
         <item quantity="other">%d 个歌单</item>
     </plurals>
     <string name="backup_content_settings">会替换现在的设置</string>
-    <string name="backup_preview_note">标签、预设、播放记录、歌曲匹配和导入的歌单只会添加，现有的都会保留。已有的插件只会换成更新的版本。</string>
+    <string name="backup_preview_note">标签、艺术家别名、预设、播放记录、歌曲匹配和导入的歌单只会添加，现有的都会保留。已有的插件只会换成更新的版本。</string>
     <string name="backup_restore_confirm">恢复</string>
     <string name="backup_refused">无法恢复这个文件</string>
     <string name="backup_refused_unreadable">无法读取这个文件。</string>
@@ -584,6 +589,7 @@
     <plurals name="backup_result_circles">
         <item quantity="other">有 %d 处标签层级与现在的层级矛盾，已略过</item>
     </plurals>
+    <string name="backup_result_artists">艺术家别名：新增 %1$d 个</string>
     <string name="backup_result_presets">预设：新增 %1$d 个</string>
     <string name="backup_result_different">这些预设和备份里的不同，保留了你现在的：%1$s</string>
     <string name="backup_result_incomplete">这些预设缺少用到的标签，没有添加：%1$s。请和标签一起恢复。</string>
