@@ -1,6 +1,7 @@
 package io.github.linnnnnn42.tagtunesa.playback
 
 import android.os.SystemClock
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
@@ -36,6 +37,9 @@ class StartFirstShuffleOrder private constructor(
         var next: IntArray? = null
         var at = 0L
 
+        /** See [insertingLast]. */
+        var insertsLast = false
+
         /** The planned order, if it is still fresh; gone once taken, used or not. */
         fun take(): IntArray? {
             val planned = next?.takeIf { clock() - at <= PLAN_LIFETIME_MS }
@@ -60,14 +64,17 @@ class StartFirstShuffleOrder private constructor(
     override fun cloneAndSet(insertionCount: Int, startIndex: Int): ShuffleOrder {
         val planned = plan.take()
         return if (planned != null && planned.size == insertionCount) {
-            StartFirstShuffleOrder(DefaultShuffleOrder(planned, random.nextLong()), random, plan)
+            of(planned)
         } else {
             startingAt(insertionCount, startIndex)
         }
     }
 
-    override fun cloneAndInsert(insertionIndex: Int, insertionCount: Int): ShuffleOrder =
-        StartFirstShuffleOrder(order.cloneAndInsert(insertionIndex, insertionCount), random, plan)
+    override fun cloneAndInsert(insertionIndex: Int, insertionCount: Int): ShuffleOrder {
+        if (!plan.insertsLast) return StartFirstShuffleOrder(order.cloneAndInsert(insertionIndex, insertionCount), random, plan)
+        val there = inOrder().map { if (it >= insertionIndex) it + insertionCount else it }
+        return of((there + (insertionIndex until insertionIndex + insertionCount)).toIntArray())
+    }
 
     override fun cloneAndRemove(indexFrom: Int, indexToExclusive: Int): ShuffleOrder =
         StartFirstShuffleOrder(order.cloneAndRemove(indexFrom, indexToExclusive), random, plan)
@@ -77,9 +84,27 @@ class StartFirstShuffleOrder private constructor(
 
     override fun cloneAndClear(): ShuffleOrder = StartFirstShuffleOrder(order.cloneAndClear(), random, plan)
 
+    /** Songs put into the queue by [change] play after all others, instead of anywhere among them. */
+    fun insertingLast(change: () -> Unit) {
+        plan.insertsLast = true
+        try {
+            change()
+        } finally {
+            plan.insertsLast = false
+        }
+    }
+
+    /** The indices of the songs as they play. */
+    private fun inOrder(): List<Int> =
+        generateSequence(order.firstIndex.takeIf { it != C.INDEX_UNSET }) { i -> order.getNextIndex(i).takeIf { it != C.INDEX_UNSET } }.toList()
+
+    /** The given order of a queue's indices. */
+    fun of(order: IntArray): StartFirstShuffleOrder =
+        StartFirstShuffleOrder(DefaultShuffleOrder(order, random.nextLong()), random, plan)
+
     /** A new order of [length] songs that starts with [startIndex] (if it is one of them). */
     fun startingAt(length: Int, startIndex: Int): StartFirstShuffleOrder =
-        StartFirstShuffleOrder(DefaultShuffleOrder(shuffled(length, startIndex, random), random.nextLong()), random, plan)
+        of(shuffled(length, startIndex, random))
 
     companion object {
         /**

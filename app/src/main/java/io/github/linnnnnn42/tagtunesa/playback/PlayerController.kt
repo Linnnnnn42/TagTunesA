@@ -3,6 +3,7 @@ package io.github.linnnnnn42.tagtunesa.playback
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.media3.common.C
@@ -29,6 +30,7 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import java.io.File
 
 enum class RepeatMode(val media3: Int) {
@@ -136,6 +138,8 @@ class PlayerController(
                 c.addListener(listener)
                 restoreDone = false
                 followRenumbered(c)
+                // The player gets what was sent to it once this turn is over, but the service's own commands at once.
+                yield()
                 dropDeleted(c)
                 publish()
                 updateProgressTicker()
@@ -224,7 +228,8 @@ class PlayerController(
 
     private fun dropDeleted(c: MediaController) {
         if (deleted.isEmpty()) return
-        c.removeSongs(deleted)
+        val args = Bundle().apply { putLongArray(PlaybackService.KEY_SONG_IDS, deleted.toLongArray()) }
+        c.sendCustomCommand(PlaybackService.REMOVE_SONGS, args)
         deleted.clear()
     }
 

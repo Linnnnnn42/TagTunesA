@@ -79,7 +79,7 @@ class PlaybackService : MediaSessionService() {
 
         session = MediaSession.Builder(this, player)
             .setSessionActivity(openApp)
-            .setCallback(Callback(shuffleOrder))
+            .setCallback(Callback(player, shuffleOrder))
             .build()
 
         val container = (application as TagTunesApp).container
@@ -159,15 +159,17 @@ class PlaybackService : MediaSessionService() {
     }
 
     @OptIn(UnstableApi::class)
-    private class Callback(private val shuffleOrder: StartFirstShuffleOrder) : MediaSession.Callback {
-        /** Zen mode's controller of this app may also plan the next queue's shuffle order. */
+    private class Callback(
+        private val player: ExoPlayer,
+        private val shuffleOrder: StartFirstShuffleOrder,
+    ) : MediaSession.Callback {
+        /** This app's controllers may take songs out of the queue; Zen mode's may also plan the next one's shuffle order. */
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-            val zen = controller.uid == Process.myUid() && controller.connectionHints.getBoolean(HINT_ZEN)
-            if (!zen) return super.onConnect(session, controller)
+            if (controller.uid != Process.myUid()) return super.onConnect(session, controller)
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(REMOVE_SONGS)
+            if (controller.connectionHints.getBoolean(HINT_ZEN)) commands.add(PLAN_SHUFFLE_ORDER)
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailableSessionCommands(
-                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(PLAN_SHUFFLE_ORDER).build(),
-                )
+                .setAvailableSessionCommands(commands.build())
                 .build()
         }
 
@@ -177,6 +179,10 @@ class PlaybackService : MediaSessionService() {
             customCommand: SessionCommand,
             args: Bundle,
         ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction == REMOVE_SONGS.customAction) {
+                player.removeSongs(args.getLongArray(KEY_SONG_IDS)?.toSet().orEmpty(), shuffleOrder)
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
             if (customCommand.customAction != PLAN_SHUFFLE_ORDER.customAction) {
                 return super.onCustomCommand(session, controller, customCommand, args)
             }
@@ -210,5 +216,12 @@ class PlaybackService : MediaSessionService() {
          */
         val PLAN_SHUFFLE_ORDER = SessionCommand("io.github.linnnnnn42.tagtunesa.PLAN_SHUFFLE_ORDER", Bundle.EMPTY)
         const val KEY_ORDER = "order"
+
+        /**
+         * Takes the songs [KEY_SONG_IDS], a LongArray, out of the queue (see [removeSongs]). Done here, since a
+         * controller would have to send a command for each place in the queue.
+         */
+        val REMOVE_SONGS = SessionCommand("io.github.linnnnnn42.tagtunesa.REMOVE_SONGS", Bundle.EMPTY)
+        const val KEY_SONG_IDS = "songIds"
     }
 }
