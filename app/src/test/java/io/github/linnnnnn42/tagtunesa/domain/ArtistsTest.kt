@@ -49,11 +49,23 @@ class ArtistsTest {
 
     @Test
     fun `an exact search for an artist finds the songs counted`() {
+        // With quote marks too, in the name and as all of it.
+        val quoted = listOf("\"Weird Al\" Yankovic", "“Weird Al” Yankovic", "Weird Al Yankovic", "「A」B", "『』", "\"", "Al", "\"Al\"", "\"!!!\"")
+        val songs = songs + quoted.mapIndexed { i, artist -> song(20L + i, artist) }
         val index = ArtistIndex.of(songs, ArtistNames.Automatic)
-        index.artists.forEach { artist ->
-            val found = SongSearch.filter(songs, SongSearch.quoted(artist.name), setOf(SearchField.Artist), ArtistNames.Automatic)
+        assertEquals(setOf(20L, 21L, 22L), index.songIdsOf(setOf(TitleText.key("Weird Al Yankovic"))))
+        index.artists.filter { artist -> artist.name.any(Char::isLetter) }.forEach { artist ->
+            val found = SongSearch.filter(songs, SongSearch.quotedArtist(artist.name), setOf(SearchField.Artist), ArtistNames.Automatic)
             assertEquals(artist.name, artist.songIds.toSet(), found.map { it.id }.toSet())
         }
+    }
+
+    @Test
+    fun `a name with nothing but marks is searched for as it is`() {
+        assertEquals("\"!!!\"", SongSearch.quotedArtist("!!!"))
+        assertEquals("\"\"!!!\"\"", SongSearch.quotedArtist("\"!!!\""))
+        assertEquals("\"『』\"", SongSearch.quotedArtist("『』"))
+        assertEquals("\"罗大佑\"", SongSearch.quotedArtist("罗大佑"))
     }
 
     private val live = 10L

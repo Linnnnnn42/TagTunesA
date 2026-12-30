@@ -279,7 +279,7 @@ private fun OpenArtistsPage(vms: AppViewModels, nav: AppNavigation, jumps: AppJu
                     nav.artistsOpen = false
                     states.removeState("artists")
                 },
-                onViewSongs = { name -> jumps.searchSongs(SongSearch.quoted(name), SearchField.Artist) },
+                onViewSongs = { name -> jumps.searchSongs(SongSearch.quotedArtist(name), SearchField.Artist) },
                 onAddToMix = jumps::addArtistToMix,
             )
         }

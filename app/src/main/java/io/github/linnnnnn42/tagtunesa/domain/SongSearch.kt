@@ -75,6 +75,15 @@ object SongSearch {
     /** [text] as an exact term, the way [terms] reads one. */
     fun quoted(text: String): String = "\"$text\""
 
+    /**
+     * [name] as an exact term for the artists. A quote mark in it would end the term, and as names are compared
+     * without them (see [TitleText.key]) it is left out, unless the name is nothing without.
+     */
+    fun quotedArtist(name: String): String {
+        val plain = name.filterNot { it in OPENING_QUOTES || it in CLOSING_QUOTES }
+        return quoted(if (TitleText.key(plain) == TitleText.key(name)) plain else name)
+    }
+
     /** A query that finds all of [terms]: phrases with spaces in them are quoted. */
     fun queryOf(terms: List<String>): String =
         terms.map { it.trim() }.filter { it.isNotEmpty() }

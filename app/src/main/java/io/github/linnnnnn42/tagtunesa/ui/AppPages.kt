@@ -285,7 +285,7 @@ internal fun PlayerPage(
                 onOpenPlugins = nav::openPlugins,
                 onPlayAt = vms.player::playAt,
                 artistLinks = artistNames::links,
-                onArtist = { jumps.searchSongs(SongSearch.quoted(it), SearchField.Artist) },
+                onArtist = { jumps.searchSongs(SongSearch.quotedArtist(it), SearchField.Artist) },
                 onSearchLyrics = { jumps.searchSongs(it, SearchField.Lyrics) },
             )
         },
