@@ -1,7 +1,9 @@
 package io.github.linnnnnn42.tagtunesa.data.library
 
 import android.app.PendingIntent
+import android.content.ClipData
 import android.content.ContentProvider
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ProviderInfo
@@ -67,6 +69,9 @@ class LibraryScanTest {
         var rows = emptyList<Row>()
         var onQuery: () -> Unit = {}
 
+        /** The files the system was last asked about. */
+        var askedFor = emptySet<Long>()
+
         override fun onCreate() = true
         override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): Cursor? {
             onQuery()
@@ -96,6 +101,9 @@ class LibraryScanTest {
         /** The system's dialog, for any files. */
         override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
+            @Suppress("DEPRECATION")
+            val files = extras?.getParcelable<ClipData>("clip_data")
+            askedFor = files?.let { clip -> (0 until clip.itemCount).mapTo(HashSet()) { ContentUris.parseId(clip.getItemAt(it).uri) } }.orEmpty()
             return Bundle().apply {
                 putParcelable("result", PendingIntent.getActivity(context, 0, Intent(method), PendingIntent.FLAG_IMMUTABLE))
             }
@@ -346,7 +354,7 @@ class LibraryScanTest {
         val told = mutableListOf<Set<Long>>()
         val listening = launch(start = CoroutineStart.UNDISPATCHED) { library.trashed.collect { told += it } }
         val shown = CompletableDeferred<Unit>()
-        trash.ask(1, { shown.complete(Unit) }) { library.startTrashingWithTags(10, path = "") }
+        trash.ask(1, { shown.complete(Unit) }) { library.startTrashingWithTags(mapOf(10L to "")) }
         withTimeout(10_000) { shown.await() }
         assertEquals(FileJob.Trash, jobs.current.value)
         assertEquals("nothing goes while the user is asked", setOf(10L, 20L), songs().keys)
@@ -363,11 +371,46 @@ class LibraryScanTest {
 
         // The file was replaced since: the user isn't even asked, and other jobs can run.
         mediaStore.rows = listOf(row(20, "B").copy(size = 1))
-        trash.ask(1, { error("asked") }) { library.startTrashingWithTags(20, path("B")) }
+        trash.ask(1, { error("asked") }) { library.startTrashingWithTags(mapOf(20L to path("B"))) }
         assertEquals(TrashEvent.Failed, withTimeout(10_000) { trash.events.first() })
         assertNull(jobs.current.value)
         assertNull(settings.removalPlan())
         main.cancel()
+    }
+
+    @Test
+    fun `of several songs those that can be deleted go, and the others are told as failed`() = runBlocking {
+        give(10L to "A", 20L to "B", 30L to "C", 40L to "D", 50L to "E")
+        // Without paths, as every file seems to be there here: only MediaStore tells of these then.
+        db.songDao().upsert(db.songDao().getAll(listOf(10, 50)).map { it.copy(path = "") })
+        val all = listOf(row(10, "A").copy(path = ""), row(20, "B"), row(40, "D"), row(50, "E").copy(path = ""))
+        mediaStore.rows = all
+        mediaStore.attachInfo(context, ProviderInfo().apply { authority = "media" })
+        val jobs = FileJobs()
+        val main = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        val trash = SongTrash(library, jobs, main, main)
+        // C isn't listed now, and 40 was another song's id when the user picked it.
+        val picked = mapOf(10L to "", 20L to path("B"), 30L to path("C"), 40L to path("X"))
+        val shown = CompletableDeferred<Unit>()
+        trash.ask(picked.size, { shown.complete(Unit) }) { library.startTrashingWithTags(picked) }
+        withTimeout(10_000) { shown.await() }
+        assertEquals(setOf(10L, 20L), mediaStore.askedFor)
+
+        // The system couldn't move B.
+        mediaStore.rows = all.drop(1)
+        trash.onAnswer(agreed = true)
+        assertEquals(TrashEvent.Trashed(count = 1, failed = 3), withTimeout(10_000) { trash.events.first() })
+        assertEquals(setOf(20L, 30L, 40L, 50L), songs().keys)
+        main.cancel()
+    }
+
+    @Test
+    fun `more songs than the system takes at once aren't asked for at all`() = runBlocking {
+        val jobs = FileJobs()
+        val trash = SongTrash(library, jobs, this, this)
+        trash.ask(MediaStoreSource.MAX_PER_REQUEST + 1, { error("asked") }) { error("prepared") }
+        assertEquals(TrashEvent.TooMany, trash.events.first())
+        assertNull(jobs.current.value)
     }
 
     @Test
@@ -380,7 +423,7 @@ class LibraryScanTest {
         val trash = SongTrash(library, jobs, main, main)
         var asked = 0
         // The panel still shows A, whose id is B's since the last scan, in the library and MediaStore alike.
-        trash.ask(1, { asked++ }) { library.startTrashingWithTags(10, path("A")) }
+        trash.ask(1, { asked++ }) { library.startTrashingWithTags(mapOf(10L to path("A"))) }
         assertEquals(TrashEvent.Failed, withTimeout(10_000) { trash.events.first() })
         assertEquals(0, asked)
         assertNull(settings.removalPlan())
@@ -389,7 +432,7 @@ class LibraryScanTest {
 
         // The song that is shown can be, whatever the capitals.
         val shown = CompletableDeferred<Unit>()
-        trash.ask(1, { shown.complete(Unit) }) { library.startTrashingWithTags(10, path("B").uppercase()) }
+        trash.ask(1, { shown.complete(Unit) }) { library.startTrashingWithTags(mapOf(10L to path("B").uppercase())) }
         withTimeout(10_000) { shown.await() }
         main.cancel()
     }

@@ -26,6 +26,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.rememberLyricoEditor
 import io.github.linnnnnn42.tagtunesa.ui.screens.MoveProblemsDialog
 import io.github.linnnnnn42.tagtunesa.ui.screens.hasProblems
 import io.github.linnnnnn42.tagtunesa.ui.screens.moveOutcomeText
+import io.github.linnnnnn42.tagtunesa.ui.screens.trashText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -148,8 +149,8 @@ private fun MoveEvents(moveVm: MoveViewModel, snackbar: SnackbarHostState) {
 }
 
 /**
- * Deleting a song from its panel. The panel is closed by the time the system asks, and the answer may
- * come to a new screen: so all of it is here.
+ * Deleting a song from its panel, or those picked in a list. The panel is closed by the time the system
+ * asks, and the answer may come to a new screen: so all of it is here.
  */
 @Composable
 private fun DeleteEvents(deleteVm: DeleteSongViewModel, snackbar: SnackbarHostState) {
@@ -162,10 +163,12 @@ private fun DeleteEvents(deleteVm: DeleteSongViewModel, snackbar: SnackbarHostSt
     }
     LaunchedEffect(Unit) {
         deleteVm.events.collect { event ->
-            if (event is TrashEvent.Trashed && event.count > 0) {
-                snackbar.showSnackbar(resources.getString(R.string.song_trashed))
-            } else {
-                snackbar.showSnackbar(resources.getString(R.string.duplicates_failed), duration = SnackbarDuration.Long)
+            when (event) {
+                // A single song
+                TrashEvent.Trashed(count = 1, failed = 0) -> snackbar.showSnackbar(resources.getString(R.string.song_trashed))
+                TrashEvent.Trashed(count = 0, failed = 1) ->
+                    snackbar.showSnackbar(resources.getString(R.string.duplicates_failed), duration = SnackbarDuration.Long)
+                else -> snackbar.showSnackbar(trashText(resources, event), duration = SnackbarDuration.Long)
             }
         }
     }

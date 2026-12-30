@@ -20,8 +20,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 
 /**
- * Deletes a single song with all that is known of it, from its panel. The system asks the user first
- * ([requests], answered with [onAnswer]), by when the panel is closed.
+ * Deletes songs with all that is known of them: a single one from its panel, or those picked in a list. The system
+ * asks the user first ([requests], answered with [onAnswer]), by when the panel is closed.
  */
 class DeleteSongViewModel(container: AppContainer) : ViewModel() {
     private val library = container.library
@@ -45,10 +45,12 @@ class DeleteSongViewModel(container: AppContainer) : ViewModel() {
 
     private fun isBusy(job: FileJob?, scan: ScanState) = job != null || scan is ScanState.Scanning
 
-    /** [song] as the user sees it: when its id has become another song's, nothing is deleted. */
-    fun delete(song: Song) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        trash.ask(1, onRequest = { _requests.trySend(it) }) { library.startTrashingWithTags(song.id, song.path) }
+    /** [songs] as the user sees them: one whose id has become another song's stays. */
+    fun delete(songs: List<Song>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || songs.isEmpty()) return
+        trash.ask(songs.size, onRequest = { _requests.trySend(it) }) {
+            library.startTrashingWithTags(songs.associate { it.id to it.path })
+        }
     }
 
     /** The user answered the system's dialog. */

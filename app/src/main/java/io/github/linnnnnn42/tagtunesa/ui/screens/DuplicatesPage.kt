@@ -1,6 +1,7 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import android.app.Activity
+import android.content.res.Resources
 import android.os.Build
 import android.text.format.Formatter
 import android.widget.Toast
@@ -91,6 +92,17 @@ internal fun duplicatesSummary(state: DuplicatesState?): String = when {
     else -> pluralStringResource(R.plurals.duplicates_found, state.groups.size, state.groups.size)
 }
 
+/** How moving songs to the system's trash went, in a line or two. */
+internal fun trashText(resources: Resources, event: TrashEvent): String = when (event) {
+    is TrashEvent.Trashed -> listOfNotNull(
+        event.count.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.duplicates_trashed, it, it) },
+        event.failed.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.duplicates_trash_failed, it, it) },
+    ).joinToString("\n").ifEmpty { resources.getString(R.string.duplicates_failed) }
+
+    TrashEvent.TooMany -> resources.getString(R.string.duplicates_too_many, MediaStoreSource.MAX_PER_REQUEST)
+    TrashEvent.Failed -> resources.getString(R.string.duplicates_failed)
+}
+
 /**
  * The duplicates sub-page of the settings: the groups found, to listen to and to tick songs of for
  * the system's trash. A tap on a song plays its group from there, or pauses the one playing.
@@ -117,16 +129,7 @@ internal fun DuplicatesPage(
     }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
-            val message = when (event) {
-                is TrashEvent.Trashed -> listOfNotNull(
-                    event.count.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.duplicates_trashed, it, it) },
-                    event.failed.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.duplicates_trash_failed, it, it) },
-                ).joinToString("\n").ifEmpty { resources.getString(R.string.duplicates_failed) }
-
-                TrashEvent.TooMany -> resources.getString(R.string.duplicates_too_many, MediaStoreSource.MAX_PER_REQUEST)
-                TrashEvent.Failed -> resources.getString(R.string.duplicates_failed)
-            }
-            snackbar.showSnackbar(message, duration = SnackbarDuration.Long)
+            snackbar.showSnackbar(trashText(resources, event), duration = SnackbarDuration.Long)
         }
     }
 

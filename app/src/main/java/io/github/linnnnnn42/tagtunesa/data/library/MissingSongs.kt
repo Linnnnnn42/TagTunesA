@@ -63,10 +63,18 @@ interface StorageCheck {
      * the file the library has. Enough only for a song that is meant to go with its tags.
      */
     fun verifyFiles(ids: Collection<Long>, stamps: Map<Long, SongStamp>, listed: Map<Long, AudioFile>) {
-        check(ids.all { isSamePath(it, stamps, listed) && listed[it]?.size == stamps[it]?.size }) {
-            "MediaStore has other files for the songs to delete"
-        }
+        check(ids.all { isSameFile(it, stamps, listed) }) { "MediaStore has other files for the songs to delete" }
     }
+
+    /**
+     * Of the songs to delete with their tags (id -> the file of the song the user was shown), those that can be asked
+     * for: the library still has the song under that id, and [verifyFiles] has nothing against it.
+     */
+    fun deletable(shown: Map<Long, String>, stamps: Map<Long, SongStamp>, listed: Map<Long, AudioFile>): List<Long> =
+        shown.filter { (id, path) -> stamps[id]?.path.equals(path, ignoreCase = true) && isSameFile(id, stamps, listed) }.keys.toList()
+
+    private fun isSameFile(id: Long, stamps: Map<Long, SongStamp>, listed: Map<Long, AudioFile>): Boolean =
+        isSamePath(id, stamps, listed) && listed[id]?.size == stamps[id]?.size
 
     private fun isSamePath(id: Long, stamps: Map<Long, SongStamp>, listed: Map<Long, AudioFile>): Boolean =
         listed[id]?.path?.equals(stamps[id]?.path, ignoreCase = true) == true
