@@ -4,6 +4,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.media3.common.C
@@ -30,7 +32,6 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.yield
 import java.io.File
 
 enum class RepeatMode(val media3: Int) {
@@ -84,6 +85,7 @@ class PlayerController(
 
     private val failures = FailureStreak()
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var controller: MediaController? = null
     private var connectJob: Job? = null
     private var progressJob: Job? = null
@@ -138,9 +140,6 @@ class PlayerController(
                 c.addListener(listener)
                 restoreDone = false
                 followRenumbered(c)
-                // First, though: Media3 holds back what is done to the queue until this turn is over, but not the
-                // service's own commands.
-                yield()
                 dropDeleted(c)
                 publish()
                 updateProgressTicker()
@@ -227,11 +226,20 @@ class PlayerController(
         controller?.let { dropDeleted(it) }
     }
 
+    /**
+     * Media3 holds back what is done to the queue until a message it posts to the main looper, but not the service's
+     * own commands. So this one is sent from a message as well, for a queue set or changed just before to come first.
+     * Not by a coroutine: those of the main dispatcher may overtake messages.
+     */
     private fun dropDeleted(c: MediaController) {
         if (deleted.isEmpty()) return
-        val args = Bundle().apply { putLongArray(PlaybackService.KEY_SONG_IDS, deleted.toLongArray()) }
-        c.sendCustomCommand(PlaybackService.REMOVE_SONGS, args)
-        deleted.clear()
+        mainHandler.post {
+            // Without this controller they wait for the next one.
+            if (controller !== c || deleted.isEmpty()) return@post
+            val args = Bundle().apply { putLongArray(PlaybackService.KEY_SONG_IDS, deleted.toLongArray()) }
+            c.sendCustomCommand(PlaybackService.REMOVE_SONGS, args)
+            deleted.clear()
+        }
     }
 
     /**
