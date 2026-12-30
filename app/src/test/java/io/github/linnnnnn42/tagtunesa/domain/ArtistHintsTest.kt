@@ -58,6 +58,11 @@ class ArtistHintsTest {
             setOf(setOf("A", "A (B)"), setOf("B", "Bee (C)", "C")),
             groups(listOf("A"), listOf("A (B)"), listOf("B", "Bee"), listOf("Bee (C)"), listOf("C")),
         )
+        // Nor through those of the one who has the name with the brackets.
+        assertEquals(
+            setOf(setOf("Miku", "初音未来", "初音ミク"), setOf("Someone", "Someone (Miku)")),
+            groups(listOf("Miku", "初音未来 (初音ミク)"), listOf("初音未来"), listOf("初音ミク"), listOf("Someone"), listOf("Someone (Miku)")),
+        )
     }
 
     @Test

@@ -50,35 +50,38 @@ object ArtistHints {
         // A name that no artist has can still be what two others have in common.
         fun placeOf(name: String) = places.getOrPut(TitleText.key(name)) { last++ }
 
-        // Who stands in brackets behind whom, and before whom.
-        val behind = HashMap<Int, MutableSet<Int>>()
-        val before = HashMap<Int, MutableSet<Int>>()
-        val same = ArrayList<IntArray>()
-        artists.forEachIndexed { whole, names ->
-            for (name in names) {
-                val (first, others) = readAll(name) ?: continue
-                val place = placeOf(first)
-                same += intArrayOf(whole, place)
-                for (other in others.map(::placeOf)) {
-                    if (other == place) continue
-                    behind.getOrPut(place, ::HashSet) += other
-                    before.getOrPut(other, ::HashSet) += place
-                }
-            }
+        // Every "A (B)": the places of the whole, of "A", and of what stands behind it.
+        val read = artists.flatMapIndexed { whole, names ->
+            names.mapNotNull(::readAll).map { (first, others) -> Triple(whole, placeOf(first), others.map(::placeOf)) }
         }
-        behind.forEach { (place, others) ->
-            val other = others.singleOrNull() ?: return@forEach
-            if (before.getValue(other).size == 1 && behind[other].orEmpty().all { it == place }) same += intArrayOf(place, other)
-        }
-
         val parents = IntArray(last) { it }
         fun rootOf(place: Int): Int {
             var root = place
             while (parents[root] != root) root = parents[root]
             return root
         }
-        same.forEach { (a, b) -> parents[rootOf(a)] = rootOf(b) }
-        return same.flatMapTo(sortedSetOf<Int>()) { it.asList() }.filter { it < artists.size }.groupBy(::rootOf).values.filter { it.size > 1 }
+        fun join(a: Int, b: Int) {
+            parents[rootOf(a)] = rootOf(b)
+        }
+        read.forEach { (whole, first, _) -> join(whole, first) }
+
+        // Who stands in brackets behind whom, and before whom. The one who has "A (B)" is taken as one with "A" here:
+        // they may have other names, and a chain would pass through those.
+        val behind = HashMap<Int, MutableSet<Int>>()
+        val before = HashMap<Int, MutableSet<Int>>()
+        for ((_, first, others) in read) {
+            val place = rootOf(first)
+            for (other in others.map(::rootOf)) {
+                if (other == place) continue
+                behind.getOrPut(place, ::HashSet) += other
+                before.getOrPut(other, ::HashSet) += place
+            }
+        }
+        behind.forEach { (place, others) ->
+            val other = others.singleOrNull() ?: return@forEach
+            if (before.getValue(other).size == 1 && behind[other].orEmpty().all { it == place }) join(place, other)
+        }
+        return artists.indices.groupBy(::rootOf).values.filter { it.size > 1 }
     }
 
     /** "A" with all that stands behind it, for "A (B) (C)" too. Null without anything in brackets. */
