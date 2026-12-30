@@ -69,6 +69,22 @@
     <string name="sort_shuffle">Shuffle</string>
     <string name="songs_edit_tags">Edit tags</string>
     <string name="songs_more">More actions</string>
+    <string name="songs_select">Select songs</string>
+    <plurals name="songs_selected_count">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <plurals name="songs_tags_title">
+        <item quantity="one">Tags of %d song</item>
+        <item quantity="other">Tags of %d songs</item>
+    </plurals>
+    <string name="songs_tags_hint">A tag with a dash is on some of them. Tags you don\'t tap stay as they are.</string>
+    <string name="songs_tags_new_note">It will be added to these songs when you apply.</string>
+    <string name="songs_tags_apply">Apply</string>
+    <plurals name="songs_tags_changed">
+        <item quantity="one">Changed the tags of %d song</item>
+        <item quantity="other">Changed the tags of %d songs</item>
+    </plurals>
     <string name="songs_edit_tags_empty">No tags yet. Create some in the Tags tab first.</string>
     <string name="song_trash_desc">Its tags and plays go with it</string>
     <string name="song_trashed">Moved to the trash</string>

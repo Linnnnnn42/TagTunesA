@@ -92,6 +92,24 @@ internal fun AppEvents(vms: AppViewModels, snackbar: SnackbarHostState) {
             }
         }
     }
+    LaunchedEffect(Unit) {
+        vms.selectedSongs.events.collect { event ->
+            when (event) {
+                is SelectedSongsEvent.Tagged -> launch {
+                    val count = event.change.songCount
+                    val result = snackbar.showSnackbar(
+                        resources.getQuantityString(R.plurals.songs_tags_changed, count, count),
+                        actionLabel = resources.getString(R.string.alert_undo),
+                        duration = SnackbarDuration.Long,
+                        withDismissAction = true,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) vms.selectedSongs.undo(event.change)
+                }
+
+                SelectedSongsEvent.Failed -> launch { snackbar.showSnackbar(resources.getString(R.string.folder_tag_failed)) }
+            }
+        }
+    }
     MoveEvents(vms.move, snackbar)
     DeleteEvents(vms.deleteSong, snackbar)
     LaunchedEffect(Unit) {

@@ -378,7 +378,8 @@ fun TagRuleChip(
  * tags in the hierarchy.
  *
  * [inherited] marks a tag the song already belongs to through one of its sub-tags; tapping it
- * still attaches the tag directly. A group tag ([isGroup]) has the border and icon it has in
+ * still attaches the tag directly. For several songs at once, [partly] marks one that only some of them
+ * have, and says how many for screen readers. A group tag ([isGroup]) has the border and icon it has in
  * [TriStateTagChip], grayed out while the chip is disabled. [icon] shows while the tag isn't
  * attached; one of the app's own tags has its own, see [AttachAppTagChip].
  */
@@ -390,6 +391,7 @@ fun AttachTagChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     inherited: Boolean = false,
+    partly: String? = null,
     isGroup: Boolean = false,
     icon: ImageVector? = null,
     accent: Color = MaterialTheme.colorScheme.primary,
@@ -397,6 +399,7 @@ fun AttachTagChip(
     idleContent: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     val groupColor = MaterialTheme.colorScheme.tertiary
+    val isHalf = inherited || partly != null
     val spokenName = if (isGroup) stringResource(R.string.tag_group_name, name) else name
     FilterChip(
         selected = attached,
@@ -428,6 +431,9 @@ fun AttachTagChip(
             attached -> {
                 { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
             }
+            partly != null -> {
+                { Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+            }
             inherited -> {
                 { Icon(Icons.Rounded.AccountTree, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
             }
@@ -438,7 +444,7 @@ fun AttachTagChip(
         },
         shape = RoundedCornerShape(50),
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = if (inherited) accent.copy(alpha = 0.16f) else Color.Transparent,
+            containerColor = if (isHalf) accent.copy(alpha = 0.16f) else Color.Transparent,
             labelColor = idleContent,
             iconColor = idleContent,
             selectedContainerColor = accent,
@@ -458,15 +464,15 @@ fun AttachTagChip(
             FilterChipDefaults.filterChipBorder(
                 enabled = enabled,
                 selected = attached,
-                borderColor = if (inherited) accent.copy(alpha = 0.6f) else idleContent.copy(alpha = 0.45f),
+                borderColor = if (isHalf) accent.copy(alpha = 0.6f) else idleContent.copy(alpha = 0.45f),
                 selectedBorderColor = accent,
             )
         },
         modifier = modifier
             .let { if (isGroup) it.semantics { contentDescription = spokenName } else it }
             .let {
-                if (inherited && !attached) {
-                    val description = stringResource(R.string.tag_inherited, name)
+                if (isHalf && !attached) {
+                    val description = partly ?: stringResource(R.string.tag_inherited, name)
                     it.semantics { stateDescription = description }
                 } else {
                     it
@@ -494,7 +500,25 @@ fun AttachAppTagChip(
     idleContent = idleContent,
 )
 
-/** Bottom sheet to edit the tags of any song without playing it (long-press a song). */
+/** Makes a new tag, after the chips of those there are. */
+@Composable
+internal fun NewTagChip(onClick: () -> Unit) {
+    AssistChip(
+        onClick = onClick,
+        label = { Text(stringResource(R.string.tags_new_title)) },
+        leadingIcon = {
+            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
+        },
+        shape = RoundedCornerShape(50),
+        // As strong as that of the tags beside it.
+        border = AssistChipDefaults.assistChipBorder(
+            enabled = true,
+            borderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+        ),
+    )
+}
+
+/** Bottom sheet to edit the tags of any song without playing it (swipe a song left). */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SongTagsSheet(
@@ -605,21 +629,7 @@ fun SongTagsSheet(
                         val hidden = AppTag.HiddenFromTagi.id in attachedIds
                         AttachAppTagChip(AppTag.HiddenFromTagi, hidden, onClick = { onToggle(AppTag.HiddenFromTagi.id, !hidden) })
                     },
-                    trailing = {
-                        AssistChip(
-                            onClick = { creating = true },
-                            label = { Text(stringResource(R.string.tags_new_title)) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
-                            },
-                            shape = RoundedCornerShape(50),
-                            // As strong as that of the tags beside it.
-                            border = AssistChipDefaults.assistChipBorder(
-                                enabled = true,
-                                borderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
-                            ),
-                        )
-                    },
+                    trailing = { NewTagChip(onClick = { creating = true }) },
                 ) { tag ->
                     val attached = tag.id in attachedIds
                     AttachTagChip(

@@ -61,6 +61,19 @@
     <string name="sort_shuffle">随机</string>
     <string name="songs_edit_tags">编辑标签</string>
     <string name="songs_more">更多操作</string>
+    <string name="songs_select">多选歌曲</string>
+    <plurals name="songs_selected_count">
+        <item quantity="other">已选 %d 首</item>
+    </plurals>
+    <plurals name="songs_tags_title">
+        <item quantity="other">编辑 %d 首歌的标签</item>
+    </plurals>
+    <string name="songs_tags_hint">带横线的标签只有一部分歌有；没点过的标签保持原样。</string>
+    <string name="songs_tags_new_note">点「应用」后会加到所选的歌上。</string>
+    <string name="songs_tags_apply">应用</string>
+    <plurals name="songs_tags_changed">
+        <item quantity="other">已更改 %d 首歌的标签</item>
+    </plurals>
     <string name="songs_edit_tags_empty">还没有标签，请先在“标签”页创建。</string>
     <string name="song_trash_desc">标签和播放记录会一起删除</string>
     <string name="song_trashed">已移到回收站</string>
