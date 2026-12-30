@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Build
 import android.os.Process
 import android.util.Log
+import io.github.linnnnnn42.tagtunesa.data.ArtistRepository
 import io.github.linnnnnn42.tagtunesa.data.PlayStatsRepository
 import io.github.linnnnnn42.tagtunesa.data.PresetRepository
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
@@ -43,9 +44,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -69,6 +72,14 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
     val library = LibraryRepository(app, database, settings, appScope)
     val tags = TagRepository(database)
     val presets = PresetRepository(database)
+    val artists = ArtistRepository(database, library.songs, artistNames, appScope)
+
+    /**
+     * What the filter and presets' rules go by: the songs of each tag that songs can carry, and of each artist
+     * that is in one. For nothing else: anywhere else, and to Tagi above all, an artist is no tag.
+     */
+    val songIdsByRuleTag: Flow<Map<Long, Set<Long>>> =
+        combine(tags.songIdsByAnyTag, artists.songIdsByArtist) { byTag, byArtist -> byTag + byArtist }
     val playStats = PlayStatsRepository(database)
     val player = PlayerController(app, settings, appScope)
     val zen = ZenHub(app, settings, appScope)

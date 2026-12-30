@@ -355,6 +355,51 @@ class MigrationTest {
     }
 
     @Test
+    fun artistsJoinAndTheFilterAndThePresetsStay() {
+        val tables = listOf("songs", "tags", "tag_parent", "song_tag", "presets", "preset_tag")
+        val helper = helper("from-16")
+        val before = helper.createDatabase(16).use { db ->
+            db.insertSong(1, "Song A")
+            AppDatabase.insertAppTags(db)
+            db.execSQL("UPDATE tags SET filterState = 1 WHERE appKey = 'untagged'")
+            db.execSQL("INSERT INTO tags (id, name, filterState, createdAt, isGroup) VALUES (1, 'Calm', 2, 100, 0), (2, 'Mood', 0, 90, 1)")
+            db.execSQL("INSERT INTO tag_parent (parentId, childId) VALUES (2, 1)")
+            db.execSQL("INSERT INTO song_tag (songId, tagId) VALUES (1, 1)")
+            db.execSQL("INSERT INTO presets (id, name, createdAt, pinned) VALUES (1, 'Evening', 300, 1)")
+            db.execSQL("INSERT INTO preset_tag (presetId, tagId, state) VALUES (1, 1, 3), (1, -2, 1)")
+            tables.associateWith { db.content(it) }
+        }
+        helper.runMigrationsAndValidate(17).use { db ->
+            assertEquals(before, tables.associateWith { db.content(it) })
+            // In the filter, in the preset's rule, and in neither.
+            for ((id, state) in listOf(-1000 to 1, -1001 to 0, -1002 to 0)) {
+                db.execSQL("INSERT INTO tags (id, name, filterState, createdAt, isGroup, appKey) VALUES ($id, 'row $id', $state, 0, 0, 'artist')")
+                db.execSQL("INSERT INTO artist (id, name) VALUES ($id, 'Artist $id')")
+                db.execSQL("INSERT INTO artist_name (name, artistId) VALUES ('Artist $id', $id)")
+            }
+            db.execSQL("INSERT INTO preset_tag (presetId, tagId, state) VALUES (1, -1001, 1)")
+        }
+        val kept = listOf(StoredName(-1000), StoredName(-1001))
+        assertEquals(kept, opened("from-16") { db -> db.artistDao().getAll().map { StoredName(it.id, it.alias) } })
+        assertRoomOpens("from-16")
+    }
+
+    private data class StoredName(val id: Long, val name: String = "Artist $id")
+
+    /** What [read] finds in the file once the app has opened it. */
+    private fun <T> opened(name: String, read: suspend (AppDatabase) -> T): T {
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, context.getDatabasePath(name).path)
+            .setDriver(AndroidSQLiteDriver())
+            .addCallback(AppDatabase.AppTagRows)
+            .build()
+        return try {
+            runBlocking { read(db) }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun missingAppTagRowsComeBackWhenTheDatabaseOpens() {
         // A database of the current version made from its schema alone has none of the rows.
         helper("reopen").createDatabase(latest).use { db -> db.insertSong(1, "Song A") }

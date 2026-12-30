@@ -16,9 +16,9 @@ import io.github.linnnnnn42.tagtunesa.domain.AppTag
         Song::class, Tag::class, SongTag::class, TagParent::class, PlayRecord::class, AiSuggestionCache::class,
         Preset::class, PresetTag::class, RestoredSong::class,
         SongMatch::class, MatchProposal::class, MatchCheck::class, MatchMiss::class,
-        ImportedPlaylist::class, ImportedSong::class,
+        ImportedPlaylist::class, ImportedSong::class, Artist::class, ArtistName::class,
     ],
-    version = 16,
+    version = 17,
     exportSchema = true,
     autoMigrations = [
         // 2: tag_parent (nested tags)
@@ -51,6 +51,8 @@ import io.github.linnnnnn42.tagtunesa.domain.AppTag
         AutoMigration(from = 14, to = 15),
         // 16: song_comment is gone again, and what was in it
         AutoMigration(from = 15, to = 16, spec = AppDatabase.DropComments::class),
+        // 17: artist and artist_name (the artists that the filter or a preset's rule has)
+        AutoMigration(from = 16, to = 17),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -62,6 +64,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun backupDao(): BackupDao
     abstract fun matchDao(): MatchDao
     abstract fun playlistDao(): PlaylistDao
+    abstract fun artistDao(): ArtistDao
 
     /** For each version that brings new tags of the app's own. */
     class AddAppTags : AutoMigrationSpec {
@@ -84,12 +87,19 @@ abstract class AppDatabase : RoomDatabase() {
     /**
      * Gives a new database the rows of the app's own tags, and puts back any that went missing each
      * time it opens: presets and the filter write to them, which a missing row would make fail.
-     * Every builder of the database needs this.
+     * Artists that nothing uses any more go when it opens, and not before: until the app is closed,
+     * undoing something may need their rows again. Every builder of the database needs this.
      */
     object AppTagRows : Callback() {
         override fun onCreate(connection: SQLiteConnection) = insertAppTags(connection)
 
-        override fun onOpen(connection: SQLiteConnection) = insertAppTags(connection)
+        override fun onOpen(connection: SQLiteConnection) {
+            insertAppTags(connection)
+            connection.execSQL(
+                "DELETE FROM tags WHERE appKey = '$ARTIST_KEY' AND filterState = 0 " +
+                    "AND NOT EXISTS (SELECT 1 FROM preset_tag WHERE tagId = tags.id)",
+            )
+        }
     }
 
     companion object {

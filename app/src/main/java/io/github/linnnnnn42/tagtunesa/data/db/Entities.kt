@@ -72,10 +72,55 @@ data class Tag(
     /**
      * Set on the tags that come with the app (`AppTag.key`), null on the user's own. Most of those
      * rows only hold a filter state and preset rules, as their songs are worked out; songs are linked
-     * only to one that is `AppTag.onSongs`.
+     * only to one that is `AppTag.onSongs`. The row of an [Artist] has [ARTIST_KEY].
      */
     @ColumnInfo(defaultValue = "NULL") val appKey: String? = null,
 )
+
+/** [Tag.appKey] of the rows that hold the filter state and the preset rules of an [Artist], which is no tag to anyone. */
+const val ARTIST_KEY = "artist"
+
+/**
+ * An artist that the filter or a preset's rule has, and only those: all others are worked out from the songs
+ * when they are needed (see `ArtistIndex`), as are the songs of every one. Its state and its place in rules are
+ * with the row of the same id in `tags`, so that they are read and changed together with the tags' own; the
+ * artist goes when that row does.
+ */
+@Entity(
+    tableName = "artist",
+    foreignKeys = [
+        ForeignKey(
+            entity = Tag::class,
+            parentColumns = ["id"],
+            childColumns = ["id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class Artist(
+    /** See `ArtistIds`. */
+    @PrimaryKey val id: Long,
+    /** What it is shown as. */
+    val name: String,
+)
+
+/** A name that songs have an [Artist] by. No two artists have names that compare as the same, see `ArtistRepository`. */
+@Entity(
+    tableName = "artist_name",
+    foreignKeys = [
+        ForeignKey(
+            entity = Artist::class,
+            parentColumns = ["id"],
+            childColumns = ["artistId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("artistId")],
+)
+data class ArtistName(@PrimaryKey val name: String, val artistId: Long)
+
+/** An [Artist] with one of its names. */
+data class ArtistWithName(val id: Long, val name: String, val alias: String)
 
 /** Many-to-many link between songs and tags. Removed automatically with either side. */
 @Entity(

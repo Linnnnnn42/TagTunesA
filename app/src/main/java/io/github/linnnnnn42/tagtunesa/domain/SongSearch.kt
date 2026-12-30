@@ -14,15 +14,18 @@ object SongSearch {
     private const val CLOSING_QUOTES = "\"”」』"
 
     /** One part of a query: a word, or a phrase in quotes ([exact]). */
-    data class Term(val text: String, val exact: Boolean = false)
+    data class Term(val text: String, val exact: Boolean = false) {
+        /** For comparing it with names, see [TitleText.key]. */
+        internal val key: String by lazy { TitleText.key(text) }
+    }
 
     /**
      * Keeps songs that match every term of [query] (see [terms]), each in any of the selected
      * [fields]. A blank query returns every song.
      *
      * A term is contained (case-insensitively) in the field; a term in quotes is an exact match
-     * instead: the whole title, one of the artists (see [ArtistNames]) or the artist tag as a
-     * whole, or a whole word of the lyrics.
+     * instead: the whole title, one of the artists (see [ArtistNames]), whatever widths the name is
+     * written with (see [TitleText.key]), or the artist tag as a whole, or a whole word of the lyrics.
      */
     fun filter(songs: List<Song>, query: String, fields: Set<SearchField>, artistNames: ArtistNames): List<Song> {
         val terms = terms(query)
@@ -31,7 +34,7 @@ object SongSearch {
         return songs.filter { song ->
             terms.all { term ->
                 effectiveFields.any { field ->
-                    if (term.exact) matchesExactly(song, field, term.text, artistNames) else matches(song, field, term.text)
+                    if (term.exact) matchesExactly(song, field, term, artistNames) else matches(song, field, term.text)
                 }
             }
         }
@@ -86,13 +89,13 @@ object SongSearch {
         SearchField.Lyrics -> song.lyricsSearchText?.contains(q, ignoreCase = true) == true
     }
 
-    private fun matchesExactly(song: Song, field: SearchField, q: String, artistNames: ArtistNames): Boolean = when (field) {
-        SearchField.Title -> song.title.trim().equals(q, ignoreCase = true)
+    private fun matchesExactly(song: Song, field: SearchField, term: Term, artistNames: ArtistNames): Boolean = when (field) {
+        SearchField.Title -> song.title.trim().equals(term.text, ignoreCase = true)
         SearchField.Artist ->
-            song.artist?.trim().equals(q, ignoreCase = true) ||
-                artistNames.of(song).any { it.equals(q, ignoreCase = true) }
+            song.artist?.trim().equals(term.text, ignoreCase = true) ||
+                artistNames.of(song).any { it.equals(term.text, ignoreCase = true) || TitleText.key(it) == term.key }
 
-        SearchField.Lyrics -> song.lyricsSearchText?.let { containsWord(it, q) } == true
+        SearchField.Lyrics -> song.lyricsSearchText?.let { containsWord(it, term.text) } == true
     }
 
     /** True when [word] appears in [text] with no letter or digit right before or after it. */

@@ -1,6 +1,7 @@
 package io.github.linnnnnn42.tagtunesa.data
 
 import androidx.room.withTransaction
+import io.github.linnnnnn42.tagtunesa.data.db.ARTIST_KEY
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.ImportedSong
 import io.github.linnnnnn42.tagtunesa.data.db.PresetTag
@@ -63,8 +64,12 @@ sealed interface TagResult {
 
 enum class LinkResult { Ok, WouldCycle, Failed }
 
-/** The user's [tags] and the app's own tags' filter states, as read together. */
-data class TagTable(val tags: List<TagWithCount>, val appStates: Map<AppTag, TagFilterState>)
+/** The user's [tags], and the filter states of the app's own and of artists, by their ids, as read together. */
+data class TagTable(
+    val tags: List<TagWithCount>,
+    val appStates: Map<AppTag, TagFilterState>,
+    val artistStates: Map<Long, TagFilterState>,
+)
 
 class TagRepository(private val db: AppDatabase) {
     private val dao = db.tagDao()
@@ -82,10 +87,11 @@ class TagRepository(private val db: AppDatabase) {
             tags = user,
             appStates = app.mapNotNull { row -> AppTag.of(row.id)?.let { it to TagFilterState.fromCode(row.filterState) } }
                 .toMap(),
+            artistStates = app.filter { it.appKey == ARTIST_KEY }.associate { it.id to TagFilterState.fromCode(it.filterState) },
         )
     }
 
-    /** The user's tags; the app's own ([AppTag]) are never among them. */
+    /** The user's tags; the app's own ([AppTag]) are never among them, nor are artists. */
     val tags: Flow<List<TagWithCount>> = tagTable.map { it.tags }
 
     /** The filter state of each of the app's own tags. */

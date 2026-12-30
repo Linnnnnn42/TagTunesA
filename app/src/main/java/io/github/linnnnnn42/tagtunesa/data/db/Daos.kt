@@ -478,7 +478,8 @@ data class TagFilterRow(val id: Long, val filterState: Int)
 
 /**
  * Tags. Apart from the filter states and [observeTagRows], the queries for tags cover only the user's
- * own: the app's (`Tag.appKey`) can't be listed, renamed, deleted or nested through them.
+ * own: the app's (`Tag.appKey`), those of artists among them, can't be listed, renamed, deleted or
+ * nested through them.
  *
  * Songs are linked to the user's tags and to the app's tag "Hidden from Tagi", and to no other
  * (see [takesSongs]). What the AI changes, or undoing that puts back, must leave the links to that
@@ -619,6 +620,34 @@ interface TagDao {
 
     @Query("DELETE FROM tag_parent WHERE parentId = :parentId AND childId = :childId")
     suspend fun deleteTagEdge(parentId: Long, childId: Long)
+}
+
+/** A row for each name of each stored artist: the artist that was added first comes first, and so does its first name. */
+private const val ARTISTS_WITH_NAMES =
+    "SELECT a.id, a.name, n.name AS alias FROM artist a JOIN artist_name n ON n.artistId = a.id ORDER BY a.id DESC, n.rowid"
+
+/** The artists that are stored, see [Artist]. */
+@Dao
+interface ArtistDao {
+    @Query(ARTISTS_WITH_NAMES)
+    fun observe(): Flow<List<ArtistWithName>>
+
+    @Query(ARTISTS_WITH_NAMES)
+    suspend fun getAll(): List<ArtistWithName>
+
+    /** The id given last; they count down. */
+    @Query("SELECT MIN(id) FROM artist")
+    suspend fun getLastId(): Long?
+
+    /** The row an [Artist] needs first. */
+    @Insert
+    suspend fun insertRow(tag: Tag)
+
+    @Insert
+    suspend fun insert(artist: Artist)
+
+    @Insert
+    suspend fun insertName(name: ArtistName)
 }
 
 /** The songs that wait for their files and have anything to hand over: a tag, a play, a match, a preset's cover or a place in a playlist. */

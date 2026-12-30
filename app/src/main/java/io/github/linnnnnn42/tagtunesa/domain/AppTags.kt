@@ -53,14 +53,15 @@ object AppTags {
     /**
      * The songs of [tag] among [librarySongIds], given the songs carrying each tag directly
      * ([songIdsByTag]; a map with descendants' songs folded in gives the same answer). It must have
-     * those of the tags that are [AppTag.onSongs] too when [tag] is one.
+     * those of the tags that are [AppTag.onSongs] too when [tag] is one. It may have artists' songs as
+     * well: an artist doesn't make a song a tagged one.
      */
     fun songIds(tag: AppTag, librarySongIds: Collection<Long>, songIdsByTag: Map<Long, Set<Long>>): Set<Long> =
         when (tag) {
             AppTag.AllSongs -> librarySongIds.toSet()
             AppTag.Untagged -> {
                 val tagged = HashSet<Long>()
-                songIdsByTag.forEach { (tagId, ids) -> if (AppTag.of(tagId) == null) tagged += ids }
+                songIdsByTag.forEach { (tagId, ids) -> if (isUsers(tagId)) tagged += ids }
                 librarySongIds.filterTo(LinkedHashSet()) { it !in tagged }
             }
             AppTag.HiddenFromTagi -> {
@@ -75,9 +76,12 @@ object AppTags {
      */
     fun contains(tag: AppTag, tagIds: Collection<Long>): Boolean = when (tag) {
         AppTag.AllSongs -> true
-        AppTag.Untagged -> tagIds.all { AppTag.of(it) != null }
+        AppTag.Untagged -> tagIds.none(::isUsers)
         AppTag.HiddenFromTagi -> tag.id in tagIds
     }
+
+    /** Whether it is a tag of the user's own: neither one of the app's nor an artist (see [ArtistIds]). */
+    private fun isUsers(tagId: Long): Boolean = AppTag.of(tagId) == null && !ArtistIds.isArtist(tagId)
 
     /** The state a tap on a filter chip of [tagId] moves it to. */
     fun nextState(tagId: Long, state: TagFilterState): TagFilterState =

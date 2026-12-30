@@ -37,6 +37,7 @@ object TagFilter {
      *
      * The app's own tags ([AppTag]) work like tags whose songs are worked out from [songs] and
      * [songIdsByTag]: including "All songs" while excluding "Rock" gives everything but Rock.
+     * Artists ([ArtistIds]) work like tags without sub-tags, their songs being in [songIdsByTag] too.
      *
      * The original order of [songs] is preserved.
      */

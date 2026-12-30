@@ -1,8 +1,5 @@
 package io.github.linnnnnn42.tagtunesa.ui
 
-import android.icu.text.AlphabeticIndex
-import android.icu.text.Collator
-import android.icu.util.ULocale
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.AppContainer
@@ -61,6 +58,11 @@ sealed interface PresetEvent {
 class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>?>) : ViewModel() {
     private val repo = container.presets
     private val tags = container.tags
+    private val artistRepo = container.artists
+
+    /** The artists that rules can have, all of them neutral here: those in one, and others chosen before. */
+    val artists: StateFlow<List<FilterTag>> = artistRepo.stored.map { artists -> artistFilterTags(artists) { null } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Drawn once per run of the app, so the covers change between runs but not meanwhile. */
     val coverSeed = Random.nextLong()
@@ -68,17 +70,20 @@ class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>?>) : View
     private class Cards(val list: List<PresetCard>, val isLoaded: Boolean)
 
     private val cards: StateFlow<Cards> =
-        combine(repo.presets, songs, tags.songIdsByAnyTag, tags.tags, tags.graph) { presets, songList, byTag, tagList, graph ->
+        combine(
+            repo.presets, songs, container.songIdsByRuleTag, combine(tags.tags, artistRepo.stored, ::Pair), tags.graph,
+        ) { presets, songList, byTag, (tagList, artists), graph ->
             val tagsById = tagList.associateBy { it.id }
             val treeOrder = (graph.preorder() + tagList.map { it.id }).distinct()
             val list = presets.map { preset ->
                 PresetCard(
                     id = preset.id,
                     name = preset.name,
-                    letter = if (preset.pinned) PresetIndex.PINNED else PresetAlphabet.letterOf(preset.name),
+                    letter = if (preset.pinned) PresetIndex.PINNED else Alphabet.letterOf(preset.name),
                     rule = preset.rule,
-                    // The app's own tags first, as in the filter panel.
-                    ruleTags = appFilterTags { preset.rule[it.id] }.filter { it.state != TagFilterState.Neutral } +
+                    // The app's own tags first and then the artists, as in the filter panel.
+                    ruleTags = (appFilterTags { preset.rule[it.id] } + artistFilterTags(artists, preset.rule::get))
+                        .filter { it.state != TagFilterState.Neutral } +
                         treeOrder.mapNotNull { id ->
                             val state = preset.rule[id] ?: return@mapNotNull null
                             val tag = tagsById[id] ?: return@mapNotNull null
@@ -88,7 +93,7 @@ class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>?>) : View
                     coverSongId = preset.coverSongId,
                     pinned = preset.pinned,
                 )
-            }.sortedWith(PresetAlphabet.order)
+            }.sortedWith(cardOrder)
             Cards(list, isLoaded = songList != null)
         }.flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, Cards(emptyList(), isLoaded = false))
@@ -163,6 +168,15 @@ class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>?>) : View
         }
     }
 
+    /** Moves the artist called [name] on in a preset's rule as a tap ([cycle]) or a [long] press on a tag does. */
+    fun moveArtist(presetId: Long, name: String, long: Boolean) {
+        viewModelScope.launch {
+            val id = artistRepo.idOf(name)
+            val state = presets.value.firstOrNull { it.id == presetId }?.rule?.get(id) ?: TagFilterState.Neutral
+            repo.setTagState(presetId, id, if (long) AppTags.longPressState(id, state) else AppTags.nextState(id, state))
+        }
+    }
+
     fun clearRule(presetId: Long) {
         viewModelScope.launch { repo.clearRule(presetId) }
     }
@@ -179,22 +193,8 @@ class PresetsViewModel(container: AppContainer, songs: Flow<List<Song>?>) : View
     }
 }
 
-/** A to Z for preset names, Chinese ones by the pinyin of their first character (ICU). */
-private object PresetAlphabet {
-    private val locale = ULocale.SIMPLIFIED_CHINESE
-    private val index = AlphabeticIndex<Any>(locale).buildImmutableIndex()
-    private val collator = Collator.getInstance(locale)
-
-    fun letterOf(name: String): String {
-        val bucket = index.getBucket(index.getBucketIndex(name.trim()))
-        val label = bucket.label.uppercase()
-        val isLetter = bucket.labelType == AlphabeticIndex.Bucket.LabelType.NORMAL &&
-            label.length == 1 && label[0] in 'A'..'Z'
-        return if (isLetter) label else PresetIndex.OTHER
-    }
-
-    val order: Comparator<PresetCard> =
-        compareBy<PresetCard> { PresetIndex.rank(it.letter) }
-            .then { a, b -> collator.compare(a.name, b.name) }
-            .thenBy { it.id }
-}
+/** A to Z, see [Alphabet]. */
+private val cardOrder: Comparator<PresetCard> =
+    compareBy<PresetCard> { PresetIndex.rank(it.letter) }
+        .then(Alphabet.byName { it.name })
+        .thenBy { it.id }
