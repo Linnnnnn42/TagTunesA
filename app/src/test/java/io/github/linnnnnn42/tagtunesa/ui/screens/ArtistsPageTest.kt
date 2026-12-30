@@ -29,6 +29,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.data.writeSettings
 import io.github.linnnnnn42.tagtunesa.domain.ArtistIds
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.ui.ArtistsViewModel
@@ -177,6 +178,70 @@ class ArtistsPageTest {
         }
     }
 
+    @Test
+    fun theGroupsThatMayBeOneArtistAreBehindARowOnTop() {
+        val container = AppContainer(ApplicationProvider.getApplicationContext<Application>())
+        runBlocking {
+            // More than fit on the screen: the row is at the very top, and the list stays where it is.
+            val names = listOf("Ann", "Ann", "Ann (Zoe)", "Zoe") + (1..60).map { "Artist ${100 + it}" }
+            container.database.songDao().upsert(
+                names.mapIndexed { i, artist ->
+                    Song(id = i + 1L, uri = "content://$i", title = "Song", artist = artist, path = "/m/$i.mp3", inMusicDir = true)
+                },
+            )
+        }
+        val viewModel = ArtistsViewModel(container)
+        var backs = 0
+        activity.setContent {
+            TagTunesTheme(darkTheme = false) {
+                ArtistsPage(viewModel, emptyMap(), 0.dp, onBack = { backs++ }, onViewSongs = {}, onAddToMix = {})
+            }
+        }
+        try {
+            pass(1)
+            val row = "May be the same artist · 1 group"
+            waitUntil("the artists") { shows("Ann") }
+            assertTrue("with them from the start", shows(row))
+            val search = nodes().first { SemanticsActions.SetText in it.config }.config[SemanticsActions.SetText].action!!
+            search(AnnotatedString("ann"))
+            waitUntil("no row in a search") { !shows(row) && shows("Ann") }
+            search(AnnotatedString(""))
+            waitUntil("the row again") { shows(row) }
+
+            tap(button(row).center)
+            waitUntil("the group") { shows("Merge") && shows("Merge Zoe") }
+            pass(40)
+            fun isShown(name: String) = generateSequence(nodes().last { textOf(it) == name }) { it.parent }
+                .first { SemanticsProperties.Selected in it.config }.config[SemanticsProperties.Selected]
+            assertTrue(isShown("Ann") && !isShown("Zoe"))
+            tap(nodes().last { textOf(it) == "Zoe" }.boundsInRoot.center)
+            waitUntil("the other name") { isShown("Zoe") && !isShown("Ann") }
+            tap(button("Merge Ann (Zoe)").center)
+            tap(button("Merge Ann").center)
+            waitUntil("one is left") { SemanticsProperties.Disabled in nodeOf("Merge").config }
+            tap(button("Merge Ann").center)
+            waitUntil("two") { SemanticsProperties.Disabled !in nodeOf("Merge").config }
+
+            tap(button("Ignore").center)
+            waitUntil("ignored") { shows("1 group ignored") && shows("No artists here that may be the same") }
+            activity.onBackPressedDispatcher.onBackPressed()
+            waitUntil("back at the artists") { !shows("1 group ignored") }
+            assertEquals("only this page is closed", 0, backs)
+            assertTrue("no number, but still a way there", shows("May be the same artist") && !shows(row))
+        } finally {
+            writeSettings { container.settings.updateNotSameArtists { emptySet() } }
+            // As above, and the page shows the group again.
+            pass(40)
+            viewModel.viewModelScope.cancel()
+            container.appScope.cancel()
+            container.database.close()
+        }
+    }
+
+    /** What a tap on [text] does something with. */
+    private fun nodeOf(text: String): SemanticsNode =
+        generateSequence(nodes().first { textOf(it) == text }) { it.parent }.first { SemanticsActions.OnClick in it.config }
+
     private fun tap(at: Offset) {
         val down = SystemClock.uptimeMillis()
         listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEach { action ->
@@ -220,6 +285,5 @@ class ArtistsPageTest {
 
     private fun shows(text: String) = nodes().any { textOf(it) == text }
 
-    private fun button(text: String): Rect =
-        generateSequence(nodes().first { textOf(it) == text }) { it.parent }.first { SemanticsActions.OnClick in it.config }.boundsInRoot
+    private fun button(text: String): Rect = nodeOf(text).boundsInRoot
 }

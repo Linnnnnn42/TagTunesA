@@ -230,6 +230,21 @@
     <plurals name="artist_aliases_count">
         <item quantity="other">%d 个别名</item>
     </plurals>
+    <plurals name="likely_artists_groups">
+        <item quantity="other">%d 组</item>
+    </plurals>
+    <string name="likely_artists_hint">根据「甲 (乙)」这样的写法找出来的。勾选是同一位的名字；点一个名字，合并后就都显示成它。音乐文件不会改动。</string>
+    <string name="likely_artists_none">没有可能是同一位的艺术家</string>
+    <string name="likely_artists_tick">合并%1$s</string>
+    <string name="likely_artists_shown">显示的名字</string>
+    <string name="likely_artists_merge">合并</string>
+    <string name="likely_artists_ignore">忽略</string>
+    <plurals name="likely_artists_ignored">
+        <item quantity="other">已忽略 %d 组</item>
+    </plurals>
+    <string name="likely_artists_merged">已合并为「%1$s」</string>
+    <string name="likely_artists_ignored_one">已忽略「%1$s」这一组</string>
+    <string name="likely_artists_undo_failed">没有撤销：这些名字后来又改过</string>
     <string name="folder_tag_title">按文件夹设置「%1$s」</string>
     <string name="folder_tag_hint">选中的文件夹包括它的子文件夹。</string>
     <plurals name="folder_tag_count">

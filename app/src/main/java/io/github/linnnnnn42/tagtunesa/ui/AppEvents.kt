@@ -28,6 +28,7 @@ import io.github.linnnnnn42.tagtunesa.ui.screens.hasProblems
 import io.github.linnnnnn42.tagtunesa.ui.screens.moveOutcomeText
 import io.github.linnnnnn42.tagtunesa.ui.screens.trashText
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -108,6 +109,24 @@ internal fun AppEvents(vms: AppViewModels, snackbar: SnackbarHostState) {
 
                 SelectedSongsEvent.Failed -> launch { snackbar.showSnackbar(resources.getString(R.string.folder_tag_failed)) }
             }
+        }
+    }
+    LaunchedEffect(Unit) {
+        // One group is often done right after the other: the last one can be undone, and not each in its turn.
+        vms.artists.likelyEvents.collectLatest { event ->
+            val message = when (event) {
+                is LikelyEvent.Merged -> resources.getString(R.string.likely_artists_merged, event.name)
+                is LikelyEvent.Ignored -> resources.getString(R.string.likely_artists_ignored_one, event.name)
+                LikelyEvent.UndoFailed -> resources.getString(R.string.likely_artists_undo_failed)
+            }
+            val canUndo = event != LikelyEvent.UndoFailed
+            val result = snackbar.showSnackbar(
+                message,
+                actionLabel = resources.getString(R.string.alert_undo).takeIf { canUndo },
+                duration = SnackbarDuration.Long,
+                withDismissAction = canUndo,
+            )
+            if (result == SnackbarResult.ActionPerformed) vms.artists.undoLikely(event)
         }
     }
     MoveEvents(vms.move, snackbar)

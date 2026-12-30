@@ -1,12 +1,18 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -76,42 +83,25 @@ internal fun ArtistsPage(
     var sheet by rememberSaveable { mutableStateOf(ArtistSheet.Panel) }
     val focus = LocalFocusManager.current
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
+    val likely by viewModel.likely.collectAsStateWithLifecycle()
+    var likelyOpen by rememberSaveable { mutableStateOf(false) }
+    // After the page's own, so that it comes first.
+    BackHandler(enabled = likelyOpen) { likelyOpen = false }
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // Back to the top, as on a tab's header. The buttons keep their taps to themselves.
-                    .pointerInput(listState) {
-                        detectTapGestures(onDoubleTap = { scope.launch { listState.scrollToTop() } })
-                    }
-                    .steadyStatusBarsPadding()
-                    .padding(horizontal = 4.dp, vertical = 8.dp),
+            val count = rows?.list?.size
+            ArtistsHeader(
+                title = stringResource(R.string.artists),
+                subtitle = count?.let { pluralStringResource(R.plurals.artist_split_count, it, it) }.orEmpty(),
+                listState = listState,
+                onBack = onBack,
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.settings_back))
-                }
-                Spacer(Modifier.width(4.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.artists),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    val count = rows?.list?.size
-                    Text(
-                        count?.let { pluralStringResource(R.plurals.artist_split_count, it, it) }.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 ArtistOrderButton(rows?.order, viewModel::setOrder)
             }
             ArtistList(
-                rows = rows,
+                // The row above them is there from the start, instead of pushing them down a moment later.
+                rows = rows.takeIf { likely != null },
                 onClick = {
                     focus.clearFocus()
                     openKey = it.key
@@ -120,8 +110,26 @@ internal fun ArtistsPage(
                 bottomInset = bottomInset,
                 listState = listState,
                 unfolds = true,
+                top = {
+                    likely?.takeIf { !it.isEmpty }?.let {
+                        LikelyArtistsRow(
+                            groupCount = it.groups.size,
+                            onOpen = {
+                                focus.clearFocus()
+                                likelyOpen = true
+                            },
+                        )
+                    }
+                },
             )
         }
+    }
+    AnimatedVisibility(
+        visible = likelyOpen,
+        enter = slideInHorizontally { it } + fadeIn(),
+        exit = slideOutHorizontally { it } + fadeOut(),
+    ) {
+        LikelyArtistsPage(viewModel, bottomInset, onBack = { likelyOpen = false })
     }
 
     // Gone from the library while a sheet was open: it closes.
@@ -166,6 +174,39 @@ internal fun ArtistsPage(
             },
             onDismiss = { sheet = ArtistSheet.Names },
         )
+    }
+}
+
+/** What is above the artists and above those that may be the same. A double tap goes to the top of the list. */
+@Composable
+internal fun ArtistsHeader(
+    title: String,
+    subtitle: String,
+    listState: LazyListState,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val scope = rememberCoroutineScope()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            // Back to the top, as on a tab's header. The buttons keep their taps to themselves.
+            .pointerInput(listState) {
+                detectTapGestures(onDoubleTap = { scope.launch { listState.scrollToTop() } })
+            }
+            .steadyStatusBarsPadding()
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.settings_back))
+        }
+        Spacer(Modifier.width(4.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        actions()
     }
 }
 

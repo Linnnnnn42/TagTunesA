@@ -256,6 +256,24 @@
         <item quantity="one">%d other name</item>
         <item quantity="other">%d other names</item>
     </plurals>
+    <!-- All artists that may be the same, group by group. "Shown name" marks the one all are shown with once they are merged. -->
+    <plurals name="likely_artists_groups">
+        <item quantity="one">%d group</item>
+        <item quantity="other">%d groups</item>
+    </plurals>
+    <string name="likely_artists_hint">Found by names written like \"A (B)\". Tick the names that are the same artist, and tap a name to have all shown with it. Your music files stay as they are.</string>
+    <string name="likely_artists_none">No artists here that may be the same</string>
+    <string name="likely_artists_tick">Merge %1$s</string>
+    <string name="likely_artists_shown">Shown name</string>
+    <string name="likely_artists_merge">Merge</string>
+    <string name="likely_artists_ignore">Ignore</string>
+    <plurals name="likely_artists_ignored">
+        <item quantity="one">%d group ignored</item>
+        <item quantity="other">%d groups ignored</item>
+    </plurals>
+    <string name="likely_artists_merged">Merged as \"%1$s\"</string>
+    <string name="likely_artists_ignored_one">Group of \"%1$s\" ignored</string>
+    <string name="likely_artists_undo_failed">Not undone: these names were changed since</string>
     <string name="folder_tag_title">\"%1$s\" by folder</string>
     <string name="folder_tag_hint">A folder includes its subfolders.</string>
     <plurals name="folder_tag_count">

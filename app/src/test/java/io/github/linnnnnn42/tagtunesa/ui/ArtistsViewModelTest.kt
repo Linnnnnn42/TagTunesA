@@ -11,6 +11,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.data.writeSettings
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -113,6 +114,110 @@ class ArtistsViewModelTest {
         viewModel.takeOut(row("Lo Ta-You").names.single { it.name == "罗大佑" })
         waitFor("two artists") { viewModel.count.value == 4 && row("罗大佑").songCount == 3 }
         assertEquals(listOf("Luo Da You (罗大佑)"), row("Lo Ta-You").aliases.map { it.name })
+    }
+
+    private val events = mutableListOf<LikelyEvent>()
+
+    private fun lookAtLikely(vararg artists: String) {
+        look(*artists)
+        viewModel.viewModelScope.launch { viewModel.likely.collect {} }
+        viewModel.viewModelScope.launch { viewModel.likelyEvents.collect { events += it } }
+        waitFor("the groups") { viewModel.likely.value != null }
+    }
+
+    private fun groups() = viewModel.likely.value!!.groups.map { group -> group.artists.map { it.name } }
+    private fun ignored() = viewModel.likely.value!!.ignored.map { group -> group.artists.map { it.name } }
+    private fun group(name: String) = viewModel.likely.value!!.groups.single { group -> group.artists.any { it.name == name } }
+    private fun LikelyGroup.artist(name: String) = artists.single { it.name == name }
+    private fun shown(group: LikelyGroup) = viewModel.likelyChoices.value.shownOf(group)?.name
+
+    private val miku = arrayOf("初音ミク", "初音未来", "初音未来", "初音未来 (初音ミク)", "罗大佑", "罗大佑（Lo Ta-You）", "B")
+
+    @Test
+    fun `the name with the most songs is shown, unless there is one of an artist with other names, or another is chosen`() {
+        lookAtLikely(*miku)
+        assertEquals("most songs first", listOf(listOf("初音未来", "初音ミク", "初音未来 (初音ミク)"), listOf("罗大佑", "罗大佑（Lo Ta-You）")), groups())
+        val group = group("初音ミク")
+        assertEquals("初音未来", shown(group))
+        assertTrue("all ticked", group.artists.all(viewModel.likelyChoices.value::isTicked))
+        viewModel.tickLikely(group.artist("初音未来"), false)
+        assertEquals("one that isn't put with them can't be shown", "初音ミク", shown(group))
+        viewModel.showLikely(group, group.artist("初音未来 (初音ミク)"))
+        assertEquals("初音未来 (初音ミク)", shown(group))
+        viewModel.showLikely(group, group.artist("初音未来"))
+        assertEquals("初音未来", shown(group))
+        assertTrue("and so it is ticked", viewModel.likelyChoices.value.isTicked(group.artist("初音未来")))
+
+        viewModel.putUnder(group.artist("初音ミク"), listOf(viewModel.rows.value!!.list.single { it.name == "B" }))
+        waitFor("the artist with two names") { groups().first() == listOf("初音ミク", "初音未来", "初音未来 (初音ミク)") }
+        assertEquals("chosen before", "初音未来", shown(group("初音ミク")))
+        assertEquals("初音ミク", LikelyChoices().shownOf(group("初音ミク"))?.name)
+    }
+
+    @Test
+    fun `the ticked names are put together, and undone as they were`() {
+        lookAtLikely(*miku)
+        val group = group("初音ミク")
+        viewModel.tickLikely(group.artist("初音ミク"), false)
+        viewModel.showLikely(group, group.artist("初音未来 (初音ミク)"))
+        // Twice, as with a double tap.
+        viewModel.mergeLikely(group)
+        viewModel.mergeLikely(group)
+        waitFor("together") { groups().first() == listOf("初音未来 (初音ミク)", "初音ミク") }
+        val left = group("初音ミク")
+        assertEquals(setOf("初音未来 (初音ミク)", "初音未来"), left.artists.first().allNames.toSet())
+        assertTrue("still not ticked", !viewModel.likelyChoices.value.isTicked(left.artist("初音ミク")))
+        viewModel.mergeLikely(left)
+        viewModel.mergeLikely(group("罗大佑"))
+        waitFor("the other group") { groups().size == 1 && events.size == 2 }
+        assertEquals("one name alone isn't merged", listOf("初音未来 (初音ミク)", "罗大佑"), events.map { (it as LikelyEvent.Merged).name })
+
+        val (first, second) = events.toList()
+        viewModel.undoLikely(first)
+        waitFor("undone") { groups() == listOf(listOf("初音未来", "初音ミク", "初音未来 (初音ミク)")) }
+        viewModel.undoLikely(second)
+        waitFor("both undone") { groups().size == 2 }
+        assertEquals(emptyList<Any>(), runBlocking { container.artists.stored.first() })
+        viewModel.undoLikely(second)
+        waitFor("nothing to undo any more") { events.last() == LikelyEvent.UndoFailed }
+    }
+
+    @Test
+    fun `an ignored group stays away until a new name is in it`() {
+        try {
+            lookAtLikely(*miku)
+            viewModel.ignoreLikely(group("罗大佑"))
+            waitFor("ignored") { groups().size == 1 && ignored() == listOf(listOf("罗大佑", "罗大佑（Lo Ta-You）")) && events.size == 1 }
+            viewModel.undoLikely(events.single())
+            waitFor("back") { groups().size == 2 && ignored().isEmpty() }
+            assertEquals(emptySet<Any>(), writeSettings { container.settings.notSameArtists.first() })
+
+            viewModel.ignoreLikely(group("罗大佑"))
+            waitFor("ignored again") { ignored().size == 1 && events.size == 2 }
+            writeSettings { container.settings.resetToDefaults() }
+            // One of them has another name now, and then there is somebody new.
+            viewModel.putUnder(viewModel.likely.value!!.ignored.single().artists.first(), listOf(viewModel.rows.value!!.list.single { it.name == "B" }))
+            waitFor("the other name") { viewModel.likely.value!!.ignored.singleOrNull()?.artists?.any { it.names.size == 2 } == true }
+            runBlocking {
+                container.database.songDao().upsert(
+                    listOf(Song(id = 99, uri = "content://99", title = "New", artist = "Lo Ta-You", path = "/m/99.mp3", inMusicDir = true)),
+                )
+            }
+            waitFor("the group with the new name") { ignored().isEmpty() && groups().any { it.size == 3 && "Lo Ta-You" in it } }
+
+            // Said of all three; an undo leaves what was said before.
+            viewModel.ignoreLikely(group("Lo Ta-You"))
+            waitFor("all three") { ignored().singleOrNull()?.size == 3 && events.size == 3 }
+            viewModel.undoLikely(events.last())
+            waitFor("as before") { ignored().isEmpty() }
+            assertEquals(1, writeSettings { container.settings.notSameArtists.first() }.size)
+            viewModel.ignoreLikely(group("Lo Ta-You"))
+            waitFor("ignored once more") { ignored().size == 1 }
+            viewModel.bringBackLikely(viewModel.likely.value!!.ignored.single())
+            waitFor("brought back") { ignored().isEmpty() && groups().size == 2 }
+        } finally {
+            writeSettings { container.settings.updateNotSameArtists { emptySet() } }
+        }
     }
 
     @Test

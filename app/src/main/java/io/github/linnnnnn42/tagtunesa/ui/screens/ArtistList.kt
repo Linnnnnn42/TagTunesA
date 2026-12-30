@@ -104,7 +104,8 @@ internal val ArtistKeysSaver = listSaver<Set<String>, String>(save = { it.toList
 /**
  * All artists with a search box above them, and the A to Z bar when they are sorted that way. [rows] is null while
  * they are being worked out. With [stateOf] each one shows its state in a filter, which taps and long presses change.
- * With [unfolds] an artist with several names can be unfolded to show the others.
+ * With [unfolds] an artist with several names can be unfolded to show the others. [top] is above them all while no
+ * search is on; it may be empty at times.
  */
 @Composable
 internal fun ArtistList(
@@ -116,6 +117,7 @@ internal fun ArtistList(
     onLongClick: ((ArtistRow) -> Unit)? = null,
     stateOf: ((ArtistRow) -> TagFilterState)? = null,
     unfolds: Boolean = false,
+    top: (@Composable () -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var unfolded by rememberSaveable(stateSaver = ArtistKeysSaver) { mutableStateOf(emptySet<String>()) }
@@ -139,6 +141,7 @@ internal fun ArtistList(
             }
         }
         val showIndex = rows.order == ArtistOrder.Name && query.isBlank() && shown.isNotEmpty()
+        val shownTop = top.takeIf { query.isBlank() }
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
@@ -150,6 +153,8 @@ internal fun ArtistList(
                     bottom = bottomInset + 16.dp,
                 ),
             ) {
+                // Also with nothing in it: what comes into it later is seen then, and not above the edge of the list.
+                if (shownTop != null) item(key = "top") { shownTop() }
                 if (shown.isEmpty()) {
                     item(key = "nothing") {
                         if (query.isBlank()) {
@@ -184,7 +189,8 @@ internal fun ArtistList(
                     letters = ArtistLetters,
                     available = remember(letters) { letters.toSet() },
                     onLetter = { letter ->
-                        PresetIndex.pageFor(letter, letters)?.let { scope.launch { listState.scrollToItem(it) } }
+                        val before = if (shownTop == null) 0 else 1
+                        PresetIndex.pageFor(letter, letters)?.let { scope.launch { listState.scrollToItem(before + it) } }
                     },
                     description = stringResource(R.string.presets_index),
                     actionLabel = { resources.getString(R.string.presets_index_jump, it) },

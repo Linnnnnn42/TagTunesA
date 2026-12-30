@@ -6,18 +6,26 @@ import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.ArtistOrder
 import io.github.linnnnnn42.tagtunesa.domain.ArtistHints
 import io.github.linnnnnn42.tagtunesa.domain.ArtistIndex
+import io.github.linnnnnn42.tagtunesa.domain.NotSameArtists
 import io.github.linnnnnn42.tagtunesa.domain.PresetIndex
 import io.github.linnnnnn42.tagtunesa.domain.StoredArtist
 import io.github.linnnnnn42.tagtunesa.domain.TitleText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -45,6 +53,12 @@ data class ArtistRow(
 ) {
     /** The other names, which are under this one. */
     val aliases: List<ArtistNameRow> get() = names.drop(1)
+
+    /** The names the artist goes by, also when it is only one. */
+    val allNames: List<String> get() = if (names.isEmpty()) listOf(name) else names.map { it.name }
+
+    /** The keys of [allNames]. */
+    val keys: Set<String> get() = if (names.isEmpty()) setOf(key) else names.mapTo(HashSet()) { it.key }
 
     /** Whether the artist goes by the name with this [key]. */
     fun hasKey(key: String): Boolean = key == this.key || names.any { it.key == key }
@@ -124,9 +138,65 @@ class ArtistsViewModel(container: AppContainer) : ViewModel() {
 
     /** Those of [rows] that may be the same as [artist], going by how the names are written, see [ArtistHints]. */
     suspend fun likelySame(artist: ArtistRow, rows: ArtistRows): List<ArtistRow> = withContext(Dispatchers.Default) {
-        fun namesOf(row: ArtistRow) = if (row.names.isEmpty()) listOf(row.name) else row.names.map { it.name }
-        val keys = ArtistHints.of(namesOf(artist), rows.list.flatMap(::namesOf))
+        val keys = ArtistHints.of(artist.allNames, rows.list.flatMap { it.allNames })
         if (keys.isEmpty()) emptyList() else rows.list.filter { row -> !row.hasKey(artist.key) && keys.any(row::hasKey) }
+    }
+
+    /** All artists that may be the same, group by group. Null until they are worked out, only while someone is looking. */
+    val likely: StateFlow<LikelyArtists?> = combine(
+        // The order of the rows is all the same here.
+        rows.filterNotNull().map { LikelyArtists.groupsOf(it.list) }.distinctUntilChanged(),
+        settings.notSameArtists,
+        LikelyArtists::of,
+    ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _likelyChoices = MutableStateFlow(LikelyChoices())
+    val likelyChoices: StateFlow<LikelyChoices> = _likelyChoices.asStateFlow()
+
+    private val _likelyEvents = MutableSharedFlow<LikelyEvent>(extraBufferCapacity = 4)
+    val likelyEvents: SharedFlow<LikelyEvent> = _likelyEvents.asSharedFlow()
+
+    /** Ticks [artist] as one of those that are the same, or unticks it. */
+    fun tickLikely(artist: ArtistRow, isTicked: Boolean) = _likelyChoices.update { it.tick(artist, isTicked) }
+
+    /** Has all of [group] that are put together shown with the name of [artist]. */
+    fun showLikely(group: LikelyGroup, artist: ArtistRow) = _likelyChoices.update { it.show(group, artist) }
+
+    /** Puts the ticked ones of [group] together. */
+    fun mergeLikely(group: LikelyGroup) {
+        val choices = _likelyChoices.value
+        val ticked = choices.tickedOf(group)
+        val shown = choices.shownOf(group)?.takeIf { ticked.size > 1 } ?: return
+        viewModelScope.launch {
+            // Null for a second tap, when they are together already.
+            artists.putUnder(shown.name, ticked.filter { it != shown }.map { it.name })
+                ?.let { _likelyEvents.emit(LikelyEvent.Merged(shown.name, it)) }
+        }
+    }
+
+    /** Doesn't show [group] any more, until someone else is in it. */
+    fun ignoreLikely(group: LikelyGroup) {
+        viewModelScope.launch {
+            val mark = group.asNotSame
+            var replaced: Set<NotSameArtists>? = null
+            settings.updateNotSameArtists { marks -> NotSameArtists.add(marks, mark).also { if (it != marks) replaced = marks - it } }
+            replaced?.let { _likelyEvents.emit(LikelyEvent.Ignored(group.artists.first().name, mark, it)) }
+        }
+    }
+
+    /** Shows an ignored group again. */
+    fun bringBackLikely(group: LikelyGroup) {
+        viewModelScope.launch { settings.updateNotSameArtists { NotSameArtists.remove(it, group.artists.map(ArtistRow::keys)) } }
+    }
+
+    fun undoLikely(event: LikelyEvent) {
+        viewModelScope.launch {
+            when (event) {
+                is LikelyEvent.Merged -> if (!artists.takeApart(event.merged)) _likelyEvents.emit(LikelyEvent.UndoFailed)
+                is LikelyEvent.Ignored -> settings.updateNotSameArtists { it - event.mark + event.replaced }
+                LikelyEvent.UndoFailed -> Unit
+            }
+        }
     }
 
     /** What was [sorted] last, which stays the same until there is something else to sort. */
