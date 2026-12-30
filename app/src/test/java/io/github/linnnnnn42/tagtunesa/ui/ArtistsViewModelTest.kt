@@ -117,7 +117,7 @@ class ArtistsViewModelTest {
         assertEquals("L", row("Lo Ta-You").letter)
         assertTrue("whoever had it open finds it again", row("Lo Ta-You").hasKey(luo.key))
         viewModel.takeOut(row("Lo Ta-You").names.single { it.name == "罗大佑" })
-        waitFor("two artists") { viewModel.count.value == 4 && row("罗大佑").songCount == 3 }
+        waitFor("two artists") { viewModel.count.value == 4 && viewModel.rows.value!!.list.any { it.name == "罗大佑" && it.songCount == 3 } }
         assertEquals(listOf("Luo Da You (罗大佑)"), row("Lo Ta-You").aliases.map { it.name })
     }
 
@@ -154,7 +154,7 @@ class ArtistsViewModelTest {
         assertTrue("and so it is ticked", viewModel.likelyChoices.value.isTicked(group.artist("初音未来")))
 
         viewModel.putUnder(group.artist("初音ミク"), listOf(viewModel.rows.value!!.list.single { it.name == "B" }))
-        waitFor("the artist with two names") { groups().first() == listOf("初音ミク", "初音未来", "初音未来 (初音ミク)") }
+        waitFor("the artist with two names") { groups().firstOrNull() == listOf("初音ミク", "初音未来", "初音未来 (初音ミク)") }
         assertEquals("chosen before", "初音未来", shown(group("初音ミク")))
         assertEquals("初音ミク", LikelyChoices().shownOf(group("初音ミク"))?.name)
     }
@@ -235,7 +235,7 @@ class ArtistsViewModelTest {
 
             // They are together already when the merge of an old group comes: nothing is left behind.
             viewModel.putUnder(group.artist("初音未来 (初音ミク)"), listOf(group.artist("初音未来")))
-            waitFor("put together elsewhere") { groups().first() == rest.single() }
+            waitFor("put together elsewhere") { groups().firstOrNull() == rest.single() }
             viewModel.mergeLikely(group)
             viewModel.ignoreLikely(group("罗大佑"))
             waitFor("the next one") { events.size == 2 }
