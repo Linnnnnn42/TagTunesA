@@ -196,11 +196,15 @@ internal fun ZenPage(vms: AppViewModels, nav: AppNavigation) {
         song = currentSong,
         isPlaying = nowPlaying.isPlaying,
         covered = nav.playerOpen,
+        leaving = nav.zenLeaving,
         actions = remember(vms.zen) {
             ZenActions(
                 onClose = { nav.zenOpen = false },
                 onUpdate = vms.zen::update,
-                onStart = { vms.zen.start(vms.presets.loaded) },
+                onStart = {
+                    vms.zen.start(vms.presets.loaded)
+                    if (vms.zenOpensPlayer()) nav.openPlayerFromZen()
+                },
                 onStyle = vms.zen::setStyle,
                 onClock = vms.zen::setClock,
                 onChart = vms.zen::setChart,
@@ -209,6 +213,13 @@ internal fun ZenPage(vms: AppViewModels, nav: AppNavigation) {
         },
     )
 }
+
+private fun AppViewModels.zenOpensPlayer(): Boolean = zen.flow.value?.opensPlayer(
+    library.settings.value.zenStartPage,
+    song = player.currentSong.value,
+    isEmpty = player.playback.value.queue.isEmpty(),
+    presets = presets.loaded.value,
+) == true
 
 private fun AppViewModels.zenControls() = ZenControls(
     onPause = zen::pause,
@@ -293,6 +304,7 @@ internal fun PlayerPage(
             PlayerZen(zenState, keepScreenOn = zenDisplay?.keepScreenOn == true, presets, zenControls, settings.zenRing)
         },
         upright = upright,
+        onUp = nav::playerIsUp,
     )
 }
 

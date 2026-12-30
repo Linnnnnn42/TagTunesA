@@ -189,6 +189,8 @@ fun FullPlayer(
     zen: PlayerZen? = null,
     /** For what leaves the player from somewhere else, such as a sheet over it. */
     upright: Upright = remember { Upright() },
+    /** It has risen and covers the app. */
+    onUp: () -> Unit = {},
 ) {
     PlayerOrientation(open = visible, upright)
     // What leaves the player (closing it, showing songs found from it, going to the plugins) waits for the
@@ -233,6 +235,7 @@ fun FullPlayer(
         pull = pull,
         // Not sooner, or they would vanish while the player slides away with them.
         onAway = comments::close,
+        onUp = onUp,
         modifier = Modifier
             .background(palette.background)
             .background(

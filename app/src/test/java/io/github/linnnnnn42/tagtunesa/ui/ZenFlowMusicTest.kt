@@ -1,5 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.ui
 
+import io.github.linnnnnn42.tagtunesa.data.ZenStartPage
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.ZenFlow
 import io.github.linnnnnn42.tagtunesa.domain.ZenMusicChoice
@@ -51,6 +52,30 @@ class ZenFlowMusicTest {
         assertTrue(flow(ZenStage(5, music = false, presetId = 3)).isReady(null))
         assertFalse(flow(ZenStage(5, presetId = 3)).isReady(null))
         assertTrue("read, and deleted", flow(ZenStage(5, presetId = 3)).isReady(emptyList()))
+    }
+
+    @Test
+    fun thePlayerOpensOnlyWhenChosenAndWithASongToShow() {
+        val quiet = ZenStage(5, music = false)
+        fun flow(vararg stages: ZenStage) =
+            ZenFlow(stages.mapIndexed { i, stage -> ZenPhaseBlock(i + 1L, ZenPhaseKind.Focus, stage) })
+        fun ZenFlow.opens(song: Song?, isEmpty: Boolean = song == null, presets: List<PresetCard>? = emptyList()) =
+            opensPlayer(ZenStartPage.Player, song, isEmpty, presets)
+
+        val piano = listOf(preset(3, listOf(song)), preset(4, emptyList()))
+        assertFalse(flow(quiet).opensPlayer(ZenStartPage.Zen, song, isEmpty = false, presets = piano))
+        // A song in it stays there, also when the session is quiet and pauses it.
+        assertTrue(flow(quiet).opens(song))
+        assertTrue(flow(ZenStage(5, presetId = 3)).opens(song, presets = null))
+        // An empty one shows something once a preset's songs are in it, those of a later phase too.
+        assertFalse(flow(quiet).opens(null, presets = piano))
+        assertFalse("nothing to keep", flow(ZenStage(5)).opens(null, presets = piano))
+        assertTrue(flow(ZenStage(5, presetId = 3)).opens(null, presets = piano))
+        assertTrue(flow(quiet, ZenStage(5, presetId = 3)).opens(null, presets = piano))
+        assertFalse("without songs", flow(ZenStage(5, presetId = 4)).opens(null, presets = piano))
+        assertFalse("not read yet", flow(ZenStage(5, presetId = 3)).opens(null, presets = null))
+        // Songs the library doesn't have (yet) can't be shown.
+        assertFalse(flow(quiet, ZenStage(5, presetId = 3)).opens(null, isEmpty = false, presets = piano))
     }
 
     @Test

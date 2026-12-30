@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -38,7 +39,10 @@ import io.github.linnnnnn42.tagtunesa.domain.ZenPhaseKind
 import io.github.linnnnnn42.tagtunesa.domain.ZenStyle
 import io.github.linnnnnn42.tagtunesa.playback.ZenPreset
 import io.github.linnnnnn42.tagtunesa.playback.ZenState
+import io.github.linnnnnn42.tagtunesa.ui.AppNavigation
 import io.github.linnnnnn42.tagtunesa.ui.PresetCard
+import io.github.linnnnnn42.tagtunesa.ui.components.HiddenBars
+import io.github.linnnnnn42.tagtunesa.ui.components.RisingSheet
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,10 +76,14 @@ class ZenScreenTest {
     private val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
     private val activity = controller.get()
 
-    private var open by mutableStateOf(false)
+    private val nav = AppNavigation()
+    private var open by nav::zenOpen
     private var state by mutableStateOf<ZenState?>(null)
     private var display by mutableStateOf(ZenDisplay())
-    private var covered by mutableStateOf(false)
+    private var covered by nav::playerOpen
+
+    /** The full player is there too, as an empty sheet, when it is open. */
+    private var hasPlayer by mutableStateOf(false)
     private var pageUnder by mutableStateOf(false)
     private var fontScale by mutableStateOf(1f)
     private var presets by mutableStateOf(emptyList<PresetCard>())
@@ -110,6 +118,9 @@ class ZenScreenTest {
                     if (pageUnder) BackHandler { backsUnder++ }
                 }
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) { Zen() }
+                if (hasPlayer) {
+                    RisingSheet(visible = covered, onDismiss = { covered = false }, onUp = nav::playerIsUp) { Text("The player") }
+                }
             }
         }
         pass(100)
@@ -127,6 +138,7 @@ class ZenScreenTest {
             song = song.takeIf { hasSong },
             isPlaying = isPlaying,
             covered = covered,
+            leaving = nav.zenLeaving,
             actions = ZenActions(
                 onClose = { open = false },
                 onUpdate = {},
@@ -223,6 +235,8 @@ class ZenScreenTest {
         for (check in listOf(
             ::aSessionRisesOverTheAppAndClosesBackToIt,
             ::theSetupGivesWayToTheSessionStartedFromItAndComesBackWhenItEnds,
+            ::thePlayerRisesOverTheSetupAndTheAppIsUnderIt,
+            ::thePlayerClosedOnItsWayUpGoesBackToTheAppToo,
             ::backReachesZenBeforeAPageUnderItThatJoinedLater,
             ::swipingUpOpensThePanelAndDownFoldsItFirst,
             ::nothingInThePanelMovesWhenTheSessionIsPausedOrEnds,
@@ -298,6 +312,72 @@ class ZenScreenTest {
         assertTrue(setupShown)
         assertFalse(sessionShown())
         assertTrue(open)
+    }
+
+    /** Starts a session that shows in the player; the session itself is there a moment later. */
+    private fun startInThePlayer() {
+        state = null
+        hasPlayer = true
+        open = true
+        pass(1_000)
+        assertTrue(setupShown)
+        nav.openPlayerFromZen()
+        pass(100)
+        assertTrue(shows("The player"))
+        state = session()
+    }
+
+    private fun thePlayerRisesOverTheSetupAndTheAppIsUnderIt() {
+        startInThePlayer()
+        var frames = 0
+        while (open) {
+            assertTrue("the player is up by now", ++frames < 60)
+            assertTrue(setupShown)
+            pass(16)
+            assertFalse(sessionShown())
+            assertEquals("the status bar is the player's", 0, HiddenBars.of(activity.window).types)
+        }
+        pass(32)
+        // Nothing of Zen mode is left under it, so that is what a pull shows.
+        assertTrue(shows("The player"))
+        assertFalse(setupShown)
+        assertFalse(sessionShown())
+        drag(width / 2, height / 2, 0f, height * 0.4f)
+        repeat(30) {
+            pass(16)
+            assertFalse(setupShown)
+            assertFalse(sessionShown())
+        }
+        assertFalse(covered)
+        assertFalse(shows("The player"))
+        // Zen mode opened again has the session's page, which closes back to the app.
+        open = true
+        pass(1_000)
+        assertTrue(sessionShown())
+        assertFalse(setupShown)
+        open = false
+        pass(1_000)
+        assertFalse(sessionShown())
+        hasPlayer = false
+    }
+
+    private fun thePlayerClosedOnItsWayUpGoesBackToTheAppToo() {
+        startInThePlayer()
+        pass(50)
+        covered = false
+        pass(1_000)
+        assertFalse(open)
+        assertFalse(setupShown)
+        assertFalse(sessionShown())
+        // Unless it is Zen mode's notification that it makes room for.
+        startInThePlayer()
+        pass(50)
+        nav.openZenFromNotification()
+        pass(1_000)
+        assertFalse(covered)
+        assertTrue(sessionShown())
+        assertFalse(setupShown)
+        hasPlayer = false
     }
 
     private fun backReachesZenBeforeAPageUnderItThatJoinedLater() {

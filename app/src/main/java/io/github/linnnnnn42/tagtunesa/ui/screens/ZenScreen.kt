@@ -121,8 +121,13 @@ fun ZenScreen(
     /** The full player shows over the page: what only moves for the eye can rest. */
     covered: Boolean,
     actions: ZenActions,
+    /**
+     * The session started from the setup shows in the full player instead, which is rising over it: the setup
+     * stays as it is, and the session's page away, until this closes under the player.
+     */
+    leaving: Boolean = false,
 ) {
-    val running = open && state != null
+    val running = open && state != null && !leaving
     // The setup a session was started from stays until the session's page has risen over it, so
     // that dragging the page down then shows the app.
     var setupUnder by remember { mutableStateOf(false) }
@@ -146,7 +151,8 @@ fun ZenScreen(
         AnimatedVisibility(
             visible = open && (state == null || setupUnder),
             enter = if (sessionSeen) EnterTransition.None else slideInHorizontally { it } + fadeIn(),
-            exit = if (open) ExitTransition.None else slideOutHorizontally { it } + fadeOut(),
+            // Under the full player it is gone at once: the player may be pulled down the next moment.
+            exit = if (open || covered) ExitTransition.None else slideOutHorizontally { it } + fadeOut(),
         ) {
             ZenSetupScreen(flow, totalMs, presets, actions)
         }

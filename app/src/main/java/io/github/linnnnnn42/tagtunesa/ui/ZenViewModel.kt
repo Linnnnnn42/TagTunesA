@@ -3,6 +3,8 @@ package io.github.linnnnnn42.tagtunesa.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.AppContainer
+import io.github.linnnnnn42.tagtunesa.data.ZenStartPage
+import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.XiaohanChart
 import io.github.linnnnnn42.tagtunesa.domain.ZenClockMode
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
@@ -121,6 +123,19 @@ class ZenViewModel(container: AppContainer) : ViewModel() {
  */
 internal fun ZenFlow.isReady(presets: List<PresetCard>?): Boolean =
     presets != null || blocks.none { it is ZenPhaseBlock && it.stage.music && it.stage.presetId != null }
+
+/**
+ * Whether the full player opens for a session started now, rather than Zen mode's page: when that is chosen and the
+ * player has a song to show. That is [song], the one in it, or, with nothing in it ([isEmpty]), one of the first
+ * preset in this flow: its songs are put in an empty player right at the start, see
+ * [io.github.linnnnnn42.tagtunesa.playback.ZenEngine]. With [presets] null, not read yet, it can't be told.
+ */
+internal fun ZenFlow.opensPlayer(page: ZenStartPage, song: Song?, isEmpty: Boolean, presets: List<PresetCard>?): Boolean {
+    if (page != ZenStartPage.Player) return false
+    if (song != null || !isEmpty) return song != null
+    val music = music(presets.orEmpty())
+    return blocks.any { music.of(it.id) != null }
+}
 
 /**
  * What each phase block plays, with the songs [presets] have now. One whose preset is gone keeps what

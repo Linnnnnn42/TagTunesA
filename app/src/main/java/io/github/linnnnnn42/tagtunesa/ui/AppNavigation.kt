@@ -51,10 +51,24 @@ internal class AppNavigation(
     var openPresetId by mutableStateOf(openPresetId)
     var openPresetEdit by mutableStateOf(openPresetEdit)
         private set
-    var playerOpen by mutableStateOf(playerOpen)
+    private var playerShown by mutableStateOf(playerOpen)
+    var playerOpen: Boolean
+        get() = playerShown
+        set(value) {
+            playerShown = value
+            // Closed before it had risen: back to the app all the same.
+            if (!value) leaveZen()
+        }
     var settingsOpen by mutableStateOf(settingsOpen)
     var aiOpen by mutableStateOf(aiOpen)
     var zenOpen by mutableStateOf(zenOpen)
+
+    /**
+     * A session was started that shows in the full player: Zen mode's setup stays as it is while the player
+     * rises over it, and then closes out of sight, so that the app is under the player.
+     */
+    var zenLeaving by mutableStateOf(false)
+        private set
 
     /** The artists' page is open over the Tags tab. */
     var artistsOpen by mutableStateOf(artistsOpen)
@@ -108,8 +122,24 @@ internal class AppNavigation(
 
     /** The full player is drawn over the Zen page, so it steps aside for the Zen notification. */
     fun openZenFromNotification() {
+        zenLeaving = false
         zenOpen = true
         playerOpen = false
+    }
+
+    /** From Zen mode's setup to the full player, see [zenLeaving]. */
+    fun openPlayerFromZen() {
+        zenLeaving = true
+        playerOpen = true
+    }
+
+    /** The full player has risen and covers everything. */
+    fun playerIsUp() = leaveZen()
+
+    private fun leaveZen() {
+        if (!zenLeaving) return
+        zenLeaving = false
+        zenOpen = false
     }
 
     /** Leaves the player for the Songs tab, with its search panel showing [query] in [field]. */
@@ -139,7 +169,7 @@ internal class AppNavigation(
                     "playerOpen" to it.playerOpen,
                     "settingsOpen" to it.settingsOpen,
                     "aiOpen" to it.aiOpen,
-                    "zenOpen" to it.zenOpen,
+                    "zenOpen" to (it.zenOpen && !it.zenLeaving),
                     "artistsOpen" to it.artistsOpen,
                 )
             },

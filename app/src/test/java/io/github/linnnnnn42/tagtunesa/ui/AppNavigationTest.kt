@@ -74,6 +74,37 @@ class AppNavigationTest {
     }
 
     @Test
+    fun aSessionInThePlayerLeavesTheAppUnderIt() {
+        val nav = AppNavigation(zenOpen = true)
+        nav.openPlayerFromZen()
+        assertTrue(nav.playerOpen)
+        assertTrue("the setup stays until the player covers it", nav.zenOpen)
+        nav.playerIsUp()
+        assertTrue(nav.playerOpen)
+        assertFalse(nav.zenOpen)
+        nav.playerOpen = false
+        assertFalse(nav.tabsCovered)
+
+        // Closed, or the activity recreated, before it has risen.
+        nav.zenOpen = true
+        nav.openPlayerFromZen()
+        val restored = recreated(nav)
+        assertTrue(restored.playerOpen)
+        assertFalse(restored.zenOpen)
+        nav.playerOpen = false
+        assertFalse(nav.tabsCovered)
+    }
+
+    @Test
+    fun aPlayerOpenedOverZenModeLeavesItWhereItIs() {
+        val nav = AppNavigation(zenOpen = true)
+        nav.playerOpen = true
+        nav.playerIsUp()
+        nav.playerOpen = false
+        assertTrue(nav.zenOpen)
+    }
+
+    @Test
     fun aSearchFromThePlayerShowsInTheSongsTab() {
         val nav = AppNavigation(playerOpen = true)
         nav.showSearch("moon", SearchField.Lyrics)
