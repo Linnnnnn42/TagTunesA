@@ -24,6 +24,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -34,6 +35,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import java.io.Serializable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Which songs a choice on the assistant's page comes to, and what a run asks about. Without an API key nothing is sent. */
 @RunWith(AndroidJUnit4::class)
@@ -183,24 +186,38 @@ class AiScopeSongsTest {
     }
 
     @Test
-    fun `a quick double tap asks once`() {
+    fun `a quick double tap starts one run`() {
+        val totals = mutableSetOf<Int>()
+        viewModel.viewModelScope.launch(Dispatchers.Unconfined) { viewModel.songRun.collect { totals += it.total } }
+        viewModel.start(AiRequest(AiScope.AllSongs))
+        viewModel.start(AiRequest(AiScope.Untagged))
+        waitFor("the run") { viewModel.songRun.value.total > 0 }
+        letStartsThrough()
+        assertEquals("only the second", setOf(0, 3), totals)
+    }
+
+    @Test
+    fun `a tap while a run goes on sends nothing more`() {
+        val answered = CountDownLatch(1)
         writeSettings { container.settings.setAiApiKey("test") }
         try {
             waitFor("the key") { viewModel.settings.value.apiKey == "test" }
             server.answer = { request ->
+                answered.await(15, TimeUnit.SECONDS)
                 val answers = request.songs.map { JSONObject().put("id", it.getInt("id")).put("tags", JSONArray().put("Live")) }
                 JSONObject().put("songs", JSONArray(answers))
             }
             val request = AiRequest(AiScope.Untagged)
             viewModel.start(request)
+            waitFor("the request") { server.requests.size == 1 }
             viewModel.start(request)
-            waitFor("the run") { viewModel.songRun.value.running }
-            // Nor does a tap that comes just as it has begun.
-            viewModel.start(request)
-            waitFor("the answer") { viewModel.songRun.value.suggestions.size == 3 && !viewModel.songRun.value.running }
             letStartsThrough()
+            answered.countDown()
+            waitFor("the answer") { !viewModel.songRun.value.running }
+            assertEquals(3, viewModel.songRun.value.suggestions.size)
             assertEquals(1, server.requests.size)
         } finally {
+            answered.countDown()
             writeSettings { container.settings.setAiApiKey("") }
         }
     }
