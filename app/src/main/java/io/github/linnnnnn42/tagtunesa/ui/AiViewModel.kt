@@ -37,6 +37,7 @@ import io.github.linnnnnn42.tagtunesa.domain.TagDelta
 import io.github.linnnnnn42.tagtunesa.domain.TagFinding
 import io.github.linnnnnn42.tagtunesa.domain.TagGraph
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -272,7 +273,8 @@ class AiViewModel(private val container: AppContainer, songs: Flow<List<Song>>) 
     fun start(request: AiRequest) {
         if (_songRun.value.running) return
         startJob?.cancel()
-        startJob = viewModelScope.launch {
+        // Never at once, however soon the songs are known, so that what comes right after this still counts.
+        startJob = viewModelScope.launch(Dispatchers.Main) {
             val songs = scopeSongs.asked(flowOf(request)).first().songs
             // Through with its work, so that the run doesn't stop it.
             startJob = null
