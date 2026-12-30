@@ -284,6 +284,7 @@ class ArtistRepositoryTest {
         assertEquals(mapOf("Kept" to mapOf(b to TagFilterState.Exclude), "Changed" to mapOf(a to TagFilterState.Require)), rules())
         assertEquals(kept, container.presets.presets.first().single { it.name == "Kept" }.id)
         assertEquals(true, container.presets.restore(deleted))
+        assertEquals("deleted while they were one", mapOf(a to TagFilterState.Include), rules()["Gone"])
 
         // Together with others since, or not all together any more: that counts.
         val first = artists.putUnder("A", listOf("B"))!!

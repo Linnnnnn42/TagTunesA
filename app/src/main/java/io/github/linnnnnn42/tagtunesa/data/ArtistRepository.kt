@@ -116,6 +116,9 @@ class ArtistRepository(
      * Undoes [putUnder]: the names, what they were shown as and their states in the filter and in presets are as they
      * were, the ids too. Where a state was changed since, it stays with the parent alone. False when the names aren't
      * those any more that were together then: whatever was done with them since is left as it is.
+     *
+     * A preset deleted between the two, or a filter replaced there, knows the parent only. If that is undone after this,
+     * the state comes back with the parent, not with the artist who had it before.
      */
     suspend fun takeApart(merged: MergedArtists): Boolean = db.withTransaction {
         val dao = db.artistDao()
