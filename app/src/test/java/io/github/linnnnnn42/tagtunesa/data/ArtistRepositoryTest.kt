@@ -90,6 +90,7 @@ class ArtistRepositoryTest {
         assertEquals("no tag of the user's", listOf("Live"), runBlocking { container.tags.tags.first() }.map { it.name })
         assertEquals("not on songs", setOf(live), runBlocking { container.tags.songIdsByAnyTag.first() }.keys)
 
+        waitFor("included") { artist("罗大佑")?.state == TagFilterState.Include }
         // Tapped round: it stays listed, neutral, so that it can be taken back.
         playing.cycle(artist("罗大佑")!!)
         waitFor("required") { artist("罗大佑")?.state == TagFilterState.Require }
@@ -100,7 +101,8 @@ class ArtistRepositoryTest {
 
         reopen()
         waitForList(3)
-        assertEquals(listOf("aimer"), playing.artists.value.map { it.name })
+        // Read apart from the list.
+        waitFor("the artist") { playing.artists.value.map { it.name } == listOf("aimer") }
     }
 
     @Test
