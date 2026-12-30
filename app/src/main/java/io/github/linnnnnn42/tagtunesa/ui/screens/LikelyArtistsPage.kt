@@ -148,7 +148,8 @@ internal fun LikelyArtistsPage(viewModel: ArtistsViewModel, bottomInset: Dp, onB
                         }
                     }
                     if (ignoredOpen) {
-                        items(likely.ignored, key = { "g ${it.key}" }, contentType = { "ignored" }) { group ->
+                        // Another key than above: the list would follow a card that moves here while it is the first one in view.
+                        items(likely.ignored, key = { "i ${it.key}" }, contentType = { "ignored" }) { group ->
                             IgnoredCard(group, onBringBack = { viewModel.bringBackLikely(group) }, Modifier.animateItem())
                         }
                     }
