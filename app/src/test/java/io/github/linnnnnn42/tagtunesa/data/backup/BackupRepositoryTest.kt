@@ -22,6 +22,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
+import io.github.linnnnnn42.tagtunesa.data.idOf
 import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistLinks
 import io.github.linnnnnn42.tagtunesa.data.playlist.plainLink
 import io.github.linnnnnn42.tagtunesa.data.library.WaitingSongs
@@ -198,6 +199,39 @@ class BackupRepositoryTest {
         assertEquals(new.content(), expected)
         assertEquals("nor on the phone it came from", 0, restore(old, file).tags?.songs)
         assertEquals(expected, old.content())
+    }
+
+    @Test
+    fun `presets with artists come back by the artists' names`() = runBlocking {
+        val live = old.tag("Live")
+        val luo = old.artistDao().idOf("罗大佑")
+        old.preset("Luo", mapOf(luo to TagFilterState.Include, live to TagFilterState.Exclude))
+        old.preset("Both", mapOf(luo to TagFilterState.Require, old.artistDao().idOf("Aimer") to TagFilterState.Include))
+        val file = export(old)
+        assertFalse("artist/" in file || luo.toString() in file)
+
+        // Here Aimer is stored already, as another number and written otherwise, and nobody is by Luo.
+        val aimer = new.artistDao().idOf("ＡＩＭＥＲ")
+        suspend fun rule(name: String): Map<String?, TagFilterState> {
+            val names = new.tagDao().getAllTags().associate { it.id to it.name } + new.artistDao().getAll().associate { it.id to it.name }
+            val preset = new.backupDao().getPresets().first { it.name == name }
+            return new.presetDao().getTagsOfPreset(preset.id).associate { names[it.tagId] to TagFilterState.fromCode(it.state) }
+        }
+        val tagsLeftOut = restore(new, file, setOf(BackupSection.Presets))
+        assertEquals(RestoredPresets(added = 1, different = emptyList(), incomplete = listOf("Luo")), tagsLeftOut.presets)
+        assertEquals(mapOf("罗大佑" to TagFilterState.Require, "ＡＩＭＥＲ" to TagFilterState.Include), rule("Both"))
+        assertEquals(RestoredPresets(added = 1, different = emptyList(), incomplete = emptyList()), restore(new, file).presets)
+        assertEquals(mapOf("罗大佑" to TagFilterState.Include, "Live" to TagFilterState.Exclude), rule("Luo"))
+        assertEquals("each once", setOf(aimer, aimer - 1), new.artistDao().getAll().map { it.id }.toSet())
+        assertEquals("no tags of the user's", listOf("Live"), new.tagDao().getAllNames())
+        assertEquals(RestoredPresets(0, emptyList(), emptyList()), restore(new, file).presets)
+        assertEquals(RestoredPresets(0, emptyList(), emptyList()), restore(old, file).presets)
+
+        // One that is there with another rule stays, and stores no artist.
+        val third = database()
+        third.preset("Both", emptyMap())
+        assertEquals(listOf("Both"), restore(third, file, setOf(BackupSection.Presets)).presets?.different)
+        assertEquals(emptyList<Any>(), third.artistDao().getAll())
     }
 
     @Test

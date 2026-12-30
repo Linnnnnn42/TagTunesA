@@ -4,6 +4,7 @@ import android.util.JsonReader
 import android.util.JsonToken
 import android.util.JsonWriter
 import android.util.MalformedJsonException
+import io.github.linnnnnn42.tagtunesa.data.ARTIST_ROW_NAME
 import io.github.linnnnnn42.tagtunesa.data.match.MatchLimits
 import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistLimits
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
@@ -49,7 +50,7 @@ sealed interface BackupReadResult {
  *  "tags": [{"name": "Calm", "createdAt": 1700000000000, "group": false, "parents": ["Mood"], "songs": [1, 2]}],
  *  "appTags": [{"appTag": "hidden_from_tagi", "songs": [2]}],
  *  "presets": [{"name": "Evening", "createdAt": …, "pinned": true, "cover": 1,
- *               "rule": [{"tag": "Calm", "state": "include"}, {"appTag": "untagged", "state": "exclude"}]}],
+ *               "rule": [{"tag": "Calm", "state": "include"}, {"appTag": "untagged", "state": "exclude"}, {"artist": "A", "state": "require"}]}],
  *  "plays": [{"song": 1, "records": [[startedAt, listenedMs, durationMs, 1 if it counts as a play], …]}],
  *  "matches": [{"song": 1, "platform": "Somewhere", "id": "123", "title": "Rain", "artist": "A", "album": "B",
  *               "duration": 215000, "createdAt": 1766700000000, "item": "{…}"}],
@@ -68,14 +69,20 @@ sealed interface BackupReadResult {
  * each with the song it is and what became of the tag. Keys that aren't known are skipped, so that
  * something can be added without a new version; that is for changes an older app would get wrong. A
  * backup of nothing but [LATER] sections is one: an app from before them ([FIRST_VERSION]) would find
- * nothing in it and call it damaged, when it only needs an update.
+ * nothing in it and call it damaged, when it only needs an update. So is one with an artist in a preset's
+ * rule ([ARTISTS_VERSION]), which an app from before that would call damaged as well. All others stay with
+ * the version that older apps read.
  *
  * Files from while the user could write comments may have "comments", which are skipped as well.
  */
 object BackupFile {
     const val FORMAT = "tagtunes-backup"
-    const val VERSION = 2
     private const val FIRST_VERSION = 1
+    private const val LATER_VERSION = 2
+    private const val ARTISTS_VERSION = 3
+
+    /** The newest one this app reads. */
+    const val VERSION = ARTISTS_VERSION
 
     /** What the first version didn't have. */
     private val LATER = setOf(BackupSection.Matches, BackupSection.Playlists, BackupSection.Plugins)
@@ -88,7 +95,12 @@ object BackupFile {
         writer.setIndent(INDENT)
         writer.beginObject()
         writer.name("format").value(FORMAT)
-        writer.name("version").value(if (LATER.containsAll(data.sections)) VERSION else FIRST_VERSION)
+        val version = when {
+            data.presets.orEmpty().any { preset -> preset.rule.any { it.artist != null } } -> ARTISTS_VERSION
+            LATER.containsAll(data.sections) -> LATER_VERSION
+            else -> FIRST_VERSION
+        }
+        writer.name("version").value(version)
         writer.name("createdAt").value(data.createdAt)
         writer.lines("songs", data.songs) { song ->
             val place = StoragePath.of(song.path)
@@ -126,6 +138,7 @@ object BackupFile {
                     beginObject()
                     rule.name?.let { name("tag").value(it) }
                     rule.appKey?.let { name("appTag").value(it) }
+                    rule.artist?.let { name("artist").value(it) }
                     name("state").value(STATES.getValue(rule.state))
                     endObject()
                 }
@@ -299,6 +312,7 @@ object BackupFile {
                 val names = tags.mapTo(sortedSetOf(String.CASE_INSENSITIVE_ORDER)) { it.name }
                 tags.forEach { tag ->
                     require(tag.name.isNotEmpty() && AppTag.entries.none { AppTag.storedName(it).equals(tag.name, ignoreCase = true) })
+                    require(!tag.name.startsWith(ARTIST_ROW_NAME, ignoreCase = true))
                     require(names.containsAll(tag.parents) && songs.containsAll(tag.songs))
                 }
             }
@@ -403,11 +417,13 @@ object BackupFile {
         private fun rule(): BackupRule {
             var name: String? = null
             var appKey: String? = null
+            var artist: String? = null
             var state: TagFilterState? = null
             fields { field ->
                 when (field) {
                     "tag" -> name = json.nextString().trim()
                     "appTag" -> appKey = json.nextString()
+                    "artist" -> artist = json.nextString().trim()
                     "state" -> {
                         val text = json.nextString()
                         state = STATES.entries.firstOrNull { it.value == text }?.key
@@ -415,8 +431,8 @@ object BackupFile {
                     else -> json.skipValue()
                 }
             }
-            require((name == null) != (appKey == null))
-            return BackupRule(name, appKey, requireNotNull(state))
+            require(listOfNotNull(name, appKey, artist).size == 1 && artist?.isEmpty() != true)
+            return BackupRule(name, appKey, requireNotNull(state), artist)
         }
 
         private fun plays(): List<BackupPlay> {

@@ -77,8 +77,8 @@ data class BackupPreset(
     val rule: List<BackupRule>,
 )
 
-/** One tag of a preset's rule: a tag of the user's by its [name], or one of the app's own by its [appKey]. */
-data class BackupRule(val name: String?, val appKey: String?, val state: TagFilterState) {
+/** One part of a preset's rule: a tag of the user's by its [name], one of the app's own by its [appKey], or an [artist] by a name songs have it by. */
+data class BackupRule(val name: String?, val appKey: String?, val state: TagFilterState, val artist: String? = null) {
     val appTag: AppTag? get() = AppTag.entries.firstOrNull { it.key == appKey }
 }
 

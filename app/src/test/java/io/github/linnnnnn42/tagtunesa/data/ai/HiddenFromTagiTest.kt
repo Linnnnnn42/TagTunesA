@@ -14,6 +14,7 @@ import io.github.linnnnnn42.tagtunesa.data.library.WaitingSongs
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.LibraryOp
 import io.github.linnnnnn42.tagtunesa.domain.PlanIssue
+import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import io.github.linnnnnn42.tagtunesa.ui.AiEditState
 import io.github.linnnnnn42.tagtunesa.ui.AiViewModel
@@ -494,5 +495,36 @@ class HiddenFromTagiTest {
         val vm = askForMixes()
         assertEquals(setOf(AiField.Title), told(2))
         assertEquals(0, vm.hiddenExamples.value)
+    }
+
+    // ---- Artists in the filter and in presets -------------------------------------------------------
+
+    @Test
+    fun `nothing is said of the artists that the filter and presets have`() = runBlocking {
+        // Tidying up, suggesting tags and mixes, each asked twice: before there are any artists, and after.
+        fun askAll(): List<String> {
+            val before = server.requests.size
+            askForMixes()
+            server.answer = tagAll("Calm")
+            val vm = aiViewModel()
+            vm.suggestForSongs(songs.take(3))
+            vm.finishRun()
+            server.answer = { JSONObject().put("operations", JSONArray()) }
+            vm.proposeEdits("Sort them", "English")
+            await("a proposal") { vm.edit.value is AiEditState.Done }
+            // The examples of a tag come in another order each time.
+            return server.requests.drop(before).map { it.user.toString().replace(Regex("title\\dx — artist\\dx"), "example") }
+        }
+        val before = askAll()
+        assertTrue(before.size >= 3)
+
+        val some = container.artists.idOf("artist3x")
+        // By nobody, so that the name could come from nowhere else.
+        val nobody = container.artists.idOf("nobody at all")
+        container.tags.setFilterState(some, TagFilterState.Require)
+        container.tags.setFilterState(nobody, TagFilterState.Exclude)
+        container.presets.create("Theirs", mapOf(some to TagFilterState.Include, nobody to TagFilterState.Exclude, rock to TagFilterState.Include))
+        assertEquals(before, askAll())
+        assertFalse("nobody" in sent() || nobody.toString() in sent())
     }
 }

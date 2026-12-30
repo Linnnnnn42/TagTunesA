@@ -13,6 +13,8 @@ import io.github.linnnnnn42.tagtunesa.data.db.SongMatch
 import io.github.linnnnnn42.tagtunesa.data.db.SongTag
 import io.github.linnnnnn42.tagtunesa.data.db.Tag
 import io.github.linnnnnn42.tagtunesa.data.db.TagParent
+import io.github.linnnnnn42.tagtunesa.data.find
+import io.github.linnnnnn42.tagtunesa.data.idOf
 import io.github.linnnnnn42.tagtunesa.data.library.WaitingSongs
 import io.github.linnnnnn42.tagtunesa.data.library.forgetWaitingIfEmpty
 import io.github.linnnnnn42.tagtunesa.data.library.handOver
@@ -20,6 +22,7 @@ import io.github.linnnnnn42.tagtunesa.data.library.tagAllThatMayBeHidden
 import io.github.linnnnnn42.tagtunesa.data.match.MatchRepository
 import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistLinks
 import io.github.linnnnnn42.tagtunesa.data.playlist.plainLink
+import io.github.linnnnnn42.tagtunesa.data.toArtists
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.domain.ImportedState
 import io.github.linnnnnn42.tagtunesa.domain.SongMatcher
@@ -157,13 +160,12 @@ class BackupRepository(
 
     private suspend fun collectPresets(presets: List<Preset>): List<BackupPreset> {
         val names = db.tagDao().getAllTags().associate { it.id to it.name }
+        val artists = db.artistDao().getAll().toArtists().associate { it.id to it.names.first() }
         val rules = db.presetDao().getAllPresetTags().groupBy { it.presetId }
         return presets.map { preset ->
             val rule = rules[preset.id].orEmpty().mapNotNull { row ->
-                val state = TagFilterState.fromCode(row.state)
-                val appKey = AppTag.of(row.tagId)?.key
-                val name = names[row.tagId]
-                if (state == TagFilterState.Neutral || (appKey == null && name == null)) null else BackupRule(name, appKey, state)
+                BackupRule(names[row.tagId], AppTag.of(row.tagId)?.key, TagFilterState.fromCode(row.state), artists[row.tagId])
+                    .takeIf { it.state != TagFilterState.Neutral && (it.name ?: it.appKey ?: it.artist) != null }
             }
             BackupPreset(preset.name, preset.createdAt, preset.pinned, preset.coverSongId, rule)
         }
@@ -322,15 +324,18 @@ class BackupRepository(
             val different = ArrayList<String>()
             val incomplete = ArrayList<String>()
             presets.forEach { preset ->
-                // Null when a tag isn't here, such as when the tags were left out.
-                val rule: Map<Long, TagFilterState>? = preset.rule.map { part ->
-                    (part.appTag?.id ?: part.name?.let { tagsByName[it]?.id }) to part.state
-                }.takeIf { parts -> parts.none { it.first == null } }?.associate { (id, state) -> requireNotNull(id) to state }
+                // Null when a tag isn't here, such as when the tags were left out. Artists always are, with or without
+                // songs: one that isn't stored yet has no id here, and gets one only for a preset that is added.
+                val parts = preset.rule.map { part ->
+                    val id = part.artist?.let { db.artistDao().find(it)?.id } ?: part.appTag?.id ?: part.name?.let { tagsByName[it]?.id }
+                    Triple(id, part.artist, part.state)
+                }
+                val rule = parts.takeIf { all -> all.none { (id, artist) -> id == null && artist == null } }
                 val existing = here[preset.name]
                 when {
                     existing != null -> {
                         val own = dao.getTagsOfPreset(existing.id).associate { it.tagId to TagFilterState.fromCode(it.state) }
-                        if (own.filterValues { it != TagFilterState.Neutral } != rule) {
+                        if (own.filterValues { it != TagFilterState.Neutral } != rule?.associate { (id, _, state) -> id to state }) {
                             different += preset.name
                         } else if (existing.coverSongId == null) {
                             // Such as one restored before whose cover's song the user stopped waiting for.
@@ -341,7 +346,9 @@ class BackupRepository(
                     else -> {
                         val new = Preset(name = preset.name, createdAt = preset.createdAt, pinned = preset.pinned)
                         val id = dao.insertPreset(new)
-                        rule.forEach { (tagId, state) -> dao.restorePresetTag(id, tagId, state.code) }
+                        rule.forEach { (tagId, artist, state) ->
+                            dao.restorePresetTag(id, tagId ?: db.artistDao().idOf(requireNotNull(artist)), state.code)
+                        }
                         preset.cover?.let { newCovers.getOrPut(it, ::ArrayList) += id }
                         here[preset.name] = new.copy(id = id)
                         added++

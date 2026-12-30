@@ -114,6 +114,23 @@ class BackupFileTest {
         assertEquals("with something for it", 1, version(matches.copy(plays = full.plays)))
     }
 
+    /** One from before artists knows only tags in a rule: to it the file would be damaged. */
+    @Test
+    fun `an app that knows no artists in presets says that it is too old, but only when there are any`() {
+        fun withRule(vararg rule: BackupRule) =
+            BackupData(full.createdAt, presets = listOf(BackupPreset("Luo", createdAt = 7, pinned = false, cover = null, rule = rule.toList())))
+        val artist = BackupRule(null, null, TagFilterState.Include, artist = "罗大佑 \"x\"")
+        val data = withRule(artist, BackupRule("Live", null, TagFilterState.Exclude))
+        val text = text(data)
+        assertEquals(3, JSONObject(text).getInt("version"))
+        assertEquals(data, (read(text) as BackupReadResult.Read).data)
+        assertEquals(1, JSONObject(text(withRule(BackupRule("Live", null, TagFilterState.Exclude)))).getInt("version"))
+        for (broken in listOf(text.replace("罗大佑 \\\"x\\\"", " "), text.replace("\"artist\":", "\"tag\":\"Live\",\"artist\":"), text.replace("\"artist\":", "\"x\":"))) {
+            assertNotEquals(text, broken)
+            assertEquals(BackupReadResult.Damaged, read(broken))
+        }
+    }
+
     /** As the app wrote them while the user could comment on songs. */
     @Test
     fun `comments in an old file are skipped, whatever is in them`() {
@@ -153,8 +170,8 @@ class BackupFileTest {
             assertEquals(it, BackupReadResult.NotBackup, read(it))
         }
         assertEquals(BackupReadResult.NotBackup, BackupFile.read(byteArrayOf(-1, -40, -1, -32).inputStream()))
-        assertEquals(BackupReadResult.Newer, read("""{"format":"tagtunes-backup","version":3,"tags":"something else"}"""))
-        assertEquals(BackupReadResult.Newer, read("""{"version":3,"format":"tagtunes-backup"}"""))
+        assertEquals(BackupReadResult.Newer, read("""{"format":"tagtunes-backup","version":4,"tags":"something else"}"""))
+        assertEquals(BackupReadResult.Newer, read("""{"version":4,"format":"tagtunes-backup"}"""))
         assertEquals("nothing in it", BackupReadResult.Damaged, read("""{"format":"tagtunes-backup","version":1}"""))
     }
 
@@ -181,6 +198,7 @@ class BackupFileTest {
         damaged("\"require\"", "\"maybe\"")
         damaged("\"name\":\"Calm\"", "\"name\":\" \"")
         damaged("\"name\":\"Calm\"", "\"name\":\"\u200Duntagged\"")
+        damaged("\"name\":\"Calm\"", "\"name\":\"\u200Dartist/-1000\"")
         damaged("[150,9,0,1]", "[150,9]")
         damaged("[150,9,0,1]", "[150,-9,0,1]")
         damaged("[150,9,0,1]", "[150,\"x\",0,1]")
