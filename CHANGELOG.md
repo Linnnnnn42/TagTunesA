@@ -30,6 +30,10 @@ by kind.
   in the notification and on the lock screen. Searching any of the names finds the songs of all of them, and sorting,
   Mix, presets and finding duplicates take them as one artist. A name can be taken out again at any time. Your music
   files stay as they are. Backups have the names too; TagTunes 1.7.0 and older can't open a backup with any.
+- **Added** See all artists that may be the same at once: "May be the same artist" on top of the Artists page lists them
+  group by group. Untick a name that doesn't belong, tap the one to be shown, then merge, or ignore the group. Both can
+  be undone right away, and ignored groups are at the bottom to be brought back. One comes back by itself only when a new
+  name joins it. A backup of the settings has the ignored groups too.
 
 ### Mix & presets
 - **Added** Artists can be chosen beside tags, in Mix and in a preset: "Artists" above your tags opens a list with a
