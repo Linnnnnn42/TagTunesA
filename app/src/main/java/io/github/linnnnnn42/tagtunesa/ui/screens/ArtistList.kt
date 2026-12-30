@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,13 +97,13 @@ internal fun ArtistList(
     onClick: (ArtistRow) -> Unit,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
+    listState: LazyListState = rememberLazyListState(),
     onLongClick: ((ArtistRow) -> Unit)? = null,
     stateOf: ((ArtistRow) -> TagFilterState)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
     Column(modifier) {
         ArtistSearchField(query, onChange = { query = it }, onSearch = { focus.clearFocus() })
         if (rows == null) {

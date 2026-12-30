@@ -2,6 +2,7 @@ package io.github.linnnnnn42.tagtunesa.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -32,10 +34,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -49,7 +53,9 @@ import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.ui.ArtistRow
 import io.github.linnnnnn42.tagtunesa.ui.ArtistsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.ArtistIcon
+import io.github.linnnnnn42.tagtunesa.ui.components.scrollToTop
 import io.github.linnnnnn42.tagtunesa.ui.components.steadyStatusBarsPadding
+import kotlinx.coroutines.launch
 
 /** All artists of the library. A tap on one opens a panel, see [ArtistPanelSheet]; [mixStates] is the Mix tab's filter. */
 @Composable
@@ -66,17 +72,20 @@ internal fun ArtistsPage(
     val ids by viewModel.storedIds.collectAsStateWithLifecycle()
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .steadyStatusBarsPadding(),
-        ) {
+        Column(Modifier.fillMaxSize()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
+                    // Back to the top, as on a tab's header. The buttons keep their taps to themselves.
+                    .pointerInput(listState) {
+                        detectTapGestures(onDoubleTap = { scope.launch { listState.scrollToTop() } })
+                    }
+                    .steadyStatusBarsPadding()
                     .padding(horizontal = 4.dp, vertical = 8.dp),
             ) {
                 IconButton(onClick = onBack) {
@@ -105,6 +114,7 @@ internal fun ArtistsPage(
                     openKey = it.key
                 },
                 bottomInset = bottomInset,
+                listState = listState,
             )
         }
     }
