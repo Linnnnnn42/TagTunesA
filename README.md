@@ -72,6 +72,8 @@ Other languages: [English](README.md), [中文](README-zh.md).
   (or swiping it left) in a list. In both places *New tag* creates a tag and puts it on the song
   at once; in the full player its dialog takes the cover colors. Tags a song already has through
   a sub-tag are marked
+- *Artists*, below the app's own tags, lists all artists of the library with a search box, by number of songs or A to Z.
+  They are worked out from the songs and are no tags of yours: they can't be put on songs, and Tagi isn't told about them
 - **Mix tab**: mix a playlist from tags. The tag filter hides above the playlist: pull the
   list down (or tap the filter button) to show it, push it back up or scroll to hide it. Each tag
   cycles *neutral → include → require → exclude* (a long press requires an unused tag and resets any other): the playlist holds the songs carrying any

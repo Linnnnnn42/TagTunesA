@@ -33,8 +33,9 @@ class AppNavigationTest {
         assertTrue(AppNavigation(settingsOpen = true).tabsCovered)
         assertTrue(AppNavigation(aiOpen = true).tabsCovered)
         assertTrue(AppNavigation(zenOpen = true).tabsCovered)
-        // The preset's page belongs to its tab: the mini player stays over it.
+        // The preset's page and the artists' belong to their tabs: the mini player stays over them.
         assertFalse(AppNavigation(openPresetId = 7).tabsCovered)
+        assertFalse(AppNavigation(artistsOpen = true).tabsCovered)
     }
 
     @Test
@@ -109,6 +110,7 @@ class AppNavigationTest {
                 settingsOpen = true,
                 aiOpen = true,
                 zenOpen = true,
+                artistsOpen = true,
             ),
         )
         assertEquals(Tab.Tags, restored.tab)
@@ -118,12 +120,13 @@ class AppNavigationTest {
         assertTrue(restored.settingsOpen)
         assertTrue(restored.aiOpen)
         assertTrue(restored.zenOpen)
+        assertTrue(restored.artistsOpen)
     }
 
     @Test
     fun eachPageIsRestoredAsItself() {
         assertNull(recreated(AppNavigation()).openPresetId)
-        val pages = listOf(AppNavigation::playerOpen, AppNavigation::settingsOpen, AppNavigation::aiOpen, AppNavigation::zenOpen)
+        val pages = listOf(AppNavigation::playerOpen, AppNavigation::settingsOpen, AppNavigation::aiOpen, AppNavigation::zenOpen, AppNavigation::artistsOpen)
         pages.forEach { open ->
             val restored = recreated(AppNavigation().also { open.set(it, true) })
             pages.forEach { assertEquals("${it.name} after ${open.name}", it == open, it.get(restored)) }

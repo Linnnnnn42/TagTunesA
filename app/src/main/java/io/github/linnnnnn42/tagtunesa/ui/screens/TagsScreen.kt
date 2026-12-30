@@ -57,6 +57,7 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.TagFinding
 import io.github.linnnnnn42.tagtunesa.domain.TagTreeRow
+import io.github.linnnnnn42.tagtunesa.ui.ArtistsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.MoveViewModel
 import io.github.linnnnnn42.tagtunesa.ui.TagEvent
 import io.github.linnnnnn42.tagtunesa.ui.TagsViewModel
@@ -78,11 +79,13 @@ private val LongSetSaver = listSaver<Set<Long>, Long>(save = { it.toList() }, re
 fun TagsScreen(
     viewModel: TagsViewModel,
     moveViewModel: MoveViewModel,
+    artistsViewModel: ArtistsViewModel,
     snackbar: SnackbarHostState,
     bottomInset: Dp,
     onOpenAi: () -> Unit,
     onFindSongs: (tagId: Long) -> Unit,
     onViewSongs: (tagId: Long) -> Unit,
+    onOpenArtists: () -> Unit,
 ) {
     val resources = LocalResources.current
     val tags by viewModel.tags.collectAsStateWithLifecycle()
@@ -91,6 +94,7 @@ fun TagsScreen(
     val totals by viewModel.totalSongCounts.collectAsStateWithLifecycle()
     val covers by viewModel.covers.collectAsStateWithLifecycle()
     val appTags by viewModel.appTags.collectAsStateWithLifecycle()
+    val artistCount by artistsViewModel.count.collectAsStateWithLifecycle()
     val tagsById = remember(tags) { tags.associateBy { it.id } }
     // The app's tag that songs can be given, for the panel and what opens from it: like a tag of the
     // user's there, under its name in the app's language.
@@ -245,18 +249,28 @@ fun TagsScreen(
             contentPadding = PaddingValues(bottom = bottomInset + 16.dp),
         ) {
             // The app's own tags first, read-only: a tap shows their songs, or the panel of the one
-            // that songs can be given.
+            // that songs can be given. The way to the artists ends their card.
             itemsIndexed(appTags, key = { _, summary -> "app/" + summary.tag.key }) { index, summary ->
                 AppTagRow(
                     summary = summary,
                     firstInCard = index == 0,
-                    lastInCard = index == appTags.lastIndex,
                     coverPhaseMs = index % 4 * 700L,
                     coversPaused = coversPaused,
                     enabled = !selecting,
                     onOpen = {
                         openKey = null
                         if (summary.tag.onSongs) panelId = summary.tag.id else onViewSongs(summary.tag.id)
+                    },
+                )
+            }
+            item(key = "app/artists") {
+                ArtistsRow(
+                    count = artistCount,
+                    firstInCard = appTags.isEmpty(),
+                    enabled = !selecting,
+                    onOpen = {
+                        openKey = null
+                        onOpenArtists()
                     },
                 )
             }

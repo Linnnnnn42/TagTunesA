@@ -10,6 +10,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +21,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
@@ -40,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -56,6 +59,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.TagWithCount
 import io.github.linnnnnn42.tagtunesa.domain.TagTreeRow
 import io.github.linnnnnn42.tagtunesa.domain.AppTag
 import io.github.linnnnnn42.tagtunesa.ui.AppTagSummary
+import io.github.linnnnnn42.tagtunesa.ui.components.ArtistIcon
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverStack
 import io.github.linnnnnn42.tagtunesa.ui.components.icon
 import io.github.linnnnnn42.tagtunesa.ui.components.label
@@ -322,12 +326,63 @@ private fun TagRowContent(
 internal fun AppTagRow(
     summary: AppTagSummary,
     firstInCard: Boolean,
-    lastInCard: Boolean,
     coverPhaseMs: Long,
     coversPaused: () -> Boolean,
     enabled: Boolean,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+) = AppRow(
+    icon = summary.tag.icon,
+    title = summary.tag.label(),
+    subtitle = pluralStringResource(R.plurals.tags_song_count, summary.songCount, summary.songCount),
+    firstInCard = firstInCard,
+    lastInCard = false,
+    enabled = enabled,
+    onClickLabel = stringResource(if (summary.tag.onSongs) R.string.tag_panel_open else R.string.tag_panel_view_songs),
+    onOpen = onOpen,
+    modifier = modifier,
+) {
+    if (summary.covers.isNotEmpty()) {
+        Spacer(Modifier.width(12.dp))
+        CoverStack(summary.covers, phaseMs = coverPhaseMs, paused = coversPaused)
+    }
+}
+
+/** The way to the artists' page, under the app's own tags in their card. [count] is null while it isn't known. */
+@Composable
+internal fun ArtistsRow(count: Int?, firstInCard: Boolean, enabled: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) = AppRow(
+    icon = ArtistIcon,
+    title = stringResource(R.string.artists),
+    subtitle = count?.let { pluralStringResource(R.plurals.artist_split_count, it, it) }.orEmpty(),
+    firstInCard = firstInCard,
+    lastInCard = true,
+    enabled = enabled,
+    onClickLabel = null,
+    onOpen = onOpen,
+    modifier = modifier,
+) {
+    Spacer(Modifier.width(12.dp))
+    Icon(
+        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(24.dp),
+    )
+}
+
+/** A row of the card with what the app itself provides, with [trailing] at its end. */
+@Composable
+private fun AppRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    firstInCard: Boolean,
+    lastInCard: Boolean,
+    enabled: Boolean,
+    onClickLabel: String?,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: @Composable RowScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(
@@ -341,12 +396,7 @@ internal fun AppTagRow(
             .padding(start = 12.dp, end = 12.dp, top = if (firstInCard) 10.dp else 0.dp)
             .clip(shape)
             .background(colors.surfaceContainerLow)
-            .clickable(
-                enabled = enabled,
-                role = Role.Button,
-                onClickLabel = stringResource(if (summary.tag.onSongs) R.string.tag_panel_open else R.string.tag_panel_view_songs),
-                onClick = onOpen,
-            )
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = onClickLabel, onClick = onOpen)
             .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
             .padding(top = if (firstInCard) 4.dp else 0.dp, bottom = if (lastInCard) 4.dp else 0.dp)
             .padding(start = RowStartPadding, end = 12.dp, top = 8.dp, bottom = 8.dp),
@@ -358,28 +408,20 @@ internal fun AppTagRow(
                 .background(colors.primaryContainer, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(summary.tag.icon, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                summary.tag.label(),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                pluralStringResource(R.plurals.tags_song_count, summary.songCount, summary.songCount),
+                subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (summary.covers.isNotEmpty()) {
-            Spacer(Modifier.width(12.dp))
-            CoverStack(summary.covers, phaseMs = coverPhaseMs, paused = coversPaused)
-        }
+        trailing()
     }
 }
 

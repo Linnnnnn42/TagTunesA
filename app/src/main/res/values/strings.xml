@@ -210,6 +210,12 @@
     <string name="artists_none">No artists yet</string>
     <string name="artists_order_count">Number of songs</string>
     <string name="artists_order_name">A to Z</string>
+    <string name="artist_view_songs">View songs</string>
+    <string name="artist_view_songs_desc">In Songs, found by the artist</string>
+    <string name="artist_add_to_mix">Add to Mix</string>
+    <string name="artist_add_to_mix_desc">Includes the artist; what else is chosen there stays</string>
+    <string name="artist_in_mix">Already in Mix</string>
+    <string name="artist_added_to_mix">\"%1$s\" added to Mix</string>
     <string name="artists_pick">Choose artists</string>
     <string name="artists_pick_hint">Tap to cycle how an artist combines; long press to switch between require and reset.</string>
     <string name="folder_tag_title">\"%1$s\" by folder</string>

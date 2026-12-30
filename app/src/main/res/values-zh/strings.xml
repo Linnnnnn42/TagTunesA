@@ -190,6 +190,12 @@
     <string name="artists_none">还没有歌手</string>
     <string name="artists_order_count">歌曲数量</string>
     <string name="artists_order_name">A 到 Z</string>
+    <string name="artist_view_songs">查看歌曲</string>
+    <string name="artist_view_songs_desc">在歌曲页里按歌手搜索</string>
+    <string name="artist_add_to_mix">加到组合</string>
+    <string name="artist_add_to_mix_desc">包含这位歌手，组合里原来选的不变</string>
+    <string name="artist_in_mix">已经在组合里</string>
+    <string name="artist_added_to_mix">已把「%1$s」加到组合</string>
     <string name="artists_pick">选择歌手</string>
     <string name="artists_pick_hint">点击轮换组合方式，长按在限定和复原间轮换</string>
     <string name="folder_tag_title">按文件夹设置「%1$s」</string>

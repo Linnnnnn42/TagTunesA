@@ -165,7 +165,7 @@ internal fun TagPanelSheet(
 }
 
 /** What a [PanelAction] shows and does. */
-private class TagAction(
+internal class TagAction(
     val icon: ImageVector,
     @param:StringRes val title: Int,
     @param:StringRes val description: Int,
@@ -173,7 +173,7 @@ private class TagAction(
 )
 
 @Composable
-private fun ActionList(actions: List<TagAction>) {
+internal fun ActionList(actions: List<TagAction>) {
     Column(verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
         actions.forEachIndexed { i, action ->
             Surface(

@@ -43,6 +43,7 @@ internal class AppNavigation(
     settingsOpen: Boolean = false,
     aiOpen: Boolean = false,
     zenOpen: Boolean = false,
+    artistsOpen: Boolean = false,
 ) {
     var tab by mutableStateOf(tab)
 
@@ -54,6 +55,9 @@ internal class AppNavigation(
     var settingsOpen by mutableStateOf(settingsOpen)
     var aiOpen by mutableStateOf(aiOpen)
     var zenOpen by mutableStateOf(zenOpen)
+
+    /** The artists' page is open over the Tags tab. */
+    var artistsOpen by mutableStateOf(artistsOpen)
 
     /** Song the AI helper was opened for, from its tag sheet. */
     var aiSong by mutableStateOf<Song?>(null)
@@ -136,6 +140,7 @@ internal class AppNavigation(
                     "settingsOpen" to it.settingsOpen,
                     "aiOpen" to it.aiOpen,
                     "zenOpen" to it.zenOpen,
+                    "artistsOpen" to it.artistsOpen,
                 )
             },
             restore = {
@@ -147,6 +152,7 @@ internal class AppNavigation(
                     settingsOpen = it["settingsOpen"] as Boolean,
                     aiOpen = it["aiOpen"] as Boolean,
                     zenOpen = it["zenOpen"] as Boolean,
+                    artistsOpen = it["artistsOpen"] as Boolean,
                 )
             },
         )

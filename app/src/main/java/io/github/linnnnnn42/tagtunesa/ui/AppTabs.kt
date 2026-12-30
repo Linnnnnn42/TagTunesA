@@ -33,12 +33,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.domain.SearchField
+import io.github.linnnnnn42.tagtunesa.domain.SongSearch
 import io.github.linnnnnn42.tagtunesa.ui.player.MiniPlayer
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerPalette
 import io.github.linnnnnn42.tagtunesa.ui.player.currentLyricLine
 import io.github.linnnnnn42.tagtunesa.ui.player.currentSyncedLine
 import io.github.linnnnnn42.tagtunesa.ui.player.miniLineSweep
 import io.github.linnnnnn42.tagtunesa.ui.player.miniLyricText
+import io.github.linnnnnn42.tagtunesa.ui.screens.ArtistsPage
 import io.github.linnnnnn42.tagtunesa.ui.screens.MixSuggestActions
 import io.github.linnnnnn42.tagtunesa.ui.screens.MixSuggestSheet
 import io.github.linnnnnn42.tagtunesa.ui.screens.PlayingScreen
@@ -51,7 +54,7 @@ import io.github.linnnnnn42.tagtunesa.ui.screens.TagsScreen
 /** Space reserved at the bottom of lists for the floating mini player. */
 private val MiniPlayerSpace = 92.dp
 
-/** The tabs with their bar, the page of a preset over the Presets, the snackbar and the mini player. */
+/** The tabs with their bar, the pages that open over one of them, the snackbar and the mini player. */
 @Composable
 internal fun AppTabs(
     vms: AppViewModels,
@@ -88,6 +91,7 @@ internal fun AppTabs(
             TabContent(vms, nav, jumps, snackbar, tabStates)
 
             OpenPresetPage(vms, nav)
+            OpenArtistsPage(vms, nav, jumps)
 
             SnackbarHost(
                 hostState = snackbar,
@@ -173,11 +177,13 @@ private fun TabContent(
             Tab.Tags -> TagsScreen(
                 vms.tags,
                 vms.move,
+                vms.artists,
                 snackbar,
                 bottomInset = MiniPlayerSpace,
                 onOpenAi = { nav.openAi() },
                 onFindSongs = { tagId -> nav.openAi(tagId = tagId) },
                 onViewSongs = jumps::viewTagInMix,
+                onOpenArtists = { nav.artistsOpen = true },
             )
 
             Tab.Songs -> SongsScreen(
@@ -248,6 +254,33 @@ private fun OpenPresetPage(vms: AppViewModels, nav: AppNavigation) {
                         },
                     )
                 },
+            )
+        }
+    }
+}
+
+/** The artists' page, over the Tags tab. */
+@Composable
+private fun OpenArtistsPage(vms: AppViewModels, nav: AppNavigation, jumps: AppJumps) {
+    // The search and the place in the list are still there after a look at another tab, until the page is closed.
+    val states = rememberSaveableStateHolder()
+    AnimatedVisibility(
+        visible = nav.tab == Tab.Tags && nav.artistsOpen,
+        enter = slideInHorizontally { it } + fadeIn(),
+        exit = slideOutHorizontally { it } + fadeOut(),
+    ) {
+        states.SaveableStateProvider("artists") {
+            val mixStates by vms.playing.states.collectAsStateWithLifecycle()
+            ArtistsPage(
+                viewModel = vms.artists,
+                mixStates = mixStates,
+                bottomInset = MiniPlayerSpace,
+                onBack = {
+                    nav.artistsOpen = false
+                    states.removeState("artists")
+                },
+                onViewSongs = { name -> jumps.searchSongs(SongSearch.quoted(name), SearchField.Artist) },
+                onAddToMix = jumps::addArtistToMix,
             )
         }
     }

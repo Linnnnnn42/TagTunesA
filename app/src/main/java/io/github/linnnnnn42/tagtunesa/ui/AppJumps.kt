@@ -93,6 +93,18 @@ internal class AppJumps(
         replaceMix(mapOf(tagId to TagFilterState.Include), resources.getString(R.string.tag_view_songs_replaced, name))
     }
 
+    /** Includes the artist called [name] in the Mix tab's filter, with a way to go there. */
+    fun addArtistToMix(name: String) = vms.playing.includeArtist(name) {
+        scope.launch {
+            val result = snackbar.showSnackbar(
+                resources.getString(R.string.artist_added_to_mix, name),
+                actionLabel = resources.getString(R.string.presets_view),
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) nav.tab = Tab.Playing
+        }
+    }
+
     // Sets the Mix tab's filter to [states]; the combination it replaced can come back.
     // With [play], its songs start playing from the first, as a tap on it in the tab would; the
     // undo brings back the combination only, not what was playing.

@@ -1,0 +1,192 @@
+package io.github.linnnnnn42.tagtunesa.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.linnnnnn42.tagtunesa.R
+import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import io.github.linnnnnn42.tagtunesa.ui.ArtistRow
+import io.github.linnnnnn42.tagtunesa.ui.ArtistsViewModel
+import io.github.linnnnnn42.tagtunesa.ui.components.ArtistIcon
+import io.github.linnnnnn42.tagtunesa.ui.components.steadyStatusBarsPadding
+
+/** All artists of the library. A tap on one opens a panel, see [ArtistPanelSheet]; [mixStates] is the Mix tab's filter. */
+@Composable
+internal fun ArtistsPage(
+    viewModel: ArtistsViewModel,
+    mixStates: Map<Long, TagFilterState>,
+    bottomInset: Dp,
+    onBack: () -> Unit,
+    onViewSongs: (name: String) -> Unit,
+    onAddToMix: (name: String) -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    val rows by viewModel.rows.collectAsStateWithLifecycle()
+    val ids by viewModel.storedIds.collectAsStateWithLifecycle()
+    var openKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val focus = LocalFocusManager.current
+
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .steadyStatusBarsPadding(),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.settings_back))
+                }
+                Spacer(Modifier.width(4.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.artists),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    val count = rows?.list?.size
+                    Text(
+                        count?.let { pluralStringResource(R.plurals.artist_split_count, it, it) }.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                ArtistOrderButton(rows?.order, viewModel::setOrder)
+            }
+            ArtistList(
+                rows = rows,
+                onClick = {
+                    focus.clearFocus()
+                    openKey = it.key
+                },
+                bottomInset = bottomInset,
+            )
+        }
+    }
+
+    // Gone from the library while the panel was open: it closes.
+    val open = remember(rows, openKey) { openKey?.let { key -> rows?.list?.firstOrNull { it.key == key } } }
+    if (open != null) {
+        val state = ids[open.key]?.let(mixStates::get)
+        ArtistPanelSheet(
+            artist = open,
+            inMix = state == TagFilterState.Include || state == TagFilterState.Require,
+            onViewSongs = {
+                openKey = null
+                onViewSongs(open.name)
+            },
+            onAddToMix = {
+                openKey = null
+                onAddToMix(open.name)
+            },
+            onDismiss = { openKey = null },
+        )
+    }
+}
+
+/** What a tap on an artist opens, like the panel of a tag ([TagPanelSheet]). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ArtistPanelSheet(
+    artist: ArtistRow,
+    /** The Mix tab's filter has the artist already, and not to leave their songs out. */
+    inMix: Boolean,
+    onViewSongs: () -> Unit,
+    onAddToMix: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                // Starts above what is in the containers.
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(artist.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        pluralStringResource(R.plurals.tags_song_count, artist.songCount, artist.songCount),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(16.dp))
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(ArtistIcon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+            ActionList(
+                listOf(
+                    TagAction(Icons.Rounded.LibraryMusic, R.string.artist_view_songs, R.string.artist_view_songs_desc, onViewSongs),
+                    TagAction(
+                        Icons.AutoMirrored.Rounded.QueueMusic,
+                        R.string.artist_add_to_mix,
+                        if (inMix) R.string.artist_in_mix else R.string.artist_add_to_mix_desc,
+                        onAddToMix.takeIf { !inMix },
+                    ),
+                ),
+            )
+        }
+    }
+}

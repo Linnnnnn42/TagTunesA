@@ -12,6 +12,10 @@ by kind.
 
 ## [Unreleased]
 
+### Tags
+- **Added** All artists in one place: "Artists" on the Tags tab, with a search box, sorted by the number of songs or A to
+  Z. Tap one to see the songs or to add the artist to Mix.
+
 ### Mix & presets
 - **Added** Artists can be chosen beside tags, in Mix and in a preset: "Artists" above your tags opens a list with a
   search box, and each artist chosen can be included, required or excluded as a tag can. So one artist without the live
