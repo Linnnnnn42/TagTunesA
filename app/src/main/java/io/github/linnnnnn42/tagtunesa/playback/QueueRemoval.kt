@@ -6,13 +6,13 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 
-/** Up to so many places in the queue songs are taken out of one by one. */
-private const val MAX_PLACES = 8
-
 /**
  * Takes the songs [songIds] out of the queue. When the current one is among them, the next one that
  * stays plays on, or waits if playback was paused; without a next one, playback ends as at the end
  * of any queue. The others keep their order, the shuffled one too; [shuffleOrder] is the player's, or any made from it.
+ *
+ * It takes a few steps however many songs go, as with each the player makes a list of the whole queue anew: thousands
+ * of songs would hold up the app for seconds.
  */
 @OptIn(UnstableApi::class)
 internal fun ExoPlayer.removeSongs(songIds: Set<Long>, shuffleOrder: StartFirstShuffleOrder) {
@@ -23,48 +23,24 @@ internal fun ExoPlayer.removeSongs(songIds: Set<Long>, shuffleOrder: StartFirstS
     if (currentMediaItemIndex in going && playbackState != Player.STATE_ENDED) {
         nextStaying(going)?.let { seekToDefaultPosition(it) }
     }
-    // The current song, if it still goes, goes last, so that playback stops once.
+    // The current song isn't touched, or, if it still goes, goes last, so that playback stops once.
     val current = currentMediaItemIndex
-    val others = going - current
-    val places = others.count { it - 1 !in others }
-    if (places <= MAX_PLACES) removeRuns(others.toList()) else removeScattered(others, shuffleOrder)
-    if (current in going) removeMediaItem(current - others.count { it < current })
+    val places = (0 until mediaItemCount).filter { it !in going || it == current }.withIndex().associate { (new, old) -> old to new }
+    val order = if (shuffleModeEnabled) shuffledOrder().mapNotNull(places::get) else null
+    takeOut(going.filter { it > current })
+    takeOut(going.filter { it < current })
+    // Songs that were put back have got any place in it.
+    if (order != null) setShuffleOrder(shuffleOrder.of(order.toIntArray()))
+    if (current in going) removeMediaItem(places.getValue(current))
 }
 
-/** Those side by side go at once, from the back, which leaves the places of those still to go as they are. */
-private fun Player.removeRuns(indices: List<Int>) {
-    var end = indices.lastIndex
-    while (end >= 0) {
-        var start = end
-        while (start > 0 && indices[start - 1] == indices[start] - 1) start--
-        removeMediaItems(indices[start], indices[end] + 1)
-        end = start - 1
-    }
-}
-
-/**
- * For songs [going] from many places, not the current one: each removal makes a list of the whole queue anew. So all
- * but the current song and the next one, which may be loaded already, are taken out, and those that stay put back.
- */
-@OptIn(UnstableApi::class)
-private fun ExoPlayer.removeScattered(going: Set<Int>, shuffleOrder: StartFirstShuffleOrder) {
-    val pinned = listOfNotNull(currentMediaItemIndex, nextStaying(going)).distinct().sorted()
-    val starts = listOf(0) + pinned.map { it + 1 }
-    val ends = pinned + mediaItemCount
-    val stretches = starts.zip(ends) { from, to -> (from until to).filter { it !in going }.map(::getMediaItemAt) }
-    val order = if (shuffleModeEnabled) shuffledOrder().filter { it !in going } else null
-    val places = (0 until mediaItemCount).filter { it !in going }.withIndex().associate { (new, old) -> old to new }
-
-    for (i in starts.indices.reversed()) if (starts[i] < ends[i]) removeMediaItems(starts[i], ends[i])
-    // Not between the current song and the next one, even for a moment.
-    shuffleOrder.insertingLast {
-        var at = 0
-        for (songs in stretches) {
-            if (songs.isNotEmpty()) addMediaItems(at, songs)
-            at += songs.size + 1
-        }
-    }
-    if (order != null) setShuffleOrder(shuffleOrder.of(IntArray(order.size) { places.getValue(order[it]) }))
+/** Replaces everything from the first to the last of [going] by the songs between them. */
+private fun Player.takeOut(going: List<Int>) {
+    if (going.isEmpty()) return
+    val from = going.first()
+    val to = going.last()
+    val between = (from..to) - going.toSet()
+    replaceMediaItems(from, to + 1, between.map(::getMediaItemAt))
 }
 
 /** The queue's indices as they play with shuffle on. */

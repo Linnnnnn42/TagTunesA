@@ -138,7 +138,8 @@ class PlayerController(
                 c.addListener(listener)
                 restoreDone = false
                 followRenumbered(c)
-                // The player gets what was sent to it once this turn is over, but the service's own commands at once.
+                // First, though: Media3 holds back what is done to the queue until this turn is over, but not the
+                // service's own commands.
                 yield()
                 dropDeleted(c)
                 publish()

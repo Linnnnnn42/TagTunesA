@@ -12,6 +12,8 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import io.github.linnnnnn42.tagtunesa.playback.PlayerController.Companion.toMediaItem
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -128,9 +130,7 @@ class QueueRemovalTest {
                 val listener = object : Player.Listener {
                     override fun onTimelineChanged(timeline: Timeline, reason: Int) {
                         changes++
-                        assertEquals(left[0], current())
-                        val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let { player.getMediaItemAt(it).mediaId.toLong() }
-                        assertEquals("the next song stays next, as it may be loaded", left.getOrNull(1), next)
+                        assertEquals("the current song stays", left[0], current())
                     }
 
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -145,7 +145,7 @@ class QueueRemovalTest {
                 if (isShuffled) assertEquals("the order stays", order.filter { it !in going }, playOrder())
                 assertEquals(if (stays) 5_000L else 0L, player.currentPosition)
                 assertEquals("only from a song that goes", if (stays) 0 else 1, moves)
-                assertTrue("changed $changes times", changes in 1..8)
+                assertTrue("changed $changes times", changes in 1..4)
             }
         }
         // Without a next one it ends, however many others go.
@@ -174,10 +174,13 @@ class QueueRemovalTest {
         waitFor { connecting.isDone }
         val controller = connecting.get()
         controller.shuffleModeEnabled = true
-        controller.setMediaItems((1L..100L).map { MediaItem.Builder().setMediaId("$it").setUri("content://$it").build() }, 41, 0)
+        controller.setMediaItems((1L..100L).map { Song(it, "content://media/$it", title = "$it").toMediaItem() }, 41, 0)
         waitFor { session.player.mediaItemCount == 100 }
+        // Sent before, but to the player: it comes first only if it isn't in the same turn.
+        controller.renumberSongs(mapOf(1L to 201L))
+        waitFor { session.player.getMediaItemAt(0).mediaId == "201" }
         val order = playOrder(session.player)
-        val going = (1L..100L).filterTo(HashSet()) { it % 3 == 0L }
+        val going = (1L..100L).filterTo(HashSet()) { it % 3 == 0L } + 201L
         controller.sendCustomCommand(
             PlaybackService.REMOVE_SONGS,
             Bundle().apply { putLongArray(PlaybackService.KEY_SONG_IDS, going.toLongArray()) },
