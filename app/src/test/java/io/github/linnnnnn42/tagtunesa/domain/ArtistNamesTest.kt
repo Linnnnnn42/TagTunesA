@@ -289,14 +289,14 @@ class ArtistNamesTest {
         val key = one("VISUAL ARTS / Key")
         val songs = listOf(song(1, "Lia&VISUAL ARTS / Key"), song(2, "Key"))
         fun found(name: String, names: ArtistNames) =
-            SongSearch.filter(songs, SongSearch.quoted(name), setOf(SearchField.Artist), names).map { it.id }
+            SongSearch.filter(songs, SongSearch.quoted(name), setOf(SearchField.Artist), ShownArtists(names)).map { it.id }
         assertEquals(listOf(1L, 2L), found("Key", auto))
         assertEquals(listOf(2L), found("Key", key))
         assertEquals(emptyList<Long>(), found("VISUAL ARTS / Key", auto))
         assertEquals(listOf(1L), found("visual arts / key", key))
 
         fun duplicates(names: ArtistNames, vararg artists: String) =
-            Duplicates.find(artists.mapIndexed { i, it -> song(i.toLong(), it) }, names).isNotEmpty()
+            Duplicates.find(artists.mapIndexed { i, it -> song(i.toLong(), it) }, ShownArtists(names)).isNotEmpty()
         assertTrue(duplicates(auto, "Lia&VISUAL ARTS / Key", "Key"))
         assertFalse(duplicates(key, "Lia&VISUAL ARTS / Key", "Key"))
         assertTrue(duplicates(key, "Lia&VISUAL ARTS / Key", "VISUAL ARTS / Key"))

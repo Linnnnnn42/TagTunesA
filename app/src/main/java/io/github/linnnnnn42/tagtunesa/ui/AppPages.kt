@@ -251,7 +251,6 @@ internal fun PlayerPage(
     val currentTagIds by vms.player.currentTagIds.collectAsStateWithLifecycle()
     val playQueue by vms.player.queue.collectAsStateWithLifecycle()
     val playingSuggestion by vms.ai.playingSuggestion.collectAsStateWithLifecycle()
-    val artistNames by vms.artistNames.names.collectAsStateWithLifecycle()
     val zenState by vms.zen.state.collectAsStateWithLifecycle()
     val zenDisplay by vms.zen.display.collectAsStateWithLifecycle()
     val presets by vms.presets.presets.collectAsStateWithLifecycle()
@@ -280,7 +279,7 @@ internal fun PlayerPage(
                 onAccept = { vms.ai.acceptSuggested(song.id, it) },
             )
         },
-        actions = remember(vms.player, lyrico.available, artistNames) {
+        actions = remember(vms.player, lyrico.available) {
             FullPlayerActions(
                 onDismiss = { nav.playerOpen = false },
                 onPlayPause = vms.player::togglePlayPause,
@@ -297,7 +296,6 @@ internal fun PlayerPage(
                 matchedOn = vms.songMatch::matchedOn,
                 onOpenPlugins = nav::openPlugins,
                 onPlayAt = vms.player::playAt,
-                artistLinks = artistNames::links,
                 onArtist = { jumps.searchSongs(SongSearch.quotedArtist(it), SearchField.Artist) },
                 onSearchLyrics = { jumps.searchSongs(it, SearchField.Lyrics) },
             )

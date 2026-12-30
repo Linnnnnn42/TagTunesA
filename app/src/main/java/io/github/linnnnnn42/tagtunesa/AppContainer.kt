@@ -29,6 +29,7 @@ import io.github.linnnnnn42.tagtunesa.data.match.SongToMatch
 import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistImports
 import io.github.linnnnnn42.tagtunesa.data.playlist.PlaylistRepository
 import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
+import io.github.linnnnnn42.tagtunesa.domain.ShownArtists
 import io.github.linnnnnn42.tagtunesa.domain.SongCandidates
 import io.github.linnnnnn42.tagtunesa.playback.PlayerController
 import io.github.linnnnnn42.tagtunesa.playback.ZenHub
@@ -47,8 +48,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -73,6 +76,14 @@ class AppContainer(app: Application, deepSeek: DeepSeekClient = DeepSeekClient()
     val tags = TagRepository(database)
     val presets = PresetRepository(database)
     val artists = ArtistRepository(database, library.songs, artistNames, appScope)
+
+    /**
+     * What artists are shown as wherever a song is, and which names are one artist. Not for what compares a song
+     * with a platform's or is sent anywhere: that goes by the [artistNames] and what the file has.
+     */
+    val shownArtists: StateFlow<ShownArtists> =
+        combine(artistNames, artists.stored.map { stored -> stored.filter { it.names.size > 1 } }.distinctUntilChanged(), ::ShownArtists)
+            .stateIn(appScope + Dispatchers.Default, SharingStarted.Eagerly, ShownArtists.Plain)
 
     /**
      * What the filter and presets' rules go by: the songs of each tag that songs can carry, and of each artist

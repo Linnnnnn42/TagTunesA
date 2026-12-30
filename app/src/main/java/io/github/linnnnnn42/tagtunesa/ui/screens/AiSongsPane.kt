@@ -75,6 +75,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiOrIcon
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberFilterArtists
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberSpinnerVerb
+import io.github.linnnnnn42.tagtunesa.ui.components.shownArtist
 
 /** How Tagi in the progress card feels about a run of song suggestions. */
 private fun AiSongRun.mood(): TagiMood = when {
@@ -408,7 +409,7 @@ private fun SongChangeRow(
             Column(Modifier.weight(1f)) {
                 Text(song.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    song.artist ?: stringResource(R.string.player_empty_artist),
+                    shownArtist(song) ?: stringResource(R.string.player_empty_artist),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

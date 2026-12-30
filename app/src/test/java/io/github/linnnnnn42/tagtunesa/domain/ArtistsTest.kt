@@ -55,7 +55,7 @@ class ArtistsTest {
         val index = ArtistIndex.of(songs, ArtistNames.Automatic)
         assertEquals(setOf(20L, 21L, 22L), index.songIdsOf(setOf(TitleText.key("Weird Al Yankovic"))))
         index.artists.filter { artist -> artist.name.any(Char::isLetter) }.forEach { artist ->
-            val found = SongSearch.filter(songs, SongSearch.quotedArtist(artist.name), setOf(SearchField.Artist), ArtistNames.Automatic)
+            val found = SongSearch.filter(songs, SongSearch.quotedArtist(artist.name), setOf(SearchField.Artist), ShownArtists.Plain)
             assertEquals(artist.name, artist.songIds.toSet(), found.map { it.id }.toSet())
         }
     }

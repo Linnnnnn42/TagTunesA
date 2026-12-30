@@ -85,6 +85,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.TagiStatus
 import io.github.linnnnnn42.tagtunesa.ui.components.TagiOrIcon
 import io.github.linnnnnn42.tagtunesa.ui.components.LocalTagiElsewhere
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberSpinnerVerb
+import io.github.linnnnnn42.tagtunesa.ui.components.shownArtist
 import java.util.Locale
 
 /**
@@ -406,7 +407,7 @@ private fun SplitEditor(
                     val song = songsById[songId]
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            song?.let { listOfNotNull(it.title, it.artist).joinToString(" · ") } ?: "#$songId",
+                            song?.let { listOfNotNull(it.title, shownArtist(it)).joinToString(" · ") } ?: "#$songId",
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

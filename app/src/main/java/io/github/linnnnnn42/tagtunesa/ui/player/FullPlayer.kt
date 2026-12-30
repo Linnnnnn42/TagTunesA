@@ -108,7 +108,6 @@ import androidx.compose.ui.unit.sp
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.TagResult
 import io.github.linnnnnn42.tagtunesa.data.db.Song
-import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.LrcParser
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
@@ -155,8 +154,6 @@ data class FullPlayerActions(
     val onOpenPlugins: () -> Unit = {},
     /** Plays the song at this index of the player's queue (see [QueueEntry.index]). */
     val onPlayAt: (Int) -> Unit = {},
-    /** The song's artists, with where each is a link in its artist line. */
-    val artistLinks: (Song) -> List<Pair<String, IntRange>> = ArtistNames.Automatic::links,
     /** Shows the songs of this artist (a tap on the artist's name). */
     val onArtist: (String) -> Unit = {},
     /** Searches the songs' lyrics for this query (words picked from a lyric line). */

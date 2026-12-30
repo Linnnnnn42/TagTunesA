@@ -211,7 +211,7 @@ fun SongListItem(
                         Spacer(Modifier.width(5.dp))
                     }
                     Text(
-                        text = songSubtitle(song.artist, song.album, stringResource(R.string.player_empty_artist)),
+                        text = songSubtitle(shownArtist(song), song.album, stringResource(R.string.player_empty_artist)),
                         style = MaterialTheme.typography.bodySmall,
                         // 13 to the title's 16 sp, about the proportion of the player's queue (12 to 15).
                         fontSize = 13.sp,

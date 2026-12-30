@@ -82,6 +82,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
 import io.github.linnnnnn42.tagtunesa.ui.components.PlayingBars
 import io.github.linnnnnn42.tagtunesa.ui.components.formatDuration
+import io.github.linnnnnn42.tagtunesa.ui.components.shownArtist
 import io.github.linnnnnn42.tagtunesa.ui.components.songSubtitle
 
 /** One line on the settings page: how many groups there are. */
@@ -335,7 +336,7 @@ private fun CopyRow(
                 )
             }
             Text(
-                songSubtitle(song.artist, song.album, stringResource(R.string.player_empty_artist)),
+                songSubtitle(shownArtist(song), song.album, stringResource(R.string.player_empty_artist)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = muted,
                 maxLines = 2,

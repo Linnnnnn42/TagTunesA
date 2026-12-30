@@ -22,7 +22,7 @@ data class DuplicateGroup(val kind: DuplicateKind, val songs: List<Song>) {
 /**
  * Finds songs that are in the library more than once, by their titles, artists, albums and
  * durations alone. Any two songs of a group have an artist in common, however an "&" in it is
- * written, and are at most [MAX_GAP_MS] apart in length. Beyond that:
+ * written and whichever of the artist's names it is, and are at most [MAX_GAP_MS] apart in length. Beyond that:
  * - [DuplicateKind.Certain]: the same title, and the same version words (see [SongVersions]) in
  *   the title and the album.
  * - [DuplicateKind.Versions]: the same title but for what stands in brackets or names a version, or
@@ -37,12 +37,12 @@ object Duplicates {
     /** Whether [artist] only says that there is none. */
     internal fun isNoArtist(artist: String): Boolean = TitleText.key(artist).let { it.isEmpty() || it in noArtist }
 
-    private class Entry(val song: Song, val title: String, names: List<String>, artistNames: ArtistNames) {
-        val artists: Set<String> = names.mapTo(HashSet(), TitleText::key)
+    private class Entry(val song: Song, val title: String, names: List<String>, shown: ShownArtists) {
+        val artists: Set<String> = names.mapTo(HashSet(), shown::keyOf)
 
         /** What others may write as several artists, see [ArtistNames.apart]: "Simon" and "Garfunkel". */
         private val joined: List<Set<String>> =
-            names.map { artistNames.apart(it).mapTo(HashSet(), TitleText::key) }.filter { it.size > 1 }
+            names.map { shown.names.apart(it).mapTo(HashSet(), shown::keyOf) }.filter { it.size > 1 }
         private val singleArtists: Set<String> = if (joined.isEmpty()) artists else artists + joined.flatten()
 
         fun hasArtistOf(other: Entry): Boolean =
@@ -59,10 +59,10 @@ object Duplicates {
         val shortestMs: Long = entries.minOf { it.song.durationMs }
     }
 
-    fun find(songs: List<Song>, artistNames: ArtistNames, locale: Locale = Locale.getDefault()): List<DuplicateGroup> {
+    fun find(songs: List<Song>, shown: ShownArtists, locale: Locale = Locale.getDefault()): List<DuplicateGroup> {
         val entries = songs.mapNotNull { song ->
-            val artists = artistNames.of(song).filter { TitleText.key(it) !in noArtist }
-            if (song.durationMs <= 0 || artists.isEmpty()) null else Entry(song, TitleText.key(song.title), artists, artistNames)
+            val artists = shown.names.of(song).filter { TitleText.key(it) !in noArtist }
+            if (song.durationMs <= 0 || artists.isEmpty()) null else Entry(song, TitleText.key(song.title), artists, shown)
         }
         // Only songs whose names agree are compared with each other, never every pair.
         val recordings = entries.groupBy { it.title }.values.flatMap { sameTitle ->

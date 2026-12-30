@@ -57,6 +57,16 @@ class ArtistNames(splits: Collection<ArtistSplit>) {
         return artists(line, cuts(line)).distinctBy { it.lowercase() }
     }
 
+    /** Where each artist that [text] names stands in it, in order; one named twice is there twice. */
+    fun places(text: String): List<Pair<String, IntRange>> {
+        val line = ArtistRules.read(text)
+        return line.atoms.runs(cuts(line)).mapNotNull { atoms ->
+            val name = line.name(atoms.first, atoms.last)
+            val start = line.atoms[atoms.first].first
+            if (name.isEmpty()) null else name to (start until start + name.length)
+        }
+    }
+
     /** The song's artists. */
     fun of(song: Song): List<String> = split(textOf(song))
 

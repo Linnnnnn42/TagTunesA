@@ -14,10 +14,7 @@ object SongSearch {
     private const val CLOSING_QUOTES = "\"”」』"
 
     /** One part of a query: a word, or a phrase in quotes ([exact]). */
-    data class Term(val text: String, val exact: Boolean = false) {
-        /** For comparing it with names, see [TitleText.key]. */
-        internal val key: String by lazy { TitleText.key(text) }
-    }
+    data class Term(val text: String, val exact: Boolean = false)
 
     /**
      * Keeps songs that match every term of [query] (see [terms]), each in any of the selected
@@ -26,16 +23,17 @@ object SongSearch {
      * A term is contained (case-insensitively) in the field; a term in quotes is an exact match
      * instead: the whole title, one of the artists (see [ArtistNames]), whatever widths the name is
      * written with (see [TitleText.key]), or the artist tag as a whole, or a whole word of the lyrics.
+     * An artist with several names is found by each of them, whichever one the song has (see [ShownArtists]).
      */
-    fun filter(songs: List<Song>, query: String, fields: Set<SearchField>, artistNames: ArtistNames): List<Song> {
+    fun filter(songs: List<Song>, query: String, fields: Set<SearchField>, artists: ShownArtists): List<Song> {
         val terms = terms(query)
         if (terms.isEmpty()) return songs
         val effectiveFields = fields.ifEmpty { setOf(SearchField.Title) }
-        val namesArtist = ArtistMatches(artistNames)
+        val namesArtist = ArtistMatches(artists)
         return songs.filter { song ->
             terms.all { term ->
                 effectiveFields.any { field ->
-                    if (term.exact) matchesExactly(song, field, term, namesArtist) else matches(song, field, term.text)
+                    if (term.exact) matchesExactly(song, field, term, artists, namesArtist) else matches(song, field, term.text, artists)
                 }
             }
         }
@@ -90,19 +88,26 @@ object SongSearch {
         terms.map { it.trim() }.filter { it.isNotEmpty() }
             .joinToString(" ") { if (it.any(Char::isWhitespace)) quoted(it) else it }
 
-    private fun matches(song: Song, field: SearchField, q: String): Boolean = when (field) {
+    private fun matches(song: Song, field: SearchField, q: String, artists: ShownArtists): Boolean = when (field) {
         SearchField.Title -> song.title.contains(q, ignoreCase = true)
         SearchField.Artist ->
             song.artist?.contains(q, ignoreCase = true) == true ||
-                song.artists?.contains(q, ignoreCase = true) == true
+                song.artists?.contains(q, ignoreCase = true) == true ||
+                artists.mergedOf(song).let { merged ->
+                    merged.isNotEmpty() && (
+                        artists.line(song)?.contains(q, ignoreCase = true) == true ||
+                            merged.any { artist -> artist.names.any { it.contains(q, ignoreCase = true) } }
+                        )
+                }
 
         SearchField.Lyrics -> song.lyricsSearchText?.contains(q, ignoreCase = true) == true
     }
 
-    private fun matchesExactly(song: Song, field: SearchField, term: Term, namesArtist: ArtistMatches): Boolean = when (field) {
+    private fun matchesExactly(song: Song, field: SearchField, term: Term, artists: ShownArtists, namesArtist: ArtistMatches): Boolean = when (field) {
         SearchField.Title -> song.title.trim().equals(term.text, ignoreCase = true)
         SearchField.Artist ->
-            song.artist?.trim().equals(term.text, ignoreCase = true) || namesArtist(song, term)
+            song.artist?.trim().equals(term.text, ignoreCase = true) || namesArtist(song, term) ||
+                artists.line(song)?.trim().equals(term.text, ignoreCase = true)
 
         SearchField.Lyrics -> song.lyricsSearchText?.let { containsWord(it, term.text) } == true
     }
@@ -111,13 +116,21 @@ object SongSearch {
      * Whether one of a song's artists is the one an exact term asks for. Many songs have the same artist tag, and
      * telling its artists apart takes time: for the length of one search, each tag is only looked at once.
      */
-    private class ArtistMatches(private val artistNames: ArtistNames) {
-        private val byTerm = HashMap<Term, HashMap<String?, Boolean>>()
+    private class ArtistMatches(private val artists: ShownArtists) {
+        /** What a term asks for, and which artist tags name that. */
+        private inner class Asked(term: Term) {
+            val key = artists.keyOf(term.text)
+            val byTag = HashMap<String?, Boolean>()
+        }
 
-        operator fun invoke(song: Song, term: Term): Boolean =
-            byTerm.getOrPut(term, ::HashMap).getOrPut(ArtistNames.textOf(song)) {
-                artistNames.of(song).any { it.equals(term.text, ignoreCase = true) || TitleText.key(it) == term.key }
+        private val byTerm = HashMap<Term, Asked>()
+
+        operator fun invoke(song: Song, term: Term): Boolean {
+            val asked = byTerm.getOrPut(term) { Asked(term) }
+            return asked.byTag.getOrPut(ArtistNames.textOf(song)) {
+                artists.names.of(song).any { it.equals(term.text, ignoreCase = true) || artists.keyOf(it) == asked.key }
             }
+        }
     }
 
     /** True when [word] appears in [text] with no letter or digit right before or after it. */
@@ -135,7 +148,7 @@ object SongSearch {
 
     /**
      * Sorts [songs] by [order]; [stats] (songId -> play stats) is needed for [SortOrder.PlayCount],
-     * and [shuffleSeed] picks the order of [SortOrder.Shuffle].
+     * and [shuffleSeed] picks the order of [SortOrder.Shuffle]. By artist it goes by what [artists] shows.
      *
      * The shuffled order ranks each song by a hash of the seed and its id alone, so with the same
      * seed it stays the same however the library changes: a new song lands somewhere in it and
@@ -147,18 +160,23 @@ object SongSearch {
         stats: Map<Long, SongPlayStats> = emptyMap(),
         locale: Locale = Locale.getDefault(),
         shuffleSeed: Long = 0L,
+        artists: ShownArtists = ShownArtists.Plain,
     ): List<Song> {
         val collator = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
         val byTitle = Comparator<Song> { a, b -> collator.compare(a.title, b.title) }
+        val changed = if (order == SortOrder.Artist) artists.changedLines(songs) else emptyMap()
+        fun artistOf(song: Song): String? = if (changed.isEmpty()) song.artist else changed[song.id] ?: song.artist
         val comparator = when (order) {
             SortOrder.Title -> byTitle
             SortOrder.Artist -> Comparator<Song> { a, b ->
                 // Songs without an artist go last.
+                val first = artistOf(a)
+                val second = artistOf(b)
                 when {
-                    a.artist == null && b.artist == null -> 0
-                    a.artist == null -> 1
-                    b.artist == null -> -1
-                    else -> collator.compare(a.artist, b.artist)
+                    first == null && second == null -> 0
+                    first == null -> 1
+                    second == null -> -1
+                    else -> collator.compare(first, second)
                 }
             }.then(byTitle)
 

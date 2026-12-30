@@ -100,11 +100,11 @@ class SongSearchTest {
 
     @Test
     fun `search by selected fields`() {
-        assertEquals(listOf(1L), SongSearch.filter(songs, "best", setOf(SearchField.Title), ArtistNames.Automatic).map { it.id })
-        assertEquals(emptyList<Long>(), SongSearch.filter(songs, "yousa", setOf(SearchField.Title), ArtistNames.Automatic).map { it.id })
-        assertEquals(listOf(2L), SongSearch.filter(songs, "YOUSA", setOf(SearchField.Title, SearchField.Artist), ArtistNames.Automatic).map { it.id })
-        assertEquals(listOf(2L), SongSearch.filter(songs, "摇到", setOf(SearchField.Lyrics), ArtistNames.Automatic).map { it.id })
-        assertEquals(3, SongSearch.filter(songs, "  ", setOf(SearchField.Lyrics), ArtistNames.Automatic).size)
+        assertEquals(listOf(1L), SongSearch.filter(songs, "best", setOf(SearchField.Title), ShownArtists.Plain).map { it.id })
+        assertEquals(emptyList<Long>(), SongSearch.filter(songs, "yousa", setOf(SearchField.Title), ShownArtists.Plain).map { it.id })
+        assertEquals(listOf(2L), SongSearch.filter(songs, "YOUSA", setOf(SearchField.Title, SearchField.Artist), ShownArtists.Plain).map { it.id })
+        assertEquals(listOf(2L), SongSearch.filter(songs, "摇到", setOf(SearchField.Lyrics), ShownArtists.Plain).map { it.id })
+        assertEquals(3, SongSearch.filter(songs, "  ", setOf(SearchField.Lyrics), ShownArtists.Plain).size)
     }
 
     @Test

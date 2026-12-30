@@ -180,7 +180,7 @@ class ArtistSearchTest {
     )
 
     private fun ids(query: String, vararg fields: SearchField) =
-        SongSearch.filter(songs, query, fields.toSet(), Automatic).map { it.id }
+        SongSearch.filter(songs, query, fields.toSet(), ShownArtists.Plain).map { it.id }
 
     @Test
     fun `exact search matches whole artists, titles and lyric words`() {
@@ -197,7 +197,7 @@ class ArtistSearchTest {
     fun `exact search finds each artist of a comma list, and the whole line`() {
         val duet = listOf(Song(id = 1, uri = "", title = "t", artist = "刘力扬, Tank吕建忠"))
         fun found(name: String) =
-            SongSearch.filter(duet, SongSearch.quoted(name), setOf(SearchField.Artist), Automatic).isNotEmpty()
+            SongSearch.filter(duet, SongSearch.quoted(name), setOf(SearchField.Artist), ShownArtists.Plain).isNotEmpty()
         assertEquals(true, found("刘力扬"))
         assertEquals(true, found("Tank吕建忠"))
         assertEquals(true, found("刘力扬, Tank吕建忠"))
@@ -208,7 +208,7 @@ class ArtistSearchTest {
     fun `exact search finds each artist around an ampersand, and the whole line`() {
         val songs = listOf(Song(id = 1, uri = "", title = "t", artist = "Gson & Abley&Amasi"))
         fun found(name: String) =
-            SongSearch.filter(songs, SongSearch.quoted(name), setOf(SearchField.Artist), Automatic).isNotEmpty()
+            SongSearch.filter(songs, SongSearch.quoted(name), setOf(SearchField.Artist), ShownArtists.Plain).isNotEmpty()
         assertEquals(true, found("Gson & Abley"))
         assertEquals(true, found("Amasi"))
         assertEquals(true, found("Gson & Abley&Amasi"))

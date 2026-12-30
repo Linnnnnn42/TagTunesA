@@ -19,6 +19,7 @@ import io.github.linnnnnn42.tagtunesa.data.library.ScanResult
 import io.github.linnnnnn42.tagtunesa.data.library.ScanState
 import io.github.linnnnnn42.tagtunesa.domain.FolderNode
 import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
+import io.github.linnnnnn42.tagtunesa.domain.ShownArtists
 import io.github.linnnnnn42.tagtunesa.domain.SongSearch
 import io.github.linnnnnn42.tagtunesa.domain.SortOrder
 import io.github.linnnnnn42.tagtunesa.domain.ZenRingStyle
@@ -37,12 +38,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
 enum class StartupState {
@@ -100,8 +104,10 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
             var announce = order == SortOrder.Shuffle && sortedOnce
             sortedOnce = true
             val stats = if (order == SortOrder.PlayCount) container.playStats.stats else flowOf(emptyMap())
-            combine(library.songs, stats) { songs, stats ->
-                SongSearch.sort(songs, order, stats, shuffleSeed = seed)
+            // Likewise, only sorting by artist goes by what artists are shown as.
+            val artists = if (order == SortOrder.Artist) container.shownArtists else flowOf(ShownArtists.Plain)
+            combine(library.songs, stats, artists) { songs, stats, artists ->
+                SongSearch.sort(songs, order, stats, shuffleSeed = seed, artists = artists)
             }.onEach { sorted ->
                 if (announce) {
                     announce = false

@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.linnnnnn42.tagtunesa.AppContainer
+import io.github.linnnnnn42.tagtunesa.ui.components.LocalShownArtists
 import io.github.linnnnnn42.tagtunesa.ui.components.tagChipSections
 import androidx.compose.runtime.rememberCoroutineScope
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerViewModel
@@ -138,7 +139,10 @@ private fun MainScaffold(
         }
     }
     MaterialTheme(colorScheme = animateColorScheme(scheme), typography = MaterialTheme.typography) {
-        MainScaffoldContent(container, libraryVm, openPlayerRequests, openZenRequests)
+        val shownArtists by container.shownArtists.collectAsStateWithLifecycle()
+        CompositionLocalProvider(LocalShownArtists provides shownArtists) {
+            MainScaffoldContent(container, libraryVm, openPlayerRequests, openZenRequests)
+        }
     }
 }
 

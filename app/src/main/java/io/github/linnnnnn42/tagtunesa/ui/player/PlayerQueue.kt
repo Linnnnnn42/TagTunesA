@@ -38,6 +38,7 @@ import io.github.linnnnnn42.tagtunesa.domain.PlayQueue
 import io.github.linnnnnn42.tagtunesa.ui.components.CoverArt
 import io.github.linnnnnn42.tagtunesa.ui.components.ListScrollbar
 import io.github.linnnnnn42.tagtunesa.ui.components.PlayingBars
+import io.github.linnnnnn42.tagtunesa.ui.components.shownArtist
 
 /**
  * The play queue in play order (shuffled while shuffle is on), opened on the current song.
@@ -136,7 +137,7 @@ private fun QueueRow(
                     Spacer(Modifier.width(5.dp))
                 }
                 Text(
-                    text = song.artist ?: stringResource(R.string.player_empty_artist),
+                    text = shownArtist(song) ?: stringResource(R.string.player_empty_artist),
                     // The container takes some of the contrast.
                     color = content.copy(alpha = content.alpha * if (current) 0.8f else 0.6f),
                     fontSize = 12.sp,

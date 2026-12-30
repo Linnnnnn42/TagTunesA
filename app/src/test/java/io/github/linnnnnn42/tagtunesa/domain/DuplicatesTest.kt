@@ -26,7 +26,7 @@ class DuplicatesTest {
     )
 
     private fun find(vararg songs: Song): Set<Pair<DuplicateKind, Set<Long>>> =
-        Duplicates.find(songs.toList(), ArtistNames.Automatic).mapTo(HashSet()) { it.kind to it.ids }
+        Duplicates.find(songs.toList(), ShownArtists.Plain).mapTo(HashSet()) { it.kind to it.ids }
 
     private fun certain(vararg ids: Long) = DuplicateKind.Certain to ids.toSet()
     private fun versions(vararg ids: Long) = DuplicateKind.Versions to ids.toSet()
@@ -192,7 +192,7 @@ class DuplicatesTest {
         val songs = (1L..5_000L).map { song(it, "歌曲 ${it / 2}", 200.0, album = "专辑 (典藏版)") } +
             (5_001L..5_500L).map { song(it, "Intro", 10.0 + it % 200, artist = "artist ${it % 50}") }
         val started = System.nanoTime()
-        assertTrue(Duplicates.find(songs, ArtistNames.Automatic).size >= 2_499)
+        assertTrue(Duplicates.find(songs, ShownArtists.Plain).size >= 2_499)
         assertTrue((System.nanoTime() - started) / 1_000_000 < 5_000)
     }
 

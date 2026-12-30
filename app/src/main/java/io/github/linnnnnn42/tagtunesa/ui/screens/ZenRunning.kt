@@ -117,6 +117,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.TagiMood
 import io.github.linnnnnn42.tagtunesa.ui.components.idleFadeTouches
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberIdleFade
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberTouchExplorationEnabled
+import io.github.linnnnnn42.tagtunesa.ui.components.shownArtist
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -497,7 +498,7 @@ private fun ZenDigitsPage(
             ZenSongLine(
                 // With the artist: there is room for it here.
                 zenSong(state, song, plays)?.let { playing ->
-                    listOfNotNull(playing.title, playing.artist).filter { it.isNotBlank() }.joinToString(" · ")
+                    listOfNotNull(playing.title, shownArtist(playing)).filter { it.isNotBlank() }.joinToString(" · ")
                 },
                 state.keeps,
                 Modifier.padding(horizontal = SIDE_PADDING),

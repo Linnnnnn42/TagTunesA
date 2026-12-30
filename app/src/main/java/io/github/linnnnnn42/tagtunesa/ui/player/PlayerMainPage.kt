@@ -45,6 +45,7 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.Lyrics
 import io.github.linnnnnn42.tagtunesa.playback.PlaybackState
 import io.github.linnnnnn42.tagtunesa.ui.components.IdleFade
+import io.github.linnnnnn42.tagtunesa.ui.components.LocalShownArtists
 import io.github.linnnnnn42.tagtunesa.ui.components.MarqueeLine
 import io.github.linnnnnn42.tagtunesa.ui.components.MoreChevron
 
@@ -238,13 +239,14 @@ private fun TitleAndArtist(
             .graphicsLayer { alpha = 0f },
     )
     // Each artist in the line is a link to the songs of that artist.
-    val artistLine = song?.artist ?: stringResource(R.string.player_empty_artist)
-    val artistText = remember(song, artistLine, onMain, palette.title, actions) {
+    val shown = LocalShownArtists.current
+    val artistLine = song?.let(shown::line) ?: stringResource(R.string.player_empty_artist)
+    val artistText = remember(song, shown, artistLine, onMain, palette.title, actions) {
         buildAnnotatedString {
             append(artistLine)
             if (song?.artist == null || !onMain) return@buildAnnotatedString
             val pressed = TextLinkStyles(pressedStyle = SpanStyle(color = palette.title))
-            for ((name, range) in actions.artistLinks(song)) {
+            for ((name, range) in shown.links(song)) {
                 addLink(
                     LinkAnnotation.Clickable(name, pressed) { actions.onArtist(name) },
                     range.first,

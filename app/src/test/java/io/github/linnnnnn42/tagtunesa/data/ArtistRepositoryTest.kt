@@ -121,6 +121,73 @@ class ArtistRepositoryTest {
         assertNull(container.tags.songIdsByAnyTag.first()[id])
     }
 
+    private fun stored() = runBlocking { container.artists.stored.first() }
+    private fun namesOf(name: String) = stored().single { it.name == name }.names
+
+    @Test
+    fun namesArePutUnderAnArtistAndTakenOutAgain() {
+        addSongs("罗大佑", "Lo Ta-You/张艾嘉", "Luo Da You", "罗大佑/Lo Ta-You", "B")
+        runBlocking { container.artists.putUnder("罗大佑", listOf("Lo Ta-You", "Ｌo Ta-you", "罗大佑")) }
+        assertEquals(listOf("罗大佑", "Lo Ta-You"), namesOf("罗大佑"))
+        val id = stored().single().id
+        assertEquals("each song once", setOf(1L, 2L, 4L), runBlocking { container.artists.songIdsByArtist.first { id in it } }[id])
+
+        // One with names of its own brings them along, and nobody is under two artists.
+        runBlocking {
+            container.artists.putUnder("Luo Da You", listOf("Da You Luo"))
+            container.artists.putUnder("罗大佑", listOf("Luo Da You"))
+        }
+        assertEquals(setOf("罗大佑", "Lo Ta-You", "Luo Da You", "Da You Luo"), namesOf("罗大佑").toSet())
+        assertEquals(1, stored().size)
+
+        // What the artist is shown as can't be taken out, only changed.
+        runBlocking {
+            container.artists.takeOut("罗大佑")
+            container.artists.showAs("Luo Da You")
+            container.artists.takeOut("罗大佑")
+            container.artists.takeOut("da you luo")
+        }
+        assertEquals(setOf("Lo Ta-You", "Luo Da You"), namesOf("Luo Da You").toSet())
+
+        // It is kept without a filter or a rule, as long as it has several names.
+        reopen()
+        assertEquals(setOf("Lo Ta-You", "Luo Da You"), namesOf("Luo Da You").toSet())
+        waitFor("shown") { container.shownArtists.value.nameOf("lo ta-you") == "Luo Da You" }
+        runBlocking { container.artists.takeOut("Lo Ta-You") }
+        waitFor("shown as in the file") { container.shownArtists.value.isPlain }
+        reopen()
+        assertEquals(emptyList<Any>(), stored())
+    }
+
+    @Test
+    fun rulesAndTheFilterFollowWithTheParentsState() {
+        addSongs("罗大佑", "Lo Ta-You", "Luo Da You", "B")
+        val parent = runBlocking { container.artists.idOf("罗大佑") }
+        val alias = runBlocking { container.artists.idOf("Lo Ta-You") }
+        presets.create("Both", mapOf(parent to TagFilterState.Require, alias to TagFilterState.Exclude)) {}
+        presets.create("Alias", mapOf(alias to TagFilterState.Exclude)) {}
+        presets.create("Gone", mapOf(alias to TagFilterState.Include)) {}
+        waitFor("the presets") { presets.presets.value.size == 3 }
+        playing.moveArtist("Lo Ta-You", long = false)
+        waitForList(2)
+        val gone = runBlocking { container.presets.delete(presets.presets.value.single { it.name == "Gone" }.id)!! }
+
+        runBlocking { container.artists.putUnder("罗大佑", listOf("Lo Ta-You", "Luo Da You")) }
+        waitForList(1, 2, 3)
+        fun rule(name: String) = presets.presets.value.single { it.name == name }.rule
+        waitFor("the rules") { rule("Alias") == mapOf(parent to TagFilterState.Exclude) }
+        assertEquals(mapOf(parent to TagFilterState.Require), rule("Both"))
+        // Whatever still has the old id can't bring it back, nor does another artist get it.
+        runBlocking {
+            container.tags.setFilterState(alias, TagFilterState.Exclude)
+            assertEquals(parent, container.artists.idOf("Lo Ta-You"))
+            assertEquals(alias - 1, container.artists.idOf("C"))
+            assertEquals(true, container.presets.restore(gone))
+        }
+        assertEquals(listOf(parent), runBlocking { container.database.tagDao().getActiveFilterStates() }.map { it.id })
+        waitFor("back with the parent") { presets.presets.value.any { it.name == "Gone" && it.rule == mapOf(parent to TagFilterState.Include) } }
+    }
+
     @Test
     fun aPresetKeepsAnArtistWhoseSongsAreGoneOrWhoIsSplitOtherwise() {
         addSongs("罗大佑", "接个吻，开一枪", "Aimer")
