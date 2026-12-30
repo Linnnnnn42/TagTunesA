@@ -565,7 +565,11 @@ interface TagDao {
     @Query("UPDATE tags SET name = :name WHERE id = :id AND appKey IS NULL")
     suspend fun renameTag(id: Long, name: String)
 
-    @Query("UPDATE tags SET filterState = :state WHERE id = :id")
+    /** The row of an artist that was put under another is there until the app is closed, but is no artist any more. */
+    @Query(
+        "UPDATE tags SET filterState = :state WHERE id = :id " +
+            "AND (appKey IS NULL OR appKey != '$ARTIST_KEY' OR EXISTS (SELECT 1 FROM artist WHERE id = :id))",
+    )
     suspend fun setFilterState(id: Long, state: Int)
 
     @Query("UPDATE tags SET isGroup = :isGroup WHERE id = :id AND appKey IS NULL")
@@ -649,8 +653,8 @@ interface ArtistDao {
     @Query(ARTISTS_WITH_NAMES)
     suspend fun getAll(): List<ArtistWithName>
 
-    /** The id given last; they count down. */
-    @Query("SELECT MIN(id) FROM artist")
+    /** The id given last; they count down. One of an artist who was put under another isn't given again, see [dissolve]. */
+    @Query("SELECT MIN(id) FROM tags WHERE appKey = '$ARTIST_KEY'")
     suspend fun getLastId(): Long?
 
     /** The row an [Artist] needs first. */
@@ -662,6 +666,39 @@ interface ArtistDao {
 
     @Insert
     suspend fun insertName(name: ArtistName)
+
+    @Query("UPDATE artist SET name = :name WHERE id = :id")
+    suspend fun setShownName(id: Long, name: String)
+
+    @Query("DELETE FROM artist_name WHERE name = :name")
+    suspend fun deleteName(name: String)
+
+    @Query("UPDATE artist_name SET artistId = :to WHERE artistId = :from")
+    suspend fun moveNames(from: Long, to: Long)
+
+    /** Gives the artist [to] the filter state of [from], unless it has one itself. */
+    @Query("UPDATE tags SET filterState = (SELECT filterState FROM tags WHERE id = :from) WHERE id = :to AND filterState = 0")
+    suspend fun passFilterState(from: Long, to: Long)
+
+    /**
+     * Ends an artist whose names another has now, in the filter and in rules too. Its row in `tags` stays until the
+     * database is opened again: something that still knows the id must not find another artist by it.
+     */
+    @Transaction
+    suspend fun dissolve(id: Long) {
+        clearFilterState(id)
+        deleteRules(id)
+        delete(id)
+    }
+
+    @Query("UPDATE tags SET filterState = 0 WHERE id = :id")
+    suspend fun clearFilterState(id: Long)
+
+    @Query("DELETE FROM preset_tag WHERE tagId = :id")
+    suspend fun deleteRules(id: Long)
+
+    @Query("DELETE FROM artist WHERE id = :id")
+    suspend fun delete(id: Long)
 }
 
 /** The songs that wait for their files and have anything to hand over: a tag, a play, a match, a preset's cover or a place in a playlist. */
@@ -809,12 +846,15 @@ interface PresetDao {
     @Query("DELETE FROM preset_tag WHERE presetId = :presetId AND tagId = :tagId")
     suspend fun deletePresetTag(presetId: Long, tagId: Long)
 
-    /** Puts rules back, skipping the ones whose preset or tag is gone meanwhile. */
+    /** Puts rules back, skipping the ones whose preset or tag is gone meanwhile, or whose artist, see [ArtistDao.dissolve]. */
     @Query(
         """
         INSERT OR IGNORE INTO preset_tag (presetId, tagId, state)
         SELECT :presetId, :tagId, :state
-        WHERE EXISTS (SELECT 1 FROM presets WHERE id = :presetId) AND EXISTS (SELECT 1 FROM tags WHERE id = :tagId)
+        WHERE EXISTS (SELECT 1 FROM presets WHERE id = :presetId) AND EXISTS (
+            SELECT 1 FROM tags WHERE id = :tagId
+            AND (appKey IS NULL OR appKey != '$ARTIST_KEY' OR EXISTS (SELECT 1 FROM artist WHERE id = :tagId))
+        )
         """,
     )
     suspend fun restorePresetTag(presetId: Long, tagId: Long, state: Int)

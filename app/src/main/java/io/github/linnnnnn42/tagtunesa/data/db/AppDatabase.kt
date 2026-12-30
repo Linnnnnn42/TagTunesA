@@ -88,7 +88,8 @@ abstract class AppDatabase : RoomDatabase() {
      * Gives a new database the rows of the app's own tags, and puts back any that went missing each
      * time it opens: presets and the filter write to them, which a missing row would make fail.
      * Artists that nothing uses any more go when it opens, and not before: until the app is closed,
-     * undoing something may need their rows again. Every builder of the database needs this.
+     * undoing something may need their rows again. Those with several names stay, as the user has put
+     * these together. Every builder of the database needs this.
      */
     object AppTagRows : Callback() {
         override fun onCreate(connection: SQLiteConnection) = insertAppTags(connection)
@@ -97,7 +98,8 @@ abstract class AppDatabase : RoomDatabase() {
             insertAppTags(connection)
             connection.execSQL(
                 "DELETE FROM tags WHERE appKey = '$ARTIST_KEY' AND filterState = 0 " +
-                    "AND NOT EXISTS (SELECT 1 FROM preset_tag WHERE tagId = tags.id)",
+                    "AND NOT EXISTS (SELECT 1 FROM preset_tag WHERE tagId = tags.id) " +
+                    "AND (SELECT COUNT(*) FROM artist_name WHERE artistId = tags.id) < 2",
             )
         }
     }

@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import io.github.linnnnnn42.tagtunesa.data.db.AppDatabase
 import io.github.linnnnnn42.tagtunesa.data.db.Preset
 import io.github.linnnnnn42.tagtunesa.data.db.PresetTag
+import io.github.linnnnnn42.tagtunesa.domain.ArtistIds
 import io.github.linnnnnn42.tagtunesa.domain.PresetRules
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.TagNameError
@@ -22,7 +23,12 @@ data class PresetWithRule(
 )
 
 /** A deleted preset, to undo the deletion. */
-class DeletedPreset internal constructor(internal val preset: Preset, internal val rule: List<PresetTag>) {
+class DeletedPreset internal constructor(
+    internal val preset: Preset,
+    internal val rule: List<PresetTag>,
+    /** The artists in the [rule] by their ids: one may be put under another before the preset is back. */
+    internal val artists: Map<Long, String>,
+) {
     val id: Long get() = preset.id
     val name: String get() = preset.name
 }
@@ -93,7 +99,9 @@ class PresetRepository(private val db: AppDatabase) {
         val preset = dao.getPreset(id) ?: return@withTransaction null
         val rule = dao.getTagsOfPreset(id)
         dao.deletePreset(id)
-        DeletedPreset(preset, rule)
+        val inRule = rule.mapTo(HashSet()) { it.tagId }
+        val artists = if (inRule.any(ArtistIds::isArtist)) db.artistDao().getAll().filter { it.id in inRule } else emptyList()
+        DeletedPreset(preset, rule, artists.associate { it.id to it.name })
     }
 
     /**
@@ -105,7 +113,8 @@ class PresetRepository(private val db: AppDatabase) {
         if (PresetRules.validateName(deleted.preset.name, dao.getAllNames()) != null) return@withTransaction false
         val cover = deleted.preset.coverSongId?.takeIf { it > 0 || db.songDao().exists(it) }
         dao.insertPreset(deleted.preset.copy(coverSongId = cover))
-        deleted.rule.forEach { dao.restorePresetTag(it.presetId, it.tagId, it.state) }
+        val ids = deleted.artists.mapValues { (_, name) -> db.artistDao().idOf(name) }
+        deleted.rule.forEach { dao.restorePresetTag(it.presetId, ids[it.tagId] ?: it.tagId, it.state) }
         true
     }
 

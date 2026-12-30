@@ -81,8 +81,8 @@ data class Tag(
 const val ARTIST_KEY = "artist"
 
 /**
- * An artist that the filter or a preset's rule has, and only those: all others are worked out from the songs
- * when they are needed (see `ArtistIndex`), as are the songs of every one. Its state and its place in rules are
+ * An artist that the filter or a preset's rule has, or whom the user has given several names, and only those: all
+ * others are worked out from the songs when they are needed (see `ArtistIndex`), as are the songs of every one. Its state and its place in rules are
  * with the row of the same id in `tags`, so that they are read and changed together with the tags' own; the
  * artist goes when that row does.
  */
@@ -100,7 +100,7 @@ const val ARTIST_KEY = "artist"
 data class Artist(
     /** See `ArtistIds`. */
     @PrimaryKey val id: Long,
-    /** What it is shown as. */
+    /** What it is shown as: one of its names. */
     val name: String,
 )
 
