@@ -1,0 +1,50 @@
+package io.github.linnnnnn42.tagtunesa.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** What taps on the chips of the assistant's page make of its scope. */
+class AiScopeTest {
+    private val rock = 7L
+    private val untagged = AppTag.Untagged.id
+
+    @Test
+    fun `taps and long presses move a chip on as in the Mix tab`() {
+        var scope = AiScope.Untagged
+        val states = List(4) { scope.moved(rock, long = false).also { scope = it }.stateOf(rock) }
+        assertEquals(listOf(TagFilterState.Include, TagFilterState.Require, TagFilterState.Exclude, TagFilterState.Neutral), states)
+        assertEquals("the other chips stay, and nothing is left of this one", AiScope.Untagged, scope)
+
+        assertEquals(TagFilterState.Require, scope.moved(rock, long = true).stateOf(rock))
+        assertEquals(AiScope(), scope.moved(untagged, long = true))
+        assertEquals("it can't be required", TagFilterState.Exclude, scope.moved(untagged, long = false).stateOf(untagged))
+    }
+
+    @Test
+    fun `a song picked alone and the chips let go of each other`() {
+        val filter = AiScope.Untagged.moved(rock, long = false).movedArtist("Zard", long = false)
+        val playing = filter.movedLone(LoneSong.Playing)
+        assertEquals(AiScope(lone = LoneSong.Playing), playing)
+        assertEquals(AiScope(lone = LoneSong.This), playing.movedLone(LoneSong.This))
+        assertEquals("another tap", AiScope(), playing.movedLone(LoneSong.Playing))
+        assertEquals(AiScope(mapOf(rock to TagFilterState.Include)), playing.moved(rock, long = false))
+        assertEquals(null, playing.movedArtist("Zard", long = false).lone)
+    }
+
+    @Test
+    fun `an artist is known by name however it is written, and keeps the id`() {
+        val scope = AiScope().movedArtist("Zard", long = false).movedArtist("Beyond", long = true)
+        assertEquals(TagFilterState.Include, scope.stateOfArtist("ZARD"))
+        assertEquals(TagFilterState.Require, scope.stateOfArtist("beyond"))
+        assertEquals(TagFilterState.Neutral, scope.stateOfArtist("Queen"))
+        assertTrue(scope.states.keys.all(ArtistIds::isArtist))
+
+        // By a chip or in the list, it is the same one; and one that is neutral again doesn't change the others' ids.
+        val zard = AiScope.artistId(0)
+        val without = scope.moved(zard, long = true)
+        assertEquals(TagFilterState.Neutral, without.stateOfArtist("Zard"))
+        assertEquals(TagFilterState.Require, without.stateOfArtist("Beyond"))
+        assertEquals(scope, without.movedArtist("zard", long = false))
+    }
+}

@@ -66,6 +66,12 @@ class TagFindingTest {
         assertEquals(setOf(4L, 5L), open[101L])
         assertEquals(setOf(2L, 3L, 4L, 5L), open[102L])
         assertEquals(setOf(2L, 3L, 4L, 5L), open[103L])
+
+        // From each tag's songs instead, the same songs.
+        val songsByTag = mapOf(2L to setOf(100L), 3L to setOf(101L, 104L), 4L to setOf(104L), 5L to setOf(104L), 9L to setOf(102L))
+        val songs = listOf(100L, 101L, 102L, 103L, 104L)
+        assertEquals(open.keys.toList(), TagFinding.withOpenTarget(songs, { it }, songsByTag, listOf(2, 3, 4, 5), graph))
+        assertEquals(emptyList<Long>(), TagFinding.withOpenTarget(songs, { it }, songsByTag, emptyList(), graph))
     }
 
     @Test

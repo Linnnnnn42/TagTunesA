@@ -63,6 +63,21 @@ object TagFinding {
     }
 
     /**
+     * Those of [songs] that [candidates] would have, worked out from each tag's songs. It doesn't say which targets
+     * are open to them, and so takes far less memory with many songs and targets.
+     */
+    fun <S> withOpenTarget(
+        songs: List<S>,
+        songId: (S) -> Long,
+        songIdsByTag: Map<Long, Set<Long>>,
+        targets: Collection<Long>,
+        graph: TagGraph,
+    ): List<S> {
+        val under = targets.map { graph.songIdsOf(it, songIdsByTag) }
+        return songs.filter { song -> songId(song).let { id -> under.any { id !in it } } }
+    }
+
+    /**
      * The tags the AI picked for a song, as ids: names matched ignoring case and surrounding spaces,
      * only those in [open] (the targets open to the song), and only the most specific ones (a tag is
      * dropped when one of its descendants was picked too).
