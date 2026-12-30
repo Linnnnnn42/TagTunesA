@@ -78,6 +78,8 @@ Other languages: [English](README.md), [中文](README-zh.md).
   you don't tap stay as they are, and the change can be undone
 - *Artists*, below the app's own tags, lists all artists of the library with a search box, by number of songs or A to Z.
   They are worked out from the songs and are no tags of yours: they can't be put on songs, and Tagi isn't told about them
+- Put several names of one artist together (*Other names…* in an artist's panel), such as *Lo Ta-You* under *罗大佑*: one of
+  them is shown everywhere, and search, sorting, Mix, presets and duplicates take them as one artist. The files stay as they are
 - **Mix tab**: mix a playlist from tags. The tag filter hides above the playlist: pull the
   list down (or tap the filter button) to show it, push it back up or scroll to hide it. Each tag
   cycles *neutral → include → require → exclude* (a long press requires an unused tag and resets any other): the playlist holds the songs carrying any

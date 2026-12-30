@@ -24,6 +24,12 @@ by kind.
 ### Tags
 - **Added** All artists in one place: "Artists" on the Tags tab, with a search box, sorted by the number of songs or A to
   Z. Tap one to see the songs or to add the artist to Mix.
+- **Added** Several names of one artist can be put together, such as "Lo Ta-You" and "Luo Da You" under "罗大佑": tap the
+  artist on the Artists page, then "Other names…". Names that may be the same, as in "罗大佑 (Lo Ta-You)", are suggested
+  at the top; nothing is put together by itself. The name you choose is then shown everywhere: in lists, in the player,
+  in the notification and on the lock screen. Searching any of the names finds the songs of all of them, and sorting,
+  Mix, presets and finding duplicates take them as one artist. A name can be taken out again at any time. Your music
+  files stay as they are. Backups have the names too; TagTunes 1.7.0 and older can't open a backup with any.
 
 ### Mix & presets
 - **Added** Artists can be chosen beside tags, in Mix and in a preset: "Artists" above your tags opens a list with a
