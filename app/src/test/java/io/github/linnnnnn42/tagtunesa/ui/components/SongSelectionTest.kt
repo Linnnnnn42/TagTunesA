@@ -1,0 +1,76 @@
+package io.github.linnnnnn42.tagtunesa.ui.components
+
+import androidx.compose.runtime.saveable.SaverScope
+import io.github.linnnnnn42.tagtunesa.data.db.Song
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** What stays picked as the list and the library change. */
+class SongSelectionTest {
+    private fun song(id: Long, file: String = "$id.mp3") = Song(id = id, uri = "content://$id", filename = file, title = "song $id")
+    private fun songs(ids: Iterable<Long>) = ids.map { song(it) }
+
+    private val library = songs(1L..10L)
+    private val selection = SongSelection()
+
+    @Test
+    fun `songs of several searches are picked, and all shown are let go of again`() {
+        selection.start(library[0])
+        assertTrue(selection.isOn)
+        val found = songs(4L..6L)
+        assertFalse(selection.hasAll(found))
+        selection.toggle(found[1])
+        selection.toggleAll(found)
+        assertTrue(selection.hasAll(found))
+        assertEquals(setOf(1L, 4L, 5L, 6L), selection.ids)
+
+        val others = songs(5L..7L)
+        assertFalse("one of these isn't", selection.hasAll(others))
+        selection.toggleAll(others)
+        assertEquals(setOf(1L, 4L, 5L, 6L, 7L), selection.ids)
+        selection.toggleAll(others)
+        assertEquals(setOf(1L, 4L), selection.ids)
+        assertEquals(listOf(4L, 1L), selection.songs(library.asReversed()).map { it.id })
+
+        assertFalse("a search without results", selection.hasAll(emptyList()))
+        selection.toggle(library[0])
+        selection.toggle(library[3])
+        assertTrue("with none picked it goes on", selection.isOn)
+        selection.keepOnly(library)
+        assertTrue(selection.isOn)
+    }
+
+    @Test
+    fun `songs that leave the library are let go of, and it is over without any left`() {
+        selection.start(library[0])
+        selection.toggleAll(songs(1L..4L))
+        selection.isTagging = true
+        // 2 is gone, 3 has become another song's id, and 4 was renamed in its tags only.
+        selection.keepOnly(listOf(song(9), song(4).copy(title = "x", size = 5), song(3, "other.mp3"), song(1)))
+        assertEquals(setOf(1L, 4L), selection.ids)
+        assertTrue(selection.isOn)
+
+        selection.keepOnly(library.drop(4))
+        assertFalse(selection.isOn)
+        assertFalse(selection.isTagging)
+        assertEquals(0, selection.count)
+        selection.start(library[0])
+        assertEquals("nothing of before", setOf(1L), selection.ids)
+    }
+
+    @Test
+    fun `it is saved with the page`() {
+        selection.start(library[2])
+        selection.toggle(library[7])
+        selection.isTagging = true
+        val saved = with(SongSelection.Saver) { SaverScope { true }.save(selection) }!!
+        val restored = SongSelection.Saver.restore(saved)!!
+        assertTrue(restored.isOn && restored.isTagging)
+        restored.keepOnly(library)
+        assertEquals(setOf(3L, 8L), restored.ids)
+        restored.keepOnly(listOf(song(3), song(8, "other.mp3")))
+        assertEquals(setOf(3L), restored.ids)
+    }
+}

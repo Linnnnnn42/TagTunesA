@@ -6,8 +6,10 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
@@ -30,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.ui.theme.TagTunesTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -58,6 +61,19 @@ class SongSwipeTest {
     private var tagRevealed by mutableStateOf(false)
     private var renamed = 0
 
+    /** Whether a long press on a song starts picking songs. */
+    private var picksSongs by mutableStateOf(false)
+    private val songs = (1L..40L).map { Song(id = it, uri = "content://$it", title = "Song $it.") }
+    private val deleted = mutableListOf<List<Long>>()
+    private var backs = 0
+    private lateinit var selection: SongSelection
+    private val tools = SongSelectionTools(
+        library = MutableStateFlow(songs),
+        onDelete = { songs -> deleted += songs.map { it.id } },
+        isDeleteBusy = MutableStateFlow(false),
+        tagsSheet = { _, _, _ -> },
+    )
+
     private fun show() {
         val haptics = object : HapticFeedback {
             override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
@@ -67,7 +83,10 @@ class SongSwipeTest {
         activity.setContent {
             TagTunesTheme(darkTheme = false) {
                 CompositionLocalProvider(LocalHapticFeedback provides haptics) {
+                    BackHandler { backs++ }
+                    selection = rememberSongSelection(tools)
                     Column {
+                        if (selection.isOn) Row { SongSelectionButtons(selection, songs.take(3), tools) }
                         SwipeRevealItem(
                             revealed = tagRevealed,
                             onRevealedChange = { tagRevealed = it },
@@ -76,7 +95,8 @@ class SongSwipeTest {
                             Text("Tag", Modifier.fillMaxWidth().height(56.dp))
                         }
                         SongList(
-                            songs = (1L..40L).map { Song(id = it, uri = "content://$it", title = "Song $it.") },
+                            songs = songs,
+                            selection = selection.takeIf { picksSongs },
                             currentSongId = null,
                             isPlaying = false,
                             onPlay = { played += it },
@@ -200,5 +220,73 @@ class SongSwipeTest {
         assertEquals(1, renamed)
         swipe("Tag", 120)
         assertFalse(tagRevealed)
+
+        songsArePicked()
+    }
+
+    private fun songsArePicked() {
+        picksSongs = true
+        pass(100)
+        swipe("Song 2.", -120)
+        assertEquals("the panel is still a swipe away", listOf(2L), opened)
+
+        fun press(text: String, held: () -> Unit = { pass(50) }) {
+            vibrations.clear()
+            opened.clear()
+            played.clear()
+            val at = find(text).boundsInRoot.center
+            val down = SystemClock.uptimeMillis()
+            touch(MotionEvent.ACTION_DOWN, at.x, at.y, down)
+            held()
+            touch(MotionEvent.ACTION_UP, at.x, at.y, down)
+            pass(400)
+        }
+
+        fun button(label: String) {
+            nodes().first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true }
+                .let { icon -> generateSequence(icon) { it.parent }.first { it.config.getOrNull(SemanticsActions.OnClick) != null } }
+                .config[SemanticsActions.OnClick].action!!()
+            pass(100)
+        }
+
+        press("Song 2.") {
+            // What tells a long press goes by the real clock.
+            val end = System.nanoTime() + 20_000_000_000
+            while (!selection.isOn && System.nanoTime() < end) {
+                Thread.sleep(20)
+                pass(16)
+            }
+            pass(100)
+        }
+        assertTrue(selection.isOn)
+        assertEquals("lifting the finger doesn't unpick it", setOf(2L), selection.ids)
+        assertEquals(listOf(HapticFeedbackType.LongPress), vibrations)
+        assertEquals(emptyList<Long>(), opened)
+
+        press("Song 4.")
+        assertEquals(setOf(2L, 4L), selection.ids)
+        assertEquals("it isn't played", emptyList<Int>(), played)
+        val rest = left("Song 5.")
+        swipe("Song 5.", -120) { assertEquals("rows stay put", rest, left("Song 5."), 0.5f) }
+        assertEquals(emptyList<Long>(), opened)
+        assertEquals("a tap, on the tags page as well", setOf(2L, 4L, 5L), selection.ids)
+        press("Song 5.")
+
+        button("Select all")
+        assertEquals(setOf(1L, 2L, 3L, 4L), selection.ids)
+        button("Move to trash")
+        assertEquals(listOf(listOf(1L, 2L, 3L, 4L)), deleted)
+        assertTrue("they stay picked until they are gone", selection.isOn)
+        button("Deselect all")
+        assertEquals(setOf(4L), selection.ids)
+
+        activity.onBackPressedDispatcher.onBackPressed()
+        pass(100)
+        assertFalse(selection.isOn)
+        assertEquals("before the page's own", 0, backs)
+        press("Song 3.")
+        assertEquals(listOf(2), played)
+        activity.onBackPressedDispatcher.onBackPressed()
+        assertEquals(1, backs)
     }
 }

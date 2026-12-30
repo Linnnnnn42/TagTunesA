@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,7 +53,13 @@ private const val RESISTANCE = 0.25f
  * Screen readers can't swipe like that and aren't told of the "⋯": give the row an action of its own.
  */
 @Composable
-internal fun SwipeToOpen(onOpen: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun SwipeToOpen(
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Without it the row stays where it is. */
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     val offset = remember { Animatable(0f) }
     var isFarEnough by remember { mutableStateOf(false) }
     val isAway by remember { derivedStateOf { offset.value != 0f } }
@@ -60,10 +67,19 @@ internal fun SwipeToOpen(onOpen: () -> Unit, modifier: Modifier = Modifier, cont
     val haptics = LocalHapticFeedback.current
     val open by rememberUpdatedState(onOpen)
 
+    LaunchedEffect(enabled) {
+        // Switched off in the middle of a swipe, whose end nothing hears of then.
+        if (!enabled && offset.value != 0f) {
+            isFarEnough = false
+            offset.animateTo(0f)
+        }
+    }
+
     Box(
         modifier
             .fillMaxWidth()
-            .pointerInput(haptics) {
+            .pointerInput(haptics, enabled) {
+                if (!enabled) return@pointerInput
                 val distance = SwipeOpenDistance.toPx()
                 // How far the finger has gone to the left, which the row doesn't quite follow.
                 var swiped = 0f

@@ -25,11 +25,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -39,6 +42,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -55,7 +59,8 @@ import io.github.linnnnnn42.tagtunesa.data.db.Song
 data class LocateRequest(val songId: Long, val nonce: Long = System.nanoTime())
 
 /**
- * Song list. Swipe a row left and let go, or long-press it, to open the song's panel ([onEditTags]).
+ * Song list. Swipe a row left and let go to open the song's panel ([onEditTags]). A long press on a row starts
+ * picking songs with that one ([selection]); without a selection it opens the panel too.
  *
  * A [locate] request waits until its song is in [songs], scrolls the row to the middle of the
  * list, flashes it and then calls [onLocated].
@@ -74,6 +79,7 @@ fun SongList(
     empty: @Composable () -> Unit = { EmptyState(stringResource(R.string.general_no_songs_found)) },
     locate: LocateRequest? = null,
     onLocated: () -> Unit = {},
+    selection: SongSelection? = null,
 ) {
     var flash by remember { mutableStateOf<LocateRequest?>(null) }
     val firstSong = if (header != null) 1 else 0
@@ -98,6 +104,8 @@ fun SongList(
             item(key = "empty", contentType = "empty") { empty() }
         }
         itemsIndexed(songs, key = { _, song -> song.id }, contentType = { _, _ -> "song" }) { index, song ->
+            // Read here on its own, so that only the rows that change are composed again.
+            val isPicked = selection != null && remember(selection, song.id) { derivedStateOf { selection.isPicked(song.id) } }.value
             Column(Modifier.animateItem()) {
                 SongListItem(
                     song = song,
@@ -106,6 +114,10 @@ fun SongList(
                     isPlaying = isPlaying,
                     onClick = { onPlay(index) },
                     onEditTags = { onEditTags(song) },
+                    selecting = selection?.isOn == true,
+                    isPicked = isPicked,
+                    onTogglePicked = { selection?.toggle(song) },
+                    onStartSelection = selection?.let { { it.start(song) } },
                 )
                 if (index < songs.lastIndex) {
                     HorizontalDivider(
@@ -129,10 +141,17 @@ fun SongListItem(
     modifier: Modifier = Modifier,
     /** Changes to a new value to flash the row; null when it isn't flashing. */
     flash: Long? = null,
+    /** Songs are being picked: a tap is for [onTogglePicked], and the panel can't be opened. */
+    selecting: Boolean = false,
+    isPicked: Boolean = false,
+    onTogglePicked: () -> Unit = {},
+    /** What a long press does; null for it to open the panel. */
+    onStartSelection: (() -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val highlight = MaterialTheme.colorScheme.primary
     val moreLabel = stringResource(R.string.songs_more)
+    val selectLabel = stringResource(R.string.songs_select)
     // Two soft pulses of the highlight, so the eye finds a located row.
     val pulse = remember { Animatable(0f) }
     LaunchedEffect(flash) {
@@ -146,22 +165,35 @@ fun SongListItem(
         }
     }
 
-    SwipeToOpen(onOpen = onEditTags, modifier = modifier) {
+    SwipeToOpen(onOpen = onEditTags, modifier = modifier, enabled = !selecting) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface)
-                .background(if (isCurrent) highlight.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface)
-                .drawBehind { if (pulse.value > 0f) drawRect(highlight.copy(alpha = 0.22f * pulse.value)) }
-                .combinedClickable(
-                    onClick = onClick,
-                    onLongClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onEditTags()
+                .background(
+                    when {
+                        isPicked -> MaterialTheme.colorScheme.secondaryContainer
+                        isCurrent -> highlight.copy(alpha = 0.08f)
+                        else -> MaterialTheme.colorScheme.surface
                     },
-                    onLongClickLabel = moreLabel,
                 )
-                .semantics { customActions = listOf(CustomAccessibilityAction(moreLabel) { onEditTags(); true }) }
+                .drawBehind { if (pulse.value > 0f) drawRect(highlight.copy(alpha = 0.22f * pulse.value)) }
+                .then(
+                    if (selecting) {
+                        Modifier.toggleable(value = isPicked, role = Role.Checkbox, onValueChange = { onTogglePicked() })
+                    } else {
+                        Modifier
+                            .combinedClickable(
+                                onClick = onClick,
+                                onLongClick = onStartSelection ?: {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onEditTags()
+                                },
+                                onLongClickLabel = if (onStartSelection != null) selectLabel else moreLabel,
+                            )
+                            .semantics { customActions = listOf(CustomAccessibilityAction(moreLabel) { onEditTags(); true }) }
+                    },
+                )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -195,6 +227,10 @@ fun SongListItem(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            if (selecting) {
+                Spacer(Modifier.width(12.dp))
+                Checkbox(checked = isPicked, onCheckedChange = null)
             }
         }
     }
