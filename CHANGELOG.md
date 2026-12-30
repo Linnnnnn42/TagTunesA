@@ -13,8 +13,8 @@ by kind.
 ## [Unreleased]
 
 ### Songs
-- **Added** Tag or delete several songs together: long-press a song to start picking, then tap others or select all.
-  Songs stay picked while you search for more. The tag sheet shows whether all, some or none of them have a tag;
+- **Added** Tag or delete several songs together, in Songs, in Mix and in a preset: long-press a song to start picking,
+  then tap others or select all. Songs stay picked while you search for more or change the filter. The tag sheet shows whether all, some or none of them have a tag;
   tags you don't tap stay as they are, and the change can be undone. Deleting asks once for all of them and needs
   Android 11 or later, with up to 2000 songs at a time.
 - **Changed** A long press on a song now starts picking songs. To open a song's panel, swipe it left.
@@ -30,6 +30,7 @@ by kind.
   search box, and each artist chosen can be included, required or excluded as a tag can. So one artist without the live
   versions takes one artist and one tag. TagTunes finds the artists in your songs by itself; Tagi isn't told about them.
   Backups keep the artists of presets.
+- **Changed** An open preset keeps its place in the list while you look at another tab.
 
 ### Zen mode
 - **Added** On phones with a hole in the screen for the camera, the player's Zen ring can go around it: Settings →

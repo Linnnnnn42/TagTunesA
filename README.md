@@ -28,8 +28,8 @@ Other languages: [English](README.md), [中文](README-zh.md).
 - Duplicate songs (in Settings) lists songs you have more than once, almost certain ones apart from
   possible other versions; listen, compare and move copies to the system's trash. The copy that
   stays gets their tags and plays (Android 11+)
-- Long-press a song in a list to pick several and tag or delete them together. Songs stay picked while you search
-  for more; *select all* takes those the list shows
+- Long-press a song, in Songs, in Mix or in a preset, to pick several and tag or delete them together. Songs stay
+  picked while you search for more or change the filter; *select all* takes those the list shows
 - Swipe a song left for its panel: its tags, matching, editing and deleting
 - Deleted songs go to the system's trash, and their tags and plays are deleted (Android 11+)
 - Search by title, artist and/or lyrics; sort by title, artist, date added or duration. The
