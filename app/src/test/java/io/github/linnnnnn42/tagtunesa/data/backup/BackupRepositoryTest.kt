@@ -37,6 +37,7 @@ import io.github.linnnnnn42.tagtunesa.domain.ImportedState.Own
 import io.github.linnnnnn42.tagtunesa.domain.ImportedState.Placed
 import io.github.linnnnnn42.tagtunesa.domain.ImportedState.Rejected
 import io.github.linnnnnn42.tagtunesa.domain.ImportedState.TakenOff
+import io.github.linnnnnn42.tagtunesa.domain.NotSameArtists
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
 import io.github.linnnnnn42.tagtunesa.domain.ZenBell
 import io.github.linnnnnn42.tagtunesa.domain.ZenBellBlock
@@ -1086,7 +1087,30 @@ class BackupRepositoryTest {
         assertEquals(true, restore(new, withNames, all).settings)
         assertEquals(setOf(one("VISUAL ARTS / Key"), two, one("G&G")), settings.artistNames.first().splits.toSet())
 
+        // So do the artists that aren't to be suggested as one. Without any, the file is what it was before there were any.
+        assertFalse("not_same_artists" in withNames)
+        val (luo, ann) = NotSameArtists(setOf("罗大佑", "罗大佑 (Lo Ta-You)")) to NotSameArtists(setOf("Ann", "Ann (Band)"))
+        settings.updateNotSameArtists { setOf(luo, ann) }
+        val withIgnored = export(old, all)
+        assertEquals("older versions read it", 1, JSONObject(withIgnored).getInt("version"))
+        val more = NotSameArtists(luo.names + "Lo Ta-You")
+        val own = NotSameArtists(setOf("X", "X (Y)"))
+        settings.updateNotSameArtists { setOf(more, own) }
+        listOf(
+            """{"theme_mode":"Dark"}""", """{"not_same_artists":[]}""", """{"not_same_artists":7}""",
+            """{"not_same_artists":[3,["A"],["A",1],["A"," "],{"A":"B"}]}""",
+        ).forEach {
+            assertEquals(true, restore(new, """{"format":"tagtunes-backup","version":1,"settings":$it}""", all).settings)
+            assertEquals(it, setOf(more, own), settings.notSameArtists.first())
+        }
+        assertEquals(true, restore(new, withNames, all).settings)
+        assertEquals("a file from before", setOf(more, own), settings.notSameArtists.first())
+        assertEquals(true, restore(new, withIgnored, all).settings)
+        assertEquals(setOf(more, own, ann), settings.notSameArtists.first())
+
         settings.resetToDefaults()
+        assertEquals("the user's own too", 3, settings.notSameArtists.first().size)
+        settings.updateNotSameArtists { emptySet() }
         assertEquals(emptySet<AiField>(), settings.current().ai.hiddenFields)
         assertEquals("the user's own", 3, settings.artistNames.first().splits.size)
         settings.updateArtistNames { ArtistNames.Automatic }

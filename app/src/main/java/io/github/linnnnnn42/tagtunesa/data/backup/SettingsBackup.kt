@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import io.github.linnnnnn42.tagtunesa.data.AppSettings
 import io.github.linnnnnn42.tagtunesa.data.AiTask
 import io.github.linnnnnn42.tagtunesa.data.ArtistSplitCodec
+import io.github.linnnnnn42.tagtunesa.data.NotSameArtistsCodec
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository
 import io.github.linnnnnn42.tagtunesa.data.SettingsRepository.Keys
 import io.github.linnnnnn42.tagtunesa.data.ZenFlowCodec
@@ -17,6 +18,7 @@ import io.github.linnnnnn42.tagtunesa.data.setZenFlow
 import io.github.linnnnnn42.tagtunesa.domain.ArtistNames
 import io.github.linnnnnn42.tagtunesa.domain.LibraryFolders
 import io.github.linnnnnn42.tagtunesa.domain.MixSuggestions
+import io.github.linnnnnn42.tagtunesa.domain.NotSameArtists
 import io.github.linnnnnn42.tagtunesa.domain.StoragePath
 import io.github.linnnnnn42.tagtunesa.domain.ZenDisplay
 import io.github.linnnnnn42.tagtunesa.playback.ZenBellPlayer
@@ -52,8 +54,9 @@ class ThisPhone(private val context: Context) : BackupPhone {
 /**
  * The settings of a backup: the options as they are, also those never changed, so that they come
  * out the same on a phone where they were; the AI's prompts as far as the user edited them; what they
- * said of how artist names are split; and Zen mode's flow, look and total time. Only what is listed here gets in: not the API key, nor anything
- * about this phone's files or this moment.
+ * said of how artist names are split and of which artists aren't the same one; and Zen mode's flow,
+ * look and total time. Only what is listed here gets in: not the API key, nor anything about this
+ * phone's files or this moment.
  */
 class SettingsBackup(private val settings: SettingsRepository, private val phone: BackupPhone) {
     private class Current(val settings: AppSettings, val zen: ZenDisplay)
@@ -132,6 +135,8 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
         }
         json.put(AI_PROMPTS, prompts)
         json.put(Keys.artistSplits.name, ArtistSplitCodec.encode(settings.artistNames.first().splits))
+        // Versions of the app that don't suggest artists in groups skip it, and miss nothing.
+        settings.notSameArtists.first().let { if (it.isNotEmpty()) json.put(Keys.notSameArtists.name, NotSameArtistsCodec.encode(it)) }
         json.put(ZEN_FLOW, JSONObject(ZenFlowCodec.encode(settings.zenFlow.first())).also { flow ->
             flow.eachBlock { block ->
                 if (block.has(PRESET)) {
@@ -148,7 +153,8 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
      * Puts the settings of [backup] in the place of those now; what isn't in it stays. A phase of
      * Zen mode whose preset isn't among [presetIds] (name -> id) keeps what plays, and a bell whose
      * system sound isn't here gets the built-in one. The larger total time of Zen mode counts. Of the artist
-     * names, those said something of here and not in the backup stay as they are.
+     * names, those said something of here and not in the backup stay as they are, and so do the
+     * artists that aren't to be suggested as one.
      */
     suspend fun restore(backup: JSONObject, presetIds: Map<String, Long>) {
         val idsByName = TreeMap<String, Long>(String.CASE_INSENSITIVE_ORDER).apply { putAll(presetIds) }
@@ -184,6 +190,10 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
             (backup.opt(Keys.artistSplits.name) as? JSONArray)?.let { stored ->
                 // Of two for a name the last one counts.
                 prefs.setArtistSplits(ArtistNames(ArtistSplitCodec.decode(prefs[Keys.artistSplits]) + ArtistSplitCodec.decode(stored)).splits)
+            }
+            (backup.opt(Keys.notSameArtists.name) as? JSONArray)?.let(NotSameArtistsCodec::decode)?.takeIf { it.isNotEmpty() }?.let { stored ->
+                val here = NotSameArtistsCodec.decode(prefs[Keys.notSameArtists])
+                prefs[Keys.notSameArtists] = NotSameArtistsCodec.encode(stored.fold(here, NotSameArtists::add)).toString()
             }
             if (flow != null) prefs.setZenFlow(flow)
             val total = (backup.opt(Keys.zenTotal.name) as? Number)?.toLong() ?: 0L
