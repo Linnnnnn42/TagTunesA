@@ -4,7 +4,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.linnnnnn42.tagtunesa.data.backup.BackupPhone
 import io.github.linnnnnn42.tagtunesa.data.backup.SettingsBackup
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,7 +23,7 @@ class ZenStartPageSettingsTest {
 
     // One test for the store: the settings file is one per process.
     @Test
-    fun theChoiceIsKeptResetAndBackedUp() = runBlocking {
+    fun theChoiceIsKeptResetAndBackedUp() = writeSettings {
         repo.resetToDefaults()
         assertEquals("as it was before there was a choice", ZenStartPage.Zen, page())
 
