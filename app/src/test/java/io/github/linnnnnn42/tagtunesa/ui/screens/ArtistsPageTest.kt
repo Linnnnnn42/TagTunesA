@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -102,7 +103,7 @@ class ArtistsPageTest {
                 (1..90L).map { Song(id = it, uri = "content://$it", title = "Song", artist = "Artist ${100 + it}", path = "/m/$it.mp3", inMusicDir = true) },
             )
         }
-        val viewModel = ArtistsViewModel(container)
+        val viewModel = ArtistsViewModel(container, SavedStateHandle())
         var backs = 0
         activity.setContent {
             TagTunesTheme(darkTheme = false) {
@@ -148,7 +149,7 @@ class ArtistsPageTest {
             )
             container.artists.putUnder("Parent", listOf("Alias"))
         }
-        val viewModel = ArtistsViewModel(container)
+        val viewModel = ArtistsViewModel(container, SavedStateHandle())
         activity.setContent {
             TagTunesTheme(darkTheme = false) {
                 ArtistsPage(viewModel, emptyMap(), 0.dp, onBack = {}, onViewSongs = {}, onAddToMix = {})
@@ -190,7 +191,7 @@ class ArtistsPageTest {
                 },
             )
         }
-        val viewModel = ArtistsViewModel(container)
+        val viewModel = ArtistsViewModel(container, SavedStateHandle())
         var backs = 0
         activity.setContent {
             TagTunesTheme(darkTheme = false) {

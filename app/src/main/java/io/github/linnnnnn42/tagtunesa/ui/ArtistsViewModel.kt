@@ -95,7 +95,7 @@ class ArtistRows(val order: ArtistOrder, val list: List<ArtistRow>) {
 }
 
 /** The artists of the library, for their page and for picking one for a filter. */
-class ArtistsViewModel(container: AppContainer, private val savedState: SavedStateHandle = SavedStateHandle()) : ViewModel() {
+class ArtistsViewModel(container: AppContainer, private val savedState: SavedStateHandle) : ViewModel() {
     private companion object {
         // The names in the groups of artists that may be the same, see [LikelyChoices].
         const val UNTICKED = "likely_unticked"

@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.linnnnnn42.tagtunesa.TagTunesApp
@@ -88,7 +89,7 @@ class PresetSelectionTest {
     // One test for them all: Compose's dispatcher keeps to the frame clock of the first.
     @Test
     fun songsArePickedOnAPresetsPage() {
-        val artists = ArtistsViewModel(ApplicationProvider.getApplicationContext<TagTunesApp>().container)
+        val artists = ArtistsViewModel(ApplicationProvider.getApplicationContext<TagTunesApp>().container, SavedStateHandle())
         val tools = SongSelectionTools(MutableStateFlow(songs), onDelete = {}, isDeleteBusy = MutableStateFlow(false), tagsSheet = { _, _, _ -> })
         val actions = PresetDetailActions(
             onBack = { backs++ }, onPlay = { _, _ -> }, onPlayAll = {}, onEditTags = {}, onCycle = {}, onLongPress = {},

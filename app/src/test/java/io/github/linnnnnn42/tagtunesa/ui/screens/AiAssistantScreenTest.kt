@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -82,7 +83,7 @@ class AiAssistantScreenTest {
             container.tags.setTagOnSongs(rock, listOf(1L, 2L), attached = true)
         }
         viewModel = AiViewModel(container, flowOf(songs))
-        artists = ArtistsViewModel(container)
+        artists = ArtistsViewModel(container, SavedStateHandle())
         waitUntil("the library") {
             viewModel.songs.value.size == 5 && viewModel.tags.value.size == 2 && rock in viewModel.graph.value &&
                 viewModel.songIdsByTag.value.isNotEmpty() && viewModel.settings.value.apiKey == "test"
