@@ -116,6 +116,8 @@ internal fun ArtistsPage(
                             groupCount = it.groups.size,
                             onOpen = {
                                 focus.clearFocus()
+                                // Not for a second tap while the page slides in.
+                                if (!likelyOpen) viewModel.openLikely()
                                 likelyOpen = true
                             },
                         )

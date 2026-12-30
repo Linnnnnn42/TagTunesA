@@ -1,5 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.ui
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.AppContainer
@@ -25,7 +26,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -90,7 +91,13 @@ class ArtistRows(val order: ArtistOrder, val list: List<ArtistRow>) {
 }
 
 /** The artists of the library, for their page and for picking one for a filter. */
-class ArtistsViewModel(container: AppContainer) : ViewModel() {
+class ArtistsViewModel(container: AppContainer, private val savedState: SavedStateHandle = SavedStateHandle()) : ViewModel() {
+    private companion object {
+        // The names in the groups of artists that may be the same, see [LikelyChoices].
+        const val UNTICKED = "likely_unticked"
+        const val SHOWN = "likely_shown"
+    }
+
     private val settings = container.settings
     private val artists = container.artists
 
@@ -150,17 +157,32 @@ class ArtistsViewModel(container: AppContainer) : ViewModel() {
         LikelyArtists::of,
     ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    private val _likelyChoices = MutableStateFlow(LikelyChoices())
+    /** They outlive the process with the page that shows them. */
+    private val _likelyChoices = MutableStateFlow(
+        LikelyChoices(
+            unticked = savedState.get<Array<String>>(UNTICKED).orEmpty().toSet(),
+            shown = savedState.get<Array<String>>(SHOWN).orEmpty().toSet(),
+        ),
+    )
     val likelyChoices: StateFlow<LikelyChoices> = _likelyChoices.asStateFlow()
 
     private val _likelyEvents = MutableSharedFlow<LikelyEvent>(extraBufferCapacity = 4)
     val likelyEvents: SharedFlow<LikelyEvent> = _likelyEvents.asSharedFlow()
 
+    /** The groups are opened anew: everything is ticked, as nothing was chosen yet. */
+    fun openLikely() = choose { LikelyChoices() }
+
     /** Ticks [artist] as one of those that are the same, or unticks it. */
-    fun tickLikely(artist: ArtistRow, isTicked: Boolean) = _likelyChoices.update { it.tick(artist, isTicked) }
+    fun tickLikely(artist: ArtistRow, isTicked: Boolean) = choose { it.tick(artist, isTicked) }
 
     /** Has all of [group] that are put together shown with the name of [artist]. */
-    fun showLikely(group: LikelyGroup, artist: ArtistRow) = _likelyChoices.update { it.show(group, artist) }
+    fun showLikely(group: LikelyGroup, artist: ArtistRow) = choose { it.show(group, artist) }
+
+    private fun choose(change: (LikelyChoices) -> LikelyChoices) {
+        val choices = _likelyChoices.updateAndGet(change)
+        savedState[UNTICKED] = choices.unticked.toTypedArray()
+        savedState[SHOWN] = choices.shown.toTypedArray()
+    }
 
     /** Puts the ticked ones of [group] together. */
     fun mergeLikely(group: LikelyGroup) {

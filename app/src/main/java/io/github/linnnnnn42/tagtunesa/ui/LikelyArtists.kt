@@ -34,7 +34,7 @@ data class LikelyArtists(val groups: List<LikelyGroup>, val ignored: List<Likely
 }
 
 /** What the user has chosen in the groups so far, by the artists' [ArtistRow.key]s: nobody is in two groups. */
-data class LikelyChoices(private val unticked: Set<String> = emptySet(), private val shown: Set<String> = emptySet()) {
+data class LikelyChoices(internal val unticked: Set<String> = emptySet(), internal val shown: Set<String> = emptySet()) {
     fun isTicked(artist: ArtistRow): Boolean = artist.key !in unticked
 
     /** Those to be put together. */

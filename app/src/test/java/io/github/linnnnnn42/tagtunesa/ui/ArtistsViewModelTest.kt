@@ -1,7 +1,9 @@
 package io.github.linnnnnn42.tagtunesa.ui
 
 import android.app.Application
+import android.os.Bundle
 import android.os.Looper
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -27,7 +29,8 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class)
 class ArtistsViewModelTest {
     private val container = AppContainer(ApplicationProvider.getApplicationContext<Application>())
-    private val viewModel = ArtistsViewModel(container)
+    private val savedState = SavedStateHandle()
+    private val viewModel = ArtistsViewModel(container, savedState)
 
     @After
     fun tearDown() {
@@ -152,6 +155,24 @@ class ArtistsViewModelTest {
         waitFor("the artist with two names") { groups().first() == listOf("初音ミク", "初音未来", "初音未来 (初音ミク)") }
         assertEquals("chosen before", "初音未来", shown(group("初音ミク")))
         assertEquals("初音ミク", LikelyChoices().shownOf(group("初音ミク"))?.name)
+    }
+
+    @Test
+    fun `what was chosen outlives the process, until the groups are opened anew`() {
+        lookAtLikely(*miku)
+        val group = group("初音ミク")
+        viewModel.tickLikely(group.artist("初音ミク"), false)
+        viewModel.showLikely(group, group.artist("初音未来 (初音ミク)"))
+        // What goes into a file and comes out of it.
+        val saved = Bundle(savedState.savedStateProvider().saveState())
+        val later = ArtistsViewModel(container, SavedStateHandle.createHandle(saved, null))
+        assertEquals(viewModel.likelyChoices.value, later.likelyChoices.value)
+        assertEquals(listOf("初音未来", "初音未来 (初音ミク)"), later.likelyChoices.value.tickedOf(group).map { it.name })
+        assertEquals("初音未来 (初音ミク)", later.likelyChoices.value.shownOf(group)?.name)
+
+        later.openLikely()
+        assertEquals(LikelyChoices(), later.likelyChoices.value)
+        later.viewModelScope.cancel()
     }
 
     @Test

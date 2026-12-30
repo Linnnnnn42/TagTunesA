@@ -68,7 +68,7 @@ internal fun rememberAppViewModels(container: AppContainer, libraryVm: LibraryVi
     val artistNamesVm: ArtistNamesViewModel = viewModel {
         ArtistNamesViewModel(container.artistNames, container.settings, libraryVm.songs, container.appScope)
     }
-    val artistsVm: ArtistsViewModel = viewModel { ArtistsViewModel(container) }
+    val artistsVm: ArtistsViewModel = viewModel { ArtistsViewModel(container, createSavedStateHandle()) }
     // They all come from the one store of the activity, so they only ever change together.
     return remember(libraryVm) {
         AppViewModels(
