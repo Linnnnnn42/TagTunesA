@@ -1,5 +1,6 @@
 package io.github.linnnnnn42.tagtunesa.ui
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,6 +24,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -35,6 +37,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.SearchField
 import io.github.linnnnnn42.tagtunesa.domain.SongSearch
+import io.github.linnnnnn42.tagtunesa.ui.components.SelectedSongsTagsSheet
+import io.github.linnnnnn42.tagtunesa.ui.components.SongSelectionTools
+import io.github.linnnnnn42.tagtunesa.ui.components.TagChipSection
 import io.github.linnnnnn42.tagtunesa.ui.player.MiniPlayer
 import io.github.linnnnnn42.tagtunesa.ui.player.PlayerPalette
 import io.github.linnnnnn42.tagtunesa.ui.player.currentLyricLine
@@ -62,8 +67,10 @@ internal fun AppTabs(
     jumps: AppJumps,
     snackbar: SnackbarHostState,
     palette: PlayerPalette,
+    tagSections: List<TagChipSection>,
 ) {
     val tabStates = rememberSaveableStateHolder()
+    val selectionTools = rememberSelectionTools(vms, tagSections)
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
@@ -88,7 +95,7 @@ internal fun AppTabs(
                 .padding(padding)
                 .fillMaxSize(),
         ) {
-            TabContent(vms, nav, jumps, snackbar, tabStates)
+            TabContent(vms, nav, jumps, snackbar, tabStates, selectionTools)
 
             OpenPresetPage(vms, nav)
             OpenArtistsPage(vms, nav, jumps)
@@ -113,6 +120,31 @@ internal fun AppTabs(
     }
 }
 
+/** What the pages with songs do with those picked there. */
+@Composable
+private fun rememberSelectionTools(vms: AppViewModels, tagSections: List<TagChipSection>): SongSelectionTools {
+    val sections by rememberUpdatedState(tagSections)
+    return remember(vms) {
+        SongSelectionTools(
+            library = vms.library.loadedSongs,
+            // Asking the system for its trash came with Android 11.
+            onDelete = vms.deleteSong::delete.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.R },
+            isDeleteBusy = vms.deleteSong.busy,
+            tagsSheet = { songIds, onDone, onDismiss ->
+                val counts by remember(songIds) { vms.selectedSongs.tagCounts(songIds) }.collectAsStateWithLifecycle(null)
+                SelectedSongsTagsSheet(
+                    songCount = songIds.size,
+                    counts = counts,
+                    sections = sections,
+                    onCreateTag = vms.selectedSongs::createTag,
+                    onApply = { vms.selectedSongs.changeTags(songIds, it, onDone) },
+                    onDismiss = onDismiss,
+                )
+            },
+        )
+    }
+}
+
 /** The tab that is open. Each keeps its own state, in [tabStates], while another one is. */
 @Composable
 private fun TabContent(
@@ -121,6 +153,7 @@ private fun TabContent(
     jumps: AppJumps,
     snackbar: SnackbarHostState,
     tabStates: SaveableStateHolder,
+    selectionTools: SongSelectionTools,
 ) {
     val songs by vms.library.songs.collectAsStateWithLifecycle()
     val settings by vms.library.settings.collectAsStateWithLifecycle()
@@ -203,6 +236,7 @@ private fun TabContent(
                 searchRequest = nav.searchRequest,
                 onSearchShown = { nav.searchRequest = null },
                 reshuffled = vms.library.reshuffled,
+                selectionTools = selectionTools,
             )
         }
     }

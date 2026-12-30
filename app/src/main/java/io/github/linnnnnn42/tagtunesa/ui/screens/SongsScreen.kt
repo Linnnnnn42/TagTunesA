@@ -61,7 +61,12 @@ import io.github.linnnnnn42.tagtunesa.ui.SongsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
 import io.github.linnnnnn42.tagtunesa.ui.components.LocateRequest
 import io.github.linnnnnn42.tagtunesa.ui.components.PullDownPanel
+import io.github.linnnnnn42.tagtunesa.ui.components.SelectedSongsTags
+import io.github.linnnnnn42.tagtunesa.ui.components.SongSelectionButtons
+import io.github.linnnnnn42.tagtunesa.ui.components.SongSelectionTools
+import io.github.linnnnnn42.tagtunesa.ui.components.countText
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberPullDownPanelState
+import io.github.linnnnnn42.tagtunesa.ui.components.rememberSongSelection
 import io.github.linnnnnn42.tagtunesa.ui.components.SongList
 import io.github.linnnnnn42.tagtunesa.ui.components.TabHeader
 import io.github.linnnnnn42.tagtunesa.ui.components.scrollToTop
@@ -93,6 +98,7 @@ fun SongsScreen(
     onSearchShown: () -> Unit = {},
     /** Each library list in a new shuffled order: the list goes back to the top for it. */
     reshuffled: Flow<List<Song>> = emptyFlow(),
+    selectionTools: SongSelectionTools,
 ) {
     val results by viewModel.results.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -109,6 +115,7 @@ fun SongsScreen(
     val panelOpen by remember { derivedStateOf { panel.isOpen } }
 
     BackHandler(enabled = panelOpen) { panel.close() }
+    val selection = rememberSongSelection(selectionTools)
     // Tucking the panel away hides the keyboard; the query keeps filtering the list.
     LaunchedEffect(panelOpen) {
         if (!panelOpen) focusManager.clearFocus()
@@ -136,16 +143,21 @@ fun SongsScreen(
         TabHeader(
             title = stringResource(R.string.tab_songs),
             icon = Icons.Rounded.LibraryMusic,
-            subtitle = if (searching) {
-                pluralStringResource(R.plurals.search_results_count, results.size, results.size)
-            } else {
-                pluralStringResource(R.plurals.songs_count, totalSongs, totalSongs)
+            subtitle = when {
+                selection.isOn -> selection.countText()
+                searching -> pluralStringResource(R.plurals.search_results_count, results.size, results.size)
+                else -> pluralStringResource(R.plurals.songs_count, totalSongs, totalSongs)
             },
             onDoubleTap = { scope.launch { listState.scrollToTop() } },
             progress = (scanState as? ScanState.Scanning)?.takeIf { it.total > 0 }?.let { scan ->
                 { scan.done.toFloat() / scan.total }
             },
             actions = {
+                if (selection.isOn) {
+                    // Pulled down, the search box is there while songs are picked too.
+                    SongSelectionButtons(selection, results, selectionTools)
+                    return@TabHeader
+                }
                 if (searching) {
                     IconButton(onClick = { viewModel.setQuery("") }) {
                         Icon(
@@ -263,6 +275,7 @@ fun SongsScreen(
             state = listState,
             locate = locate,
             onLocated = onLocated,
+            selection = selection,
             contentPadding = PaddingValues(top = 8.dp, bottom = bottomInset + 16.dp),
             empty = {
                 EmptyState(
@@ -275,6 +288,8 @@ fun SongsScreen(
                 .nestedScroll(panel.listConnection),
         )
     }
+
+    SelectedSongsTags(selection, selectionTools)
 }
 
 @Composable

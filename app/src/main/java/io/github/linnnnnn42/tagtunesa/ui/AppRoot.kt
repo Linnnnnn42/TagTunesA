@@ -194,7 +194,7 @@ private fun MainScaffoldContent(
 
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides underZenBack) {
-            AppTabs(vms, nav, jumps, snackbar, palette)
+            AppTabs(vms, nav, jumps, snackbar, palette, tagSections)
             TagiPage(vms, nav)
             SettingsPage(container, vms, nav)
             // Under the full player: the song notification opens the player over a running Zen page,
