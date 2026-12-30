@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -41,6 +42,9 @@ class SongsViewModel(private val container: AppContainer, songs: Flow<List<Song>
     val results: StateFlow<List<Song>> =
         search.map { it.songs }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Waits until [results] has the songs of a search that [fits]. */
+    suspend fun awaitResults(fits: (Search) -> Boolean) = awaitShown(search, results, fits)
+
     fun setQuery(value: String) {
         _query.value = value
     }
@@ -61,4 +65,17 @@ class SongsViewModel(private val container: AppContainer, songs: Flow<List<Song>
         if (next.isEmpty()) return
         viewModelScope.launch { container.settings.setSearchFields(next) }
     }
+}
+
+/**
+ * Waits until the songs of a [search] that [fits] are the ones [shown]. Equal ones, not the same list: a state
+ * flow skips a list equal to the one it holds, and so goes on with that when a search finds the same songs as the
+ * one before.
+ */
+internal suspend fun awaitShown(
+    search: Flow<SongsViewModel.Search>,
+    shown: Flow<List<Song>>,
+    fits: (SongsViewModel.Search) -> Boolean,
+) {
+    combine(search, shown) { latest, songs -> fits(latest) && songs == latest.songs }.first { it }
 }

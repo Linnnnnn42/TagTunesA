@@ -67,9 +67,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.TabHeader
 import io.github.linnnnnn42.tagtunesa.ui.components.scrollToTop
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** A search for [query] in [field] (and the fields already searched), started outside the Songs tab. */
@@ -118,9 +116,7 @@ fun SongsScreen(
     LaunchedEffect(searchRequest) {
         val request = searchRequest ?: return@LaunchedEffect
         // Wait for this search's songs to reach the list, so the old list's position doesn't hold.
-        combine(viewModel.search, viewModel.results) { search, shown ->
-            search.query == request.query && request.field in search.fields && shown === search.songs
-        }.first { it }
+        viewModel.awaitResults { it.query == request.query && request.field in it.fields }
         withFrameNanos {} // the panel needs to have been measured to open
         listState.scrollToItem(0)
         panel.open()
@@ -129,11 +125,8 @@ fun SongsScreen(
     LaunchedEffect(reshuffled) {
         reshuffled.collectLatest { library ->
             // Wait for the new order to reach the list: before that, the list would keep its
-            // first song in view wherever the shuffle put it. (Equal rather than the same lists:
-            // state flows skip a list equal to the one they hold.)
-            combine(viewModel.search, viewModel.results) { search, shown ->
-                search.library == library && shown == search.songs
-            }.first { it }
+            // first song in view wherever the shuffle put it.
+            viewModel.awaitResults { it.library == library }
             withFrameNanos {}
             listState.scrollToItem(0)
         }
