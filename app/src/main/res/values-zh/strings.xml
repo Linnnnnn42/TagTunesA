@@ -212,6 +212,24 @@
     <string name="artist_added_to_mix">已把「%1$s」加到组合</string>
     <string name="artists_pick">选择艺术家</string>
     <string name="artists_pick_hint">点击轮换组合方式，长按在限定和复原间轮换</string>
+    <string name="artist_aliases">别名</string>
+    <string name="artist_aliases_entry">别名…</string>
+    <string name="artist_aliases_entry_desc">把同一位艺术家的几个名字归到一起</string>
+    <string name="artist_aliases_hint">所有地方都显示选中的名字。移出的名字会重新成为单独的艺术家。音乐文件不会改动。</string>
+    <string name="artist_aliases_none">这位艺术家在曲库里还有别的名字吗？添加进来，它们的歌都会显示成这个名字。音乐文件不会改动。</string>
+    <string name="artist_aliases_take_out">移出%1$s</string>
+    <string name="artist_aliases_add">添加名字…</string>
+    <string name="artist_aliases_of">%1$s的别名</string>
+    <string name="artist_aliases_add_hint">勾选也是这位艺术家的名字。</string>
+    <string name="artist_aliases_likely">可能是同一位</string>
+    <string name="artist_aliases_others">其他</string>
+    <string name="artist_aliases_add_confirm">添加</string>
+    <plurals name="artist_aliases_add_count">
+        <item quantity="other">添加 %d 位艺术家</item>
+    </plurals>
+    <plurals name="artist_aliases_count">
+        <item quantity="other">%d 个别名</item>
+    </plurals>
     <string name="folder_tag_title">按文件夹设置「%1$s」</string>
     <string name="folder_tag_hint">选中的文件夹包括它的子文件夹。</string>
     <plurals name="folder_tag_count">

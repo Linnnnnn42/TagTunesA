@@ -235,6 +235,27 @@
     <string name="artist_added_to_mix">\"%1$s\" added to Mix</string>
     <string name="artists_pick">Choose artists</string>
     <string name="artists_pick_hint">Tap to cycle how an artist combines; long press to switch between require and reset.</string>
+    <!-- Several names of one artist, all shown as one of them. -->
+    <string name="artist_aliases">Other names</string>
+    <string name="artist_aliases_entry">Other names…</string>
+    <string name="artist_aliases_entry_desc">Put the names of one artist together under this one</string>
+    <string name="artist_aliases_hint">The selected name is shown everywhere. A name you take out is an artist of its own again. Your music files stay as they are.</string>
+    <string name="artist_aliases_none">Is this artist in your library under other names too? Add them, and all their songs are shown under this one. Your music files stay as they are.</string>
+    <string name="artist_aliases_take_out">Take out %1$s</string>
+    <string name="artist_aliases_add">Add names…</string>
+    <string name="artist_aliases_of">Other names of %1$s</string>
+    <string name="artist_aliases_add_hint">Tick the names that are this artist too.</string>
+    <string name="artist_aliases_likely">May be the same artist</string>
+    <string name="artist_aliases_others">Others</string>
+    <string name="artist_aliases_add_confirm">Add</string>
+    <plurals name="artist_aliases_add_count">
+        <item quantity="one">Add %d artist</item>
+        <item quantity="other">Add %d artists</item>
+    </plurals>
+    <plurals name="artist_aliases_count">
+        <item quantity="one">%d other name</item>
+        <item quantity="other">%d other names</item>
+    </plurals>
     <string name="folder_tag_title">\"%1$s\" by folder</string>
     <string name="folder_tag_hint">A folder includes its subfolders.</string>
     <plurals name="folder_tag_count">

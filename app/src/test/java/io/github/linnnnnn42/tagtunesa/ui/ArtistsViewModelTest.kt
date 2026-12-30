@@ -82,6 +82,38 @@ class ArtistsViewModelTest {
     }
 
     @Test
+    fun `an artist with several names is there once, and is found by each of them`() {
+        look("罗大佑", "罗大佑", "Lo Ta-You", "罗大佑/Lo Ta-You", "Luo Da You (罗大佑)", "Zard", "Zard", "Beyond")
+        viewModel.viewModelScope.launch { viewModel.count.collect {} }
+        fun row(name: String) = viewModel.rows.value!!.list.single { it.name == name }
+        waitFor("the count") { viewModel.count.value == 5 }
+        assertEquals(
+            "only what may be the same",
+            listOf("Luo Da You (罗大佑)"),
+            runBlocking { viewModel.likelySame(row("罗大佑"), viewModel.rows.value!!) }.map { it.name },
+        )
+
+        viewModel.putUnder(row("罗大佑"), listOf(row("Lo Ta-You"), row("Luo Da You (罗大佑)")))
+        waitFor("all as one") { viewModel.count.value == 3 && names() == listOf("罗大佑", "Zard", "Beyond") }
+        val luo = row("罗大佑")
+        assertEquals("a song with two of the names counts once", 5, luo.songCount)
+        assertEquals(listOf("罗大佑" to 3, "Lo Ta-You" to 2, "Luo Da You (罗大佑)" to 1), luo.names.map { it.name to it.songCount })
+        val rows = viewModel.rows.value!!
+        assertEquals(listOf(luo), rows.find("ta you"))
+        assertEquals("Lo Ta-You", luo.aliasFoundBy("ta you"))
+        assertEquals(null, luo.aliasFoundBy("罗大佑"))
+        assertTrue(runBlocking { viewModel.likelySame(luo, rows) }.isEmpty())
+
+        viewModel.showAs(luo.aliases.first())
+        waitFor("the other name") { names() == listOf("Lo Ta-You", "Zard", "Beyond") }
+        assertEquals("L", row("Lo Ta-You").letter)
+        assertTrue("whoever had it open finds it again", row("Lo Ta-You").hasKey(luo.key))
+        viewModel.takeOut(row("Lo Ta-You").names.single { it.name == "罗大佑" })
+        waitFor("two artists") { viewModel.count.value == 4 && row("罗大佑").songCount == 3 }
+        assertEquals(listOf("Luo Da You (罗大佑)"), row("Lo Ta-You").aliases.map { it.name })
+    }
+
+    @Test
     fun `an artist in the filter is known by its row, and moves on with each tap there`() {
         look("Zard", "Beyond")
         val playing = PlayingViewModel(container, container.library.songs)

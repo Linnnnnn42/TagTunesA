@@ -1,5 +1,12 @@
 package io.github.linnnnnn42.tagtunesa.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,11 +54,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -71,6 +81,7 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.ArtistOrder
 import io.github.linnnnnn42.tagtunesa.domain.PresetIndex
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import io.github.linnnnnn42.tagtunesa.ui.ArtistNameRow
 import io.github.linnnnnn42.tagtunesa.ui.ArtistRow
 import io.github.linnnnnn42.tagtunesa.ui.ArtistRows
 import io.github.linnnnnn42.tagtunesa.ui.ArtistsViewModel
@@ -87,9 +98,13 @@ import kotlinx.coroutines.launch
 /** The letters of the bar beside the artists: those of the presets without the pinned ones' star. */
 private val ArtistLetters = PresetIndex.LETTERS - PresetIndex.PINNED
 
+/** For sets of [ArtistRow.key]s. */
+internal val ArtistKeysSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
+
 /**
  * All artists with a search box above them, and the A to Z bar when they are sorted that way. [rows] is null while
  * they are being worked out. With [stateOf] each one shows its state in a filter, which taps and long presses change.
+ * With [unfolds] an artist with several names can be unfolded to show the others.
  */
 @Composable
 internal fun ArtistList(
@@ -100,8 +115,10 @@ internal fun ArtistList(
     listState: LazyListState = rememberLazyListState(),
     onLongClick: ((ArtistRow) -> Unit)? = null,
     stateOf: ((ArtistRow) -> TagFilterState)? = null,
+    unfolds: Boolean = false,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    var unfolded by rememberSaveable(stateSaver = ArtistKeysSaver) { mutableStateOf(emptySet<String>()) }
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     Column(modifier) {
@@ -150,6 +167,13 @@ internal fun ArtistList(
                         state = stateOf?.invoke(row),
                         onClick = { onClick(row) },
                         onLongClick = onLongClick?.let { { it(row) } },
+                        foundBy = remember(row, query) { row.aliasFoundBy(query) },
+                        isUnfolded = row.key in unfolded,
+                        onUnfold = if (unfolds && row.names.isNotEmpty()) {
+                            { unfolded = if (it) unfolded + row.key else unfolded - row.key }
+                        } else {
+                            null
+                        },
                     )
                 }
             }
@@ -174,7 +198,10 @@ internal fun ArtistList(
     }
 }
 
-/** One artist in a card of them all. With a [state] it looks as a tag button in that state does. */
+/**
+ * One artist in a card of them all. With a [state] it looks as a tag button in that state does. [foundBy] is the
+ * other name that a search found it by. With [onUnfold] there is a button to show all its other names.
+ */
 @Composable
 private fun ArtistListRow(
     row: ArtistRow,
@@ -183,6 +210,9 @@ private fun ArtistListRow(
     state: TagFilterState?,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
+    foundBy: String?,
+    isUnfolded: Boolean,
+    onUnfold: ((Boolean) -> Unit)?,
 ) {
     val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
@@ -190,6 +220,7 @@ private fun ArtistListRow(
     val isUsed = state != null && state != TagFilterState.Neutral
     val count = pluralStringResource(R.plurals.songs_count, row.songCount, row.songCount)
     val description = state?.let { tagStateDescription(row.name, it) + ", " + count }
+    val quiet = if (style != null && isUsed) style.second else colors.onSurfaceVariant
     Surface(
         shape = segmentShape(isFirst, isLast),
         color = if (style != null && isUsed) style.first else colors.surfaceContainer,
@@ -198,49 +229,99 @@ private fun ArtistListRow(
             .fillMaxWidth()
             .padding(bottom = if (isLast) 0.dp else SegmentGap),
     ) {
-        Row(
-            modifier = Modifier
-                .combinedClickable(
-                    role = Role.Button,
-                    onClickLabel = if (state == null) stringResource(R.string.tag_panel_open) else null,
-                    onClick = onClick,
-                    onLongClickLabel = if (state != null && onLongClick != null) tagLongPressLabel(state) else null,
-                    onLongClick = onLongClick?.let {
-                        {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            it()
-                        }
-                    },
-                )
-                .semantics { if (description != null) contentDescription = description }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (style != null) {
-                Icon(style.third, contentDescription = null, modifier = Modifier.size(20.dp))
+        Column {
+            Row(
+                modifier = Modifier
+                    .combinedClickable(
+                        role = Role.Button,
+                        onClickLabel = if (state == null) stringResource(R.string.tag_panel_open) else null,
+                        onClick = onClick,
+                        onLongClickLabel = if (state != null && onLongClick != null) tagLongPressLabel(state) else null,
+                        onLongClick = onLongClick?.let {
+                            {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                it()
+                            }
+                        },
+                    )
+                    .semantics { if (description != null) contentDescription = description }
+                    .padding(start = 16.dp, end = if (onUnfold != null) 4.dp else 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (style != null) {
+                    Icon(style.third, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(vertical = 14.dp),
+                ) {
+                    Text(
+                        row.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (isUsed) FontWeight.Bold else null,
+                        textDecoration = if (state == TagFilterState.Exclude) TextDecoration.LineThrough else null,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (foundBy != null && !(isUnfolded && onUnfold != null)) {
+                        Text(foundBy, style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 Spacer(Modifier.width(12.dp))
+                Text(count, style = MaterialTheme.typography.bodySmall, color = quiet)
+                if (onUnfold != null) {
+                    val turn by animateFloatAsState(if (isUnfolded) 180f else 0f, label = "unfold")
+                    IconButton(onClick = { onUnfold(!isUnfolded) }) {
+                        Icon(
+                            Icons.Rounded.ExpandMore,
+                            contentDescription = stringResource(if (isUnfolded) R.string.tags_collapse else R.string.tags_expand, row.name),
+                            tint = quiet,
+                            modifier = Modifier.graphicsLayer { rotationZ = turn },
+                        )
+                    }
+                }
             }
-            Text(
-                row.name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (isUsed) FontWeight.Bold else null,
-                textDecoration = if (state == TagFilterState.Exclude) TextDecoration.LineThrough else null,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                count,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (style != null && isUsed) style.second else colors.onSurfaceVariant,
-            )
+            if (onUnfold != null) {
+                AnimatedVisibility(isUnfolded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    Column(Modifier.padding(bottom = 8.dp)) {
+                        row.aliases.forEach { AliasLine(it, onClick) }
+                    }
+                }
+            }
         }
     }
 }
 
+/** One of the names under an artist. A tap on it is one on the artist. */
 @Composable
-private fun ArtistSearchField(query: String, onChange: (String) -> Unit, onSearch: () -> Unit) {
+private fun AliasLine(alias: ArtistNameRow, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.tag_panel_open), onClick = onClick)
+            // The counts are below that of the artist, which has the button beside it.
+            .padding(start = 32.dp, end = 52.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            alias.name,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            pluralStringResource(R.plurals.songs_count, alias.songCount, alias.songCount),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+internal fun ArtistSearchField(query: String, onChange: (String) -> Unit, onSearch: () -> Unit) {
     TextField(
         value = query,
         onValueChange = onChange,

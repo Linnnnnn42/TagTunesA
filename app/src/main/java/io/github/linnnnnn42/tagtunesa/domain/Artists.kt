@@ -18,6 +18,13 @@ class ArtistIndex private constructor(private val byKey: Map<String, LibraryArti
     /** In no particular order. */
     val artists: Collection<LibraryArtist> get() = byKey.values
 
+    /** The one with this [LibraryArtist.key]. */
+    operator fun get(key: String): LibraryArtist? = byKey[key]
+
+    /** How many artists there are, each of those with several names ([merged]) counting once. */
+    fun countWith(merged: Collection<StoredArtist>): Int =
+        byKey.size - merged.sumOf { artist -> (artist.keys.count { it in byKey } - 1).coerceAtLeast(0) }
+
     /** The songs of whoever goes by one of these [keys]; none for names that no song has (any more). */
     fun songIdsOf(keys: Collection<String>): Set<Long> =
         keys.flatMapTo(HashSet()) { byKey[it]?.songIds?.asList().orEmpty() }

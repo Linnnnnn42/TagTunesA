@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -31,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +73,7 @@ internal fun ArtistsPage(
     val rows by viewModel.rows.collectAsStateWithLifecycle()
     val ids by viewModel.storedIds.collectAsStateWithLifecycle()
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var sheet by rememberSaveable { mutableStateOf(ArtistSheet.Panel) }
     val focus = LocalFocusManager.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -112,16 +115,20 @@ internal fun ArtistsPage(
                 onClick = {
                     focus.clearFocus()
                     openKey = it.key
+                    sheet = ArtistSheet.Panel
                 },
                 bottomInset = bottomInset,
                 listState = listState,
+                unfolds = true,
             )
         }
     }
 
-    // Gone from the library while the panel was open: it closes.
-    val open = remember(rows, openKey) { openKey?.let { key -> rows?.list?.firstOrNull { it.key == key } } }
-    if (open != null) {
+    // Gone from the library while a sheet was open: it closes.
+    val open = remember(rows, openKey) { openKey?.let { key -> rows?.list?.firstOrNull { it.hasKey(key) } } }
+    // Shown by another name now: the one before may be taken out next, and be another artist.
+    LaunchedEffect(open?.key) { open?.let { openKey = it.key } }
+    if (open != null && sheet == ArtistSheet.Panel) {
         val state = ids[open.key]?.let(mixStates::get)
         ArtistPanelSheet(
             artist = open,
@@ -134,10 +141,36 @@ internal fun ArtistsPage(
                 openKey = null
                 onAddToMix(open.name)
             },
+            onNames = { sheet = ArtistSheet.Names },
             onDismiss = { openKey = null },
         )
     }
+    if (open != null && sheet != ArtistSheet.Panel) {
+        ArtistNamesSheet(
+            artist = open,
+            onShowAs = viewModel::showAs,
+            onTakeOut = viewModel::takeOut,
+            onAdd = { sheet = ArtistSheet.Add },
+            onDismiss = { openKey = null },
+        )
+    }
+    val all = rows
+    if (open != null && all != null && sheet == ArtistSheet.Add) {
+        AddArtistNamesSheet(
+            artist = open,
+            rows = all,
+            likely = viewModel::likelySame,
+            onAdd = {
+                viewModel.putUnder(open, it)
+                sheet = ArtistSheet.Names
+            },
+            onDismiss = { sheet = ArtistSheet.Names },
+        )
+    }
 }
+
+/** What is open of an artist: the panel, their names, or on top of those the sheet to add some. */
+private enum class ArtistSheet { Panel, Names, Add }
 
 /** What a tap on an artist opens, like the panel of a tag ([TagPanelSheet]). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -148,6 +181,7 @@ private fun ArtistPanelSheet(
     inMix: Boolean,
     onViewSongs: () -> Unit,
     onAddToMix: () -> Unit,
+    onNames: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -171,7 +205,7 @@ private fun ArtistPanelSheet(
                 Column(Modifier.weight(1f)) {
                     Text(artist.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
-                        pluralStringResource(R.plurals.tags_song_count, artist.songCount, artist.songCount),
+                        artistDetails(artist),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -195,6 +229,7 @@ private fun ArtistPanelSheet(
                         if (inMix) R.string.artist_in_mix else R.string.artist_add_to_mix_desc,
                         onAddToMix.takeIf { !inMix },
                     ),
+                    TagAction(Icons.Rounded.Badge, R.string.artist_aliases_entry, R.string.artist_aliases_entry_desc, onNames),
                 ),
             )
         }

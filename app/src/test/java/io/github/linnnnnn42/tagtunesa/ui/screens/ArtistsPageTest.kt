@@ -136,6 +136,47 @@ class ArtistsPageTest {
         }
     }
 
+    @Test
+    fun anArtistUnfoldsToShowTheNamesUnderIt() {
+        val container = AppContainer(ApplicationProvider.getApplicationContext<Application>())
+        runBlocking {
+            container.database.songDao().upsert(
+                listOf("Parent", "Alias", "Other").mapIndexed { i, artist ->
+                    Song(id = i + 1L, uri = "content://$i", title = "Song", artist = artist, path = "/m/$i.mp3", inMusicDir = true)
+                },
+            )
+            container.artists.putUnder("Parent", listOf("Alias"))
+        }
+        val viewModel = ArtistsViewModel(container)
+        activity.setContent {
+            TagTunesTheme(darkTheme = false) {
+                ArtistsPage(viewModel, emptyMap(), 0.dp, onBack = {}, onViewSongs = {}, onAddToMix = {})
+            }
+        }
+        try {
+            pass(1)
+            waitUntil("the artists") { shows("Parent") && shows("Other") }
+            assertTrue("counted once", shows("2 artists"))
+            assertTrue(!shows("Alias"))
+            assertTrue("nothing to unfold", !shows("Expand Other"))
+            tap(button("Expand Parent").center)
+            waitUntil("its other name") { shows("Alias") && shows("Collapse Parent") }
+            pass(40)
+            tap(button("Collapse Parent").center)
+            waitUntil("folded again") { !shows("Alias") }
+
+            // A search tells by which name it found the artist.
+            nodes().first { SemanticsActions.SetText in it.config }.config[SemanticsActions.SetText].action!!(AnnotatedString("alias"))
+            waitUntil("found") { shows("Parent") && shows("Alias") && !shows("Other") }
+        } finally {
+            // Compose's dispatcher is that of the next test too, and mustn't be left waiting for a frame.
+            pass(40)
+            viewModel.viewModelScope.cancel()
+            container.appScope.cancel()
+            container.database.close()
+        }
+    }
+
     private fun tap(at: Offset) {
         val down = SystemClock.uptimeMillis()
         listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEach { action ->

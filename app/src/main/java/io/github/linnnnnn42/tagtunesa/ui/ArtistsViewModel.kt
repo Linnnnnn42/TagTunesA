@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.linnnnnn42.tagtunesa.AppContainer
 import io.github.linnnnnn42.tagtunesa.data.ArtistOrder
+import io.github.linnnnnn42.tagtunesa.domain.ArtistHints
 import io.github.linnnnnn42.tagtunesa.domain.ArtistIndex
 import io.github.linnnnnn42.tagtunesa.domain.PresetIndex
+import io.github.linnnnnn42.tagtunesa.domain.StoredArtist
 import io.github.linnnnnn42.tagtunesa.domain.TitleText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -17,34 +19,73 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** An artist in a list of them. */
-data class ArtistRow(
+/** One of several names of an artist. */
+data class ArtistNameRow(
     /** See `LibraryArtist.key`. */
     val key: String,
     val name: String,
+    /** The songs that have the artist by this name; there may be none (any more). */
+    val songCount: Int,
+)
+
+/** An artist in a list of them. */
+data class ArtistRow(
+    /** See `LibraryArtist.key`; of several [names] that of the first. */
+    val key: String,
+    /** What the artist is shown as. */
+    val name: String,
+    /** Each song once, whatever names it has. */
     val songCount: Int,
     /** Its place in the A to Z bar, see [PresetIndex]. */
     val letter: String,
-)
+    /** All names of an artist who has several, first the one that is shown. Empty for one with a single name. */
+    val names: List<ArtistNameRow> = emptyList(),
+) {
+    /** The other names, which are under this one. */
+    val aliases: List<ArtistNameRow> get() = names.drop(1)
+
+    /** Whether the artist goes by the name with this [key]. */
+    fun hasKey(key: String): Boolean = key == this.key || names.any { it.key == key }
+
+    /** The other name that a search for [query] finds, when it doesn't find the one that is shown. */
+    fun aliasFoundBy(query: String): String? {
+        val text = query.trim()
+        if (names.isEmpty() || text.isEmpty()) return null
+        val key = TitleText.key(text)
+        return names.firstOrNull { matches(it.name, it.key, text, key) }?.takeIf { it.key != this.key }?.name
+    }
+
+    internal fun matches(text: String, key: String): Boolean =
+        matches(name, this.key, text, key) || names.any { matches(it.name, it.key, text, key) }
+
+    private fun matches(name: String, nameKey: String, text: String, key: String) =
+        name.contains(text, ignoreCase = true) || nameKey.contains(key)
+}
 
 /** All artists, sorted by [order]. */
 class ArtistRows(val order: ArtistOrder, val list: List<ArtistRow>) {
-    /** Those with [query] in their names, however that is written. */
+    /** Those with [query] in one of their names, however that is written. */
     fun find(query: String): List<ArtistRow> {
         val text = query.trim()
         if (text.isEmpty()) return list
         val key = TitleText.key(text)
-        return list.filter { it.name.contains(text, ignoreCase = true) || it.key.contains(key) }
+        return list.filter { it.matches(text, key) }
     }
 }
 
 /** The artists of the library, for their page and for picking one for a filter. */
 class ArtistsViewModel(container: AppContainer) : ViewModel() {
     private val settings = container.settings
+    private val artists = container.artists
+
+    /** The artists with several names. */
+    private val merged: Flow<List<StoredArtist>> =
+        artists.stored.map { stored -> stored.filter { it.keys.size > 1 } }.distinctUntilChanged()
 
     /** By name; the other order follows from it quickly. */
-    private val byName: Flow<List<ArtistRow>> = container.artists.index.map(::sorted)
+    private val byName: Flow<List<ArtistRow>> = combine(artists.index, merged, ::sorted)
 
     /** Null until the songs have been gone through, which is only done while someone is looking. */
     val rows: StateFlow<ArtistRows?> =
@@ -54,26 +95,62 @@ class ArtistsViewModel(container: AppContainer) : ViewModel() {
 
     /** How many there are; null until that is known. It takes no sorting. */
     val count: StateFlow<Int?> =
-        container.artists.index.map { it.artists.size }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        combine(artists.index, merged) { index, merged -> index.countWith(merged) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The ids of the artists that are stored, by their [ArtistRow.key]: with those a filter's states can be told. */
-    val storedIds: StateFlow<Map<String, Long>> = container.artists.stored
-        .map { artists -> artists.flatMap { artist -> artist.keys.map { it to artist.id } }.toMap() }
+    val storedIds: StateFlow<Map<String, Long>> = artists.stored
+        .map { stored -> stored.flatMap { artist -> artist.keys.map { it to artist.id } }.toMap() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     fun setOrder(order: ArtistOrder) {
         viewModelScope.launch { settings.setArtistOrder(order) }
     }
 
-    /** The last ones [sorted], which stay the same until there is another index. */
-    @Volatile
-    private var last: Pair<ArtistIndex, List<ArtistRow>>? = null
+    /** Puts [others] with all their names under [parent]. */
+    fun putUnder(parent: ArtistRow, others: List<ArtistRow>) {
+        viewModelScope.launch { artists.putUnder(parent.name, others.map { it.name }) }
+    }
 
-    private fun sorted(index: ArtistIndex): List<ArtistRow> {
-        last?.let { (of, rows) -> if (of === index) return rows }
-        return index.artists
-            .map { ArtistRow(it.key, it.name, it.songCount, Alphabet.letterOf(it.name)) }
+    /** Makes one of an artist's names an artist of its own again. */
+    fun takeOut(name: ArtistNameRow) {
+        viewModelScope.launch { artists.takeOut(name.name) }
+    }
+
+    /** Has the artist who goes by [name] shown with it. */
+    fun showAs(name: ArtistNameRow) {
+        viewModelScope.launch { artists.showAs(name.name) }
+    }
+
+    /** Those of [rows] that may be the same as [artist], going by how the names are written, see [ArtistHints]. */
+    suspend fun likelySame(artist: ArtistRow, rows: ArtistRows): List<ArtistRow> = withContext(Dispatchers.Default) {
+        fun namesOf(row: ArtistRow) = if (row.names.isEmpty()) listOf(row.name) else row.names.map { it.name }
+        val keys = ArtistHints.of(namesOf(artist), rows.list.flatMap(::namesOf))
+        if (keys.isEmpty()) emptyList() else rows.list.filter { row -> !row.hasKey(artist.key) && keys.any(row::hasKey) }
+    }
+
+    /** What was [sorted] last, which stays the same until there is something else to sort. */
+    private class Sorted(val index: ArtistIndex, val merged: List<StoredArtist>, val rows: List<ArtistRow>)
+
+    @Volatile
+    private var last: Sorted? = null
+
+    private fun sorted(index: ArtistIndex, merged: List<StoredArtist>): List<ArtistRow> {
+        last?.let { if (it.index === index && it.merged == merged) return it.rows }
+        val several = merged.flatMapTo(HashSet()) { it.keys }
+        val single = index.artists.filter { it.key !in several }.map { ArtistRow(it.key, it.name, it.songCount, Alphabet.letterOf(it.name)) }
+        return (single + merged.mapNotNull { rowOf(it, index) })
             .sortedWith(compareBy<ArtistRow> { PresetIndex.rank(it.letter) }.then(Alphabet.byName { it.name }).thenBy { it.key })
-            .also { last = index to it }
+            .also { last = Sorted(index, merged, it) }
+    }
+
+    /** Null when no song has any of the artist's names, as artists without songs aren't listed. */
+    private fun rowOf(artist: StoredArtist, index: ArtistIndex): ArtistRow? {
+        val shown = TitleText.key(artist.name)
+        val names = artist.names
+            .map { name -> TitleText.key(name).let { ArtistNameRow(it, name, index[it]?.songCount ?: 0) } }
+            .sortedWith(compareByDescending<ArtistNameRow> { it.key == shown }.thenByDescending { it.songCount }.thenBy { it.key })
+        if (names.all { it.songCount == 0 }) return null
+        return ArtistRow(shown, artist.name, index.songIdsOf(artist.keys).size, Alphabet.letterOf(artist.name), names)
     }
 }
