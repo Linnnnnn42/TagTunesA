@@ -31,10 +31,11 @@ object SongSearch {
         val terms = terms(query)
         if (terms.isEmpty()) return songs
         val effectiveFields = fields.ifEmpty { setOf(SearchField.Title) }
+        val namesArtist = ArtistMatches(artistNames)
         return songs.filter { song ->
             terms.all { term ->
                 effectiveFields.any { field ->
-                    if (term.exact) matchesExactly(song, field, term, artistNames) else matches(song, field, term.text)
+                    if (term.exact) matchesExactly(song, field, term, namesArtist) else matches(song, field, term.text)
                 }
             }
         }
@@ -98,13 +99,25 @@ object SongSearch {
         SearchField.Lyrics -> song.lyricsSearchText?.contains(q, ignoreCase = true) == true
     }
 
-    private fun matchesExactly(song: Song, field: SearchField, term: Term, artistNames: ArtistNames): Boolean = when (field) {
+    private fun matchesExactly(song: Song, field: SearchField, term: Term, namesArtist: ArtistMatches): Boolean = when (field) {
         SearchField.Title -> song.title.trim().equals(term.text, ignoreCase = true)
         SearchField.Artist ->
-            song.artist?.trim().equals(term.text, ignoreCase = true) ||
-                artistNames.of(song).any { it.equals(term.text, ignoreCase = true) || TitleText.key(it) == term.key }
+            song.artist?.trim().equals(term.text, ignoreCase = true) || namesArtist(song, term)
 
         SearchField.Lyrics -> song.lyricsSearchText?.let { containsWord(it, term.text) } == true
+    }
+
+    /**
+     * Whether one of a song's artists is the one an exact term asks for. Many songs have the same artist tag, and
+     * telling its artists apart takes time: for the length of one search, each tag is only looked at once.
+     */
+    private class ArtistMatches(private val artistNames: ArtistNames) {
+        private val byTerm = HashMap<Term, HashMap<String?, Boolean>>()
+
+        operator fun invoke(song: Song, term: Term): Boolean =
+            byTerm.getOrPut(term, ::HashMap).getOrPut(ArtistNames.textOf(song)) {
+                artistNames.of(song).any { it.equals(term.text, ignoreCase = true) || TitleText.key(it) == term.key }
+            }
     }
 
     /** True when [word] appears in [text] with no letter or digit right before or after it. */
