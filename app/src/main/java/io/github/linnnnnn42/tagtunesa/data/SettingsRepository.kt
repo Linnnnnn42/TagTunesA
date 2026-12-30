@@ -135,6 +135,15 @@ enum class PresetView {
     List,
 }
 
+/** How the artists are sorted, on their page and where one is picked. */
+enum class ArtistOrder {
+    /** Those with the most songs first. */
+    SongCount,
+
+    /** A to Z, Chinese names by their pinyin. */
+    Name,
+}
+
 /** What a long press on the floating player does when the song isn't in the Playing list. */
 enum class LocateFallback {
     /** Say so, with a button to find it in the Songs tab. */
@@ -289,6 +298,7 @@ data class AppSettings(
     val roundedNotificationIcons: Boolean = true,
     val locateFallback: LocateFallback = LocateFallback.Songs,
     val presetView: PresetView = PresetView.Cards,
+    val artistOrder: ArtistOrder = ArtistOrder.SongCount,
     /** Plugins only connect by https: http addresses are asked by it instead. */
     val pluginsHttpsOnly: Boolean = true,
     /** Full player: the ring that shows how far Zen mode is. */
@@ -328,6 +338,7 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         val roundedNotificationIcons = booleanPreferencesKey("rounded_notification_icons")
         val locateFallback = stringPreferencesKey("locate_fallback")
         val presetView = stringPreferencesKey("preset_view")
+        val artistOrder = stringPreferencesKey("artist_order")
         val pluginsHttpsOnly = booleanPreferencesKey("plugins_https_only")
         val aiModel = stringPreferencesKey("ai_model")
         // The old single "ai_speed" is no longer read: each task has its own now.
@@ -390,7 +401,7 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         val resettable: List<Preferences.Key<*>> = listOf(
             onlyMusicDir, libraryScope, libraryFolders, themeMode, themeColorSource, themePreset, songThemeStyle,
             miniLyricsMode, miniLyricsWordByWord, lyricsWordByWord, lineLyricsWordByWord, lyricsPronunciation, statusBarLyrics,
-            roundedNotificationIcons, locateFallback, presetView, pluginsHttpsOnly,
+            roundedNotificationIcons, locateFallback, presetView, artistOrder, pluginsHttpsOnly,
             aiModel, aiSongFields, aiLibraryFields, aiHiddenFields, legacyTagiStyle, tagiShape, tagiMotion,
             aiAutoSuggest, aiAutoUntaggedOnly, aiMixCount,
             zenRingPlace, zenRingStroke, zenRingCornerSize, zenRingGrowth, zenRingRight, zenRingDown,
@@ -471,6 +482,9 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
         presetView = this[Keys.presetView]
             ?.let { name -> PresetView.entries.firstOrNull { it.name == name } }
             ?: PresetView.Cards,
+        artistOrder = this[Keys.artistOrder]
+            ?.let { name -> ArtistOrder.entries.firstOrNull { it.name == name } }
+            ?: ArtistOrder.SongCount,
         pluginsHttpsOnly = this[Keys.pluginsHttpsOnly] ?: true,
         zenRing = zenRing(),
     )
@@ -743,6 +757,10 @@ class SettingsRepository(private val context: Context) : RemovalJournal {
 
     suspend fun setPresetView(value: PresetView) {
         context.dataStore.edit { it[Keys.presetView] = value.name }
+    }
+
+    suspend fun setArtistOrder(value: ArtistOrder) {
+        context.dataStore.edit { it[Keys.artistOrder] = value.name }
     }
 
     suspend fun setPluginsHttpsOnly(value: Boolean) {

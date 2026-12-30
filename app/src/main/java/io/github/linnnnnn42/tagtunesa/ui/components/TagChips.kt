@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -46,8 +47,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateSetOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +63,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -79,7 +85,8 @@ import io.github.linnnnnn42.tagtunesa.ui.FilterTag
  * a long press ([onLongClick]) requires an unused tag and resets any other.
  * The state is conveyed by icon and style, not by color alone. A group tag ([isGroup]) keeps a
  * tertiary border and a group icon in every state, like groups in the Tags tab. One of the app's
- * own tags ([appTag]) leads with its icon; not all of those can be required.
+ * own tags ([appTag]) leads with its icon, as an artist does with an [icon]; not all of those tags can
+ * be required.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -91,28 +98,18 @@ fun TriStateTagChip(
     modifier: Modifier = Modifier,
     isGroup: Boolean = false,
     appTag: AppTag? = null,
+    icon: ImageVector? = appTag?.icon,
 ) {
     val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
-    val (container, content, icon) = tagStateStyle(state)
+    val (container, content, stateIcon) = tagStateStyle(state)
     val border = when {
         isGroup -> BorderStroke(1.5.dp, colors.tertiary)
         state == TagFilterState.Neutral -> BorderStroke(1.dp, colors.outlineVariant)
         else -> null
     }
-    val spokenName = if (isGroup) stringResource(R.string.tag_group_name, name) else name
-    val description = when (state) {
-        TagFilterState.Neutral -> stringResource(R.string.tag_state_neutral, spokenName)
-        TagFilterState.Include -> stringResource(R.string.tag_state_include, spokenName)
-        TagFilterState.Require -> stringResource(R.string.tag_state_require, spokenName)
-        TagFilterState.Exclude -> stringResource(R.string.tag_state_exclude, spokenName)
-    }
-    val longClickLabel = when {
-        state != TagFilterState.Neutral -> stringResource(R.string.tag_state_reset)
-        AppTags.canRequire(appTag) -> stringResource(R.string.tag_state_to_require)
-        // A long press on an unused app tag that can't be required does what a tap does.
-        else -> null
-    }
+    val description = tagStateDescription(if (isGroup) stringResource(R.string.tag_group_name, name) else name, state)
+    val longClickLabel = tagLongPressLabel(state, appTag)
     Surface(
         shape = RoundedCornerShape(50),
         color = container,
@@ -135,9 +132,9 @@ fun TriStateTagChip(
                 .padding(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (appTag != null) {
+            if (icon != null) {
                 Icon(
-                    appTag.icon,
+                    icon,
                     contentDescription = null,
                     // The accent on the plain chip; on a filled chip, the chip's own content color.
                     tint = if (state == TagFilterState.Neutral) colors.primary else content,
@@ -145,7 +142,7 @@ fun TriStateTagChip(
                 )
                 Spacer(Modifier.width(4.dp))
             }
-            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(stateIcon, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(
                 text = name,
@@ -171,14 +168,40 @@ fun TriStateTagChip(
 }
 
 /**
+ * The artists among the buttons of a filter: those in use. One that a tap took out of it stays until the user leaves
+ * the page, so that a tap too many is easily made up for; with [clear] those go too. See [rememberFilterArtists].
+ */
+@Stable
+class FilterArtists internal constructor() {
+    private val touched = mutableStateSetOf<Long>()
+
+    internal fun touch(artist: FilterTag) {
+        touched += artist.id
+    }
+
+    fun clear() = touched.clear()
+
+    internal fun shown(artists: List<FilterTag>): List<FilterTag> =
+        artists.filter { it.state != TagFilterState.Neutral || it.id in touched }
+}
+
+/** For as long as the page is there, or until it is for another filter ([key]). */
+@Composable
+fun rememberFilterArtists(key: Any? = null): FilterArtists = remember(key) { FilterArtists() }
+
+/**
  * The tag buttons of a filter, the Mix tab's or a preset's rule: the app's own tags ([appTags])
- * in a row of their own, then the user's [tags], or a note when there are none.
+ * with the button to pick artists ([onPickArtists]) and those of the [artists] that are to show, then the
+ * user's [tags], or a note when there are none.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TagFilterChips(
     appTags: List<FilterTag>,
+    artists: List<FilterTag>,
+    filterArtists: FilterArtists,
     tags: List<FilterTag>,
+    onPickArtists: () -> Unit,
     onCycle: (FilterTag) -> Unit,
     onLongPress: (FilterTag) -> Unit,
 ) {
@@ -188,27 +211,34 @@ fun TagFilterChips(
         state = tag.state,
         isGroup = tag.isGroup,
         appTag = tag.app,
-        onClick = { onCycle(tag) },
-        onLongClick = { onLongPress(tag) },
+        icon = tag.icon,
+        onClick = {
+            if (tag.isArtist) filterArtists.touch(tag)
+            onCycle(tag)
+        },
+        onLongClick = {
+            if (tag.isArtist) filterArtists.touch(tag)
+            onLongPress(tag)
+        },
     )
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(12.dp),
     ) {
-        if (appTags.isNotEmpty()) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                appTags.forEach { chip(it) }
-            }
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier.padding(horizontal = 32.dp, vertical = 10.dp),
-            )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            appTags.forEach { chip(it) }
+            PickArtistsChip(onPickArtists)
+            filterArtists.shown(artists).forEach { artist -> key(artist.id) { chip(artist) } }
         }
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant,
+            modifier = Modifier.padding(horizontal = 32.dp, vertical = 10.dp),
+        )
         if (tags.isEmpty()) {
             Text(
                 text = stringResource(R.string.songs_edit_tags_empty),
@@ -231,9 +261,51 @@ fun TagFilterChips(
     }
 }
 
+/** Among the tag buttons of a filter, but no tag: it opens the list to pick artists from. */
+@Composable
+private fun PickArtistsChip(onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = colors.secondaryContainer,
+        contentColor = colors.onSecondaryContainer,
+        modifier = Modifier.semantics { role = Role.Button },
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 10.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(ArtistIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.artists), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, maxLines = 1)
+            Spacer(Modifier.width(2.dp))
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+/** How a tag or an artist called [name] in a filter state is read out. */
+@Composable
+internal fun tagStateDescription(name: String, state: TagFilterState): String = when (state) {
+    TagFilterState.Neutral -> stringResource(R.string.tag_state_neutral, name)
+    TagFilterState.Include -> stringResource(R.string.tag_state_include, name)
+    TagFilterState.Require -> stringResource(R.string.tag_state_require, name)
+    TagFilterState.Exclude -> stringResource(R.string.tag_state_exclude, name)
+}
+
+/** What a long press does to a tag in [state]; null when that is what a tap does. */
+@Composable
+internal fun tagLongPressLabel(state: TagFilterState, appTag: AppTag? = null): String? = when {
+    state != TagFilterState.Neutral -> stringResource(R.string.tag_state_reset)
+    AppTags.canRequire(appTag) -> stringResource(R.string.tag_state_to_require)
+    // An unused app tag that can't be required.
+    else -> null
+}
+
 /** Container color, content color and icon of a tag in a filter state. */
 @Composable
-private fun tagStateStyle(state: TagFilterState): Triple<Color, Color, ImageVector> {
+internal fun tagStateStyle(state: TagFilterState): Triple<Color, Color, ImageVector> {
     val colors = MaterialTheme.colorScheme
     return when (state) {
         TagFilterState.Neutral -> Triple(colors.surfaceContainerLow, colors.onSurface, Icons.Rounded.Add)
@@ -253,16 +325,11 @@ fun TagRuleChip(
     state: TagFilterState,
     isGroup: Boolean,
     modifier: Modifier = Modifier,
-    appTag: AppTag? = null,
+    /** See [FilterTag.icon]. */
+    icon: ImageVector? = null,
 ) {
-    val (container, content, icon) = tagStateStyle(state)
-    val spokenName = if (isGroup) stringResource(R.string.tag_group_name, name) else name
-    val description = when (state) {
-        TagFilterState.Neutral -> stringResource(R.string.tag_state_neutral, spokenName)
-        TagFilterState.Include -> stringResource(R.string.tag_state_include, spokenName)
-        TagFilterState.Require -> stringResource(R.string.tag_state_require, spokenName)
-        TagFilterState.Exclude -> stringResource(R.string.tag_state_exclude, spokenName)
-    }
+    val (container, content, stateIcon) = tagStateStyle(state)
+    val description = tagStateDescription(if (isGroup) stringResource(R.string.tag_group_name, name) else name, state)
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
@@ -272,11 +339,11 @@ fun TagRuleChip(
             .padding(start = 7.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (appTag != null) {
-            Icon(appTag.icon, contentDescription = null, tint = content, modifier = Modifier.size(13.dp))
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(3.dp))
         }
-        Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(13.dp))
+        Icon(stateIcon, contentDescription = null, tint = content, modifier = Modifier.size(13.dp))
         Spacer(Modifier.width(4.dp))
         Text(
             text = name,

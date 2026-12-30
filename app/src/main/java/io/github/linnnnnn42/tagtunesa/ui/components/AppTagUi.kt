@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LabelOff
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -19,6 +20,12 @@ val AppTag.icon: ImageVector
         AppTag.AllSongs -> Icons.Rounded.LibraryMusic
         AppTag.HiddenFromTagi -> Icons.Rounded.VisibilityOff
     }
+
+/** The icon of artists, wherever one shows beside tags. */
+val ArtistIcon: ImageVector get() = Icons.Rounded.Person
+
+/** The icon a filter tag leads with, which sets it apart from a tag of the user's. */
+val FilterTag.icon: ImageVector? get() = app?.icon ?: ArtistIcon.takeIf { isArtist }
 
 /** Its name in the app's language; never stored, so it follows a change of language. */
 @get:StringRes

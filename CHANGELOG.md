@@ -12,6 +12,12 @@ by kind.
 
 ## [Unreleased]
 
+### Mix & presets
+- **Added** Artists can be chosen beside tags, in Mix and in a preset: "Artists" above your tags opens a list with a
+  search box, and each artist chosen can be included, required or excluded as a tag can. So one artist without the live
+  versions takes one artist and one tag. TagTunes finds the artists in your songs by itself; Tagi isn't told about them.
+  Backups keep the artists of presets.
+
 ### Zen mode
 - **Added** On phones with a hole in the screen for the camera, the player's Zen ring can go around it: Settings →
   Playback and lyrics → Zen mode ring. It finds the hole by itself; position, size and thickness can be adjusted.

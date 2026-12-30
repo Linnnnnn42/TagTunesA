@@ -78,7 +78,8 @@ Other languages: [English](README.md), [中文](README-zh.md).
   included tag ("or"), every required tag ("and") and no excluded tag ("not"), counting sub-tags.
   Include *Chinese* and exclude *Cantonese* for every other Chinese song; include *Japanese* and
   *Cantonese* and require *Pop* for their pop songs. Required tags alone filter the whole
-  library. The filter is saved.
+  library. The filter is saved. Artists can be picked too, from a list with a search box, and combine with tags
+  in the same way, in Mix and in presets: include an artist and exclude *Live*
 
 ### AI tag helper
 Optional, using your own [DeepSeek](https://platform.deepseek.com) API key (set in Settings, stored

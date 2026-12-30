@@ -31,10 +31,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import io.github.linnnnnn42.tagtunesa.ui.ArtistsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.PlayingViewModel
 import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
 import io.github.linnnnnn42.tagtunesa.ui.components.LocateRequest
 import io.github.linnnnnn42.tagtunesa.ui.components.PullDownPanel
+import io.github.linnnnnn42.tagtunesa.ui.components.rememberFilterArtists
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberPullDownPanelState
 import io.github.linnnnnn42.tagtunesa.ui.components.SongList
 import io.github.linnnnnn42.tagtunesa.ui.components.TabHeader
@@ -50,6 +52,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun PlayingScreen(
     viewModel: PlayingViewModel,
+    artistsViewModel: ArtistsViewModel,
     currentSongId: Long?,
     isPlaying: Boolean,
     bottomInset: Dp,
@@ -65,6 +68,7 @@ fun PlayingScreen(
 ) {
     val appTags by viewModel.appTags.collectAsStateWithLifecycle()
     val tags by viewModel.filterTags.collectAsStateWithLifecycle()
+    val artists by viewModel.artists.collectAsStateWithLifecycle()
     val states by viewModel.states.collectAsStateWithLifecycle()
     val playlist by viewModel.playlist.collectAsStateWithLifecycle()
     val anyActive = states.values.any { it != TagFilterState.Neutral }
@@ -76,6 +80,8 @@ fun PlayingScreen(
     val panel = rememberPullDownPanelState()
     var savingPreset by rememberSaveable { mutableStateOf(false) }
     var suggesting by rememberSaveable { mutableStateOf(false) }
+    var pickingArtists by rememberSaveable { mutableStateOf(false) }
+    val filterArtists = rememberFilterArtists()
 
     Column(Modifier.fillMaxSize()) {
         TabHeader(
@@ -105,7 +111,10 @@ fun PlayingScreen(
                     }
                 }
                 if (anyActive) {
-                    IconButton(onClick = viewModel::resetFilters) {
+                    IconButton(onClick = {
+                        filterArtists.clear()
+                        viewModel.resetFilters()
+                    }) {
                         Icon(
                             Icons.Rounded.FilterAltOff,
                             contentDescription = stringResource(R.string.playing_clear_filters),
@@ -126,7 +135,15 @@ fun PlayingScreen(
         )
 
         PullDownPanel(panel, maxContentHeight = 240.dp) {
-            TagFilterChips(appTags, tags, onCycle = viewModel::cycle, onLongPress = viewModel::longPress)
+            TagFilterChips(
+                appTags = appTags,
+                artists = artists,
+                filterArtists = filterArtists,
+                tags = tags,
+                onPickArtists = { pickingArtists = true },
+                onCycle = viewModel::cycle,
+                onLongPress = viewModel::longPress,
+            )
         }
 
         SongList(
@@ -154,6 +171,10 @@ fun PlayingScreen(
     }
 
     if (suggesting && suggestSheet != null) suggestSheet { suggesting = false }
+
+    if (pickingArtists) {
+        ArtistPickerSheet(artistsViewModel, states, onMove = viewModel::moveArtist, onDismiss = { pickingArtists = false })
+    }
 
     if (savingPreset && onSavePreset != null) {
         PresetNameDialog(

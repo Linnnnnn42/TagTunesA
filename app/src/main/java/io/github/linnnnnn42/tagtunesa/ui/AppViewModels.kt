@@ -32,6 +32,7 @@ internal class AppViewModels(
     val match: MatchViewModel,
     val songMatch: SongMatchViewModel,
     val artistNames: ArtistNamesViewModel,
+    val artists: ArtistsViewModel,
 )
 
 /** Every one that reads the songs shares the list of [libraryVm]. */
@@ -65,6 +66,7 @@ internal fun rememberAppViewModels(container: AppContainer, libraryVm: LibraryVi
     val artistNamesVm: ArtistNamesViewModel = viewModel {
         ArtistNamesViewModel(container.artistNames, container.settings, libraryVm.songs, container.appScope)
     }
+    val artistsVm: ArtistsViewModel = viewModel { ArtistsViewModel(container) }
     // They all come from the one store of the activity, so they only ever change together.
     return remember(libraryVm) {
         AppViewModels(
@@ -84,6 +86,7 @@ internal fun rememberAppViewModels(container: AppContainer, libraryVm: LibraryVi
             match = matchVm,
             songMatch = songMatchVm,
             artistNames = artistNamesVm,
+            artists = artistsVm,
         )
     }
 }

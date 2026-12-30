@@ -100,6 +100,7 @@ class SettingsBackup(private val settings: SettingsRepository, private val phone
         switch(Keys.roundedNotificationIcons) { it.settings.roundedNotificationIcons },
         choice(Keys.locateFallback) { it.settings.locateFallback },
         choice(Keys.presetView) { it.settings.presetView },
+        choice(Keys.artistOrder) { it.settings.artistOrder },
         switch(Keys.pluginsHttpsOnly) { it.settings.pluginsHttpsOnly },
         choice(Keys.aiModel) { it.settings.ai.model },
         choices(Keys.aiSongFields) { it.settings.ai.songFields },

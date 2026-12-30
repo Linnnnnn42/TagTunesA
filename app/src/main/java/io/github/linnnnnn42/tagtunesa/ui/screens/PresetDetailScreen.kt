@@ -50,6 +50,7 @@ import io.github.linnnnnn42.tagtunesa.R
 import io.github.linnnnnn42.tagtunesa.data.PresetResult
 import io.github.linnnnnn42.tagtunesa.data.db.Song
 import io.github.linnnnnn42.tagtunesa.domain.TagFilterState
+import io.github.linnnnnn42.tagtunesa.ui.ArtistsViewModel
 import io.github.linnnnnn42.tagtunesa.ui.FilterTag
 import io.github.linnnnnn42.tagtunesa.ui.appFilterTags
 import io.github.linnnnnn42.tagtunesa.ui.PresetCard
@@ -58,6 +59,7 @@ import io.github.linnnnnn42.tagtunesa.ui.components.EmptyState
 import io.github.linnnnnn42.tagtunesa.ui.components.PullDownPanel
 import io.github.linnnnnn42.tagtunesa.ui.components.SongList
 import io.github.linnnnnn42.tagtunesa.ui.components.TagFilterChips
+import io.github.linnnnnn42.tagtunesa.ui.components.rememberFilterArtists
 import io.github.linnnnnn42.tagtunesa.ui.components.rememberPullDownPanelState
 import io.github.linnnnnn42.tagtunesa.ui.components.steadyStatusBarsPadding
 
@@ -69,6 +71,7 @@ class PresetDetailActions(
     val onEditTags: (Song) -> Unit,
     val onCycle: (FilterTag) -> Unit,
     val onLongPress: (FilterTag) -> Unit,
+    val onMoveArtist: (name: String, long: Boolean) -> Unit,
     val onClearRule: () -> Unit,
     val onPinned: (Boolean) -> Unit,
     val onRename: (name: String, onResult: (PresetResult) -> Unit) -> Unit,
@@ -78,13 +81,15 @@ class PresetDetailActions(
 /**
  * A preset's page, like a playlist's: its songs, to play from any of them. Its rule is edited in
  * the pull-down panel, with the same tag buttons as the Mix tab; changes apply right away.
- * [tags] are all the user's tags in tree order, shown after the app's own; their states here are
- * the preset's.
+ * [tags] are all the user's tags in tree order, shown after the app's own and the [artists] in the
+ * rule; their states here are the preset's.
  */
 @Composable
 fun PresetDetailScreen(
     preset: PresetCard,
     tags: List<FilterTag>,
+    artists: List<FilterTag>,
+    artistsViewModel: ArtistsViewModel,
     currentSongId: Long?,
     isPlaying: Boolean,
     bottomInset: Dp,
@@ -104,6 +109,11 @@ fun PresetDetailScreen(
     val ruleTags = remember(tags, preset.rule) {
         tags.map { it.copy(state = preset.rule[it.id] ?: TagFilterState.Neutral) }
     }
+    val ruleArtists = remember(artists, preset.rule) {
+        artists.map { it.copy(state = preset.rule[it.id] ?: TagFilterState.Neutral) }
+    }
+    val filterArtists = rememberFilterArtists(preset.id)
+    var pickingArtists by rememberSaveable { mutableStateOf(false) }
     val anyIncluded = preset.rule.values.any { it == TagFilterState.Include || it == TagFilterState.Require }
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
@@ -189,7 +199,15 @@ fun PresetDetailScreen(
             }
 
             PullDownPanel(panel, maxContentHeight = 240.dp) {
-                TagFilterChips(ruleAppTags, ruleTags, onCycle = actions.onCycle, onLongPress = actions.onLongPress)
+                TagFilterChips(
+                    appTags = ruleAppTags,
+                    artists = ruleArtists,
+                    filterArtists = filterArtists,
+                    tags = ruleTags,
+                    onPickArtists = { pickingArtists = true },
+                    onCycle = actions.onCycle,
+                    onLongPress = actions.onLongPress,
+                )
             }
 
             SongList(
@@ -227,6 +245,9 @@ fun PresetDetailScreen(
         }
     }
 
+    if (pickingArtists) {
+        ArtistPickerSheet(artistsViewModel, preset.rule, onMove = actions.onMoveArtist, onDismiss = { pickingArtists = false })
+    }
     if (renaming) {
         PresetNameDialog(
             title = stringResource(R.string.presets_rename_title),
@@ -243,7 +264,10 @@ fun PresetDetailScreen(
             title = stringResource(R.string.presets_clear_rule),
             text = stringResource(R.string.presets_clear_rule_message, preset.name),
             confirmLabel = stringResource(R.string.presets_clear_rule_confirm),
-            onConfirm = actions.onClearRule,
+            onConfirm = {
+                filterArtists.clear()
+                actions.onClearRule()
+            },
             onDismiss = { clearing = false },
         )
     }

@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import java.lang.ref.WeakReference
 
 /**
  * The artists of the library, and those of them that the filter and the presets' rules have. The app keeps them
@@ -44,12 +45,25 @@ class ArtistRepository(
     // Let go of together with the songs once nobody looks any more, so that nothing holds on to those.
     private val whileNeeded = SharingStarted.WhileSubscribed(KEEP_MS, replayExpirationMillis = 0)
 
+    /** An index with what it was made of. It keeps no songs in memory. */
+    private class Made(songs: List<Song>, private val names: ArtistNames, val index: ArtistIndex) {
+        private val songs = WeakReference(songs)
+
+        fun isOf(songs: List<Song>, names: ArtistNames) = this.songs.get() === songs && this.names == names
+    }
+
+    /** Kept when nobody looks, so that opening a page again doesn't go through all songs again. */
+    @Volatile
+    private var made: Made? = null
+
     /**
      * All artists, worked out once per change for all who collect it. Nobody needs it before the user has chosen
      * an artist or looks at them, so that it costs nothing until then.
      */
     val index: Flow<ArtistIndex> = combine(songs, artistNames, ::Pair).conflate()
-        .map { (songs, names) -> ArtistIndex.of(songs, names) }
+        .map { (songs, names) ->
+            (made?.takeIf { it.isOf(songs, names) } ?: Made(songs, names, ArtistIndex.of(songs, names)).also { made = it }).index
+        }
         .flowOn(Dispatchers.Default)
         .shareIn(scope, whileNeeded, replay = 1)
 

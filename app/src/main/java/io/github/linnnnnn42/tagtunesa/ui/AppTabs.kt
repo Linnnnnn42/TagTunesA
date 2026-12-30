@@ -155,6 +155,7 @@ private fun TabContent(
 
             Tab.Playing -> PlayingScreen(
                 viewModel = vms.playing,
+                artistsViewModel = vms.artists,
                 currentSongId = nowPlaying.songId,
                 isPlaying = nowPlaying.isPlaying,
                 bottomInset = MiniPlayerSpace,
@@ -206,6 +207,7 @@ private fun TabContent(
 private fun OpenPresetPage(vms: AppViewModels, nav: AppNavigation) {
     val presets by vms.presets.presets.collectAsStateWithLifecycle()
     val mixTags by vms.playing.filterTags.collectAsStateWithLifecycle()
+    val artists by vms.presets.artists.collectAsStateWithLifecycle()
     val nowPlaying by vms.nowPlaying()
     // Kept through the page's exit animation, after its preset is gone from the list.
     val openPresetCard = presets.firstOrNull { it.id == nav.openPresetId }
@@ -222,6 +224,8 @@ private fun OpenPresetPage(vms: AppViewModels, nav: AppNavigation) {
             PresetDetailScreen(
                 preset = preset,
                 tags = mixTags,
+                artists = artists,
+                artistsViewModel = vms.artists,
                 currentSongId = nowPlaying.songId,
                 isPlaying = nowPlaying.isPlaying,
                 bottomInset = MiniPlayerSpace,
@@ -234,6 +238,7 @@ private fun OpenPresetPage(vms: AppViewModels, nav: AppNavigation) {
                         onEditTags = { nav.editingSong = it },
                         onCycle = { vms.presets.cycle(preset.id, it) },
                         onLongPress = { vms.presets.longPress(preset.id, it) },
+                        onMoveArtist = { name, long -> vms.presets.moveArtist(preset.id, name, long) },
                         onClearRule = { vms.presets.clearRule(preset.id) },
                         onPinned = { vms.presets.setPinned(preset.id, it) },
                         onRename = { name, onResult -> vms.presets.rename(preset.id, name, onResult) },

@@ -204,6 +204,14 @@
     <string name="app_tag_untagged">Untagged</string>
     <string name="app_tag_all_songs">All songs</string>
     <string name="app_tag_hidden_from_tagi">Hidden from Tagi</string>
+    <!-- The artists, worked out from the songs: their list, and choosing some for Mix or a preset. -->
+    <string name="artists">Artists</string>
+    <string name="artists_search">Search artists</string>
+    <string name="artists_none">No artists yet</string>
+    <string name="artists_order_count">Number of songs</string>
+    <string name="artists_order_name">A to Z</string>
+    <string name="artists_pick">Choose artists</string>
+    <string name="artists_pick_hint">Tap to cycle how an artist combines; long press to switch between require and reset.</string>
     <string name="folder_tag_title">\"%1$s\" by folder</string>
     <string name="folder_tag_hint">A folder includes its subfolders.</string>
     <plurals name="folder_tag_count">
